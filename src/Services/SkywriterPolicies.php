@@ -55,6 +55,7 @@ final class SkywriterPolicies
     public const CONSOLE_SESSION_OPERATIONS = ['read', 'create', 'start', 'end', 'manage'];
     public const LEASE_OPERATIONS = ['read', 'manage', 'acquire', 'renew', 'release'];
     public const SECRET_REF_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'deactivate'];
+    public const USAGE_OPERATIONS = ['read', 'ingest'];
     public const OPERATION_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
@@ -338,6 +339,14 @@ final class SkywriterPolicies
             self::ROLE_PLATFORM_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
             self::ROLE_SITE_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
             self::ROLE_TENANT_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $usageGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'ingest'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'ingest'],
+            self::ROLE_SITE_OPERATOR => ['read', 'ingest'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'ingest'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
         ];
@@ -707,6 +716,16 @@ final class SkywriterPolicies
                     'release' => ['permission' => 'app:skywriter:operation.manage'],
                 ],
                 'roleGrants' => $leaseGrants,
+            ],
+            'skywriter_usage' => [
+                'label' => 'Skywriter usage summary',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'ingest' => ['permission' => 'app:skywriter:operation.manage'],
+                ],
+                'roleGrants' => $usageGrants,
             ],
             'skywriter_secret_ref' => [
                 'label' => 'Skywriter secret reference',

@@ -1009,6 +1009,8 @@ export class HttpDataSource {
   async createSkywriterSnapshot(payload) { return (await this.http.post('/skywriter/snapshots', payload)).data; }
   async deleteSkywriterSnapshot(id, payload = {}) { return (await this.http.delete(`/skywriter/snapshots/${encodeURIComponent(id)}`, payload)).data; }
   async listSkywriterQuotas(params = {}) { return (await this.http.get('/skywriter/quotas', params)).data; }
+  async listSkywriterUsage(params = {}) { return (await this.http.get('/skywriter/usage', params)).data; }
+  async getSkywriterUsageRollup(id) { return (await this.http.get(`/skywriter/usage/${encodeURIComponent(id)}`)).data; }
   async getSkywriterQuota(id) { return (await this.http.get(`/skywriter/quotas/${encodeURIComponent(id)}`)).data; }
   async createSkywriterQuota(payload) { return (await this.http.post('/skywriter/quotas', payload)).data; }
   async updateSkywriterQuota(id, payload) { return (await this.http.patch(`/skywriter/quotas/${encodeURIComponent(id)}`, payload)).data; }

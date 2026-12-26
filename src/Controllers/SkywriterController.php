@@ -816,6 +816,21 @@ final class SkywriterController
         return Response::json(['data' => $this->skywriter->deactivateSecretRef($ctx, (string) ($params['id'] ?? ''))]);
     }
 
+    public function usage(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listUsage($ctx, $this->query($request, [
+            'search', 'q', 'projectId', 'siteId', 'resourceType', 'resourceId', 'metric', 'source',
+            'periodStart', 'periodEnd', 'from', 'to', 'limit', 'offset', 'page',
+        ]))]);
+    }
+
+    public function showUsageRollup(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showUsageRollup($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
     public function operations(Request $request): Response
     {
         $ctx = $this->auth->requireContext();

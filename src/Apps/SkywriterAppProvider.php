@@ -19,6 +19,7 @@ use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
+use TinyTickets\Dto\SkywriterUsageRollupDTO;
 use TinyTickets\Dto\SkywriterVirtualMachineDTO;
 use TinyTickets\Dto\SkywriterVmPoolDTO;
 use TinyTickets\Dto\SkywriterVmSpecDTO;
@@ -64,6 +65,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_console_sessions.json',
             'skywriter_leases.json',
             'skywriter_secret_refs.json',
+            'skywriter_usage_records.json',
+            'skywriter_usage_rollups.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -159,8 +162,11 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'secret_ref.created' => ['skywriter_secret_ref', 'secretRefId', 'secretRefName', ['provider', 'purpose', 'scope', 'active', 'rotationPolicyDays', 'expiresAt']],
             'secret_ref.updated' => ['skywriter_secret_ref', 'secretRefId', 'secretRefName', ['provider', 'purpose', 'scope', 'active', 'rotationPolicyDays', 'expiresAt']],
             'secret_ref.deactivated' => ['skywriter_secret_ref', 'secretRefId', 'secretRefName', ['provider', 'purpose', 'scope', 'active']],
+            'usage.recorded' => ['skywriter_usage', 'usageId', 'usageMetric', ['usageMetric', 'metricCount', 'recordCount', 'ingestedCount', 'duplicateCount', 'rollupCount', 'periodStart', 'periodEnd']],
+            'usage.rolled_up' => ['skywriter_usage_rollup', 'rollupId', 'usageMetric', ['usageMetric', 'metricCount', 'rollupCount', 'recordCount', 'periodStart', 'periodEnd']],
+            'quota.threshold_reached' => ['skywriter_quota', 'quotaId', 'quotaName', ['resourceType', 'limitValue', 'currentUsage', 'requested', 'projected', 'siteId', 'status']],
             'observation.recorded' => ['skywriter_observation', 'observationId', 'resourceId', ['state', 'resourceType', 'siteId', 'operationId', 'desiredGeneration', 'observedGeneration']],
-            'provider.usage_received' => ['skywriter_usage', 'receiptId', 'scope', ['recordCount', 'periodStart', 'periodEnd']],
+            'provider.usage_received' => ['skywriter_usage', 'receiptId', 'scope', ['recordCount', 'ingestedCount', 'duplicateCount', 'rollupCount', 'periodStart', 'periodEnd']],
             'provider.heartbeat' => ['skywriter_site', 'siteId', 'siteId', ['status', 'observedAt']],
         ];
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
@@ -244,7 +250,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->readOnly,
             $httpProviderFactory,
             $app->appGrants,
-            $app->approvalService
+            $app->approvalService,
+            static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null
         );
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
@@ -598,6 +605,43 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveSecretRef(SkywriterSecretRefDTO::fromArray($row));
+                },
+            ),
+            'skywriterUsageRollups' => new AppTransferSection(
+                name: 'skywriterUsageRollups',
+                phase: 'transactions',
+                fullOnly: true,
+                idPrefix: 'swroll',
+                setTenantId: true,
+                dependsOn: ['skywriterVolumes', 'skywriterSnapshots', 'skywriterQuotas', 'skywriterVirtualMachines', 'skywriterTemplates', 'skywriterIsos'],
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(
+                    static fn (SkywriterUsageRollupDTO $rollup): array => $rollup->toArray(),
+                    $app->skywriterRepo->usageRollupsForTenant($tenantId)
+                ),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['projectId'] = $this->mapId($raw['projectId'] ?? null, $ctx->maps['project'] ?? []) ?? null;
+                    $section = match ((string) ($raw['resourceType'] ?? '')) {
+                        'volume' => 'skywriterVolumes',
+                        'snapshot' => 'skywriterSnapshots',
+                        'virtual_machine' => 'skywriterVirtualMachines',
+                        'template' => 'skywriterTemplates',
+                        'iso' => 'skywriterIsos',
+                        'quota' => 'skywriterQuotas',
+                        default => '',
+                    };
+                    if ($section !== '' && is_string($raw['resourceId'] ?? null) && $raw['resourceId'] !== '') {
+                        $raw['resourceId'] = $ctx->plannedIds[$section][$raw['resourceId']] ?? '';
+                    }
+                    $sources = [];
+                    foreach ((is_array($raw['sources'] ?? null) ? $raw['sources'] : []) as $source) {
+                        if (is_string($source) && $source !== '' && !in_array($source, $sources, true)) $sources[] = $source;
+                    }
+                    $raw['sources'] = $sources;
+                    $raw['lastIngestedAt'] = '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $ctx->app->skywriterRepo->saveUsageRollup(SkywriterUsageRollupDTO::fromArray($row));
                 },
             ),
         ];

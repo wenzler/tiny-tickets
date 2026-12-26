@@ -56,6 +56,15 @@ function baseMeta() {
     skywriterSecretProviders: [{ id: 'openbao', label: 'OpenBao' }, { id: 'vault', label: 'Vault' }, { id: 'docker_secret', label: 'Docker secret' }, { id: 'kubernetes_secret', label: 'Kubernetes secret' }, { id: 'dev_file', label: 'Dev file' }],
     skywriterSecretPurposes: [{ id: 'bmc', label: 'BMC' }, { id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
     skywriterSecretScopes: [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'host', label: 'Host' }, { id: 'tenant', label: 'Tenant' }],
+    skywriterMetrics: [
+      { id: 'compute.vcpu', label: 'vCPU allocation', unit: 'vcpu_hour', billableCandidate: true },
+      { id: 'storage.block', label: 'Block storage', unit: 'gib_month', billableCandidate: true },
+      { id: 'console.session', label: 'Console session', unit: 'minute', billableCandidate: false },
+    ],
+    skywriterUsageResourceTypes: [{ id: 'tenant', label: 'Tenant' }, { id: 'project', label: 'Project' }, { id: 'site', label: 'Site' }, { id: 'volume', label: 'Volume' }],
+    skywriterUsageSources: [{ id: 'provider', label: 'Provider' }, { id: 'site', label: 'Site' }, { id: 'manual', label: 'Manual' }],
+    skywriterUsageLimits: { maxStoredRecords: 1000, maxRollups: 2000, maxRecordBytes: 4096, maxMetadataBytes: 2048, maxQuantity: 1000000000, maxPeriodDays: 366 },
+    skywriterQuotaWarningPercent: 80,
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
   };
 }
@@ -146,7 +155,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/usage', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
     assert.ok(paths.includes(expected), `module registers route ${expected}`);
   }
   assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
@@ -161,7 +170,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   const sidebar = document.createElement('nav');
   sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
   const labels = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.textContent.trim());
-  assert.deepEqual(labels, ['Overview', 'Sites', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Approvals', 'Audit log']);
+  assert.deepEqual(labels, ['Overview', 'Sites', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Usage', 'Approvals', 'Audit log']);
   assert.ok(sidebar.querySelector('[data-skywriter-nav="overview"].active'));
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="fleet"]').querySelector('.tt-tree-label').textContent.trim(), 'Fleet');
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="resources"]').querySelector('.tt-tree-label').textContent.trim(), 'Resources');
@@ -1032,4 +1041,119 @@ test('Skywriter settings secret references list metadata, redact locators and ma
   assert.match(viewerHost.textContent, /Hidden for your role/);
   assert.ok(!viewerHost.textContent.includes('skywriter/tenants/obj-v2'), 'redacted locator path is not rendered');
   assert.ok(!viewerHost.textContent.includes('access_locator'), 'redacted locator key is not rendered');
+});
+
+test('Skywriter usage page renders rollups, quotas, filters, CSV export and empty/error states', async () => {
+  const usageCalls = [];
+  let currentItems = [{
+    id: 'swroll_1', tenantId: 'ten_1', projectId: 'prj_1', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    resourceType: 'tenant', resourceTypeLabel: 'Tenant', resourceId: '', metric: 'compute.vcpu',
+    metricLabel: 'vCPU allocation', unit: 'vcpu_hour', periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2026-12-02T00:00:00.000Z',
+    quantity: 12.5, recordCount: 3, billableCandidate: true, sources: ['provider', 'site'],
+  }];
+  let totals = [{ metric: 'compute.vcpu', metricLabel: 'vCPU allocation', unit: 'vcpu_hour', quantity: 12.5, recordCount: 3, billableCandidate: true }];
+  let quotaRows = [{
+    id: 'swquo_1', name: 'Storage quota', resourceType: 'storage_gib', resourceTypeLabel: 'Volume storage (GiB)',
+    unit: 'gib_month', limitValue: 50, currentUsage: 40, remaining: 10, exceeded: false, nearLimit: true, usagePercent: 80,
+    status: 'active', statusLabel: 'Active', siteName: 'Frankfurt DC 1',
+  }];
+  let failUsage = false;
+  stubDataSource({
+    getSkywriterUsage: async (params) => {
+      usageCalls.push({ ...params });
+      if (failUsage) throw new Error('Usage service unavailable');
+      return {
+        items: currentItems, total: currentItems.length, totals, limit: 100, offset: 0, hasMore: false,
+        filters: params, billing: { mode: 'disabled', enabled: false, chargingDisabled: true, metrics: baseMeta().skywriterMetrics },
+        usageResourceTypes: baseMeta().skywriterUsageResourceTypes, usageSources: baseMeta().skywriterUsageSources,
+        permissions: { canView: true, canIngest: false },
+      };
+    },
+    listSkywriterQuotas: async () => ({ items: quotaRows, total: quotaRows.length, permissions: { canManageStorage: false } }),
+  });
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }];
+
+  let downloadedBlob = null;
+  let downloadedFilename = null;
+  const originalCreate = window.URL.createObjectURL;
+  const originalRevoke = window.URL.revokeObjectURL;
+  window.URL.createObjectURL = (blob) => { downloadedBlob = blob; return 'blob:skywriter-usage'; };
+  window.URL.revokeObjectURL = () => {};
+  const anchorClick = dom.window.HTMLAnchorElement.prototype.click;
+  dom.window.HTMLAnchorElement.prototype.click = function stubAnchorClick() { downloadedFilename = this.download; };
+
+  try {
+    await renderSkywriterPage({ path: '/skywriter/usage', query: {}, isCurrent: () => true });
+    const host = await waitFor(() => document.querySelector('[data-skywriter-usage]'));
+    assert.ok(document.querySelector('.tt-sidebar [data-skywriter-nav="usage"].active'));
+    assert.match(host.textContent, /Billing mode is disabled in stage 1/);
+    assert.match(host.textContent, /Usage rollups/);
+    const row = host.querySelector('[data-skywriter-usage-row="swroll_1"]');
+    assert.ok(row, 'usage rollup row renders');
+    assert.match(row.textContent, /vCPU allocation/);
+    assert.match(row.textContent, /12\.5/);
+    assert.match(row.textContent, /vcpu_hour/);
+    assert.match(row.textContent, /Billable candidate/);
+    assert.match(row.textContent, /provider, site/);
+    assert.match(host.querySelector('[data-skywriter-usage-total="compute.vcpu"]').textContent, /12\.5/);
+    const quotaRow = host.querySelector('[data-skywriter-usage-quota="swquo_1"]');
+    assert.ok(quotaRow, 'quota projection row renders');
+    assert.match(quotaRow.textContent, /Storage quota/);
+    assert.match(quotaRow.textContent, /80%/);
+    assert.match(quotaRow.textContent, /Near limit/);
+    assert.equal(host.querySelector('[data-skywriter-add-quota]'), null, 'usage page is read-only');
+    assert.equal(host.querySelector('[data-skywriter-edit-quota]'), null, 'usage page does not expose mutation controls');
+
+    host.querySelector('[name="metric"]').value = 'storage.block';
+    host.querySelector('[name="resourceType"]').value = 'volume';
+    host.querySelector('[name="siteId"]').value = 'sws_1';
+    host.querySelector('[name="projectId"]').value = 'prj_1';
+    host.querySelector('[name="periodStart"]').value = '2026-12-01';
+    host.querySelector('[name="periodEnd"]').value = '2026-12-31';
+    host.querySelector('[data-skywriter-usage-filters]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => usageCalls.length === 2);
+    assert.deepEqual(usageCalls[1], {
+      metric: 'storage.block', resourceType: 'volume', siteId: 'sws_1', projectId: 'prj_1',
+      periodStart: '2026-12-01', periodEnd: '2026-12-31',
+    });
+
+    document.querySelector('[data-page-actions] [data-skywriter-refresh]').click();
+    await waitFor(() => usageCalls.length === 3);
+    await waitFor(() => document.querySelector('[data-skywriter-export-usage]'));
+    document.querySelector('[data-page-actions] [data-skywriter-export-usage]').click();
+    await waitFor(() => downloadedFilename === 'skywriter-usage.csv');
+    assert.ok(downloadedBlob);
+    const downloadedText = await new Promise((resolve, reject) => {
+      const reader = new dom.window.FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Unable to read usage CSV'));
+      reader.readAsText(downloadedBlob);
+    });
+    assert.match(downloadedText, /^metric,metricLabel,resourceType/);
+    assert.match(downloadedText, /compute\.vcpu/);
+    assert.match(downloadedText, /12\.5/);
+    assert.match(downloadedText, /provider;site/);
+    assert.doesNotMatch(downloadedText, /apiToken|secret|metadata/);
+
+    // Empty state.
+    currentItems = [];
+    totals = [];
+    quotaRows = [];
+    document.querySelector('[data-page-actions] [data-skywriter-refresh]').click();
+    await waitFor(() => document.querySelector('[data-skywriter-usage]'));
+    await waitFor(() => document.querySelector('[data-skywriter-usage]').textContent.includes('No usage summaries yet'));
+    assert.equal(document.querySelector('[data-skywriter-usage-row]'), null);
+
+    // Error state.
+    failUsage = true;
+    await renderSkywriterPage({ path: '/skywriter/usage', query: {}, isCurrent: () => true });
+    const errorHost = await waitFor(() => document.querySelector('.tt-card-body'));
+    assert.match(document.body.textContent, /Usage summaries could not be loaded/);
+    assert.match(document.body.textContent, /Usage service unavailable/);
+    assert.ok(errorHost);
+  } finally {
+    window.URL.createObjectURL = originalCreate;
+    window.URL.revokeObjectURL = originalRevoke;
+    dom.window.HTMLAnchorElement.prototype.click = anchorClick;
+  }
 });

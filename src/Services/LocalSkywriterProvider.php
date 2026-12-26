@@ -66,6 +66,51 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         ];
     }
 
+    /**
+     * Deterministic stage 1 mock usage fixtures for local tests/demo. The
+     * fixture records represent provider/site rollup input and contain no
+     * host logs or secret material.
+     *
+     * @param array<string, mixed> $scope
+     * @return array<int, array<string, mixed>>
+     */
+    public function usageFixtures(array $scope = []): array
+    {
+        $tenantId = trim((string) ($scope['tenantId'] ?? ''));
+        $projectId = trim((string) ($scope['projectId'] ?? ''));
+        $siteId = trim((string) ($scope['siteId'] ?? ''));
+        $resourceType = trim((string) ($scope['resourceType'] ?? 'tenant')) ?: 'tenant';
+        $resourceId = trim((string) ($scope['resourceId'] ?? ''));
+        $periodStart = trim((string) ($scope['periodStart'] ?? '2026-12-01T00:00:00Z'));
+        $periodEnd = trim((string) ($scope['periodEnd'] ?? '2026-12-02T00:00:00Z'));
+        $prefix = trim((string) ($scope['idempotencyPrefix'] ?? 'local-fixture'));
+        $metrics = [
+            ['compute.vcpu', 'vcpu_hour', 12.5],
+            ['storage.block', 'gib_month', 100.0],
+            ['network.egress', 'gib', 2.5],
+            ['console.session', 'minute', 30.0],
+        ];
+        $rows = [];
+        foreach ($metrics as [$metric, $unit, $quantity]) {
+            $rows[] = [
+                'tenantId' => $tenantId,
+                'projectId' => $projectId,
+                'siteId' => $siteId,
+                'resourceType' => $resourceType,
+                'resourceId' => $resourceId,
+                'metric' => $metric,
+                'quantity' => $quantity,
+                'unit' => $unit,
+                'periodStart' => $periodStart,
+                'periodEnd' => $periodEnd,
+                'source' => 'site',
+                'idempotencyKey' => $prefix . '-' . str_replace('.', '-', $metric),
+                'metadata' => ['fixture' => 'local-mock'],
+            ];
+        }
+        return $rows;
+    }
+
     public function syncDesired(array $snapshot): array
     {
         $siteId = trim((string) ($snapshot['siteId'] ?? ($snapshot['site']['id'] ?? '')));

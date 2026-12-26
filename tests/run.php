@@ -26855,13 +26855,13 @@ test('Skywriter provider callbacks authenticate actorless scoped tokens, enforce
     // Usage and heartbeat callbacks are bounded/idempotent and audited.
     [$status, $usage] = $call('/api/skywriter/provider/usage', $token, [
         'periodStart' => '2026-12-01T00:00:00Z', 'periodEnd' => '2026-12-02T00:00:00Z',
-        'records' => [['metric' => 'compute.vcpu', 'unit' => 'vcpu_hour', 'quantity' => 2.5, 'secretToken' => 'usage-secret-' . $tag]],
+        'records' => [['metric' => 'compute.vcpu', 'unit' => 'vcpu_hour', 'quantity' => 2.5, 'idempotencyKey' => 'usage-record-' . $tag, 'secretToken' => 'usage-secret-' . $tag]],
     ], ['x-idempotency-key' => 'usage-' . $tag]);
     same(200, $status, 'usage callback accepted: ' . json_encode($usage));
     same(1, $usage['data']['recordCount'] ?? null);
     [$status, $usageReplay] = $call('/api/skywriter/provider/usage', $token, [
         'periodStart' => '2026-12-01T00:00:00Z', 'periodEnd' => '2026-12-02T00:00:00Z',
-        'records' => [['metric' => 'compute.vcpu', 'unit' => 'vcpu_hour', 'quantity' => 2.5, 'secretToken' => 'usage-secret-' . $tag]],
+        'records' => [['metric' => 'compute.vcpu', 'unit' => 'vcpu_hour', 'quantity' => 2.5, 'idempotencyKey' => 'usage-record-' . $tag, 'secretToken' => 'usage-secret-' . $tag]],
     ], ['x-idempotency-key' => 'usage-' . $tag]);
     same(true, $usageReplay['data']['idempotentReplay'] ?? null, 'usage callback replay is idempotent');
     [$status, $tooMany] = $call('/api/skywriter/provider/usage', $token, ['records' => array_fill(0, 201, ['metric' => 'compute.vcpu'])], ['x-idempotency-key' => 'usage-many-' . $tag]);
@@ -28628,6 +28628,322 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
     ok($app->skywriterRepo->findHost($hostId) !== null, 'platform host survives secret-ref tenant deletion');
     $app->skywriterRepo->deleteHost($hostId);
     $app->skywriterRepo->deleteSite($siteId);
+});
+
+
+echo "\nSkywriter usage metering, rollups, quotas and billing contracts\n";
+
+test('Skywriter local mock usage fixtures validate and remain idempotent', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Local Usage ' . $tag, 'slug' => 'skywriter-local-usage-' . $tag,
+        'supportEmail' => 'sky.usage.local.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $local = new \TinyTickets\Services\LocalSkywriterProvider();
+    $fixtures = $local->usageFixtures([
+        'tenantId' => $tenant->id, 'periodStart' => '2026-12-01T00:00:00Z', 'periodEnd' => '2026-12-02T00:00:00Z',
+        'idempotencyPrefix' => 'local-fixture-' . $tag,
+    ]);
+    same(4, count($fixtures), 'local mock provider exposes four deterministic usage fixtures');
+    $first = $app->skywriterService->ingestUsageRecords($ctx, $fixtures);
+    same(4, $first['ingestedCount'] ?? null);
+    same(0, $first['duplicateCount'] ?? null);
+    same(4, $first['rollupCount'] ?? null);
+    $replay = $app->skywriterService->ingestUsageRecords($ctx, $fixtures);
+    same(0, $replay['ingestedCount'] ?? null);
+    same(4, $replay['duplicateCount'] ?? null);
+    $list = $app->skywriterService->listUsage($ctx, []);
+    same(4, $list['total'] ?? null);
+    $byMetric = [];
+    foreach ($list['items'] as $item) $byMetric[$item['metric']] = $item;
+    same(false, $byMetric['console.session']['billableCandidate'] ?? null, 'console.session is not a billable candidate');
+    same(true, $byMetric['compute.vcpu']['billableCandidate'] ?? null, 'compute.vcpu is a billable candidate');
+    same(true, $byMetric['storage.block']['billableCandidate'] ?? null, 'storage.block is a billable candidate');
+    same(false, $list['billing']['enabled'] ?? null, 'billing stays disabled in stage 1');
+    same('disabled', $list['billing']['mode'] ?? null);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Skywriter usage ingestion validates records, dedupes, rolls up, summarizes, audits and transfers cleanly', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Usage ' . $tag, 'slug' => 'skywriter-usage-' . $tag,
+        'supportEmail' => 'sky.usage.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
+    $app->workspacePlugins->setEnabled($ctx, 'work_plaza', true);
+    ok($app->authorizationPolicies->hasObjectType('skywriter_usage'), 'usage policy object type registered');
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['usage.recorded', 'usage.rolled_up', 'quota.threshold_reached'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), 'usage event declared: ' . $eventType);
+    }
+    $options = $app->skywriterService->metadataOptions($ctx);
+    ok(isset($options['usageResourceTypes'], $options['usageSources'], $options['usageLimits'], $options['quotaWarningPercent']));
+    ok(in_array('provider', array_column($options['usageSources'], 'id'), true) && in_array('site', array_column($options['usageSources'], 'id'), true));
+    ok(in_array('tenant', array_column($options['usageResourceTypes'], 'id'), true) && in_array('virtual_machine', array_column($options['usageResourceTypes'], 'id'), true));
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Usage Site ' . $tag]);
+    $siteId = (string) $site['id'];
+    $project = $app->projectService->create($ctx, [
+        'key' => 'U' . strtoupper($tag), 'name' => 'Usage Project ' . $tag,
+        'description' => 'Usage metering project.', 'type' => 'scrum', 'status' => 'active',
+    ]);
+    $projectId = (string) $project->id;
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Usage Viewer ' . $tag, 'email' => 'usage.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Usage Operator ' . $tag, 'email' => 'usage.operator.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+
+    $usageRecord = static function (string $metric, float $quantity, string $unit, string $key, array $overrides = []) use ($projectId, $siteId): array {
+        return array_merge([
+            'projectId' => $projectId,
+            'siteId' => $siteId,
+            'resourceType' => 'tenant',
+            'resourceId' => '',
+            'metric' => $metric,
+            'quantity' => $quantity,
+            'unit' => $unit,
+            'periodStart' => '2026-12-01T00:00:00Z',
+            'periodEnd' => '2026-12-02T00:00:00Z',
+            'source' => 'provider',
+            'idempotencyKey' => $key,
+            'metadata' => ['region' => 'eu-central'],
+        ], $overrides);
+    };
+    $records = [
+        $usageRecord('compute.vcpu', 2.5, 'vcpu_hour', 'use-a-' . $tag, ['metadata' => ['region' => 'eu-central', 'apiToken' => 'usage-secret-' . $tag, 'logs' => 'raw-host-log-' . $tag]]),
+        $usageRecord('compute.vcpu', 4.0, 'vcpu_hour', 'use-b-' . $tag, ['source' => 'site', 'metadata' => []]),
+        $usageRecord('storage.block', 100.0, 'gib_month', 'use-c-' . $tag, ['resourceType' => 'project', 'resourceId' => $projectId]),
+        $usageRecord('console.session', 30.0, 'minute', 'use-d-' . $tag, ['resourceType' => 'project', 'resourceId' => $projectId]),
+        $usageRecord('network.egress', 2.5, 'gib', 'use-e-' . $tag, [
+            'resourceType' => 'site', 'resourceId' => $siteId, 'source' => 'site',
+            'periodStart' => '2026-12-02T00:00:00Z', 'periodEnd' => '2026-12-03T00:00:00Z',
+        ]),
+    ];
+    $ingested = $app->skywriterService->ingestUsageRecords($operatorCtx, $records);
+    same(true, $ingested['accepted'] ?? null);
+    same(5, $ingested['recordCount'] ?? null);
+    same(5, $ingested['ingestedCount'] ?? null);
+    same(0, $ingested['duplicateCount'] ?? null);
+    same(4, $ingested['rollupCount'] ?? null);
+    $duplicate = $app->skywriterService->ingestUsageRecords($operatorCtx, $records);
+    same(0, $duplicate['ingestedCount'] ?? null, 'duplicate record idempotency keys do not re-ingest');
+    same(5, $duplicate['duplicateCount'] ?? null);
+    same(0, $duplicate['rollupCount'] ?? null);
+    $extra = $app->skywriterService->ingestUsageRecords($operatorCtx, [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'use-f-' . $tag)]);
+    same(1, $extra['ingestedCount'] ?? null);
+    expectHttp(fn () => $app->skywriterService->ingestUsageRecords($viewerCtx, [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'viewer-' . $tag)]), 403, 'forbidden');
+
+    // Validation boundaries: metric/unit/quantity/period/source/resource/scope/metadata/secret content.
+    $badInputs = [
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-metric-' . $tag, ['metric' => 'unknown.metric']), 'unknown metric'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-unit-' . $tag, ['unit' => 'gib']), 'mismatched unit'],
+        [$usageRecord('compute.vcpu', -1.0, 'vcpu_hour', 'bad-qty-' . $tag), 'negative quantity'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-qty2-' . $tag, ['quantity' => 'not-a-number']), 'non-numeric quantity'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-period-' . $tag, ['periodStart' => 'not-a-date']), 'invalid period'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-order-' . $tag, ['periodStart' => '2026-12-02T00:00:00Z', 'periodEnd' => '2026-12-01T00:00:00Z']), 'reversed period'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-long-' . $tag, ['periodStart' => '2019-01-01T00:00:00Z', 'periodEnd' => '2026-12-01T00:00:00Z']), 'oversized period'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-source-' . $tag, ['source' => 'ftp']), 'invalid source'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-rtype-' . $tag, ['resourceType' => 'unknown']), 'invalid resource type'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-tenant-' . $tag, ['tenantId' => 'ten_other']), 'cross-tenant record'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-site-' . $tag, ['siteId' => 'sws_missing']), 'unknown site'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-project-' . $tag, ['projectId' => 'prj_missing']), 'unknown project'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-resource-' . $tag, ['resourceType' => 'volume', 'resourceId' => 'swvol_missing']), 'unknown resource in tenant'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-key-' . $tag, ['idempotencyKey' => '']), 'missing idempotency key'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-meta-' . $tag, ['metadata' => ['not-an-object']]), 'metadata list'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-meta-size-' . $tag, ['metadata' => ['a' => str_repeat('x', 500), 'b' => str_repeat('y', 500), 'c' => str_repeat('z', 500), 'd' => str_repeat('w', 500), 'e' => str_repeat('v', 500), 'f' => str_repeat('u', 500)]]), 'metadata size'],
+        [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'bad-pem-' . $tag, ['metadata' => ['note' => "-----BEGIN PRIVATE KEY-----\nMIIE"]]) , 'private key material'],
+    ];
+    foreach ($badInputs as [$input, $label]) {
+        $err = expectHttp(fn () => $app->skywriterService->ingestUsageRecords($operatorCtx, [$input]), 422, 'validation_failed');
+        ok(isset($err->details['fields']['records']), 'usage validation rejects ' . $label);
+    }
+    $tooMany = expectHttp(fn () => $app->skywriterService->ingestUsageRecords($operatorCtx, array_fill(0, 201, $usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'many-' . $tag))), 422, 'validation_failed');
+    ok(isset($tooMany->details['fields']['records']), 'usage callback record bound enforced');
+
+    // Actorless provider callback ingests, strips secret/log fields and dedupes record keys across receipts.
+    $createdCredential = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Usage worker ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.usage'],
+    ]);
+    $issuedToken = $app->appTokens->issueClientCredentials([
+        'clientId' => (string) $createdCredential['clientId'],
+        'clientSecret' => (string) $createdCredential['clientSecret'],
+    ]);
+    $token = (string) $issuedToken['token'];
+    $call = function (string $path, string $bearer, array $body, array $headers = []) use ($app): array {
+        $_SESSION = [];
+        $h = $headers + ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json'];
+        $request = new \TinyTickets\Core\Request('POST', $path, [], $h, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+    $callbackRecords = [
+        $usageRecord('console.session', 15.0, 'minute', 'cb-a-' . $tag, [
+            'resourceType' => 'project', 'resourceId' => $projectId,
+            'metadata' => ['region' => 'eu', 'apiToken' => 'cb-secret-' . $tag, 'logs' => 'raw-log-' . $tag],
+            'secretToken' => 'cb-secret2-' . $tag,
+        ]),
+        $usageRecord('storage.block', 50.0, 'gib_month', 'cb-b-' . $tag, ['resourceType' => 'project', 'resourceId' => $projectId]),
+    ];
+    [$status, $callback] = $call('/api/skywriter/provider/usage', $token, ['records' => $callbackRecords], ['x-idempotency-key' => 'usage-cb-' . $tag]);
+    same(200, $status, 'usage callback accepted: ' . json_encode($callback));
+    same(2, $callback['data']['ingestedCount'] ?? null);
+    same(0, $callback['data']['duplicateCount'] ?? null);
+    same(2, $callback['data']['rollupCount'] ?? null);
+    [$status, $replay] = $call('/api/skywriter/provider/usage', $token, ['records' => $callbackRecords], ['x-idempotency-key' => 'usage-cb-' . $tag]);
+    same(200, $status);
+    same(true, $replay['data']['idempotentReplay'] ?? null, 'usage callback receipt replay is idempotent');
+    [$status, $deduped] = $call('/api/skywriter/provider/usage', $token, ['records' => $callbackRecords], ['x-idempotency-key' => 'usage-cb2-' . $tag]);
+    same(200, $status);
+    same(0, $deduped['data']['ingestedCount'] ?? null, 'record idempotency dedupe applies across callback receipts');
+    same(2, $deduped['data']['duplicateCount'] ?? null);
+
+    // Raw documents are bounded, normalized and free of secret/raw-log content.
+    $tenantDir = $app->store->tenantDirectory($tenant->id);
+    $recordsRaw = (string) file_get_contents($tenantDir . '/apps/skywriter/skywriter_usage_records.json');
+    $rollupsRaw = (string) file_get_contents($tenantDir . '/apps/skywriter/skywriter_usage_rollups.json');
+    ok(str_contains($recordsRaw, 'compute.vcpu') && str_contains($recordsRaw, '"quantity": 2.5'), 'usage records document stores normalized records');
+    ok(str_contains($rollupsRaw, '"recordCount": 3') && str_contains($rollupsRaw, '"quantity": 7.5'), 'usage rollups document aggregates quantities/record counts');
+    foreach (['usage-secret-' . $tag, 'cb-secret-' . $tag, 'cb-secret2-' . $tag, 'raw-host-log-' . $tag, 'raw-log-' . $tag, 'apiToken', 'secretToken'] as $needle) {
+        ok(!str_contains($recordsRaw, $needle), 'usage records exclude sensitive/log content: ' . $needle);
+        ok(!str_contains($rollupsRaw, $needle), 'usage rollups exclude sensitive/log content: ' . $needle);
+    }
+
+    // Read-only summary queries, filters, totals, pagination and validation.
+    $allUsage = $app->skywriterService->listUsage($ctx, ['projectId' => $projectId]);
+    same(4, $allUsage['total'] ?? null, 'four rolled-up summaries for the project');
+    same('disabled', $allUsage['billing']['mode'] ?? null);
+    same(false, $allUsage['billing']['enabled'] ?? null);
+    $vcpuUsage = $app->skywriterService->listUsage($ctx, ['projectId' => $projectId, 'metric' => 'compute.vcpu']);
+    same(1, $vcpuUsage['total'] ?? null);
+    $vcpuRow = $vcpuUsage['items'][0] ?? [];
+    same(7.5, $vcpuRow['quantity'] ?? null);
+    same(3, $vcpuRow['recordCount'] ?? null);
+    same(true, $vcpuRow['billableCandidate'] ?? null);
+    same('vCPU allocation', $vcpuRow['metricLabel'] ?? null);
+    ok(in_array('provider', $vcpuRow['sources'] ?? [], true) && in_array('site', $vcpuRow['sources'] ?? [], true));
+    same(7.5, $vcpuUsage['totals'][0]['quantity'] ?? null, 'usage totals aggregate filtered summaries');
+    same(2, $app->skywriterService->listUsage($ctx, ['projectId' => $projectId, 'resourceType' => 'project'])['total'] ?? null);
+    same(2, $app->skywriterService->listUsage($ctx, ['projectId' => $projectId, 'resourceId' => $projectId])['total'] ?? null);
+    same(1, $app->skywriterService->listUsage($ctx, ['projectId' => $projectId, 'search' => 'block storage'])['total'] ?? null);
+    $periodUsage = $app->skywriterService->listUsage($ctx, ['projectId' => $projectId, 'periodStart' => '2026-12-02', 'periodEnd' => '2026-12-02']);
+    same(1, $periodUsage['total'] ?? null, 'period filter matches overlapping rollup only');
+    same('network.egress', $periodUsage['items'][0]['metric'] ?? null);
+    $pageOne = $app->skywriterService->listUsage($ctx, ['projectId' => $projectId, 'limit' => 2, 'offset' => 0]);
+    same(4, $pageOne['total'] ?? null);
+    same(2, count($pageOne['items'] ?? []));
+    same(true, $pageOne['hasMore'] ?? null);
+    $pageTwo = $app->skywriterService->listUsage($ctx, ['projectId' => $projectId, 'limit' => 2, 'offset' => 2]);
+    same(2, count($pageTwo['items'] ?? []));
+    same(false, $pageTwo['hasMore'] ?? null);
+    $viewerUsage = $app->skywriterService->listUsage($viewerCtx, ['projectId' => $projectId]);
+    same(4, $viewerUsage['total'] ?? null, 'tenant viewer can read usage summaries');
+    ok(!str_contains((string) json_encode($viewerUsage), 'usage-secret-' . $tag) && !str_contains((string) json_encode($viewerUsage), 'cb-secret-' . $tag), 'usage summary never exposes secrets');
+    foreach ([
+        [['metric' => 'bad.metric'], 'metric'],
+        [['resourceType' => 'bad_type'], 'resourceType'],
+        [['source' => 'ftp'], 'source'],
+        [['periodStart' => 'not-a-date'], 'periodStart'],
+        [['periodStart' => '2026-12-02', 'periodEnd' => '2026-12-01'], 'periodEnd'],
+    ] as [$filters, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->listUsage($ctx, $filters), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'usage filter validation reports ' . $field);
+    }
+    $shown = $app->skywriterService->showUsageRollup($ctx, (string) $vcpuRow['id']);
+    same((string) $vcpuRow['id'], $shown['id'] ?? null);
+    expectHttp(fn () => $app->skywriterService->showUsageRollup($ctx, 'swroll_missing'), 404, 'not_found');
+
+    // Quota projections and threshold events.
+    $quota = $app->skywriterService->createQuota($ctx, [
+        'name' => 'Usage Quota ' . $tag, 'resourceType' => 'vcpu', 'limitValue' => 4, 'siteId' => $siteId,
+    ]);
+    $quotaId = (string) $quota['id'];
+    ok(array_key_exists('usagePercent', $quota) && array_key_exists('nearLimit', $quota) && array_key_exists('currentUsage', $quota) && array_key_exists('remaining', $quota), 'quota view exposes current-vs-limit projections');
+    $deniedEvaluation = $app->skywriterService->evaluateQuota($ctx, $quotaId, ['amount' => 5]);
+    same(false, $deniedEvaluation['admitted'] ?? null);
+    $quotaList = $app->skywriterService->listQuotas($viewerCtx, []);
+    same(1, $quotaList['total'] ?? null);
+
+    // Audit/event projections are safe; no locators/secrets/raw logs.
+    $audit = $app->skywriterService->auditLog($ctx, []);
+    $actions = array_column($audit['items'], 'action');
+    foreach (['usage.recorded', 'usage.rolled_up', 'quota.threshold_reached', 'provider.usage_received'] as $action) {
+        ok(in_array($action, $actions, true), 'usage/quota audit event recorded: ' . $action);
+    }
+    $auditJson = (string) json_encode($audit['items']);
+    foreach (['usage-secret-' . $tag, 'cb-secret-' . $tag, 'cb-secret2-' . $tag, 'raw-host-log-' . $tag, 'raw-log-' . $tag, 'secretToken'] as $needle) {
+        ok(!str_contains($auditJson, $needle), 'usage audit excludes sensitive/log content: ' . $needle);
+    }
+
+    // Tenant isolation: second tenant usage and cross-tenant ids stay isolated.
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Usage B ' . $tag, 'slug' => 'skywriter-usage-b-' . $tag,
+        'supportEmail' => 'sky.usage.b.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+    $ingestB = $app->skywriterService->ingestUsageRecords($ctxB, [[
+        'resourceType' => 'tenant', 'resourceId' => '', 'metric' => 'storage.object', 'quantity' => 3.0,
+        'unit' => 'gib_month', 'periodStart' => '2026-12-01T00:00:00Z', 'periodEnd' => '2026-12-02T00:00:00Z',
+        'source' => 'provider', 'idempotencyKey' => 'tenant-b-' . $tag,
+    ]]);
+    same(1, $ingestB['ingestedCount'] ?? null);
+    same(1, $app->skywriterService->listUsage($ctxB, [])['total'] ?? null);
+    ok($app->skywriterService->listUsage($ctx, [])['total'] === 4, 'tenant A usage list does not include tenant B rollups');
+    $crossTenant = expectHttp(fn () => $app->skywriterService->ingestUsageRecords($ctxB, [$usageRecord('compute.vcpu', 1.0, 'vcpu_hour', 'cross-' . $tag, ['resourceType' => 'tenant', 'resourceId' => $tenant->id])]), 422, 'validation_failed');
+    ok(isset($crossTenant->details['fields']['records']), 'cross-tenant resource id is rejected');
+
+    // Tenant export/clone preserves bounded rollups without secrets; deletion purges records and rollups.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(array_key_exists('skywriterUsageRollups', $bundle['sections']), 'usage rollups section exported');
+    same(4, count($bundle['sections']['skywriterUsageRollups']), 'tenant export includes all bounded usage rollups');
+    ok(!str_contains((string) json_encode($bundle['sections']), 'usage-secret-' . $tag) && !str_contains((string) json_encode($bundle['sections']), 'cb-secret-' . $tag), 'usage export has no secret/raw-log content');
+    $sourceRollupIds = array_map(static fn (\TinyTickets\Dto\SkywriterUsageRollupDTO $row): string => $row->id, $app->skywriterRepo->usageRollupsForTenant($tenant->id));
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Usage Clone ' . $tag, 'slug' => 'skywriter-usage-clone-' . $tag]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    $clonedRollups = $app->skywriterRepo->usageRollupsForTenant($cloneId);
+    same(4, count($clonedRollups));
+    foreach ($clonedRollups as $clonedRollup) {
+        ok(!in_array($clonedRollup->id, $sourceRollupIds, true), 'cloned usage rollup id remapped');
+        ok($clonedRollup->projectId !== $projectId, 'cloned usage rollup project reference remapped or cleared');
+    }
+
+    // Read-only deployment can read usage summaries but rejects ingestion.
+    $roTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Usage RO ' . $tag, 'slug' => 'skywriter-usage-ro-' . $tag,
+        'supportEmail' => 'sky.usage.ro.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $roEnableCtx = $app->auth->contextForUser($adminCtx->user, $roTenant->id);
+    $app->workspacePlugins->setEnabled($roEnableCtx, 'skywriter', true);
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $roTenant->id);
+    ok(isset($roApp->skywriterService->listUsage($roCtx)['items']), 'read-only deployment can read usage summaries');
+    expectHttp(fn () => $roApp->skywriterService->ingestUsageRecords($roCtx, []), 403, 'read_only');
+    $app->tenantService->delete($adminCtx, $roTenant->id, ['confirmSlug' => $roTenant->slug]);
+
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => 'skywriter-usage-clone-' . $tag]);
+    same([], $app->skywriterRepo->usageRollupsForTenant($cloneId));
+    same([], $app->skywriterRepo->usageRecordsForTenant($cloneId));
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->usageRollupsForTenant($tenant->id));
+    same([], $app->skywriterRepo->usageRecordsForTenant($tenant->id));
 });
 
 echo "\n----------------------------------------\n";

@@ -803,7 +803,10 @@
         "lease.expired",
         "secret_ref.created",
         "secret_ref.updated",
-        "secret_ref.deactivated"
+        "secret_ref.deactivated",
+        "usage.recorded",
+        "usage.rolled_up",
+        "quota.threshold_reached"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

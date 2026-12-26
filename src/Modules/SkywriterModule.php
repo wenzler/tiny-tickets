@@ -159,6 +159,8 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->get('/api/skywriter/secret-refs/{id}', fn (Request $r, array $p) => $controller->showSecretRef($r, $p));
         $router->patch('/api/skywriter/secret-refs/{id}', fn (Request $r, array $p) => $controller->updateSecretRef($r, $p));
         $router->delete('/api/skywriter/secret-refs/{id}', fn (Request $r, array $p) => $controller->deactivateSecretRef($r, $p));
+        $router->get('/api/skywriter/usage', fn (Request $r, array $p = []) => $controller->usage($r));
+        $router->get('/api/skywriter/usage/{id}', fn (Request $r, array $p) => $controller->showUsageRollup($r, $p));
         $router->get('/api/skywriter/operations', fn (Request $r, array $p = []) => $controller->operations($r));
         $router->post('/api/skywriter/operations', fn (Request $r, array $p = []) => $controller->createOperation($r));
         $router->get('/api/skywriter/operations/{id}', fn (Request $r, array $p) => $controller->showOperation($r, $p));
@@ -229,6 +231,12 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterSecretProviders'] = $meta['skywriter']['secretProviders'] ?? [];
         $meta['skywriterSecretPurposes'] = $meta['skywriter']['secretPurposes'] ?? [];
         $meta['skywriterSecretScopes'] = $meta['skywriter']['secretScopes'] ?? [];
+        $meta['skywriterMetrics'] = $meta['skywriter']['metrics'] ?? [];
+        $meta['skywriterUsageResourceTypes'] = $meta['skywriter']['usageResourceTypes'] ?? [];
+        $meta['skywriterUsageSources'] = $meta['skywriter']['usageSources'] ?? [];
+        $meta['skywriterUsageLimits'] = $meta['skywriter']['usageLimits'] ?? [];
+        $meta['skywriterQuotaWarningPercent'] = $meta['skywriter']['quotaWarningPercent'] ?? 80;
+        $meta['skywriterBillingModes'] = $meta['skywriter']['billingModes'] ?? [];
         return $meta;
     }
 

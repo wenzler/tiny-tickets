@@ -30,6 +30,8 @@ use TinyTickets\Dto\SkywriterStorageClusterDTO;
 use TinyTickets\Dto\SkywriterStoragePoolDTO;
 use TinyTickets\Dto\SkywriterSubnetDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
+use TinyTickets\Dto\SkywriterUsageRecordDTO;
+use TinyTickets\Dto\SkywriterUsageRollupDTO;
 use TinyTickets\Dto\SkywriterVirtualMachineDTO;
 use TinyTickets\Dto\SkywriterVmPoolDTO;
 use TinyTickets\Dto\SkywriterVmSpecDTO;
@@ -61,6 +63,7 @@ final class SkywriterService
         private readonly ?\Closure $httpProviderFactory = null,
         private readonly ?AppGrantService $grants = null,
         private readonly ?ApprovalService $approvals = null,
+        private readonly ?\Closure $projectExists = null,
     ) {
     }
 
@@ -205,6 +208,10 @@ final class SkywriterService
             'secretRefLimits' => $this->config()['secretRefLimits'] ?? [],
             'vmStates' => $this->config()['vmStates'] ?? [],
             'metrics' => $this->config()['metrics'] ?? [],
+            'usageResourceTypes' => $this->config()['usageResourceTypes'] ?? [],
+            'usageSources' => $this->config()['usageSources'] ?? [],
+            'usageLimits' => $this->config()['usageLimits'] ?? [],
+            'quotaWarningPercent' => $this->config()['quotaWarningPercent'] ?? 80,
             'billingModes' => $this->config()['billingModes'] ?? [],
             'sites' => [],
             'clusters' => [],
@@ -381,6 +388,7 @@ final class SkywriterService
                 'isos' => count($this->repo->isosForTenant($tenantId)),
                 'consoleSessions' => count($this->repo->consoleSessionsForTenant($tenantId)),
                 'secretRefs' => count(array_filter($this->repo->secretRefsForTenant($tenantId), fn (SkywriterSecretRefDTO $row): bool => $this->isPlatformSecretAdmin($ctx) || $row->scope === 'tenant')),
+                'usageRollups' => count($this->repo->usageRollupsForTenant($tenantId)),
                 'operations' => count($operations),
                 'activeOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => in_array($op->status, ['queued', 'running'], true))),
                 'failedOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => $op->status === 'failed')),
@@ -3186,6 +3194,14 @@ final class SkywriterService
         ], false);
         $result = is_array($operation['result'] ?? null) ? $operation['result'] : [];
         if (array_key_exists('admitted', $result)) $admitted = (bool) $result['admitted'];
+        if (!$admitted) {
+            $this->publish($ctx, 'quota.threshold_reached', [
+                'quotaId' => $quota->id, 'quotaName' => $quota->name,
+                'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue,
+                'currentUsage' => $current, 'requested' => $requested, 'projected' => $projected,
+                'siteId' => $quota->siteId ?? '', 'status' => 'exceeded',
+            ], 'quota-threshold-' . $quota->id . '-' . $current . '-' . $requested);
+        }
         $fresh = $this->repo->findQuota($ctx->tenant->id, $quota->id) ?? $quota;
         return [
             'quota' => $this->quotaView($ctx, $fresh),
@@ -4677,6 +4693,294 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
+    public function listUsage(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadUsage($ctx);
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $projectId = trim((string) ($filters['projectId'] ?? ''));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $resourceType = strtolower(trim((string) ($filters['resourceType'] ?? '')));
+        $resourceId = trim((string) ($filters['resourceId'] ?? ''));
+        $metric = strtolower(trim((string) ($filters['metric'] ?? '')));
+        $source = strtolower(trim((string) ($filters['source'] ?? '')));
+        $periodStartRaw = trim((string) ($filters['periodStart'] ?? $filters['from'] ?? ''));
+        $periodEndRaw = trim((string) ($filters['periodEnd'] ?? $filters['to'] ?? ''));
+        $errors = [];
+        if ($resourceType !== '' && !in_array($resourceType, $this->usageResourceTypeIds(), true)) {
+            $errors['resourceType'] = 'Select a valid Skywriter usage resource type.';
+        }
+        if ($metric !== '' && !in_array($metric, $this->usageMetricIds(), true)) {
+            $errors['metric'] = 'Select a valid Skywriter usage metric.';
+        }
+        if ($source !== '' && !in_array($source, $this->usageSourceIds(), true)) {
+            $errors['source'] = 'Select a valid Skywriter usage source.';
+        }
+        $periodStart = $periodStartRaw !== '' ? $this->normalizeUsagePeriodValue($periodStartRaw, false) : '';
+        $periodEnd = $periodEndRaw !== '' ? $this->normalizeUsagePeriodValue($periodEndRaw, true) : '';
+        if ($periodStartRaw !== '' && $periodStart === null) $errors['periodStart'] = 'Enter a valid ISO usage period start.';
+        if ($periodEndRaw !== '' && $periodEnd === null) $errors['periodEnd'] = 'Enter a valid ISO usage period end.';
+        if ($periodStart !== null && $periodEnd !== null && $periodStart !== '' && $periodEnd !== '' && strtotime($periodEnd) < strtotime($periodStart)) {
+            $errors['periodEnd'] = 'Period end must be on or after period start.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $limit = max(1, min(500, (int) ($filters['limit'] ?? 100)));
+        if (isset($filters['page']) && !isset($filters['offset'])) {
+            $offset = (max(1, (int) $filters['page']) - 1) * $limit;
+        } else {
+            $offset = max(0, min(100000, (int) ($filters['offset'] ?? 0)));
+        }
+        $matched = [];
+        foreach ($this->repo->usageRollupsForTenant($ctx->tenant->id) as $rollup) {
+            if ($projectId !== '' && (string) ($rollup->projectId ?? '') !== $projectId) continue;
+            if ($siteId !== '' && (string) ($rollup->siteId ?? '') !== $siteId) continue;
+            if ($resourceType !== '' && $rollup->resourceType !== $resourceType) continue;
+            if ($resourceId !== '' && $rollup->resourceId !== $resourceId) continue;
+            if ($metric !== '' && $rollup->metric !== $metric) continue;
+            if ($source !== '' && !in_array($source, $rollup->sources, true)) continue;
+            if (is_string($periodStart) && $periodStart !== '' && $rollup->periodEnd <= $periodStart) continue;
+            if (is_string($periodEnd) && $periodEnd !== '' && $rollup->periodStart >= $periodEnd) continue;
+            if ($search !== '') {
+                $metricLabel = (string) ($this->usageMetricMeta($rollup->metric)['label'] ?? '');
+                $haystack = strtolower(implode(' ', [
+                    $rollup->metric, $metricLabel, $rollup->resourceType, $rollup->resourceId,
+                    $rollup->projectId ?? '', $rollup->siteId ?? '', $rollup->unit, implode(',', $rollup->sources),
+                ]));
+                if (!str_contains($haystack, $search)) continue;
+            }
+            $matched[] = $rollup;
+        }
+        $totals = [];
+        foreach ($matched as $rollup) {
+            $key = $rollup->metric . '|' . $rollup->unit;
+            if (!isset($totals[$key])) {
+                $totals[$key] = [
+                    'metric' => $rollup->metric,
+                    'metricLabel' => (string) ($this->usageMetricMeta($rollup->metric)['label'] ?? $rollup->metric),
+                    'unit' => $rollup->unit,
+                    'quantity' => 0.0,
+                    'recordCount' => 0,
+                    'billableCandidate' => $rollup->billableCandidate,
+                ];
+            }
+            $totals[$key]['quantity'] += $rollup->quantity;
+            $totals[$key]['recordCount'] += $rollup->recordCount;
+            $totals[$key]['billableCandidate'] = $totals[$key]['billableCandidate'] || $rollup->billableCandidate;
+        }
+        $total = count($matched);
+        $items = array_map(
+            fn (SkywriterUsageRollupDTO $rollup): array => $this->usageRollupView($ctx, $rollup),
+            array_slice($matched, $offset, $limit)
+        );
+        $totalsRows = array_values(array_map(static function (array $row): array {
+            $row['quantity'] = round($row['quantity'], 6);
+            return $row;
+        }, $totals));
+        usort($totalsRows, static fn (array $a, array $b): int => strcmp((string) $a['metric'], (string) $b['metric']));
+        $settings = $this->appSettings->read($ctx->tenant->id, self::SETTINGS_ID);
+        $billingMode = (string) ($settings['billingMode'] ?? $this->config()['defaultBillingMode'] ?? 'disabled');
+        return [
+            'items' => $items,
+            'total' => $total,
+            'limit' => $limit,
+            'offset' => $offset,
+            'hasMore' => ($offset + $limit) < $total,
+            'totals' => $totalsRows,
+            'filters' => [
+                'search' => $search, 'projectId' => $projectId, 'siteId' => $siteId,
+                'resourceType' => $resourceType, 'resourceId' => $resourceId, 'metric' => $metric,
+                'source' => $source, 'periodStart' => $periodStartRaw, 'periodEnd' => $periodEndRaw,
+                'limit' => $limit, 'offset' => $offset,
+            ],
+            'billing' => [
+                'mode' => $billingMode,
+                'enabled' => false,
+                'chargingDisabled' => true,
+                'metrics' => $this->config()['metrics'] ?? [],
+            ],
+            'usageSources' => $this->config()['usageSources'] ?? [],
+            'usageResourceTypes' => $this->config()['usageResourceTypes'] ?? [],
+            'permissions' => [
+                'canView' => true,
+                'canIngest' => $this->authorization->can($ctx, 'skywriter_usage', 'ingest', ['id' => 'usage', 'tenantId' => $ctx->tenant->id]),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showUsageRollup(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadUsage($ctx);
+        $rollup = $this->repo->findUsageRollup($ctx->tenant->id, trim($id));
+        if ($rollup === null) {
+            throw HttpException::notFound('Skywriter usage summary not found.');
+        }
+        return $this->usageRollupView($ctx, $rollup);
+    }
+
+    /**
+     * Validate, deduplicate and roll up bounded usage records. Provider
+     * callbacks pass an actorless scoped context; local demo/tooling callers
+     * need Skywriter work permission.
+     *
+     * @param array<int, array<string, mixed>> $records
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     */
+    public function ingestUsageRecords(AuthContextDTO $ctx, array $records, array $options = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        if (!$ctx->isAppToken()) {
+            $this->assertCanIngestUsage($ctx);
+        }
+        $tenantId = $ctx->tenant->id;
+        $limits = $this->usageLimits();
+        $maxRecordsPerCall = max(1, min(500, (int) ($this->config()['callbacks']['usageMaxRecords'] ?? 200)));
+        if (count($records) > $maxRecordsPerCall) {
+            throw HttpException::validation(['records' => 'At most ' . $maxRecordsPerCall . ' usage records are accepted per call.']);
+        }
+        if ($records !== [] && !array_is_list($records)) {
+            throw HttpException::validation(['records' => 'Provide a records list.']);
+        }
+        $validated = [];
+        foreach (array_values($records) as $index => $raw) {
+            if (!is_array($raw)) {
+                throw HttpException::validation(['records' => 'Usage record at index ' . $index . ' must be an object.']);
+            }
+            $errors = [];
+            $data = $this->validateUsageRecordInput($ctx, $raw, $options, $index, $errors);
+            if ($errors !== []) {
+                throw HttpException::validation($errors);
+            }
+            $validated[] = $data;
+        }
+        $existingKeys = [];
+        foreach ($this->repo->usageRecordsForTenant($tenantId) as $existingRecord) {
+            if ($existingRecord->idempotencyKey !== '') $existingKeys[$existingRecord->idempotencyKey] = true;
+        }
+        $existingRollups = [];
+        foreach ($this->repo->usageRollupsForTenant($tenantId) as $existingRollup) {
+            $existingRollups[$existingRollup->dimensionKey()] = $existingRollup;
+        }
+        $maxRollups = max(1, (int) ($limits['maxRollups'] ?? 2000));
+        $newRecords = [];
+        $newKeys = [];
+        $touched = [];
+        $duplicateCount = 0;
+        $now = Dates::now();
+        try {
+            foreach ($validated as $data) {
+                $recordKey = $data['idempotencyKey'];
+                if (isset($existingKeys[$recordKey]) || isset($newKeys[$recordKey])) {
+                    $duplicateCount++;
+                    continue;
+                }
+                $newKeys[$recordKey] = true;
+                $newRecords[] = new SkywriterUsageRecordDTO(
+                    id: Ids::new('swuse'),
+                    tenantId: $tenantId,
+                    projectId: $data['projectId'],
+                    siteId: $data['siteId'],
+                    resourceType: $data['resourceType'],
+                    resourceId: $data['resourceId'],
+                    metric: $data['metric'],
+                    quantity: $data['quantity'],
+                    unit: $data['unit'],
+                    periodStart: $data['periodStart'],
+                    periodEnd: $data['periodEnd'],
+                    source: $data['source'],
+                    idempotencyKey: $recordKey,
+                    billableCandidate: $data['billableCandidate'],
+                    metadata: $data['metadata'],
+                    ingestedAt: $now,
+                );
+                $dimensionKey = SkywriterUsageRollupDTO::keyFor(
+                    $tenantId, $data['projectId'], $data['siteId'], $data['resourceType'], $data['resourceId'],
+                    $data['metric'], $data['unit'], $data['periodStart'], $data['periodEnd']
+                );
+                if (isset($touched[$dimensionKey])) {
+                    $rollup = $touched[$dimensionKey];
+                } elseif (isset($existingRollups[$dimensionKey])) {
+                    $rollup = $existingRollups[$dimensionKey];
+                } else {
+                    if (count($existingRollups) + count($touched) >= $maxRollups) {
+                        throw HttpException::validation(['records' => 'Usage rollup capacity for this tenant is full; aggregate or reduce the period/series before ingesting more records.']);
+                    }
+                    $rollup = new SkywriterUsageRollupDTO(
+                        id: Ids::new('swroll'),
+                        tenantId: $tenantId,
+                        projectId: $data['projectId'],
+                        siteId: $data['siteId'],
+                        resourceType: $data['resourceType'],
+                        resourceId: $data['resourceId'],
+                        metric: $data['metric'],
+                        unit: $data['unit'],
+                        periodStart: $data['periodStart'],
+                        periodEnd: $data['periodEnd'],
+                        quantity: 0.0,
+                        recordCount: 0,
+                        billableCandidate: $data['billableCandidate'],
+                        sources: [],
+                        lastIngestedAt: $now,
+                        createdAt: $now,
+                        updatedAt: $now,
+                    );
+                }
+                $rollup->quantity += $data['quantity'];
+                $rollup->recordCount++;
+                $rollup->billableCandidate = $rollup->billableCandidate || $data['billableCandidate'];
+                if (!in_array($data['source'], $rollup->sources, true)) {
+                    $rollup->sources[] = $data['source'];
+                }
+                $rollup->lastIngestedAt = $now;
+                $rollup->updatedAt = $now;
+                $touched[$dimensionKey] = $rollup;
+            }
+        } catch (\Throwable $error) {
+            if ($error instanceof HttpException) throw $error;
+            throw $error;
+        }
+        $maxStoredRecords = max(1, (int) ($limits['maxStoredRecords'] ?? 1000));
+        $this->repo->applyUsageBatch($tenantId, $newRecords, array_values($touched), $maxStoredRecords);
+        $ingestedCount = count($newRecords);
+        $periodStart = $validated[0]['periodStart'] ?? (string) ($options['periodStart'] ?? '');
+        $periodEnd = $validated[0]['periodEnd'] ?? (string) ($options['periodEnd'] ?? '');
+        $metricList = [];
+        foreach ($validated as $data) {
+            if (!in_array($data['metric'], $metricList, true)) $metricList[] = $data['metric'];
+            if ($data['periodStart'] !== '' && ($periodStart === '' || $data['periodStart'] < $periodStart)) $periodStart = $data['periodStart'];
+            if ($data['periodEnd'] !== '' && ($periodEnd === '' || $data['periodEnd'] > $periodEnd)) $periodEnd = $data['periodEnd'];
+        }
+        $batchId = Ids::new('swub');
+        if ($ingestedCount > 0) {
+            $metricRef = count($metricList) === 1 ? $metricList[0] : 'multiple';
+            $this->publish($ctx, 'usage.recorded', [
+                'usageId' => $batchId, 'usageMetric' => $metricRef, 'metricCount' => count($metricList),
+                'recordCount' => count($records), 'ingestedCount' => $ingestedCount,
+                'duplicateCount' => $duplicateCount, 'rollupCount' => count($touched),
+                'periodStart' => $periodStart, 'periodEnd' => $periodEnd,
+            ], 'usage-recorded-' . $batchId);
+            $this->publish($ctx, 'usage.rolled_up', [
+                'rollupId' => $batchId, 'usageMetric' => $metricRef, 'metricCount' => count($metricList),
+                'rollupCount' => count($touched), 'recordCount' => $ingestedCount,
+                'periodStart' => $periodStart, 'periodEnd' => $periodEnd,
+            ], 'usage-rolled-up-' . $batchId);
+        }
+        return [
+            'accepted' => true,
+            'recordCount' => count($records),
+            'ingestedCount' => $ingestedCount,
+            'duplicateCount' => $duplicateCount,
+            'rollupCount' => count($touched),
+            'periodStart' => $periodStart,
+            'periodEnd' => $periodEnd,
+            'batchId' => $batchId,
+        ];
+    }
+
+    /** @return array<string, mixed> */
     public function listOperations(AuthContextDTO $ctx, array $filters = []): array
     {
         $this->requireEnabled($ctx);
@@ -5263,7 +5567,7 @@ final class SkywriterService
         $result = match ($kind) {
             'observed' => $this->applyProviderObservedCallback($ctx, $safePayload),
             'operations' => $this->applyProviderOperationCallback($ctx, $safePayload),
-            'usage' => $this->applyProviderUsageCallback($safePayload, $callbackConfig),
+            'usage' => $this->applyProviderUsageCallback($ctx, $safePayload, $callbackConfig),
             'heartbeat' => $this->applyProviderHeartbeatCallback($safePayload),
             default => throw HttpException::notFound('Unknown Skywriter provider callback.'),
         };
@@ -5286,6 +5590,9 @@ final class SkywriterService
                 'receiptId' => $receiptId,
                 'scope' => $scope,
                 'recordCount' => (int) ($result['recordCount'] ?? 0),
+                'ingestedCount' => (int) ($result['ingestedCount'] ?? 0),
+                'duplicateCount' => (int) ($result['duplicateCount'] ?? 0),
+                'rollupCount' => (int) ($result['rollupCount'] ?? 0),
                 'periodStart' => (string) ($result['periodStart'] ?? ''),
                 'periodEnd' => (string) ($result['periodEnd'] ?? ''),
             ], 'skywriter-usage-callback-' . $receiptId);
@@ -5540,7 +5847,7 @@ final class SkywriterService
     }
 
     /** @param array<string, mixed> $payload @param array<string, mixed> $callbackConfig @return array<string, mixed> */
-    private function applyProviderUsageCallback(array $payload, array $callbackConfig): array
+    private function applyProviderUsageCallback(AuthContextDTO $ctx, array $payload, array $callbackConfig): array
     {
         if (!array_key_exists('records', $payload) || !is_array($payload['records'])) {
             throw HttpException::validation(['records' => 'Provide a records list from the Skywriter usage worker.']);
@@ -5566,12 +5873,11 @@ final class SkywriterService
         if (strlen((string) json_encode($safeRecords, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > 32768) {
             throw HttpException::validation(['records' => 'Usage records payload is too large.']);
         }
-        return [
-            'accepted' => true,
-            'recordCount' => count($records),
+        return $this->ingestUsageRecords($ctx, $safeRecords, [
             'periodStart' => $periodStart,
             'periodEnd' => $periodEnd,
-        ];
+            'source' => 'provider',
+        ]);
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
@@ -6512,6 +6818,11 @@ final class SkywriterService
         $raw['currentUsage'] = $current;
         $raw['remaining'] = max(0, $quota->limitValue - $current);
         $raw['exceeded'] = $current > $quota->limitValue;
+        $warnPercent = max(1, min(99, (int) ($this->config()['quotaWarningPercent'] ?? 80)));
+        $raw['usagePercent'] = $quota->limitValue > 0
+            ? round(min(100.0, ($current / $quota->limitValue) * 100), 1)
+            : ($current > 0 ? 100.0 : 0.0);
+        $raw['nearLimit'] = $raw['exceeded'] || ($quota->limitValue > 0 && $current >= ($quota->limitValue * $warnPercent / 100));
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_quota', ['id' => $quota->id, 'tenantId' => $ctx->tenant->id]);
         if (!$this->canManageTenantStorage($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
@@ -6641,6 +6952,12 @@ final class SkywriterService
             if ($quota->siteId !== null && $quota->siteId !== '' && $quota->siteId !== $siteId) continue;
             $current = $this->quotaCurrentUsage($ctx, $resourceType, $quota->siteId);
             if ($current + $delta > $quota->limitValue) {
+                $this->publish($ctx, 'quota.threshold_reached', [
+                    'quotaId' => $quota->id, 'quotaName' => $quota->name,
+                    'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue,
+                    'currentUsage' => $current, 'requested' => $delta, 'projected' => $current + $delta,
+                    'siteId' => $quota->siteId ?? '', 'status' => 'exceeded',
+                ], 'quota-threshold-' . $quota->id . '-' . $current . '-' . $delta);
                 throw HttpException::conflict('This request would exceed the configured Skywriter quota.', 'skywriter_quota_exceeded', [
                     'quotaId' => $quota->id,
                     'quotaName' => $quota->name,
@@ -7611,6 +7928,407 @@ final class SkywriterService
             'purpose' => $ref->purpose, 'scope' => $ref->scope, 'active' => $ref->active,
             'rotationPolicyDays' => $ref->rotationPolicyDays, 'expiresAt' => $ref->expiresAt ?? '',
         ];
+    }
+
+    private function assertCanReadUsage(AuthContextDTO $ctx): void
+    {
+        if (!$this->authorization->can($ctx, 'skywriter_usage', 'read', ['id' => 'usage', 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('You do not have permission to view Skywriter usage summaries.');
+        }
+    }
+
+    private function assertCanIngestUsage(AuthContextDTO $ctx): void
+    {
+        if (!$this->authorization->can($ctx, 'skywriter_usage', 'ingest', ['id' => 'usage', 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('You do not have permission to ingest Skywriter usage records.');
+        }
+    }
+
+    /** @return string[] */
+    private function usageMetricIds(): array
+    {
+        $out = [];
+        foreach (($this->config()['metrics'] ?? []) as $row) {
+            if (is_array($row) && is_string($row['id'] ?? null) && $row['id'] !== '') $out[] = $row['id'];
+        }
+        return $out;
+    }
+
+    /** @return array<string, mixed> */
+    private function usageMetricMeta(string $metric): array
+    {
+        foreach (($this->config()['metrics'] ?? []) as $row) {
+            if (is_array($row) && (string) ($row['id'] ?? '') === $metric) return $row;
+        }
+        return [];
+    }
+
+    /** @return string[] */
+    private function usageUnitIds(): array
+    {
+        $out = [];
+        foreach (($this->config()['units'] ?? []) as $unit) {
+            if (is_string($unit) && $unit !== '') $out[] = $unit;
+        }
+        return $out;
+    }
+
+    /** @return string[] */
+    private function usageResourceTypeIds(): array
+    {
+        $ids = [];
+        $rows = $this->config()['usageResourceTypes'] ?? null;
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                if (is_array($row) && is_string($row['id'] ?? null) && $row['id'] !== '') $ids[] = $row['id'];
+            }
+        }
+        if ($ids === []) {
+            $ids = array_merge($this->resourceTypeIds(), ['tenant', 'project']);
+        }
+        return $ids;
+    }
+
+    private function usageResourceTypeLabel(string $resourceType): string
+    {
+        foreach (($this->config()['usageResourceTypes'] ?? []) as $row) {
+            if (is_array($row) && (string) ($row['id'] ?? '') === $resourceType) return (string) ($row['label'] ?? $resourceType);
+        }
+        return ucfirst(str_replace('_', ' ', $resourceType));
+    }
+
+    /** @return string[] */
+    private function usageSourceIds(): array
+    {
+        $ids = [];
+        foreach (($this->config()['usageSources'] ?? []) as $row) {
+            if (is_array($row) && is_string($row['id'] ?? null) && $row['id'] !== '') $ids[] = $row['id'];
+        }
+        return $ids !== [] ? $ids : ['provider', 'site', 'manual'];
+    }
+
+    /** @return array<string, mixed> */
+    private function usageLimits(): array
+    {
+        $raw = $this->config()['usageLimits'] ?? null;
+        return is_array($raw) ? $raw : [];
+    }
+
+    private function normalizeUsagePeriodValue(string $raw, bool $endOfDay = false): ?string
+    {
+        $value = trim($raw);
+        if ($value === '') return null;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1) {
+            $ts = strtotime($value . ' 00:00:00 UTC');
+            if ($ts === false || date('Y-m-d', $ts) !== $value) return null;
+            return $value . ($endOfDay ? 'T23:59:59.999Z' : 'T00:00:00.000Z');
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?$/', $value) !== 1) {
+            return null;
+        }
+        if (strtotime($value) === false) return null;
+        return Dates::normalize($value);
+    }
+
+    private function containsPrivateKeyMaterial(mixed $value, int $depth = 0): bool
+    {
+        if ($depth > 6) return false;
+        if (is_string($value)) {
+            return preg_match('/-----BEGIN [A-Z ]*PRIVATE KEY-----/', $value) === 1;
+        }
+        if (is_array($value)) {
+            foreach ($value as $entry) {
+                if ($this->containsPrivateKeyMaterial($entry, $depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $raw
+     * @param array<string, mixed> $defaults
+     * @param array<string, mixed> $errors
+     * @return array<string, mixed>
+     */
+    private function validateUsageRecordInput(AuthContextDTO $ctx, array $raw, array $defaults, int $index, array &$errors): array
+    {
+        $prefix = 'Usage record at index ' . $index;
+        if ($this->containsPrivateKeyMaterial($raw)) {
+            $errors['records'] = $prefix . ' contains private-key material; usage records must be secret-free.';
+            return [];
+        }
+        $tenantId = trim((string) ($raw['tenantId'] ?? ''));
+        if ($tenantId !== '' && $tenantId !== $ctx->tenant->id) {
+            $errors['records'] = $prefix . ' belongs to a different tenant.';
+            return [];
+        }
+        $projectId = trim((string) ($raw['projectId'] ?? ''));
+        if ($projectId !== '') {
+            if (strlen($projectId) > 80 || preg_match('/^[A-Za-z0-9._:-]+$/', $projectId) !== 1) {
+                $errors['records'] = $prefix . ' has an invalid project identifier.';
+                return [];
+            }
+            if ($this->projectExists !== null && !($this->projectExists)($ctx->tenant->id, $projectId)) {
+                $errors['records'] = $prefix . ' references a project outside this tenant.';
+                return [];
+            }
+        }
+        $siteId = trim((string) ($raw['siteId'] ?? ''));
+        if ($siteId !== '' && $this->repo->findSite($siteId) === null) {
+            $errors['records'] = $prefix . ' references an unknown Skywriter site.';
+            return [];
+        }
+        $resourceType = strtolower(trim((string) ($raw['resourceType'] ?? 'tenant'))) ?: 'tenant';
+        if (!in_array($resourceType, $this->usageResourceTypeIds(), true)) {
+            $errors['records'] = $prefix . ' selects an invalid usage resource type.';
+            return [];
+        }
+        $resourceId = trim((string) ($raw['resourceId'] ?? ''));
+        if ($resourceId !== '' && (strlen($resourceId) > 160 || preg_match('~^[A-Za-z0-9._:/-]+$~', $resourceId) !== 1 || str_contains($resourceId, '..'))) {
+            $errors['records'] = $prefix . ' has an invalid resource identifier.';
+            return [];
+        }
+        if ($resourceId !== '') {
+            $siteId = $this->validateUsageResourceReference($ctx, $resourceType, $resourceId, $siteId, $prefix, $errors);
+            if ($errors !== []) return [];
+        }
+        $metric = strtolower(trim((string) ($raw['metric'] ?? '')));
+        $metricMeta = $metric !== '' ? $this->usageMetricMeta($metric) : [];
+        if ($metric === '' || $metricMeta === [] || !in_array($metric, $this->usageMetricIds(), true)) {
+            $errors['records'] = $prefix . ' selects an invalid usage metric.';
+            return [];
+        }
+        $expectedUnit = (string) ($metricMeta['unit'] ?? '');
+        if (!in_array($expectedUnit, $this->usageUnitIds(), true)) {
+            $errors['records'] = $prefix . ' selects a metric without a configured unit.';
+            return [];
+        }
+        $unit = strtolower(trim((string) ($raw['unit'] ?? $expectedUnit)));
+        if ($unit === '') $unit = $expectedUnit;
+        if ($unit !== $expectedUnit) {
+            $errors['records'] = $prefix . ' unit does not match metric ' . $metric . ' (' . $expectedUnit . ').';
+            return [];
+        }
+        if (!array_key_exists('quantity', $raw) || is_bool($raw['quantity']) || !is_numeric($raw['quantity'])) {
+            $errors['records'] = $prefix . ' requires a numeric non-negative quantity.';
+            return [];
+        }
+        $quantity = (float) $raw['quantity'];
+        $maxQuantity = (float) ($this->usageLimits()['maxQuantity'] ?? 1000000000);
+        if (!is_finite($quantity) || $quantity < 0 || $quantity > $maxQuantity) {
+            $errors['records'] = $prefix . ' quantity must be between 0 and ' . rtrim(rtrim(sprintf('%.0f', $maxQuantity), '0'), '.') . '.';
+            return [];
+        }
+        $periodStartRaw = trim((string) ($raw['periodStart'] ?? ($defaults['periodStart'] ?? '')));
+        $periodEndRaw = trim((string) ($raw['periodEnd'] ?? ($defaults['periodEnd'] ?? '')));
+        $periodStart = $this->normalizeUsagePeriodValue($periodStartRaw, false);
+        $periodEnd = $this->normalizeUsagePeriodValue($periodEndRaw, true);
+        if ($periodStart === null || $periodEnd === null) {
+            $errors['records'] = $prefix . ' requires valid ISO periodStart and periodEnd timestamps.';
+            return [];
+        }
+        if (strtotime($periodEnd) <= strtotime($periodStart)) {
+            $errors['records'] = $prefix . ' periodEnd must be after periodStart.';
+            return [];
+        }
+        $maxPeriodDays = max(1, min(3660, (int) ($this->usageLimits()['maxPeriodDays'] ?? 366)));
+        if ((strtotime($periodEnd) - strtotime($periodStart)) > ($maxPeriodDays * 86400)) {
+            $errors['records'] = $prefix . ' period exceeds the ' . $maxPeriodDays . '-day usage period limit.';
+            return [];
+        }
+        $source = strtolower(trim((string) ($raw['source'] ?? ($defaults['source'] ?? 'provider')))) ?: 'provider';
+        if (!in_array($source, $this->usageSourceIds(), true)) {
+            $errors['records'] = $prefix . ' selects an invalid usage source.';
+            return [];
+        }
+        $idempotencyKey = trim((string) ($raw['idempotencyKey'] ?? ''));
+        if ($idempotencyKey === '' || strlen($idempotencyKey) > 200 || preg_match('/[\x00-\x1F\x7F]/', $idempotencyKey) === 1) {
+            $errors['records'] = $prefix . ' requires a single-line idempotencyKey of 200 characters or fewer.';
+            return [];
+        }
+        if (array_key_exists('metadata', $raw) && $raw['metadata'] !== null && !is_array($raw['metadata'])) {
+            $errors['records'] = $prefix . ' metadata must be a key-value object.';
+            return [];
+        }
+        $metadataRaw = is_array($raw['metadata'] ?? null) ? $raw['metadata'] : [];
+        if (array_is_list($metadataRaw) && $metadataRaw !== []) {
+            $errors['records'] = $prefix . ' metadata must be a key-value object.';
+            return [];
+        }
+        $metadata = $this->sanitizeUsageMetadata($this->sanitizeCallbackData($metadataRaw));
+        $maxMetadataBytes = max(64, (int) ($this->usageLimits()['maxMetadataBytes'] ?? 2048));
+        if (strlen((string) json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > $maxMetadataBytes) {
+            $errors['records'] = $prefix . ' metadata is too large.';
+            return [];
+        }
+        $data = [
+            'projectId' => $projectId !== '' ? $projectId : null,
+            'siteId' => $siteId !== '' ? $siteId : null,
+            'resourceType' => $resourceType,
+            'resourceId' => $resourceId,
+            'metric' => $metric,
+            'quantity' => $quantity,
+            'unit' => $unit,
+            'periodStart' => $periodStart,
+            'periodEnd' => $periodEnd,
+            'source' => $source,
+            'idempotencyKey' => $idempotencyKey,
+            'billableCandidate' => ($metricMeta['billableCandidate'] ?? false) === true,
+            'metadata' => $metadata,
+        ];
+        $maxRecordBytes = max(256, (int) ($this->usageLimits()['maxRecordBytes'] ?? 4096));
+        if (strlen((string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > $maxRecordBytes) {
+            $errors['records'] = $prefix . ' exceeds the maximum usage record size.';
+            return [];
+        }
+        return $data;
+    }
+
+    /** @param array<string, mixed> $errors */
+    private function validateUsageResourceReference(AuthContextDTO $ctx, string $resourceType, string $resourceId, string $siteId, string $prefix, array &$errors): string
+    {
+        $tenantId = $ctx->tenant->id;
+        $siteCheck = static function (?string $resourceSite, string $siteId, string $prefix, array &$errors): string {
+            if ($resourceSite === null || $resourceSite === '') return $siteId;
+            if ($siteId !== '' && $siteId !== $resourceSite) {
+                $errors['records'] = $prefix . ' resource belongs to a different Skywriter site.';
+                return $siteId;
+            }
+            return $resourceSite;
+        };
+        switch ($resourceType) {
+            case 'tenant':
+                if ($resourceId !== $tenantId) {
+                    $errors['records'] = $prefix . ' resourceId does not match the authenticated tenant.';
+                }
+                return $siteId;
+            case 'project':
+                if ($this->projectExists !== null && !($this->projectExists)($tenantId, $resourceId)) {
+                    $errors['records'] = $prefix . ' references a project outside this tenant.';
+                }
+                return $siteId;
+            case 'site':
+                $site = $this->repo->findSite($resourceId);
+                if ($site === null) {
+                    $errors['records'] = $prefix . ' references an unknown Skywriter site.';
+                    return $siteId;
+                }
+                if ($siteId !== '' && $siteId !== $resourceId) {
+                    $errors['records'] = $prefix . ' resource belongs to a different Skywriter site.';
+                    return $siteId;
+                }
+                return $resourceId;
+            case 'host':
+                $row = $this->repo->findHost($resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown Skywriter host.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'storage_cluster':
+                $row = $this->repo->findStorageCluster($resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown Skywriter storage cluster.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'storage_pool':
+                $row = $this->repo->findStoragePool($resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown Skywriter storage pool.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'volume':
+                $row = $this->repo->findVolume($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown volume in this tenant.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'snapshot':
+                $row = $this->repo->findSnapshot($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown snapshot in this tenant.'; return $siteId; }
+                $volume = $this->repo->findVolume($tenantId, $row->volumeId);
+                return $siteCheck($volume?->siteId, $siteId, $prefix, $errors);
+            case 'network':
+                $row = $this->repo->findNetwork($resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown Skywriter network.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'subnet':
+                $row = $this->repo->findSubnet($resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown Skywriter subnet.'; return $siteId; }
+                $network = $this->repo->findNetwork($row->networkId);
+                return $siteCheck($network?->siteId, $siteId, $prefix, $errors);
+            case 'ip_allocation':
+                $row = $this->repo->findIpAllocation($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown IP allocation in this tenant.'; return $siteId; }
+                $subnet = $this->repo->findSubnet($row->subnetId);
+                $network = $subnet !== null ? $this->repo->findNetwork($subnet->networkId) : null;
+                return $siteCheck($network?->siteId, $siteId, $prefix, $errors);
+            case 'network_acl':
+                $row = $this->repo->findNetworkAcl($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown network ACL in this tenant.'; return $siteId; }
+                $network = $this->repo->findNetwork($row->networkId);
+                return $siteCheck($network?->siteId, $siteId, $prefix, $errors);
+            case 'fabric_profile':
+                if ($this->repo->findFabricProfile($resourceId) === null) {
+                    $errors['records'] = $prefix . ' references an unknown Skywriter fabric profile.';
+                }
+                return $siteId;
+            case 'virtual_machine':
+                $row = $this->repo->findVm($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown virtual machine in this tenant.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'console_session':
+                if ($this->repo->findConsoleSession($tenantId, $resourceId) === null) {
+                    $errors['records'] = $prefix . ' references an unknown console session in this tenant.';
+                }
+                return $siteId;
+            case 'template':
+                $row = $this->repo->findTemplate($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown template in this tenant.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'iso':
+                if ($this->repo->findIso($tenantId, $resourceId) === null) {
+                    $errors['records'] = $prefix . ' references an unknown ISO in this tenant.';
+                }
+                return $siteId;
+            case 'vm_spec':
+                $row = $this->repo->findVmSpec($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown VM spec in this tenant.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'vm_pool':
+                $row = $this->repo->findVmPool($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown VM pool in this tenant.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+            case 'quota':
+                $row = $this->repo->findQuota($tenantId, $resourceId);
+                if ($row === null) { $errors['records'] = $prefix . ' references an unknown quota in this tenant.'; return $siteId; }
+                return $siteCheck($row->siteId, $siteId, $prefix, $errors);
+        }
+        return $siteId;
+    }
+
+    /** @param array<string|int, mixed> $value @return array<string|int, mixed> */
+    private function sanitizeUsageMetadata(array $value, int $depth = 0): array
+    {
+        if ($depth > 4) return [];
+        $out = [];
+        foreach ($value as $key => $entry) {
+            if (is_string($key) && preg_match('/(?:^|_)(log|logs|raw|dump|trace|stack|stdout|stderr|output)(?:$|_)/i', $key) === 1) {
+                continue;
+            }
+            if (is_array($entry)) {
+                $safe = $this->sanitizeUsageMetadata($entry, $depth + 1);
+                if ($safe !== []) $out[$key] = $safe;
+            } elseif (is_string($entry) || is_int($entry) || is_float($entry) || is_bool($entry) || $entry === null) {
+                $out[$key] = $entry;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string, mixed> */
+    private function usageRollupView(AuthContextDTO $ctx, SkywriterUsageRollupDTO $rollup): array
+    {
+        $raw = $rollup->toArray();
+        $metricMeta = $this->usageMetricMeta($rollup->metric);
+        $raw['metricLabel'] = (string) ($metricMeta['label'] ?? $rollup->metric);
+        $raw['resourceTypeLabel'] = $this->usageResourceTypeLabel($rollup->resourceType);
+        $raw['siteName'] = $rollup->siteId !== null ? ($this->repo->findSite($rollup->siteId)?->name ?? '') : '';
+        $raw['billableCandidate'] = $rollup->billableCandidate;
+        $raw['quantity'] = round($rollup->quantity, 6);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_usage', ['id' => $rollup->id, 'tenantId' => $ctx->tenant->id]);
+        return $raw;
     }
 
     private function findSiteOrFail(string $id): SkywriterSiteDTO

@@ -510,6 +510,7 @@ export function skywriterSidebarBodyHtml({ active = 'overview' } = {}) {
     ] },
     { key: 'operations', label: t('pages.skywriter.nav.operationsGroup'), icon: 'bi-arrow-repeat', links: [
       { key: 'operations', href: '#/skywriter/operations', label: t('pages.skywriter.nav.operations'), icon: 'bi-arrow-repeat' },
+      { key: 'usage', href: '#/skywriter/usage', label: t('pages.skywriter.nav.usage'), icon: 'bi-bar-chart-line' },
       { key: 'approvals', href: '#/skywriter/approvals', label: t('pages.skywriter.nav.approvals'), icon: 'bi-check2-square' },
       { key: 'audit-log', href: '#/skywriter/audit-log', label: t('pages.skywriter.nav.auditLog'), icon: 'bi-journal-check' },
     ] },
@@ -604,6 +605,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     else if (path.startsWith('/skywriter/templates')) active = 'templates';
     else if (path.startsWith('/skywriter/images')) active = 'images';
     else if (path.startsWith('/skywriter/operations')) active = 'operations';
+    else if (path.startsWith('/skywriter/usage')) active = 'usage';
     else if (path.startsWith('/skywriter/approvals')) active = 'approvals';
     else if (path.startsWith('/skywriter/audit-log')) active = 'audit-log';
     renderSkywriterSidebar(shell, active);

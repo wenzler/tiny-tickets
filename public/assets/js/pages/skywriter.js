@@ -46,6 +46,7 @@ function activeKeyForPath(path) {
   if (path.startsWith('/skywriter/templates')) return 'templates';
   if (path.startsWith('/skywriter/images')) return 'images';
   if (path.startsWith('/skywriter/operations')) return 'operations';
+  if (path.startsWith('/skywriter/usage')) return 'usage';
   if (path.startsWith('/skywriter/approvals')) return 'approvals';
   if (path.startsWith('/skywriter/audit-log')) return 'audit-log';
   return 'overview';
@@ -1027,6 +1028,220 @@ async function renderOperationDetail(shell, operationId) {
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.operation.loadFailed'));
+  }
+}
+
+function formatUsageQuantity(value) {
+  const number = Number(value ?? 0);
+  if (!Number.isFinite(number)) return '0';
+  return Number.isInteger(number) ? String(number) : number.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function usageCsvCell(value) {
+  const text = String(value ?? '');
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function usageCsv(rows) {
+  const headers = ['metric', 'metricLabel', 'resourceType', 'resourceId', 'projectId', 'siteId', 'periodStart', 'periodEnd', 'quantity', 'unit', 'billableCandidate', 'recordCount', 'sources'];
+  const lines = [headers.join(',')];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const values = [
+      row.metric, row.metricLabel, row.resourceType, row.resourceId, row.projectId || '', row.siteId || '',
+      row.periodStart, row.periodEnd, row.quantity, row.unit, Boolean(row.billableCandidate), row.recordCount,
+      Array.isArray(row.sources) ? row.sources.join(';') : '',
+    ];
+    lines.push(values.map(usageCsvCell).join(','));
+  }
+  return lines.join('\n') + '\n';
+}
+
+function downloadUsageFile(filename, content) {
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  try { window.URL.revokeObjectURL(url); } catch { /* jsdom/browser cleanup */ }
+}
+
+async function renderUsage(shell) {
+  let filters = {};
+  let currentItems = [];
+  const optionHtml = (options, selected, emptyLabel, labelKey = 'label', idKey = 'id') => {
+    const rows = Array.isArray(options) ? options : [];
+    const empty = `<option value="">${escapeHtml(emptyLabel)}</option>`;
+    return empty + rows.map((row) => {
+      const id = String(row?.[idKey] ?? '');
+      const label = String(row?.[labelKey] ?? row?.name ?? id);
+      return `<option value="${escapeHtml(id)}"${id === String(selected || '') ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('');
+  };
+  const load = async () => {
+    const [usageResult, quotaResult] = await Promise.allSettled([
+      dataSource.getSkywriterUsage(filters),
+      dataSource.listSkywriterQuotas({}),
+    ]);
+    if (usageResult.status === 'rejected') throw usageResult.reason;
+    const data = usageResult.value || {};
+    const items = Array.isArray(data.items) ? data.items : [];
+    const totals = Array.isArray(data.totals) ? data.totals : [];
+    const quotas = quotaResult.status === 'fulfilled' ? (quotaResult.value?.items || []) : [];
+    currentItems = items;
+    const meta = store.state.meta || {};
+    const metrics = Array.isArray(meta.skywriterMetrics) && meta.skywriterMetrics.length
+      ? meta.skywriterMetrics
+      : (Array.isArray(data.billing?.metrics) ? data.billing.metrics : []);
+    const resourceTypes = Array.isArray(meta.skywriterUsageResourceTypes) && meta.skywriterUsageResourceTypes.length
+      ? meta.skywriterUsageResourceTypes
+      : (Array.isArray(data.usageResourceTypes) ? data.usageResourceTypes : []);
+    const sites = Array.isArray(meta.skywriterSites) ? meta.skywriterSites : [];
+    shell.setHeader({
+      title: t('pages.skywriter.usage.title'),
+      subtitle: t('pages.skywriter.usage.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button><button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-export-usage><i class="bi bi-download me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.usage.export'))}</button>`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-usage>
+      ${renderAlert({ tone: 'info', icon: 'bi-receipt', contentHtml: escapeHtml(t('pages.skywriter.usage.billingDisabled')) })}
+      ${totals.length ? `<div class="row g-3 mb-3" data-skywriter-usage-totals>
+        ${totals.map((total) => `<div class="col-md-6 col-xl-3">
+          <section class="tt-card h-100" data-skywriter-usage-total="${skywriterEscape(total.metric || '')}">
+            <div class="tt-card-body">
+              <div class="small text-body-secondary">${escapeHtml(total.metricLabel || total.metric || '')}</div>
+              <div class="fs-4 fw-semibold">${escapeHtml(formatUsageQuantity(total.quantity))} <span class="fs-6 text-body-secondary">${escapeHtml(total.unit || '')}</span></div>
+              <div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.usage.recordsCount', { count: String(total.recordCount ?? 0) }))}${total.billableCandidate ? ` ${badge(t('pages.skywriter.usage.billableCandidate'), 'info')}` : ''}</div>
+            </div>
+          </section>
+        </div>`).join('')}
+      </div>` : ''}
+      <section class="tt-card mb-3" data-skywriter-usage-filters-card>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-funnel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.usage.filtersTitle'))}` })}
+        <div class="tt-card-body">
+          <form class="row g-2 align-items-end" data-skywriter-usage-filters novalidate>
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1" for="skywriter-usage-metric">${escapeHtml(t('pages.skywriter.usage.metric'))}</label>
+              <select class="form-select form-select-sm" id="skywriter-usage-metric" name="metric">${optionHtml(metrics, filters.metric, t('pages.skywriter.usage.allMetrics'))}</select>
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1" for="skywriter-usage-resource-type">${escapeHtml(t('pages.skywriter.usage.resourceType'))}</label>
+              <select class="form-select form-select-sm" id="skywriter-usage-resource-type" name="resourceType">${optionHtml(resourceTypes, filters.resourceType, t('pages.skywriter.usage.allResourceTypes'))}</select>
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1" for="skywriter-usage-site">${escapeHtml(t('pages.skywriter.usage.site'))}</label>
+              <select class="form-select form-select-sm" id="skywriter-usage-site" name="siteId">${optionHtml(sites, filters.siteId, t('pages.skywriter.usage.allSites'))}</select>
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1" for="skywriter-usage-project">${escapeHtml(t('pages.skywriter.usage.project'))}</label>
+              <input class="form-control form-control-sm" id="skywriter-usage-project" name="projectId" maxlength="80" value="${skywriterEscape(filters.projectId || '')}" placeholder="${skywriterEscape(t('pages.skywriter.usage.projectPlaceholder'))}">
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1" for="skywriter-usage-period-start">${escapeHtml(t('pages.skywriter.usage.periodStart'))}</label>
+              <input type="date" class="form-control form-control-sm" id="skywriter-usage-period-start" name="periodStart" value="${skywriterEscape(filters.periodStart || '')}">
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1" for="skywriter-usage-period-end">${escapeHtml(t('pages.skywriter.usage.periodEnd'))}</label>
+              <input type="date" class="form-control form-control-sm" id="skywriter-usage-period-end" name="periodEnd" value="${skywriterEscape(filters.periodEnd || '')}">
+            </div>
+            <div class="col-12 col-md-2">
+              <button type="submit" class="btn btn-primary btn-sm w-100" data-skywriter-filter-usage><i class="bi bi-funnel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.usage.filter'))}</button>
+            </div>
+          </form>
+        </div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-usage-table>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-bar-chart-line me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.usage.rollupsTitle'))} (${Number(data.total ?? items.length)})`, subtitleHtml: escapeHtml(t('pages.skywriter.usage.rollupsSubtitle')) })}
+        <div class="tt-card-body">
+          ${items.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0">
+            <thead><tr>
+              <th scope="col">${escapeHtml(t('pages.skywriter.usage.colMetric'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.usage.colResource'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.usage.colProject'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.usage.colSite'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.usage.colPeriod'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.usage.colQuantity'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.usage.colUnit'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.usage.colBillable'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.usage.colRecords'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.usage.colSources'))}</th>
+            </tr></thead>
+            <tbody>${items.map((row) => `<tr data-skywriter-usage-row="${skywriterEscape(row.id || '')}">
+              <td><span class="fw-semibold">${escapeHtml(row.metricLabel || row.metric || '-')}</span><div class="small text-body-secondary tt-mono">${escapeHtml(row.metric || '')}</div></td>
+              <td>${escapeHtml(row.resourceTypeLabel || row.resourceType || '-')}${row.resourceId ? `<div class="small text-body-secondary tt-mono">${escapeHtml(row.resourceId)}</div>` : ''}</td>
+              <td class="small tt-mono">${escapeHtml(row.projectId || '-')}</td>
+              <td>${escapeHtml(row.siteName || row.siteId || '-')}</td>
+              <td class="small text-body-secondary">${escapeHtml(skywriterDate(row.periodStart))}<br>${escapeHtml(skywriterDate(row.periodEnd))}</td>
+              <td class="text-end fw-semibold">${escapeHtml(formatUsageQuantity(row.quantity))}</td>
+              <td>${escapeHtml(row.unit || '')}</td>
+              <td>${row.billableCandidate ? badge(t('pages.skywriter.usage.billableCandidate'), 'info') : badge(t('pages.skywriter.usage.notBillable'), 'secondary')}</td>
+              <td class="text-end">${escapeHtml(String(row.recordCount ?? 0))}</td>
+              <td class="small text-body-secondary">${escapeHtml(Array.isArray(row.sources) && row.sources.length ? row.sources.join(', ') : '-')}</td>
+            </tr>`).join('')}</tbody>
+          </table></div>` : renderEmptyState({ icon: 'bi-bar-chart-line', contentHtml: escapeHtml(t('pages.skywriter.usage.empty')) })}
+        </div>
+      </section>
+      <section class="tt-card tt-table-card" data-skywriter-usage-quotas>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-speedometer2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.quotas.title'))} (${quotas.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.usage.quotasSubtitle')) })}
+        <div class="tt-card-body">
+          ${quotas.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0">
+            <thead><tr>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.quotas.colResourceType'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colLimit'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colUsage'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colRemaining'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+            </tr></thead>
+            <tbody>${quotas.map((quota) => {
+              const percent = Math.max(0, Math.min(100, Number(quota.usagePercent ?? 0)));
+              return `<tr data-skywriter-usage-quota="${skywriterEscape(quota.id || '')}">
+                <td><span class="fw-semibold">${skywriterEscape(quota.name || '')}</span>${quota.siteName ? `<div class="small text-body-secondary">${skywriterEscape(quota.siteName)}</div>` : ''}</td>
+                <td>${skywriterEscape(quota.resourceTypeLabel || quota.resourceType || '-')}</td>
+                <td class="text-end">${skywriterEscape(String(quota.limitValue ?? 0))}${quota.unit ? `<div class="small text-body-secondary">${skywriterEscape(quota.unit)}</div>` : ''}</td>
+                <td class="text-end">${skywriterEscape(String(quota.currentUsage ?? 0))}<div class="small text-body-secondary">${skywriterEscape(formatUsageQuantity(percent))}%</div><div class="progress mt-1" role="progressbar" aria-label="${skywriterEscape(t('pages.skywriter.usage.colQuantity'))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${skywriterEscape(String(percent))}"><div class="progress-bar${quota.exceeded ? ' bg-danger' : (quota.nearLimit ? ' bg-warning' : '')}" style="width: ${percent}%"></div></div></td>
+                <td class="text-end">${quota.exceeded ? badge(t('pages.skywriter.usage.exceeded'), 'danger') : skywriterEscape(String(quota.remaining ?? 0))}</td>
+                <td>${skywriterStatusBadge(quota.status, quota.statusLabel || skywriterStateLabel(quota.status))}${quota.nearLimit && !quota.exceeded ? ` ${badge(t('pages.skywriter.usage.nearLimit'), 'warning')}` : ''}</td>
+              </tr>`;
+            }).join('')}</tbody>
+          </table></div>` : renderEmptyState({ icon: 'bi-speedometer2', contentHtml: escapeHtml(t('pages.skywriter.quotas.empty')) })}
+        </div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => reload());
+    shell.actionsEl.querySelector('[data-skywriter-export-usage]')?.addEventListener('click', () => {
+      if (!currentItems.length) {
+        toast(t('pages.skywriter.usage.exportEmpty'), { type: 'info', title: t('pages.skywriter.usage.title') });
+        return;
+      }
+      downloadUsageFile('skywriter-usage.csv', usageCsv(currentItems));
+      toast(t('pages.skywriter.usage.exported'), { type: 'success', title: t('pages.skywriter.usage.title') });
+    });
+    shell.contentEl.querySelector('[data-skywriter-usage-filters]')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      filters = {
+        metric: form.querySelector('[name="metric"]')?.value || '',
+        resourceType: form.querySelector('[name="resourceType"]')?.value || '',
+        siteId: form.querySelector('[name="siteId"]')?.value || '',
+        projectId: (form.querySelector('[name="projectId"]')?.value || '').trim(),
+        periodStart: form.querySelector('[name="periodStart"]')?.value || '',
+        periodEnd: form.querySelector('[name="periodEnd"]')?.value || '',
+      };
+      try { await load(); } catch (error) { showLoadFailed(error); }
+    });
+  };
+  const showLoadFailed = (error) => {
+    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.usage.loadFailed'));
+  };
+  try {
+    await load();
+  } catch (error) {
+    if (errorStatus(error) === 403) throw error;
+    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.usage.loadFailed'));
   }
 }
 
@@ -2033,6 +2248,7 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (path === '/skywriter/storage') await renderStorage(shell);
     else if (path === '/skywriter/networks') await renderNetworks(shell);
     else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
+    else if (path === '/skywriter/usage') await renderUsage(shell);
     else if (path === '/skywriter/approvals') await renderApprovals(shell);
     else if (path === '/skywriter/operations') await renderOperations(shell);
     else if (path === '/skywriter/audit-log') await renderAuditLog(shell);

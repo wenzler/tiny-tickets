@@ -381,6 +381,8 @@ final class RoutePolicyCatalog
                 $candidates = ['skywriter_lease'];
             } elseif (str_starts_with($path, '/api/skywriter/secret-refs')) {
                 $candidates = ['skywriter_secret_ref'];
+            } elseif (str_starts_with($path, '/api/skywriter/usage')) {
+                $candidates = ['skywriter_usage'];
             } elseif (str_starts_with($path, '/api/skywriter/operations')) {
                 $candidates = ['skywriter_operation'];
             } elseif (str_starts_with($path, '/api/skywriter/observations')) {
@@ -795,6 +797,8 @@ final class RoutePolicyCatalog
             'GET /api/skywriter/secret-refs/{id}' => ['read'],
             'PATCH /api/skywriter/secret-refs/{id}' => ['update'],
             'DELETE /api/skywriter/secret-refs/{id}' => ['deactivate'],
+            'GET /api/skywriter/usage' => ['read'],
+            'GET /api/skywriter/usage/{id}' => ['read'],
             'GET /api/skywriter/observations' => ['read'],
             'GET /api/skywriter/observations/{id}' => ['read'],
             'GET /api/skywriter/audit-log' => ['read'],

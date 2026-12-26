@@ -25,6 +25,8 @@ use TinyTickets\Dto\SkywriterStorageClusterDTO;
 use TinyTickets\Dto\SkywriterStoragePoolDTO;
 use TinyTickets\Dto\SkywriterSubnetDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
+use TinyTickets\Dto\SkywriterUsageRecordDTO;
+use TinyTickets\Dto\SkywriterUsageRollupDTO;
 use TinyTickets\Dto\SkywriterVirtualMachineDTO;
 use TinyTickets\Dto\SkywriterVmPoolDTO;
 use TinyTickets\Dto\SkywriterVmSpecDTO;
@@ -243,6 +245,29 @@ interface SkywriterRepositoryInterface
     public function saveSecretRef(SkywriterSecretRefDTO $ref): void;
 
     public function deleteSecretRef(string $tenantId, string $id): void;
+
+    /** @return SkywriterUsageRecordDTO[] oldest first */
+    public function usageRecordsForTenant(string $tenantId): array;
+
+    public function findUsageRecordByIdempotencyKey(string $tenantId, string $idempotencyKey): ?SkywriterUsageRecordDTO;
+
+    /**
+     * Persist a validated usage batch and bounded rollups. Records are capped
+     * per tenant (oldest dropped) and rollups upserted by id.
+     *
+     * @param SkywriterUsageRecordDTO[] $records
+     * @param SkywriterUsageRollupDTO[] $rollups
+     */
+    public function applyUsageBatch(string $tenantId, array $records, array $rollups, int $maxRecords): void;
+
+    /** @return SkywriterUsageRollupDTO[] newest period first */
+    public function usageRollupsForTenant(string $tenantId): array;
+
+    public function findUsageRollup(string $tenantId, string $id): ?SkywriterUsageRollupDTO;
+
+    public function saveUsageRollup(SkywriterUsageRollupDTO $rollup): void;
+
+    public function deleteUsageRollup(string $tenantId, string $id): void;
 
     /** @return SkywriterOperationDTO[] newest first */
     public function operationsForTenant(string $tenantId): array;

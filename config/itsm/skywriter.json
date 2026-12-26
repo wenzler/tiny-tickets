@@ -1257,6 +1257,111 @@
       "maxKeyLength": 120,
       "maxMetadataKeys": 20,
       "maxMetadataBytes": 2048
-    }
+    },
+    "usageResourceTypes": [
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      },
+      {
+        "id": "project",
+        "label": "Project"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "host",
+        "label": "Host"
+      },
+      {
+        "id": "storage_cluster",
+        "label": "Storage cluster"
+      },
+      {
+        "id": "storage_pool",
+        "label": "Storage pool"
+      },
+      {
+        "id": "volume",
+        "label": "Volume"
+      },
+      {
+        "id": "snapshot",
+        "label": "Snapshot"
+      },
+      {
+        "id": "network",
+        "label": "Network"
+      },
+      {
+        "id": "subnet",
+        "label": "Subnet"
+      },
+      {
+        "id": "ip_allocation",
+        "label": "IP allocation"
+      },
+      {
+        "id": "network_acl",
+        "label": "Network ACL"
+      },
+      {
+        "id": "fabric_profile",
+        "label": "Fabric profile"
+      },
+      {
+        "id": "virtual_machine",
+        "label": "Virtual machine"
+      },
+      {
+        "id": "console_session",
+        "label": "Console session"
+      },
+      {
+        "id": "template",
+        "label": "Template"
+      },
+      {
+        "id": "iso",
+        "label": "ISO"
+      },
+      {
+        "id": "vm_spec",
+        "label": "VM spec"
+      },
+      {
+        "id": "vm_pool",
+        "label": "VM pool"
+      },
+      {
+        "id": "quota",
+        "label": "Quota"
+      }
+    ],
+    "usageSources": [
+      {
+        "id": "provider",
+        "label": "Provider"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "manual",
+        "label": "Manual"
+      }
+    ],
+    "usageLimits": {
+      "maxStoredRecords": 1000,
+      "maxRollups": 2000,
+      "maxRecordBytes": 4096,
+      "maxMetadataBytes": 2048,
+      "maxQuantity": 1000000000,
+      "maxPeriodDays": 366
+    },
+    "quotaWarningPercent": 80
   }
 }

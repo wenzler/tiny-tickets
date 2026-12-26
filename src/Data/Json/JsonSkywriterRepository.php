@@ -28,6 +28,8 @@ use TinyTickets\Dto\SkywriterStorageClusterDTO;
 use TinyTickets\Dto\SkywriterStoragePoolDTO;
 use TinyTickets\Dto\SkywriterSubnetDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
+use TinyTickets\Dto\SkywriterUsageRecordDTO;
+use TinyTickets\Dto\SkywriterUsageRollupDTO;
 use TinyTickets\Dto\SkywriterVirtualMachineDTO;
 use TinyTickets\Dto\SkywriterVmPoolDTO;
 use TinyTickets\Dto\SkywriterVmSpecDTO;
@@ -57,6 +59,8 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const CONSOLE_SESSIONS_FILE = 'skywriter_console_sessions.json';
     public const LEASES_FILE = 'skywriter_leases.json';
     public const SECRET_REFS_FILE = 'skywriter_secret_refs.json';
+    public const USAGE_RECORDS_FILE = 'skywriter_usage_records.json';
+    public const USAGE_ROLLUPS_FILE = 'skywriter_usage_rollups.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(
@@ -774,6 +778,129 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteSecretRef(string $tenantId, string $id): void
     {
         $this->deleteTenantRow($tenantId, self::SECRET_REFS_FILE, trim($id));
+    }
+
+    public function usageRecordsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::USAGE_RECORDS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterUsageRecordDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterUsageRecordDTO $a, SkywriterUsageRecordDTO $b): int => strcmp($a->ingestedAt . '|' . $a->id, $b->ingestedAt . '|' . $b->id));
+        return $items;
+    }
+
+    public function findUsageRecordByIdempotencyKey(string $tenantId, string $idempotencyKey): ?SkywriterUsageRecordDTO
+    {
+        $key = trim($idempotencyKey);
+        if ($key === '') {
+            return null;
+        }
+        foreach ($this->usageRecordsForTenant($tenantId) as $row) {
+            if ($row->idempotencyKey === $key) {
+                return $row;
+            }
+        }
+        return null;
+    }
+
+    public function applyUsageBatch(string $tenantId, array $records, array $rollups, int $maxRecords): void
+    {
+        if ($records !== []) {
+            $newRows = [];
+            foreach ($records as $record) {
+                if ($record instanceof SkywriterUsageRecordDTO) {
+                    $row = $record->toArray();
+                    $row['tenantId'] = $tenantId;
+                    $newRows[] = $row;
+                }
+            }
+            if ($newRows !== []) {
+                $this->store->mutateTenant($tenantId, self::USAGE_RECORDS_FILE, static function (array &$doc) use ($newRows, $maxRecords): void {
+                    $doc['version'] = 1;
+                    $items = is_array($doc['items'] ?? null) ? array_values(array_filter($doc['items'], 'is_array')) : [];
+                    foreach ($newRows as $row) {
+                        $items[] = $row;
+                    }
+                    $cap = max(1, $maxRecords);
+                    if (count($items) > $cap) {
+                        usort($items, static function (array $a, array $b): int {
+                            return strcmp(
+                                (string) ($a['ingestedAt'] ?? '') . '|' . (string) ($a['id'] ?? ''),
+                                (string) ($b['ingestedAt'] ?? '') . '|' . (string) ($b['id'] ?? '')
+                            );
+                        });
+                        $items = array_slice($items, -$cap);
+                    }
+                    $doc['items'] = array_values($items);
+                }, self::DEFAULT_DOC);
+            }
+        }
+        if ($rollups !== []) {
+            $rows = [];
+            foreach ($rollups as $rollup) {
+                if ($rollup instanceof SkywriterUsageRollupDTO) {
+                    $row = $rollup->toArray();
+                    $row['tenantId'] = $tenantId;
+                    $rows[] = $row;
+                }
+            }
+            if ($rows !== []) {
+                $this->store->mutateTenant($tenantId, self::USAGE_ROLLUPS_FILE, static function (array &$doc) use ($rows): void {
+                    $doc['version'] = 1;
+                    $items = is_array($doc['items'] ?? null) ? array_values(array_filter($doc['items'], 'is_array')) : [];
+                    foreach ($rows as $row) {
+                        $replaced = false;
+                        foreach ($items as $index => $item) {
+                            if (is_array($item) && ($item['id'] ?? null) === ($row['id'] ?? null)) {
+                                $items[$index] = $row;
+                                $replaced = true;
+                                break;
+                            }
+                        }
+                        if (!$replaced) {
+                            $items[] = $row;
+                        }
+                    }
+                    $doc['items'] = array_values($items);
+                }, self::DEFAULT_DOC);
+            }
+        }
+    }
+
+    public function usageRollupsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::USAGE_ROLLUPS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterUsageRollupDTO::fromArray($row);
+        }
+        usort($items, static function (SkywriterUsageRollupDTO $a, SkywriterUsageRollupDTO $b): int {
+            return strcmp(
+                $b->periodStart . '|' . $a->metric . '|' . $a->resourceType . '|' . $a->resourceId . '|' . $a->id,
+                $a->periodStart . '|' . $b->metric . '|' . $b->resourceType . '|' . $b->resourceId . '|' . $b->id
+            );
+        });
+        return $items;
+    }
+
+    public function findUsageRollup(string $tenantId, string $id): ?SkywriterUsageRollupDTO
+    {
+        foreach ($this->usageRollupsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveUsageRollup(SkywriterUsageRollupDTO $rollup): void
+    {
+        $row = $rollup->toArray();
+        $row['tenantId'] = $rollup->tenantId;
+        $this->saveTenantRow($rollup->tenantId, self::USAGE_ROLLUPS_FILE, $rollup->id, $row);
+    }
+
+    public function deleteUsageRollup(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::USAGE_ROLLUPS_FILE, trim($id));
     }
 
     /** @return array<int, array<string, mixed>> */
