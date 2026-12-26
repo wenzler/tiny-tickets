@@ -1,0 +1,321 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Validate the optional Tiny Tickets core image and Skywriter reference
+ * Compose deployment contract without requiring external PHP/Node packages.
+ *
+ * Usage:
+ *   php bin/skywriter-compose-check [--static-only] [--require-docker? no, use --require-docker]
+ *
+ * Static checks always run. When Docker + Compose are available the script
+ * also runs `docker compose ... config --quiet` for all profiles; ordinary
+ * PHP/DOM suites skip the Docker check cleanly when the daemon is absent.
+ * Use --require-docker in a CI container job to fail instead of skipping.
+ */
+
+$root = dirname(__DIR__);
+$staticOnly = in_array('--static-only', $argv ?? [], true);
+$requireDocker = in_array('--require-docker', $argv ?? [], true);
+$errors = [];
+$checks = 0;
+
+$ok = static function (bool $condition, string $message) use (&$errors, &$checks): void {
+    $checks++;
+    if (!$condition) {
+        $errors[] = $message;
+    }
+};
+
+$composePath = $root . '/deploy/compose/skywriter/compose.yaml';
+$envExamplePath = $root . '/deploy/compose/skywriter/.env.example';
+$mtlsExamplePath = $root . '/deploy/compose/skywriter/compose.mtls.example.yaml';
+$dockerfilePath = $root . '/docker/core/Dockerfile';
+$dockerignorePath = $root . '/.dockerignore';
+
+foreach ([$composePath, $envExamplePath, $mtlsExamplePath, $dockerfilePath, $dockerignorePath] as $path) {
+    $ok(is_file($path), 'missing required deployment contract file: ' . str_replace($root . '/', '', $path));
+}
+
+if ($errors !== []) {
+    fwrite(STDERR, "skywriter-compose-check failed:\n - " . implode("\n - ", $errors) . "\n");
+    exit(1);
+}
+
+$composeText = (string) file_get_contents($composePath);
+$dockerfile = (string) file_get_contents($dockerfilePath);
+$envExample = (string) file_get_contents($envExamplePath);
+$mtlsExample = (string) file_get_contents($mtlsExamplePath);
+$dockerignore = (string) file_get_contents($dockerignorePath);
+
+// --- Dockerfile contract ---------------------------------------------------------
+$ok(preg_match('/\bFROM\s+\$\{PHP_IMAGE\}|\bFROM\s+php:/', $dockerfile) === 1, 'core Dockerfile declares a PHP base image stage');
+$ok(str_contains($dockerfile, '@sha256:'), 'core Dockerfile pins a base image digest');
+$ok(preg_match('/\bAS\s+web\b/i', $dockerfile) === 1 && preg_match('/\bAS\s+worker\b/i', $dockerfile) === 1 && preg_match('/\bAS\s+cli\b/i', $dockerfile) === 1, 'core Dockerfile defines web/worker/cli multi-targets');
+$ok(str_contains($dockerfile, 'TINY_TICKETS_DATA_DIR') && str_contains($dockerfile, '/var/lib/tiny-tickets'), 'core image uses TINY_TICKETS_DATA_DIR and /var/lib/tiny-tickets');
+$ok(str_contains($dockerfile, 'HEALTHCHECK') && str_contains($dockerfile, '/api/health'), 'core web image declares /api/health healthcheck');
+$ok(str_contains($dockerfile, 'a2enmod rewrite headers') && str_contains($dockerfile, 'AllowOverride All'), 'core image enables Apache rewrite/headers and .htaccess overrides');
+$ok(str_contains($dockerfile, 'pdo_pgsql') && str_contains($dockerfile, 'pdo_sqlite'), 'core image enables optional PostgreSQL/SQLite PDO extensions');
+$ok(str_contains($dockerfile, 'USER www-data'), 'worker/cli targets run as non-root www-data');
+$ok(stripos($dockerfile, 'composer') === false, 'core image has no Composer/build step');
+$ok(str_contains($dockerignore, 'data/') && str_contains($dockerignore, '.env') && str_contains($dockerignore, '.git'), '.dockerignore excludes runtime data, local env and git metadata');
+
+// --- Minimal Compose structure parser -------------------------------------------
+$lines = preg_split('/\r?\n/', $composeText) ?: [];
+$section = null;
+$services = [];
+$currentService = null;
+$serviceSecrets = [];
+$topSecrets = [];
+$currentSecret = null;
+foreach ($lines as $line) {
+    if (preg_match('/^([a-z][a-z0-9_-]*):\s*$/', $line, $m) === 1) {
+        $section = $m[1];
+        $currentService = null;
+        $currentSecret = null;
+        continue;
+    }
+    if ($section === 'services') {
+        if (preg_match('/^  ([a-z0-9][a-z0-9_-]*):\s*$/', $line, $m) === 1) {
+            $currentService = $m[1];
+            $services[$currentService] = [];
+            continue;
+        }
+        if ($currentService !== null) {
+            $services[$currentService][] = $line;
+        }
+    } elseif ($section === 'secrets') {
+        if (preg_match('/^  ([a-z0-9][a-z0-9_-]*):\s*$/', $line, $m) === 1) {
+            $currentSecret = $m[1];
+            $topSecrets[$currentSecret] = [];
+            continue;
+        }
+        if ($currentSecret !== null) {
+            $topSecrets[$currentSecret][] = $line;
+        }
+    }
+}
+$block = static fn (string $service): string => implode("\n", $services[$service] ?? []);
+$prop = static function (string $service, string $key) use ($services): ?string {
+    foreach ($services[$service] ?? [] as $line) {
+        if (preg_match('/^    ' . preg_quote($key, '/') . ':\s*(.*)$/', $line, $m) === 1) {
+            return trim($m[1]);
+        }
+    }
+    return null;
+};
+$listProp = static function (string $service, string $key) use ($services): array {
+    $lines = $services[$service] ?? [];
+    $out = [];
+    $inBlock = false;
+    foreach ($lines as $line) {
+        if (preg_match('/^    ' . preg_quote($key, '/') . ':\s*(.*)$/', $line, $m) === 1) {
+            $inline = trim($m[1]);
+            if (str_starts_with($inline, '[')) {
+                foreach (explode(',', trim($inline, '[]')) as $entry) {
+                    $entry = trim($entry, " \t\"'");
+                    if ($entry !== '') {
+                        $out[] = $entry;
+                    }
+                }
+                return $out;
+            }
+            $inBlock = $inline === '';
+            continue;
+        }
+        if ($inBlock) {
+            if (preg_match('/^\s{4,}-\s*(.+)$/', $line, $m) === 1) {
+                $out[] = trim($m[1], " \t\"'");
+                continue;
+            }
+            if (preg_match('/^ {0,4}\S/', $line) === 1) {
+                $inBlock = false;
+            }
+        }
+    }
+    return $out;
+};
+
+$requiredServices = [
+    'tiny-tickets-web' => 'core',
+    'tiny-tickets-worker' => 'core',
+    'skywriter-control' => 'skywriter',
+    'skywriter-control-worker' => 'skywriter',
+    'skywriter-usage-worker' => 'skywriter',
+    'skywriter-console-gateway' => 'skywriter',
+    'skywriter-dev-site-cell' => 'skywriter',
+    'skywriter-site-cell' => 'host',
+    'skywriter-host-agent' => 'host',
+    'skywriter-bootstrap' => 'bootstrap',
+    'openbao' => 'secrets',
+    'postgres' => 'data',
+    'nats' => 'data',
+    'prometheus' => 'observability',
+    'grafana' => 'observability',
+    'loki' => 'observability',
+    'otel-collector' => 'observability',
+    'keycloak' => 'identity',
+];
+foreach ($requiredServices as $service => $profile) {
+    $ok(isset($services[$service]), 'compose service missing: ' . $service);
+    if (isset($services[$service])) {
+        $ok(in_array($profile, $listProp($service, 'profiles'), true), $service . ' must declare profile ' . $profile);
+    }
+}
+$ok(isset($services['tiny-tickets-mail-agent']) && in_array('mail', $listProp('tiny-tickets-mail-agent', 'profiles'), true), 'optional core mail-agent profile/service present');
+$ok(isset($services['tiny-tickets-cli']) && in_array('cli', $listProp('tiny-tickets-cli', 'profiles'), true), 'optional core CLI target service present');
+
+// External services must never share core data, DB or secrets files.
+foreach (array_keys($services) as $service) {
+    if (!str_starts_with($service, 'tiny-tickets-')) {
+        $text = $block($service);
+        $ok(!str_contains($text, 'tiny-tickets-data'), $service . ' must not mount Tiny Tickets data volume');
+        $ok(!str_contains($text, '/var/lib/tiny-tickets'), $service . ' must not mount Tiny Tickets data directory');
+        $ok(!str_contains($text, '../data'), $service . ' must not bind-mount core data directory');
+    }
+}
+
+// Core local/mock profile must work without external services or secrets.
+foreach (['tiny-tickets-web', 'tiny-tickets-worker'] as $service) {
+    $text = $block($service);
+    $ok(str_contains($text, 'target: web') || str_contains($text, 'target: worker'), $service . ' builds the core image target');
+    $ok(str_contains($text, 'tiny-tickets-data:/var/lib/tiny-tickets'), $service . ' mounts the shared core data volume');
+    $ok(!str_contains($text, 'secrets:'), $service . ' has no mandatory external secret for local mock mode');
+}
+$ok(($prop('tiny-tickets-web', 'image') ?? '') !== '' && str_contains((string) $prop('tiny-tickets-web', 'image'), 'TINY_TICKETS_IMAGE'), 'core web uses configurable TINY_TICKETS_IMAGE');
+$ok(($prop('tiny-tickets-worker', 'user') ?? '') !== '' && !str_starts_with((string) $prop('tiny-tickets-worker', 'user'), '0:'), 'core worker runs non-root');
+
+// Host-agent threat boundary: explicit mounts/devices, host network/pid, no privileged.
+$hostAgent = $block('skywriter-host-agent');
+foreach (['/dev/kvm:/dev/kvm', '/run/libvirt:/run/libvirt', '/var/lib/libvirt:/var/lib/libvirt', '/etc/ceph:/etc/ceph:ro', '/run/ovs:/run/ovs'] as $mount) {
+    $ok(str_contains($hostAgent, $mount), 'host-agent declares explicit mount/device ' . $mount);
+}
+$ok($prop('skywriter-host-agent', 'network_mode') === 'host', 'host-agent uses host network mode');
+$ok($prop('skywriter-host-agent', 'pid') === 'host', 'host-agent uses host PIDs');
+$ok(!str_contains($hostAgent, 'privileged: true'), 'host-agent must not use privileged: true');
+$ok(str_contains($hostAgent, 'cap_drop:') && str_contains($hostAgent, '- ALL'), 'host-agent drops default capabilities and adds only required ones');
+
+// Bootstrap isolation and capability constraints.
+$bootstrap = $block('skywriter-bootstrap');
+$ok(str_contains($bootstrap, '67:67/udp') && str_contains($bootstrap, '69:69/udp') && str_contains($bootstrap, '8080:8080/tcp'), 'bootstrap exposes isolated DHCP/TFTP/HTTP boot ports');
+$ok(str_contains($bootstrap, 'skywriter-provisioning'), 'bootstrap joins the isolated provisioning network');
+$ok(str_contains($bootstrap, 'NET_BIND_SERVICE') && str_contains($bootstrap, 'NET_RAW'), 'bootstrap declares minimal network capabilities');
+$ok(!str_contains($bootstrap, 'privileged: true'), 'bootstrap must not use privileged: true');
+
+// Non-root/read-only posture for external runtime services.
+foreach (['skywriter-control', 'skywriter-control-worker', 'skywriter-usage-worker', 'skywriter-console-gateway', 'skywriter-dev-site-cell', 'skywriter-site-cell'] as $service) {
+    $ok(($prop($service, 'read_only') ?? '') === 'true', $service . ' should use a read-only root filesystem');
+    $user = (string) ($prop($service, 'user') ?? '');
+    $ok($user !== '' && !str_starts_with($user, '0:') && $user !== 'root', $service . ' should run as a non-root user');
+    $ok(str_contains($block($service), '/tmp'), $service . ' declares a bounded temporary filesystem');
+    $ok(!str_contains($block($service), 'tiny-tickets-data'), $service . ' must not mount Tiny Tickets data');
+}
+foreach (['skywriter-control', 'skywriter-console-gateway', 'skywriter-dev-site-cell', 'skywriter-site-cell'] as $service) {
+    $ok(str_contains($block($service), 'skywriter-internal'), $service . ' uses the internal Skywriter network');
+    $ok(!str_contains($block($service), 'ports:'), $service . ' has no public inbound port');
+}
+$ok(str_contains($block('skywriter-dev-site-cell'), 'SKYWRITER_CONTROL_URL') && !str_contains($block('skywriter-dev-site-cell'), 'ports:'), 'dev site cell is outbound-only to control');
+$ok(str_contains($block('skywriter-console-gateway'), 'SKYWRITER_CONSOLE_SIGNING_KEY_FILE') && str_contains($block('skywriter-console-gateway'), 'skywriter_console_signing_key'), 'console gateway uses a short-lived signing key secret file');
+
+// Registry/image contract: external images are variables, versioned tags, no latest.
+$externalImageCount = 0;
+foreach (array_keys($services) as $service) {
+    $image = $prop($service, 'image');
+    if ($image !== null && $image !== '') {
+        $ok(!str_contains($image, ':latest'), $service . ' must not use a :latest image tag');
+        if (str_contains($service, 'skywriter')) {
+            $externalImageCount++;
+            $ok(str_contains($image, 'SKYWRITER_'), $service . ' references an external Skywriter registry/image variable');
+        }
+    }
+}
+$ok($externalImageCount >= 6, 'compose defines the external Skywriter control/worker/usage/gateway/site-cell/host-agent/bootstrap image coordinates');
+
+// No literal secret values in Compose environment or .env.example; secrets are external/file/named.
+foreach ($lines as $line) {
+    if (preg_match('/^\s+([A-Z][A-Z0-9_]*(?:PASSWORD|SECRET|TOKEN)[A-Z0-9_]*):\s*(.*)$/', $line, $m) === 1) {
+        $key = $m[1];
+        $value = trim($m[2]);
+        $ok(str_ends_with($key, '_FILE') || $value === '', 'compose must reference secret files/external secrets instead of literal values for ' . $key);
+    }
+}
+$ok(str_contains($composeText, 'external: true'), 'compose declares external secret names instead of secret files/values');
+foreach ($topSecrets as $name => $secretLines) {
+    $ok(in_array('external: true', array_map('trim', $secretLines), true), 'top-level secret must be external in reference compose: ' . $name);
+}
+$envSecretPattern = '/(?:^|_)(?:PASSWORD|SECRET|TOKEN|API_KEY|PRIVATE_KEY|ACCESS_KEY)(?:_|$)/';
+foreach (preg_split('/\r?\n/', $envExample) ?: [] as $line) {
+    $line = trim($line);
+    if ($line === '' || str_starts_with($line, '#')) {
+        continue;
+    }
+    if (preg_match('/^([A-Z0-9_]+)=(.*)$/', $line, $m) === 1) {
+        $ok(preg_match($envSecretPattern, $m[1]) !== 1, '.env.example must contain non-secret variables only: ' . $m[1]);
+    }
+}
+// Only tiny-tickets-* services may reference the core data volume.
+foreach (array_keys($services) as $service) {
+    if (!str_starts_with($service, 'tiny-tickets-')) {
+        $ok(!str_contains($block($service), 'tiny-tickets-data'), $service . ' must not reference core data volume');
+    }
+}
+// mTLS overlay example references gitignored mounted files, not inline secrets.
+$ok(str_contains($mtlsExample, '.secrets/skywriter-client.crt') && str_contains($mtlsExample, '.secrets/skywriter-client.key'), 'mTLS example overlay shows mounted client cert/key files');
+foreach (explode("\n", $mtlsExample) as $line) {
+    if (str_contains($line, '-----BEGIN')) {
+        $ok(false, 'mTLS example must not embed certificate/key material');
+    }
+}
+
+// --- Docker Compose validation when available ---------------------------------
+$dockerStatus = 'skipped (docker unavailable)';
+if (!$staticOnly) {
+    $docker = trim((string) @shell_exec('command -v docker 2>/dev/null'));
+    $composeOk = false;
+    if ($docker !== '') {
+        $version = @shell_exec(escapeshellarg($docker) . ' compose version 2>/dev/null');
+        $composeOk = is_string($version) && trim($version) !== '';
+    }
+    if ($docker === '' || !$composeOk) {
+        if ($requireDocker) {
+            $errors[] = 'Docker Compose is required (--require-docker) but docker compose is unavailable.';
+        }
+    } else {
+        $profiles = ['core', 'skywriter', 'host', 'bootstrap', 'secrets', 'data', 'observability', 'identity', 'mail', 'cli'];
+        $profileArgs = '';
+        foreach ($profiles as $profile) {
+            $profileArgs .= ' --profile ' . escapeshellarg($profile);
+        }
+        $cmd = escapeshellarg($docker) . ' compose -f ' . escapeshellarg($composePath)
+            . ' --env-file ' . escapeshellarg($envExamplePath)
+            . $profileArgs . ' config --quiet 2>&1';
+        $output = [];
+        $code = 0;
+        exec($cmd, $output, $code);
+        $checks++;
+        if ($code !== 0) {
+            $errors[] = 'docker compose config failed: ' . trim(implode(' ', $output));
+        } else {
+            $dockerStatus = 'ok (docker compose config all profiles)';
+        }
+        // Local mock profile must validate without external infra profiles.
+        $output = [];
+        $code = 0;
+        exec(escapeshellarg($docker) . ' compose -f ' . escapeshellarg($composePath)
+            . ' --env-file ' . escapeshellarg($envExamplePath)
+            . ' --profile core config --quiet 2>&1', $output, $code);
+        $checks++;
+        if ($code !== 0) {
+            $errors[] = 'docker compose core profile config failed: ' . trim(implode(' ', $output));
+        }
+    }
+}
+
+if ($errors !== []) {
+    fwrite(STDERR, "skywriter-compose-check failed ({$checks} checks):\n - " . implode("\n - ", $errors) . "\n");
+    exit(1);
+}
+echo "skywriter-compose-check: ok ({$checks} checks; " . count($services) . " services; docker: {$dockerStatus})\n";
+exit(0);

@@ -54,6 +54,10 @@ final class AppGrantService
         'customers:write' => 'Create customer organisations and contacts when transferring a qualified lead, subject to the acting user\'s narrow Sale Sail transfer permission.',
         'contracts:read' => 'Read customer contracts and entitlements through the safe Sale Sail projection when the acting user has the narrow Sale Sail provider read permission.',
         'contracts:write' => 'Create draft customer contracts when transferring a qualified lead, subject to the acting user\'s narrow Sale Sail transfer permission.',
+        'provider.observed' => 'Ingest bounded Skywriter observed-state projections for the tenant through the provider callback API.',
+        'provider.operations' => 'Ingest Skywriter operation status transitions and results through the provider callback API.',
+        'provider.usage' => 'Ingest bounded Skywriter usage summaries through the provider callback API (stage 1 stores receipts only; charging disabled).',
+        'provider.heartbeat' => 'Submit Skywriter control/site heartbeat summaries through the provider callback API.',
     ];
 
     public function __construct(

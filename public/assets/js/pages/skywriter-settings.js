@@ -76,6 +76,25 @@ export async function renderSkywriterSettingsPage() {
               <textarea class="form-control font-monospace" id="skywriter-settings-allowed-hosts" name="allowedHosts" rows="2" data-skywriter-settings-allowed-hosts ${canManage ? '' : 'disabled'} placeholder="skywriter-control.example">${escapeHtml(allowedHosts.join('\n'))}</textarea>
               <div class="form-text">${escapeHtml(t('pages.skywriterSettings.allowedHostsHelp'))}</div>
             </div>
+            <div class="col-12">
+              <div class="border-top pt-3 mt-1">
+                <h3 class="h6 fw-semibold mb-1"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.mtlsTitle'))}</h3>
+                <p class="small text-body-secondary mb-2">${escapeHtml(t('pages.skywriterSettings.mtlsSubtitle'))}</p>
+              </div>
+            </div>
+            <div class="col-12 col-lg-4">
+              <label class="form-label" for="skywriter-settings-mtls-cert">${escapeHtml(t('pages.skywriterSettings.mtlsCertLabel'))}</label>
+              <input class="form-control font-monospace" id="skywriter-settings-mtls-cert" name="mtlsCertPath" type="text" maxlength="255" value="${escapeHtml(settings.mtlsCertPath || '')}" placeholder="/run/secrets/skywriter-client.crt" data-skywriter-settings-mtls-cert ${canManage ? '' : 'disabled'}>
+            </div>
+            <div class="col-12 col-lg-4">
+              <label class="form-label" for="skywriter-settings-mtls-key">${escapeHtml(t('pages.skywriterSettings.mtlsKeyLabel'))}</label>
+              <input class="form-control font-monospace" id="skywriter-settings-mtls-key" name="mtlsKeyPath" type="text" maxlength="255" value="${escapeHtml(settings.mtlsKeyPath || '')}" placeholder="/run/secrets/skywriter-client.key" data-skywriter-settings-mtls-key ${canManage ? '' : 'disabled'}>
+            </div>
+            <div class="col-12 col-lg-4">
+              <label class="form-label" for="skywriter-settings-ca-cert">${escapeHtml(t('pages.skywriterSettings.caCertLabel'))}</label>
+              <input class="form-control font-monospace" id="skywriter-settings-ca-cert" name="caCertPath" type="text" maxlength="255" value="${escapeHtml(settings.caCertPath || '')}" placeholder="/run/secrets/skywriter-ca.crt" data-skywriter-settings-ca-cert ${canManage ? '' : 'disabled'}>
+            </div>
+            <div class="col-12"><div class="form-text">${escapeHtml(t('pages.skywriterSettings.mtlsHelp'))}</div></div>
             <div class="col-12 col-lg-4">
               <div class="form-check mt-2">
                 <input class="form-check-input" type="checkbox" id="skywriter-settings-verify-tls" name="verifyTls" data-skywriter-settings-verify-tls ${settings.verifyTls !== false ? 'checked' : ''} ${canManage ? '' : 'disabled'}>
@@ -152,6 +171,9 @@ export async function renderSkywriterSettingsPage() {
         baseUrl: form.querySelector('[data-skywriter-settings-base-url]')?.value || '',
         allowedHosts: allowedHostsList,
         verifyTls: Boolean(form.querySelector('[data-skywriter-settings-verify-tls]')?.checked),
+        mtlsCertPath: form.querySelector('[data-skywriter-settings-mtls-cert]')?.value || '',
+        mtlsKeyPath: form.querySelector('[data-skywriter-settings-mtls-key]')?.value || '',
+        caCertPath: form.querySelector('[data-skywriter-settings-ca-cert]')?.value || '',
         timeoutSeconds: Number(form.querySelector('[data-skywriter-settings-timeout]')?.value || 10),
         maxResponseBytes: Number(form.querySelector('[data-skywriter-settings-max-response]')?.value || 1048576),
         retryCount: Number(form.querySelector('[data-skywriter-settings-retries]')?.value || 2),

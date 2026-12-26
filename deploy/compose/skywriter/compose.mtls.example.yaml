@@ -1,0 +1,30 @@
+# Optional mTLS overlay example for core -> skywriter-control outbound calls.
+# Usage (local/dev with gitignored files under deploy/compose/skywriter/.secrets):
+#   docker compose -f compose.yaml -f compose.mtls.example.yaml --profile core --profile skywriter up
+#
+# Mount the client certificate/key and CA bundle from an external secret manager
+# or read-only files, then configure the matching absolute paths in
+# Administration -> Infrastructure -> Skywriter settings (providerMode=http):
+#   /run/secrets/skywriter_core_client_cert
+#   /run/secrets/skywriter_core_client_key
+#   /run/secrets/skywriter_core_ca
+# Never commit certificate/key files or paste key material into settings.
+services:
+  tiny-tickets-web:
+    secrets:
+      - skywriter_core_client_cert
+      - skywriter_core_client_key
+      - skywriter_core_ca
+  tiny-tickets-worker:
+    secrets:
+      - skywriter_core_client_cert
+      - skywriter_core_client_key
+      - skywriter_core_ca
+
+secrets:
+  skywriter_core_client_cert:
+    file: ./.secrets/skywriter-client.crt
+  skywriter_core_client_key:
+    file: ./.secrets/skywriter-client.key
+  skywriter_core_ca:
+    file: ./.secrets/skywriter-ca.crt

@@ -86,6 +86,39 @@ final class ProviderOperationRegistry
         return false;
     }
 
+    /** True when a request path matches an actorless provider operation path or alias. */
+    public function allowsActorlessPath(string $path): bool
+    {
+        $path = '/' . ltrim(trim($path), '/');
+        foreach ($this->all() as $operation) {
+            if (!$operation->actorless) {
+                continue;
+            }
+            $candidates = [$operation->defaultPath()];
+            foreach ($operation->aliases as $alias) {
+                if (is_array($alias) && is_string($alias['path'] ?? null)) {
+                    $candidates[] = $alias['path'];
+                }
+            }
+            foreach ($candidates as $candidate) {
+                if ($this->pathMatches($candidate, $path)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private function pathMatches(string $pattern, string $path): bool
+    {
+        $pattern = '/' . ltrim($pattern, '/');
+        if ($pattern === $path) {
+            return true;
+        }
+        $regex = '#^' . preg_replace('#\\\\\{[^/]+\\\\\}#', '[^/]+', preg_quote($pattern, '#')) . '$#';
+        return is_string($regex) && preg_match($regex, $path) === 1;
+    }
+
     /** @return array<string, mixed> */
     public function metadata(): array
     {

@@ -42,6 +42,10 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->get('/api/skywriter/audit-log', fn (Request $r, array $p = []) => $controller->auditLog($r));
         $router->get('/api/skywriter/provider/health', fn (Request $r, array $p = []) => $controller->providerHealth($r));
         $router->get('/api/skywriter/provider/capabilities', fn (Request $r, array $p = []) => $controller->providerCapabilities($r));
+        $router->post('/api/skywriter/provider/observed', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.observed'));
+        $router->post('/api/skywriter/provider/operations', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.operations'));
+        $router->post('/api/skywriter/provider/usage', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.usage'));
+        $router->post('/api/skywriter/provider/heartbeat', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.heartbeat'));
         $router->get('/api/skywriter/settings', fn (Request $r, array $p = []) => $controller->settings($r));
         $router->patch('/api/skywriter/settings', fn (Request $r, array $p = []) => $controller->saveSettings($r));
     }

@@ -136,6 +136,16 @@ final class RoutePolicyCatalog
         if (str_starts_with($path, '/api/sale-sail/agent') || str_starts_with($path, '/api/sale-sail/inbound')) {
             return $this->authEntry('bearer', [['bearerAuth' => []]], [], 'Bearer API token for an API-only Sale Sail mail/inbound service account.', 'policy', 'API-only service actor bearer token.');
         }
+        if ($method === 'POST' && str_starts_with($path, '/api/skywriter/provider/')) {
+            return $this->authEntry(
+                'delegated-app-bearer',
+                [['bearerAuth' => []]],
+                [],
+                'Short-lived actorless Skywriter provider callback token (ttapp_...) issued by core client credentials for the declared provider callback operation.',
+                'policy',
+                'ProviderOperationController and AppGrantService enforce token audience, actorless declaration, current tenant grants, scope subset, plugin enablement, payload limits and idempotency.'
+            );
+        }
         return $this->authEntry(
             'bearer-or-session',
             [['bearerAuth' => []], ['cookieAuth' => []]],
@@ -619,6 +629,10 @@ final class RoutePolicyCatalog
             'GET /api/skywriter/audit-log' => ['read'],
             'GET /api/skywriter/provider/health' => ['health'],
             'GET /api/skywriter/provider/capabilities' => ['capabilities'],
+            'POST /api/skywriter/provider/observed' => ['observed'],
+            'POST /api/skywriter/provider/operations' => ['operations'],
+            'POST /api/skywriter/provider/usage' => ['usage'],
+            'POST /api/skywriter/provider/heartbeat' => ['heartbeat'],
             'GET /api/skywriter/settings' => ['read'],
             'PATCH /api/skywriter/settings' => ['manage'],
         ];

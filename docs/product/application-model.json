@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.14",
+  "modelVersion": "2026.12.26.1",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -2049,14 +2049,17 @@
         "Skywriter roles, permissions and object policies",
         "Skywriter provider seam (deterministic local mock + hardened HTTP adapter skeleton)",
         "typed skywriter_settings (provider mode/base URL/allowlist/TLS/timeout/retry bounds; no secrets)",
-        "Microsoft-style sentence-case Skywriter navigation shell and settings administration"
+        "Microsoft-style sentence-case Skywriter navigation shell and settings administration",
+        "provider callback ingestion (observed/operations/usage/heartbeat) with actorless scoped tokens, idempotency receipts and secret sanitization (#92)",
+        "optional multi-target core Docker image and reference Compose profiles with external OCI service image contracts (#92)"
       ],
       "doesNotOwn": [
         "external Skywriter control-plane/site-cell/host-agent/bootstrap/console implementation (#92-#99)",
         "real libvirt/Ceph/OVN/PXE/Redfish calls or autonomous reconciliation",
         "secret values (external OpenBao/Vault/Docker/Kubernetes providers; refs only)",
         "charging/invoicing/billing implementation (usage metering only; charging disabled in stage 1)",
-        "M2 HA/fencing/live migration/rolling upgrades/multi-site/DR"
+        "M2 HA/fencing/live migration/rolling upgrades/multi-site/DR",
+        "external Skywriter repository/registry build and CI image publishing (#92 contract only; images live in the separate repository)"
       ],
       "entities": [
         {
@@ -2107,6 +2110,10 @@
         {
           "kind": "frontend",
           "name": "public/assets/js/modules/skywriter.js"
+        },
+        {
+          "kind": "http",
+          "base": "/api/skywriter/provider"
         }
       ],
       "dependsOn": [
@@ -2142,7 +2149,17 @@
         "public/assets/js/pages/skywriter.js",
         "public/assets/js/pages/skywriter-settings.js",
         "public/assets/js/ui/skywriter-widgets.js",
-        "config/itsm/skywriter.json"
+        "config/itsm/skywriter.json",
+        "docker/core/Dockerfile",
+        ".dockerignore",
+        "deploy/compose/skywriter/compose.yaml",
+        "deploy/compose/skywriter/.env.example",
+        "deploy/compose/skywriter/compose.mtls.example.yaml",
+        "deploy/compose/skywriter/README.md",
+        "deploy/compose/skywriter/observability/prometheus.yml",
+        "deploy/compose/skywriter/observability/loki.yml",
+        "deploy/compose/skywriter/observability/otel-collector.yaml",
+        "bin/skywriter-compose-check"
       ]
     },
     {
@@ -4148,7 +4165,7 @@
       "label": "Skywriter autonomous infrastructure control plane (declarative hosts, VMs, storage and network)",
       "status": "partial",
       "componentId": "skywriter",
-      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. Remaining slices #92-#99 cover Docker/OCI compose contract, hosts/ilaRef, storage/network/IPAM, VM/console, approvals/leases/callbacks, SecretRef contract, usage metering/billing contracts and integrated demo/verification. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
+      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. Remaining slices #93-#99 cover hosts/ilaRef, storage/network/IPAM, VM/console, deeper approvals/leases/epochs, SecretRef contract, usage metering/billing contracts and integrated demo/verification. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4171,7 +4188,11 @@
         "src/Data/Json/JsonSkywriterRepository.php",
         "public/assets/js/modules/skywriter.js",
         "public/assets/js/pages/skywriter.js",
-        "public/assets/js/pages/skywriter-settings.js"
+        "public/assets/js/pages/skywriter-settings.js",
+        "docker/core/Dockerfile",
+        "deploy/compose/skywriter/compose.yaml",
+        "bin/skywriter-compose-check",
+        "docs/skywriter.md"
       ],
       "docs": [
         "docs/skywriter.md",
@@ -6171,7 +6192,7 @@
     {
       "id": "gap_skywriter_control_plane",
       "title": "No autonomous declarative infrastructure control plane (Skywriter)",
-      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell and tests); #92-#99 remain open.",
+      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice and #92 deployment/communication contract landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell, optional core Docker image/reference Compose profiles, external OCI image contract, mTLS settings, actorless scoped provider callbacks with idempotency/sanitization and contract tests); #93-#99 remain open.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -8655,6 +8676,39 @@
         "Platform sites remain excluded from tenant export/clone/delete and require platform-authorized actors for mutation; a redacted read projection supports tenant workload operations",
         "Provider HTTP calls use existing remote hardening (HTTPS/SSRF/host allowlist/TLS/timeout/response limit/retry/idempotency/correlation); no secrets are stored in settings",
         "Remaining stage 1 slices #92-#99 extend hosts/storage/network/VM/approvals/secrets/usage/compose/demo on these contracts"
+      ]
+    },
+    {
+      "id": "DEC-067",
+      "title": "Add optional core image, Skywriter reference Compose profiles and scoped provider callback contract (#92)",
+      "status": "accepted",
+      "date": "2026-12-26",
+      "context": "Skywriter stage 1 needs a deployable contract for Tiny Tickets core plus external OCI services, and core<->control communication must use only HTTP APIs with scoped actorless tokens/mTLS and no shared storage/DB/secrets. Core must remain runnable without Docker or external containers.",
+      "decision": "Add docker/core/Dockerfile multi-target web/worker/cli with pinned PHP 8.3/Apache base digest, healthcheck, data volume and non-root worker/cli; add deploy/compose/skywriter compose profiles core/skywriter/host/bootstrap/secrets/data/observability/identity/mail/cli with external secret names only, non-secret .env.example, mTLS overlay example and observability configs; document external OCI image contract and registry boundary; implement /api/skywriter/provider/{observed,operations,usage,heartbeat} as actorless provider operations with manifest self-grant scopes, ProviderOperationController/AppGrantService audience/grant/scope/plugin enforcement, required X-Idempotency-Key receipts/conflict handling, payload limits, stale-generation/transition validation, recursive secret sanitization and audit/events; add typed mounted mTLS cert/key/CA path settings with validation and pass them through ProviderHttpPolicy/StreamHttpTransport; add bin/skywriter-compose-check that runs static checks always and docker compose config when available (skipping cleanly without Docker).",
+      "rationale": "Makes the stage 1 deployment and core boundary executable and testable without adding runtime dependencies to core, reuses the existing actorless credential/provider-operation hardening, enforces tenant/grant/scope checks and secret-free payloads, and keeps local/mock installs container-free while providing CI-ready Compose validation.",
+      "alternatives": [
+        "Embed Skywriter service code or infrastructure libraries in core",
+        "Expose callback endpoints without actorless scoped tokens or idempotency",
+        "Require Docker/external containers for default Tiny Tickets tests and local mock mode",
+        "Store mTLS certificate/key contents or provider secrets in skywriter_settings"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Core local/mock profile validates and runs without external profiles or secrets; external services stay in a separate repository/registry and never mount core data",
+        "Provider callbacks require actorless scoped tokens and X-Idempotency-Key; replays return stored receipts, conflicts return 409, payloads are bounded/sanitized and receipts are operational-only",
+        "skywriter_settings adds mounted mTLS cert/key/CA path locators and never stores secret values; HttpSkywriterProvider supports client cert/CA transport options",
+        "bin/skywriter-compose-check runs statically in PHP tests and runs docker compose config for all profiles/core-only in a CI container job when Docker is available"
       ]
     }
   ]

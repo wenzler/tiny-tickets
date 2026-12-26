@@ -119,6 +119,72 @@
       "min": 0,
       "max": 5,
       "default": 2
+    },
+    {
+      "name": "mtlsCertPath",
+      "label": {
+        "en": "Client certificate path",
+        "de": "Pfad des Client-Zertifikats",
+        "ru": "Путь к сертификату клиента"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 255,
+      "placeholder": {
+        "en": "/run/secrets/skywriter-client.crt",
+        "de": "/run/secrets/skywriter-client.crt",
+        "ru": "/run/secrets/skywriter-client.crt"
+      },
+      "help": {
+        "en": "Optional absolute path inside the container to a mounted client certificate PEM. Set both certificate and key paths for mTLS; never paste secrets here.",
+        "de": "Optionaler absoluter Pfad im Container zu einem eingebundenen Client-Zertifikat (PEM). Für mTLS Zertifikat- und Schlüsselpfad zusammen setzen; niemals Geheimnisse hier einfügen.",
+        "ru": "Необязательный абсолютный путь внутри контейнера к смонтированному сертификату клиента PEM. Для mTLS задайте оба пути — сертификата и ключа; никогда не вставляйте сюда секреты."
+      }
+    },
+    {
+      "name": "mtlsKeyPath",
+      "label": {
+        "en": "Client key path",
+        "de": "Pfad des Client-Schlüssels",
+        "ru": "Путь к ключу клиента"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 255,
+      "placeholder": {
+        "en": "/run/secrets/skywriter-client.key",
+        "de": "/run/secrets/skywriter-client.key",
+        "ru": "/run/secrets/skywriter-client.key"
+      },
+      "help": {
+        "en": "Absolute path to the mounted client private key PEM; required when a client certificate path is set.",
+        "de": "Absoluter Pfad zum eingebundenen privaten Client-Schlüssel (PEM); erforderlich, wenn ein Client-Zertifikatspfad gesetzt ist.",
+        "ru": "Абсолютный путь к смонтированному закрытому ключу клиента PEM; требуется, если указан путь к сертификату клиента."
+      }
+    },
+    {
+      "name": "caCertPath",
+      "label": {
+        "en": "Custom CA certificate path",
+        "de": "Pfad des benutzerdefinierten CA-Zertifikats",
+        "ru": "Путь к пользовательскому CA-сертификату"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 255,
+      "placeholder": {
+        "en": "/run/secrets/skywriter-ca.crt",
+        "de": "/run/secrets/skywriter-ca.crt",
+        "ru": "/run/secrets/skywriter-ca.crt"
+      },
+      "help": {
+        "en": "Optional absolute path to a mounted CA bundle PEM for verifying the Skywriter control-plane certificate.",
+        "de": "Optionaler absoluter Pfad zu einem eingebundenen CA-Bundle (PEM) zur Prüfung des Skywriter-Steuerungsebene-Zertifikats.",
+        "ru": "Необязательный абсолютный путь к смонтированному CA-пакету PEM для проверки сертификата плоскости управления Skywriter."
+      }
     }
   ]
 }

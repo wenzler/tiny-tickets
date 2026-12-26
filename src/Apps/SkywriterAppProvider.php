@@ -8,6 +8,7 @@ use TinyTickets\App;
 use TinyTickets\Contracts\SkywriterProviderInterface;
 use TinyTickets\Data\Json\JsonSkywriterRepository;
 use TinyTickets\Domain\DomainDefinitionFactory;
+use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Services\AppTransferContext;
@@ -36,6 +37,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         $files = [
             'skywriter_operations.json',
             'skywriter_observations.json',
+            'skywriter_callback_receipts.json',
             'skywriter_settings.json',
         ];
         $documents = [];
@@ -58,6 +60,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'operation.cancelled' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
             'operation.retried' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'previousOperationId', 'siteId', 'desiredGeneration']],
             'observation.recorded' => ['skywriter_observation', 'observationId', 'resourceId', ['state', 'resourceType', 'siteId', 'operationId', 'desiredGeneration', 'observedGeneration']],
+            'provider.usage_received' => ['skywriter_usage', 'receiptId', 'scope', ['recordCount', 'periodStart', 'periodEnd']],
+            'provider.heartbeat' => ['skywriter_site', 'siteId', 'siteId', ['status', 'observedAt']],
         ];
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = $type === 'operation.failed' ? 'error' : ($type === 'observation.recorded' || $type === 'operation.created' ? 'info' : 'success');
@@ -70,6 +74,44 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
     public function modules(): array
     {
         return [new \TinyTickets\Modules\SkywriterModule()];
+    }
+
+    public function operations(): array
+    {
+        $callback = static fn (string $kind): \Closure => static function (App $app, AuthContextDTO $ctx, string $callingApp, array $params) use ($kind): array {
+            $payload = [];
+            foreach ($params as $key => $value) {
+                if (!str_starts_with((string) $key, '_')) {
+                    $payload[(string) $key] = $value;
+                }
+            }
+            return $app->skywriterService->ingestProviderCallback(
+                $kind,
+                $ctx,
+                $payload,
+                (string) ($params['_idempotencyKey'] ?? ''),
+                (string) ($params['_correlationId'] ?? '')
+            );
+        };
+        $op = static fn (string $kind, string $scope, string $description): AppProviderOperation => new AppProviderOperation(
+            provider: 'skywriter',
+            name: 'provider.' . $kind,
+            handler: $callback($kind),
+            scopes: [$scope],
+            actorless: true,
+            mutating: true,
+            idempotent: true,
+            httpMethod: 'POST',
+            path: '/api/skywriter/provider/' . $kind,
+            successStatus: 200,
+            description: $description,
+        );
+        return [
+            $op('observed', 'provider.observed', 'Ingest a bounded observed-state projection from the Skywriter control plane.'),
+            $op('operations', 'provider.operations', 'Ingest an operation status transition/result from the Skywriter control plane.'),
+            $op('usage', 'provider.usage', 'Ingest bounded usage records/summaries from the Skywriter usage worker (stage 1 receipt only).'),
+            $op('heartbeat', 'provider.heartbeat', 'Ingest a Skywriter control/site heartbeat summary.'),
+        ];
     }
 
     public function registerRepositories(App $app): void
@@ -100,7 +142,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->domainEvents,
             $app->domainAuditService,
             $app->readOnly,
-            $httpProviderFactory
+            $httpProviderFactory,
+            $app->appGrants
         );
     }
 
@@ -121,6 +164,9 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     'baseUrl' => ['type' => 'string', 'default' => '', 'max' => 500, 'storage_key' => 'baseUrl'],
                     'allowedHosts' => ['type' => 'string_list', 'default' => [], 'storage_key' => 'allowedHosts'],
                     'verifyTls' => ['type' => 'bool', 'default' => true, 'storage_key' => 'verifyTls'],
+                    'mtlsCertPath' => ['type' => 'string', 'default' => '', 'max' => 255, 'storage_key' => 'mtlsCertPath'],
+                    'mtlsKeyPath' => ['type' => 'string', 'default' => '', 'max' => 255, 'storage_key' => 'mtlsKeyPath'],
+                    'caCertPath' => ['type' => 'string', 'default' => '', 'max' => 255, 'storage_key' => 'caCertPath'],
                     'timeoutSeconds' => ['type' => 'int', 'default' => 10, 'min' => 1, 'max' => 30, 'storage_key' => 'timeoutSeconds'],
                     'maxResponseBytes' => ['type' => 'int', 'default' => 1048576, 'min' => 1024, 'max' => 1048576, 'storage_key' => 'maxResponseBytes'],
                     'retryCount' => ['type' => 'int', 'default' => 2, 'min' => 0, 'max' => 5, 'storage_key' => 'retryCount'],
@@ -180,6 +226,21 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     }
                     if ($mode === 'http' && $baseUrl === '') {
                         $errors['baseUrl'] = 'Enter the provider base URL for remote HTTP mode.';
+                    }
+                    $pathPattern = '#^/[A-Za-z0-9._/-]{1,250}$#';
+                    foreach (['mtlsCertPath', 'mtlsKeyPath', 'caCertPath'] as $pathField) {
+                        $pathValue = trim((string) ($doc[$pathField] ?? ''));
+                        if ($pathValue === '') {
+                            continue;
+                        }
+                        if (preg_match($pathPattern, $pathValue) !== 1 || str_contains($pathValue, '..')) {
+                            $errors[$pathField] = 'Enter an absolute path inside the container without ".." segments.';
+                        }
+                    }
+                    $certPath = trim((string) ($doc['mtlsCertPath'] ?? ''));
+                    $keyPath = trim((string) ($doc['mtlsKeyPath'] ?? ''));
+                    if (($certPath === '') !== ($keyPath === '')) {
+                        $errors[$certPath === '' ? 'mtlsCertPath' : 'mtlsKeyPath'] = 'Set both the client certificate and client key paths, or leave both empty.';
                     }
                     return $errors;
                 },

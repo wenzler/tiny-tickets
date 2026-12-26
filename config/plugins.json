@@ -641,9 +641,23 @@
           "infrastructure:write",
           "operations:read",
           "operations:write",
-          "usage:read"
+          "usage:read",
+          "provider.observed",
+          "provider.operations",
+          "provider.usage",
+          "provider.heartbeat"
         ],
-        "requestedGrants": [],
+        "requestedGrants": [
+          {
+            "app": "skywriter",
+            "scopes": [
+              "provider.observed",
+              "provider.operations",
+              "provider.usage",
+              "provider.heartbeat"
+            ]
+          }
+        ],
         "moduleIds": [
           "skywriter"
         ],
@@ -652,6 +666,12 @@
         ],
         "apiPrefixes": [
           "/api/skywriter"
+        ],
+        "actorlessOperations": [
+          "provider.observed",
+          "provider.operations",
+          "provider.usage",
+          "provider.heartbeat"
         ]
       },
       "builtIn": true,
@@ -706,9 +726,28 @@
         "operation.failed",
         "operation.cancelled",
         "operation.retried",
-        "observation.recorded"
+        "observation.recorded",
+        "provider.usage_received",
+        "provider.heartbeat"
       ],
-      "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider"
+      "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
+      "requestedGrants": [
+        {
+          "app": "skywriter",
+          "scopes": [
+            "provider.observed",
+            "provider.operations",
+            "provider.usage",
+            "provider.heartbeat"
+          ]
+        }
+      ],
+      "actorlessOperations": [
+        "provider.observed",
+        "provider.operations",
+        "provider.usage",
+        "provider.heartbeat"
+      ]
     },
     {
       "id": "governance",

@@ -1,0 +1,588 @@
+# Reference Compose deployment contract for Tiny Tickets core + external Skywriter services.
+# This file is an optional deployment example; the default Tiny Tickets install remains
+# dependency-free PHP/JSON/SQLite with no Docker requirement.
+#
+# Profiles:
+#   core          Tiny Tickets web + worker and shared data volume (local mock provider needs nothing else)
+#   skywriter     external Skywriter control API/worker, usage worker, console gateway, dev site cell
+#   host          per-site site-cell + host-agent on a KVM host (host mounts, network/pid, /dev/kvm)
+#   bootstrap     provisioning-network bootstrap worker (isolated ports/capabilities)
+#   secrets       local OpenBao/Vault dev service (production uses an external managed vault)
+#   data          PostgreSQL control-plane database + optional NATS JetStream
+#   observability Prometheus, Grafana, Loki and OpenTelemetry Collector
+#   identity      optional Keycloak for future federation tests (not required stage 1)
+#   mail          optional Tiny Tickets mail-agent sidecar (uses core HTTP API only)
+#   cli           one-shot Tiny Tickets install/migration CLI target
+#
+# Secrets are external names only (Docker secrets/orchestrator/vault). Never commit
+# secret values or mount the Tiny Tickets data volume into external Skywriter containers.
+name: tiny-tickets-skywriter
+
+services:
+  tiny-tickets-web:
+    profiles: ["core"]
+    image: ${TINY_TICKETS_IMAGE:-tiny-tickets-core:local}
+    build:
+      context: ../../..
+      dockerfile: docker/core/Dockerfile
+      target: web
+    restart: unless-stopped
+    environment:
+      TINY_TICKETS_DATA_DIR: /var/lib/tiny-tickets
+      TINY_TICKETS_COLD_ARCHIVE_DIR: /var/lib/tiny-tickets/cold-archive
+      TINY_TICKETS_URL: ${TINY_TICKETS_URL:-http://localhost:8080}
+      TINY_TICKETS_DEBUG: ${TINY_TICKETS_DEBUG:-0}
+      TINY_TICKETS_READ_ONLY: ${TINY_TICKETS_READ_ONLY:-0}
+      TINY_TICKETS_BASE_PATH: ${TINY_TICKETS_BASE_PATH:-}
+    ports:
+      - "${TINY_TICKETS_HTTP_PORT:-8080}:80"
+    volumes:
+      - tiny-tickets-data:/var/lib/tiny-tickets
+    networks:
+      - core-edge
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/api/health') === false ? 1 : 0);"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  tiny-tickets-worker:
+    profiles: ["core"]
+    image: ${TINY_TICKETS_IMAGE:-tiny-tickets-core:local}
+    build:
+      context: ../../..
+      dockerfile: docker/core/Dockerfile
+      target: worker
+    restart: unless-stopped
+    user: "33:33"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      TINY_TICKETS_DATA_DIR: /var/lib/tiny-tickets
+      TINY_TICKETS_COLD_ARCHIVE_DIR: /var/lib/tiny-tickets/cold-archive
+      TINY_TICKETS_URL: ${TINY_TICKETS_URL:-http://localhost:8080}
+      TINY_TICKETS_DEBUG: ${TINY_TICKETS_DEBUG:-0}
+      TINY_TICKETS_READ_ONLY: ${TINY_TICKETS_READ_ONLY:-0}
+    volumes:
+      - tiny-tickets-data:/var/lib/tiny-tickets
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+    command: ["bin/job-worker", "--limit=20"]
+
+  tiny-tickets-cli:
+    profiles: ["cli"]
+    image: ${TINY_TICKETS_IMAGE:-tiny-tickets-core:local}
+    build:
+      context: ../../..
+      dockerfile: docker/core/Dockerfile
+      target: cli
+    user: "33:33"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      TINY_TICKETS_DATA_DIR: /var/lib/tiny-tickets
+      TINY_TICKETS_COLD_ARCHIVE_DIR: /var/lib/tiny-tickets/cold-archive
+      TINY_TICKETS_URL: ${TINY_TICKETS_URL:-http://localhost:8080}
+      TINY_TICKETS_READ_ONLY: ${TINY_TICKETS_READ_ONLY:-0}
+    volumes:
+      - tiny-tickets-data:/var/lib/tiny-tickets
+    entrypoint: ["php"]
+    command: ["bin/install", "--help"]
+
+  tiny-tickets-mail-agent:
+    profiles: ["mail"]
+    image: ${TINY_TICKETS_IMAGE:-tiny-tickets-core:local}
+    build:
+      context: ../../..
+      dockerfile: docker/core/Dockerfile
+      target: cli
+    restart: unless-stopped
+    user: "33:33"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      TINY_TICKETS_MAIL_AGENT_CONFIG: /etc/tiny-tickets/mail-agent.json
+    secrets:
+      - source: mail_agent_config
+        target: /etc/tiny-tickets/mail-agent.json
+    volumes:
+      - mail-agent-data:/var/lib/mail-agent
+    entrypoint: ["php"]
+    command: ["bin/mail-agent", "--config", "/etc/tiny-tickets/mail-agent.json", "run"]
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+
+  skywriter-control:
+    profiles: ["skywriter"]
+    image: ${SKYWRITER_REGISTRY:-registry.example/skywriter}/skywriter-control:${SKYWRITER_IMAGE_TAG:-1.0.0}
+    command: ["api"]
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    expose:
+      - "8443"
+    environment:
+      SKYWRITER_API_LISTEN: 0.0.0.0:8443
+      SKYWRITER_CONTROL_DB_HOST: postgres
+      SKYWRITER_CONTROL_DB_PORT: "5432"
+      SKYWRITER_CONTROL_DB_NAME: ${POSTGRES_DB:-skywriter_control}
+      SKYWRITER_CONTROL_DB_USER: ${POSTGRES_USER:-skywriter}
+      SKYWRITER_CONTROL_DB_PASSWORD_FILE: /run/secrets/skywriter_control_db_password
+      SKYWRITER_TLS_CERT_FILE: /run/secrets/skywriter_control_tls_cert
+      SKYWRITER_TLS_KEY_FILE: /run/secrets/skywriter_control_tls_key
+      SKYWRITER_CLIENT_CA_FILE: /run/secrets/skywriter_control_client_ca
+      SKYWRITER_CORE_BASE_URL: ${SKYWRITER_CORE_BASE_URL:-http://tiny-tickets-web:80}
+      SKYWRITER_CORE_CLIENT_ID: ${SKYWRITER_CORE_CLIENT_ID:-}
+      SKYWRITER_CORE_CLIENT_SECRET_FILE: /run/secrets/skywriter_control_client_secret
+      SKYWRITER_SITE_ENROLLMENT_TOKEN_FILE: /run/secrets/skywriter_site_cell_join_token
+    secrets:
+      - skywriter_control_db_password
+      - skywriter_control_tls_cert
+      - skywriter_control_tls_key
+      - skywriter_control_client_ca
+      - skywriter_control_client_secret
+      - skywriter_site_cell_join_token
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+
+  skywriter-control-worker:
+    profiles: ["skywriter"]
+    image: ${SKYWRITER_REGISTRY:-registry.example/skywriter}/skywriter-control:${SKYWRITER_IMAGE_TAG:-1.0.0}
+    command: ["worker"]
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SKYWRITER_CONTROL_DB_HOST: postgres
+      SKYWRITER_CONTROL_DB_PORT: "5432"
+      SKYWRITER_CONTROL_DB_NAME: ${POSTGRES_DB:-skywriter_control}
+      SKYWRITER_CONTROL_DB_USER: ${POSTGRES_USER:-skywriter}
+      SKYWRITER_CONTROL_DB_PASSWORD_FILE: /run/secrets/skywriter_control_db_password
+      SKYWRITER_CORE_BASE_URL: ${SKYWRITER_CORE_BASE_URL:-http://tiny-tickets-web:80}
+      SKYWRITER_CORE_CLIENT_ID: ${SKYWRITER_CORE_CLIENT_ID:-}
+      SKYWRITER_CORE_CLIENT_SECRET_FILE: /run/secrets/skywriter_control_client_secret
+      SKYWRITER_API_INTERNAL_URL: https://skywriter-control:8443
+    secrets:
+      - skywriter_control_db_password
+      - skywriter_control_client_secret
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+
+  skywriter-usage-worker:
+    profiles: ["skywriter"]
+    image: ${SKYWRITER_USAGE_WORKER_IMAGE:-registry.example/skywriter/skywriter-control:1.0.0}
+    command: ["usage-worker"]
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SKYWRITER_CONTROL_DB_HOST: postgres
+      SKYWRITER_CONTROL_DB_PORT: "5432"
+      SKYWRITER_CONTROL_DB_NAME: ${POSTGRES_DB:-skywriter_control}
+      SKYWRITER_CONTROL_DB_USER: ${POSTGRES_USER:-skywriter}
+      SKYWRITER_CONTROL_DB_PASSWORD_FILE: /run/secrets/skywriter_control_db_password
+      SKYWRITER_CORE_BASE_URL: ${SKYWRITER_CORE_BASE_URL:-http://tiny-tickets-web:80}
+      SKYWRITER_CORE_CLIENT_ID: ${SKYWRITER_CORE_CLIENT_ID:-}
+      SKYWRITER_CORE_CLIENT_SECRET_FILE: /run/secrets/skywriter_control_client_secret
+      SKYWRITER_BILLING_MODE: disabled
+    secrets:
+      - skywriter_control_db_password
+      - skywriter_control_client_secret
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+
+  skywriter-console-gateway:
+    profiles: ["skywriter"]
+    image: ${SKYWRITER_REGISTRY:-registry.example/skywriter}/skywriter-console-gateway:${SKYWRITER_IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    expose:
+      - "8444"
+    environment:
+      SKYWRITER_CONSOLE_LISTEN: 0.0.0.0:8444
+      SKYWRITER_CONTROL_URL: ${SKYWRITER_CONTROL_URL:-https://skywriter-control:8443}
+      SKYWRITER_CONSOLE_SIGNING_KEY_FILE: /run/secrets/skywriter_console_signing_key
+      SKYWRITER_TLS_CERT_FILE: /run/secrets/skywriter_console_tls_cert
+      SKYWRITER_TLS_KEY_FILE: /run/secrets/skywriter_console_tls_key
+    secrets:
+      - skywriter_console_signing_key
+      - skywriter_console_tls_cert
+      - skywriter_console_tls_key
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+
+  skywriter-dev-site-cell:
+    profiles: ["skywriter"]
+    image: ${SKYWRITER_REGISTRY:-registry.example/skywriter}/skywriter-site-cell:${SKYWRITER_IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SKYWRITER_CONTROL_URL: ${SKYWRITER_CONTROL_URL:-https://skywriter-control:8443}
+      SKYWRITER_SITE_ID: ${SKYWRITER_DEV_SITE_ID:-dev-site}
+      SKYWRITER_SITE_DATA_DIR: /var/lib/skywriter/site
+      SKYWRITER_JOIN_TOKEN_FILE: /run/secrets/skywriter_site_cell_join_token
+      SKYWRITER_CONTROL_CA_FILE: /run/secrets/skywriter_control_client_ca
+      SKYWRITER_TLS_CERT_FILE: /run/secrets/skywriter_site_cell_tls_cert
+      SKYWRITER_TLS_KEY_FILE: /run/secrets/skywriter_site_cell_tls_key
+    secrets:
+      - skywriter_site_cell_join_token
+      - skywriter_control_client_ca
+      - skywriter_site_cell_tls_cert
+      - skywriter_site_cell_tls_key
+    volumes:
+      - skywriter-dev-site-data:/var/lib/skywriter/site
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+
+  skywriter-site-cell:
+    profiles: ["host"]
+    image: ${SKYWRITER_REGISTRY:-registry.example/skywriter}/skywriter-site-cell:${SKYWRITER_IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SKYWRITER_CONTROL_URL: ${SKYWRITER_CONTROL_URL:-https://skywriter-control:8443}
+      SKYWRITER_SITE_ID: ${SKYWRITER_SITE_ID:-site-1}
+      SKYWRITER_SITE_DATA_DIR: /var/lib/skywriter/site
+      SKYWRITER_JOIN_TOKEN_FILE: /run/secrets/skywriter_site_cell_join_token
+      SKYWRITER_CONTROL_CA_FILE: /run/secrets/skywriter_control_client_ca
+      SKYWRITER_TLS_CERT_FILE: /run/secrets/skywriter_site_cell_tls_cert
+      SKYWRITER_TLS_KEY_FILE: /run/secrets/skywriter_site_cell_tls_key
+      SKYWRITER_HOST_AGENT_SOCKET: /run/skywriter/host-agent.sock
+    secrets:
+      - skywriter_site_cell_join_token
+      - skywriter_control_client_ca
+      - skywriter_site_cell_tls_cert
+      - skywriter_site_cell_tls_key
+    volumes:
+      - skywriter-host-site-data:/var/lib/skywriter/site
+      - skywriter-agent-run:/run/skywriter
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+
+  skywriter-host-agent:
+    profiles: ["host"]
+    image: ${SKYWRITER_REGISTRY:-registry.example/skywriter}/skywriter-host-agent:${SKYWRITER_IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    # Host agent requires host libvirt/Ceph/OVS sockets and /dev/kvm; it runs as root
+    # only for those explicit mounts and drops all capabilities not required below.
+    user: "0:0"
+    read_only: true
+    tmpfs:
+      - /tmp
+    network_mode: host
+    pid: host
+    devices:
+      - /dev/kvm:/dev/kvm
+    volumes:
+      - /run/libvirt:/run/libvirt
+      - /var/lib/libvirt:/var/lib/libvirt
+      - /etc/ceph:/etc/ceph:ro
+      - /run/ovs:/run/ovs
+      - skywriter-agent-run:/run/skywriter
+    environment:
+      SKYWRITER_HOST_AGENT_LISTEN: unix:///run/skywriter/host-agent.sock
+      SKYWRITER_SITE_CELL_SOCKET: unix:///run/skywriter/site-cell.sock
+      SKYWRITER_JOIN_TOKEN_FILE: /run/secrets/skywriter_host_agent_join_token
+    secrets:
+      - skywriter_host_agent_join_token
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - SYS_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+
+  skywriter-bootstrap:
+    profiles: ["bootstrap"]
+    image: ${SKYWRITER_REGISTRY:-registry.example/skywriter}/skywriter-bootstrap:${SKYWRITER_IMAGE_TAG:-1.0.0}
+    restart: unless-stopped
+    user: "0:0"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SKYWRITER_CONTROL_URL: ${SKYWRITER_CONTROL_URL:-https://skywriter-control:8443}
+      SKYWRITER_PROVISIONING_INTERFACE: ${SKYWRITER_PROVISIONING_INTERFACE:-eth1}
+      SKYWRITER_BOOTSTRAP_HTTP_PORT: "8080"
+      SKYWRITER_JOIN_TOKEN_FILE: /run/secrets/skywriter_site_cell_join_token
+      SKYWRITER_CONTROL_CA_FILE: /run/secrets/skywriter_control_client_ca
+    secrets:
+      - skywriter_site_cell_join_token
+      - skywriter_control_client_ca
+    volumes:
+      - skywriter-bootstrap-data:/var/lib/skywriter
+    ports:
+      - "${SKYWRITER_PROVISIONING_BIND_ADDR:-127.0.0.1}:67:67/udp"
+      - "${SKYWRITER_PROVISIONING_BIND_ADDR:-127.0.0.1}:69:69/udp"
+      - "${SKYWRITER_PROVISIONING_BIND_ADDR:-127.0.0.1}:8080:8080/tcp"
+    networks:
+      - skywriter-provisioning
+      - skywriter-internal
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+
+  postgres:
+    profiles: ["data"]
+    image: ${POSTGRES_IMAGE:-postgres:16.3-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-skywriter_control}
+      POSTGRES_USER: ${POSTGRES_USER:-skywriter}
+      POSTGRES_PASSWORD_FILE: /run/secrets/skywriter_control_db_password
+    secrets:
+      - skywriter_control_db_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - skywriter-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-skywriter} -d ${POSTGRES_DB:-skywriter_control}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  nats:
+    profiles: ["data"]
+    image: ${NATS_IMAGE:-nats:2.10.22-alpine}
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data"]
+    volumes:
+      - nats-data:/data
+    networks:
+      - skywriter-internal
+
+  openbao:
+    profiles: ["secrets"]
+    image: ${OPENBAO_VAULT_IMAGE:-hashicorp/vault:1.17.6}
+    restart: unless-stopped
+    user: "100:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - IPC_LOCK
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        exec vault server -dev -dev-listen-address=0.0.0.0:8200 -dev-root-token-id="$$(cat /run/secrets/openbao_dev_root_token)"
+    secrets:
+      - openbao_dev_root_token
+    ports:
+      - "${OPENBAO_BIND_ADDR:-127.0.0.1}:8200:8200"
+    networks:
+      - skywriter-internal
+
+  prometheus:
+    profiles: ["observability"]
+    image: ${PROMETHEUS_IMAGE:-prom/prometheus:v2.54.1}
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - observability-internal
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+
+  grafana:
+    profiles: ["observability"]
+    image: ${GRAFANA_IMAGE:-grafana/grafana:11.2.2}
+    restart: unless-stopped
+    user: "472:472"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+      GF_PATHS_DATA: /var/lib/grafana
+    secrets:
+      - grafana_admin_password
+    volumes:
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - observability-internal
+    security_opt:
+      - no-new-privileges:true
+
+  loki:
+    profiles: ["observability"]
+    image: ${LOKI_IMAGE:-grafana/loki:3.1.1}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./observability/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    networks:
+      - observability-internal
+    security_opt:
+      - no-new-privileges:true
+
+  otel-collector:
+    profiles: ["observability"]
+    image: ${OTEL_COLLECTOR_IMAGE:-otel/opentelemetry-collector-contrib:0.108.0}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:13133:13133"
+    networks:
+      - observability-internal
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+
+  keycloak:
+    profiles: ["identity"]
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.0.5}
+    restart: unless-stopped
+    command: ["start-dev", "--http-port=8080", "--hostname-strict=false"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/keycloak_admin_password
+      KC_HEALTH_ENABLED: "true"
+    secrets:
+      - keycloak_admin_password
+    ports:
+      - "127.0.0.1:8081:8080"
+    networks:
+      - skywriter-internal
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  openbao_dev_root_token:
+    external: true
+  skywriter_control_db_password:
+    external: true
+  skywriter_control_client_secret:
+    external: true
+  skywriter_control_tls_cert:
+    external: true
+  skywriter_control_tls_key:
+    external: true
+  skywriter_control_client_ca:
+    external: true
+  skywriter_site_cell_join_token:
+    external: true
+  skywriter_site_cell_tls_cert:
+    external: true
+  skywriter_site_cell_tls_key:
+    external: true
+  skywriter_host_agent_join_token:
+    external: true
+  skywriter_console_signing_key:
+    external: true
+  skywriter_console_tls_cert:
+    external: true
+  skywriter_console_tls_key:
+    external: true
+  grafana_admin_password:
+    external: true
+  keycloak_admin_password:
+    external: true
+  mail_agent_config:
+    external: true
+
+volumes:
+  tiny-tickets-data:
+  mail-agent-data:
+  skywriter-dev-site-data:
+  skywriter-host-site-data:
+  skywriter-agent-run:
+  skywriter-bootstrap-data:
+  postgres-data:
+  nats-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+
+networks:
+  core-edge:
+    driver: bridge
+  skywriter-internal:
+    driver: bridge
+    internal: true
+  skywriter-provisioning:
+    driver: bridge
+    internal: true
+  observability-internal:
+    driver: bridge
+    internal: true

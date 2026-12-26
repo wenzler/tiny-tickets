@@ -773,7 +773,8 @@ final class App
                 $bearerContext = $this->auth->currentContext();
                 if ($bearerContext !== null && $bearerContext->isActorless()) {
                     $actorlessPathAllowed = str_starts_with($request->path, '/api/tiny-tickets/v1/portal/')
-                        || str_starts_with($request->path, '/api/apps/');
+                        || str_starts_with($request->path, '/api/apps/')
+                        || $this->providerOperations->allowsActorlessPath($request->path);
                     if (!$actorlessPathAllowed) {
                         throw HttpException::forbidden('Actorless provider credentials may only call declared provider endpoints.', 'actorless_forbidden');
                     }
@@ -830,7 +831,7 @@ final class App
                 } catch (\Throwable) {
                     $ctx = null;
                 }
-                if ($ctx !== null && $ctx->user->hasRole('core:delegated_admin')) {
+                if ($ctx !== null && $ctx->user?->hasRole('core:delegated_admin') === true) {
                     $this->authSecurity->recordEvent($ctx->tenant->id, $ctx->user->id, 'delegated_admin_action', 'success', [
                         'method' => $request->method, 'path' => $request->path, 'status' => $response->status,
                     ], $ctx->user->email, $request->ip);

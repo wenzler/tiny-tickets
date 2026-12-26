@@ -21,6 +21,7 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const FLEET_FILE = 'skywriter_fleet.json';
     public const OPERATIONS_FILE = 'skywriter_operations.json';
     public const OBSERVATIONS_FILE = 'skywriter_observations.json';
+    public const CALLBACK_RECEIPTS_FILE = 'skywriter_callback_receipts.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(
@@ -215,6 +216,61 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
             }
             if (!$replaced) {
                 $items[] = $row;
+            }
+            $doc['items'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    public function findCallbackReceipt(string $tenantId, string $scope, string $idempotencyKey): ?array
+    {
+        $scope = trim($scope);
+        $idempotencyKey = trim($idempotencyKey);
+        if ($scope === '' || $idempotencyKey === '') {
+            return null;
+        }
+        $doc = $this->store->readTenant($tenantId, self::CALLBACK_RECEIPTS_FILE, self::DEFAULT_DOC);
+        foreach ((is_array($doc['items'] ?? null) ? $doc['items'] : []) as $item) {
+            if (!is_array($item) || ($item['tenantId'] ?? $tenantId) !== $tenantId) {
+                continue;
+            }
+            if ((string) ($item['scope'] ?? '') === $scope && hash_equals((string) ($item['idempotencyKey'] ?? ''), $idempotencyKey)) {
+                $result = is_array($item['result'] ?? null) ? $item['result'] : [];
+                return [
+                    'id' => (string) ($item['id'] ?? ''),
+                    'scope' => $scope,
+                    'idempotencyKey' => $idempotencyKey,
+                    'payloadHash' => (string) ($item['payloadHash'] ?? ''),
+                    'correlationId' => isset($item['correlationId']) ? (string) $item['correlationId'] : null,
+                    'result' => $result,
+                    'receivedAt' => (string) ($item['receivedAt'] ?? ''),
+                    'actorName' => (string) ($item['actorName'] ?? ''),
+                ];
+            }
+        }
+        return null;
+    }
+
+    public function saveCallbackReceipt(string $tenantId, array $receipt, int $maxEntries = 500): void
+    {
+        $maxEntries = max(10, min(2000, $maxEntries));
+        $this->store->mutateTenant($tenantId, self::CALLBACK_RECEIPTS_FILE, static function (array &$doc) use ($tenantId, $receipt, $maxEntries): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $clean = [
+                'id' => (string) ($receipt['id'] ?? ''),
+                'tenantId' => $tenantId,
+                'scope' => (string) ($receipt['scope'] ?? ''),
+                'idempotencyKey' => (string) ($receipt['idempotencyKey'] ?? ''),
+                'correlationId' => isset($receipt['correlationId']) && $receipt['correlationId'] !== '' ? (string) $receipt['correlationId'] : null,
+                'payloadHash' => (string) ($receipt['payloadHash'] ?? ''),
+                'result' => is_array($receipt['result'] ?? null) ? $receipt['result'] : [],
+                'receivedAt' => (string) ($receipt['receivedAt'] ?? ''),
+                'actorName' => (string) ($receipt['actorName'] ?? ''),
+                'actorType' => (string) ($receipt['actorType'] ?? 'app'),
+            ];
+            $items[] = $clean;
+            if (count($items) > $maxEntries) {
+                $items = array_slice($items, -$maxEntries);
             }
             $doc['items'] = array_values($items);
         }, self::DEFAULT_DOC);

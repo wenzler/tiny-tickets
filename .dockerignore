@@ -1,0 +1,16 @@
+# Never bake runtime state, local secrets or development dependencies into images.
+.git
+.gitignore
+.dockerignore
+.env
+.env.*
+data/
+data-cold-archive/
+node_modules/
+tests/
+docs/
+deploy/
+docker/
+*.md
+package.json
+package-lock.json

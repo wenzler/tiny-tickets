@@ -47,6 +47,9 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
             'requireHttps' => true,
             'allowInsecureHttp' => false,
             'verifyTls' => (bool) ($settings['verifyTls'] ?? true),
+            'clientCertPath' => trim((string) ($settings['mtlsCertPath'] ?? '')),
+            'clientKeyPath' => trim((string) ($settings['mtlsKeyPath'] ?? '')),
+            'caFile' => trim((string) ($settings['caCertPath'] ?? '')),
             'allowedHosts' => is_array($settings['allowedHosts'] ?? null) ? array_values($settings['allowedHosts']) : [],
             'timeoutSeconds' => max(1, min(30, (int) ($settings['timeoutSeconds'] ?? 10))),
             'maxResponseBytes' => max(1024, min(1_048_576, (int) ($settings['maxResponseBytes'] ?? 1_048_576))),
@@ -179,6 +182,12 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
             ]);
         }
         $data = array_key_exists('data', $decoded) ? $decoded['data'] : $decoded;
-        return is_array($data) ? $data : [];
+        if (!is_array($data)) {
+            throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned a non-array data payload.', [
+                'correlationId' => $response['correlationId'] ?? null,
+                'status' => $status,
+            ]);
+        }
+        return $data;
     }
 }

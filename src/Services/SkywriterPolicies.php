@@ -42,7 +42,7 @@ final class SkywriterPolicies
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
-    public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'usage'];
+    public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'usage', 'heartbeat'];
     public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
@@ -260,16 +260,19 @@ final class SkywriterPolicies
                     'health' => ['permission' => 'app:skywriter:view'],
                     'capabilities' => ['permission' => 'app:skywriter:view'],
                     'ingest' => ['permission' => 'app:skywriter:provider.ingest'],
+                    'observed' => ['permission' => 'app:skywriter:provider.ingest'],
+                    'operations' => ['permission' => 'app:skywriter:provider.ingest'],
                     'usage' => ['permission' => 'app:skywriter:provider.usage'],
+                    'heartbeat' => ['permission' => 'app:skywriter:provider.ingest'],
                 ],
                 'roleGrants' => [
-                    self::ROLE_PLATFORM_ADMIN => ['health', 'capabilities', 'ingest', 'usage'],
+                    self::ROLE_PLATFORM_ADMIN => ['health', 'capabilities', 'ingest', 'observed', 'operations', 'usage', 'heartbeat'],
                     self::ROLE_PLATFORM_OPERATOR => ['health', 'capabilities'],
                     self::ROLE_SITE_OPERATOR => ['health', 'capabilities'],
                     self::ROLE_TENANT_OPERATOR => ['health', 'capabilities'],
                     self::ROLE_APPROVER => ['health', 'capabilities'],
                     self::ROLE_VIEWER => ['health', 'capabilities'],
-                    self::ROLE_PROVIDER_AGENT => ['ingest', 'usage'],
+                    self::ROLE_PROVIDER_AGENT => ['ingest', 'observed', 'operations', 'usage', 'heartbeat'],
                 ],
             ],
             'skywriter' => [

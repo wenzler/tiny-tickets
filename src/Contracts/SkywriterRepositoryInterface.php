@@ -41,4 +41,10 @@ interface SkywriterRepositoryInterface
     public function findLatestObservationForResource(string $tenantId, string $resourceType, string $resourceId): ?SkywriterObservationDTO;
 
     public function saveObservation(SkywriterObservationDTO $observation): void;
+
+    /** @return array<string, mixed>|null stored idempotency receipt for one callback scope/key */
+    public function findCallbackReceipt(string $tenantId, string $scope, string $idempotencyKey): ?array;
+
+    /** @param array<string, mixed> $receipt bounded receipt without raw secret/payload bodies */
+    public function saveCallbackReceipt(string $tenantId, array $receipt, int $maxEntries = 500): void;
 }

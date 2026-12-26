@@ -26176,7 +26176,7 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     $settingsDef = $app->appSettings->definition('skywriter_settings');
     same('skywriter', $settingsDef->appId);
     same('skywriter_settings.json', $settingsDef->file);
-    same(['providerMode', 'baseUrl', 'allowedHosts', 'verifyTls', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'billingMode'], $settingsDef->fieldNames());
+    same(['providerMode', 'baseUrl', 'allowedHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'billingMode'], $settingsDef->fieldNames());
     ok(!array_key_exists('token', $settingsDef->fields) && !array_key_exists('password', $settingsDef->fields), 'settings store no secret values');
     ok($app->forms->has('skywriter_site') && $app->forms->has('skywriter_settings'), 'skywriter forms auto-discovered');
     $siteForm = $app->forms->get('skywriter_site');
@@ -26674,6 +26674,334 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
     ok(in_array('createOperation', $stub->calls, true) && in_array('getObserved', $stub->calls, true), 'service uses configured HTTP provider factory');
     $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => []]);
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
+
+echo "\nSkywriter Docker/OCI, compose and provider communication contract\n";
+
+test('Skywriter provider callbacks authenticate actorless scoped tokens, enforce idempotency and reject unsafe payloads', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Callback ' . $tag, 'slug' => 'skywriter-callback-' . $tag,
+        'supportEmail' => 'sky.cb.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
+    $app->workspacePlugins->setEnabled($ctx, 'work_plaza', true);
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Callback Site ' . $tag]);
+    $siteId = (string) $site['id'];
+    $scopes = ['provider.observed', 'provider.operations', 'provider.usage', 'provider.heartbeat'];
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach ($scopes as $scope) {
+        ok(in_array($scope, $manifest['manifest']['exposedScopes'] ?? [], true), 'manifest exposes callback scope ' . $scope);
+        ok(in_array($scope, $app->appGrants->requestedScopes('skywriter', 'skywriter'), true), 'skywriter declares provider callback grant ' . $scope);
+    }
+    foreach (['provider.observed', 'provider.operations', 'provider.usage', 'provider.heartbeat'] as $opName) {
+        $descriptor = $app->providerOperations->get('skywriter', $opName);
+        ok($descriptor !== null && $descriptor->actorless && $descriptor->method() === 'POST' && $descriptor->isIdempotent(), 'provider operation descriptor registered: ' . $opName);
+        ok($app->providerOperations->allowsActorlessPath($descriptor->defaultPath()), 'actorless path allowed: ' . $descriptor->defaultPath());
+    }
+    ok(!$app->providerOperations->allowsActorlessPath('/api/skywriter/sites'), 'ordinary Skywriter API is not actorless-allowed');
+
+    $created = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Skywriter control plane ' . $tag,
+        'actorless' => true, 'scopes' => $scopes,
+    ]);
+    $credentialId = (string) ($created['clientId'] ?? '');
+    $secret = (string) ($created['clientSecret'] ?? '');
+    ok($credentialId !== '' && $secret !== '');
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $secret]);
+    $token = (string) $issued['token'];
+
+    $call = function (string $path, ?string $bearer, array $body = [], array $headers = [], ?string $rawBody = null) use ($app): array {
+        $_SESSION = [];
+        $h = $headers;
+        if ($bearer !== null) {
+            $h['authorization'] = 'Bearer ' . $bearer;
+            $h['accept'] = 'application/json';
+        }
+        if ($rawBody === null && $body !== []) {
+            $h['content-type'] = 'application/json';
+            $rawBody = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $request = new \TinyTickets\Core\Request('POST', $path, [], $h, $rawBody ?? '', [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data, $response->headers];
+    };
+
+    // Missing, ordinary user, wrong-audience and wrong-scope tokens are rejected.
+    [$status] = $call('/api/skywriter/provider/observed', null, ['siteId' => $siteId]);
+    same(403, $status, 'callback without bearer token is denied before dispatch');
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Callback Viewer ' . $tag, 'email' => 'cb.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $userToken = $app->userService->createApiToken($ctx, $viewer->id, ['name' => 'cb-user-token', 'type' => 'full'])['token'];
+    [$status, $denied] = $call('/api/skywriter/provider/observed', (string) $userToken, ['siteId' => $siteId], ['x-idempotency-key' => 'user-token-' . $tag]);
+    same(403, $status);
+    same('app_token_required', $denied['error']['code'] ?? null, 'ordinary user bearer token cannot call provider callbacks');
+    $workCred = $app->platformService->createAppCredential($ctx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets', 'name' => 'Wrong audience ' . $tag, 'actorless' => true, 'scopes' => ['knowledge:read'],
+    ]);
+    $workToken = $app->appTokens->issueClientCredentials(['clientId' => $workCred['clientId'], 'clientSecret' => $workCred['clientSecret']]);
+    [$status, $audience] = $call('/api/skywriter/provider/observed', (string) $workToken['token'], ['siteId' => $siteId], ['x-idempotency-key' => 'wrong-aud-' . $tag]);
+    same(403, $status);
+    same('app_token_audience', $audience['error']['code'] ?? null, 'callback token audience must be skywriter');
+    $narrow = $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $secret, 'scopes' => ['provider.usage']]);
+    [$status, $scopeDenied] = $call('/api/skywriter/provider/observed', (string) $narrow['token'], ['siteId' => $siteId], ['x-idempotency-key' => 'wrong-scope-' . $tag]);
+    same(403, $status);
+    same('app_token_scope_missing', $scopeDenied['error']['code'] ?? null, 'callback token scope must cover the endpoint operation');
+
+    // Observed callback: idempotent replay, secret sanitization and stale generation rejection.
+    $observedPayload = [
+        'siteId' => $siteId, 'resourceType' => 'site', 'resourceId' => $siteId,
+        'desiredGeneration' => 3, 'observedGeneration' => 3, 'state' => 'ready', 'providerStatus' => 'succeeded',
+        'observed' => ['provider' => 'skywriter-control', 'apiToken' => 'callback-secret-' . $tag, 'items' => [['name' => 'ok', 'password' => 'nested-secret-' . $tag]]],
+    ];
+    [$status, $first, $responseHeaders] = $call('/api/skywriter/provider/observed', $token, $observedPayload, [
+        'x-idempotency-key' => 'obs-' . $tag, 'x-correlation-id' => 'corr-cb-' . $tag,
+    ]);
+    same(200, $status, 'observed callback accepted: ' . json_encode($first));
+    same(true, $first['data']['accepted'] ?? null);
+    same(false, $first['data']['idempotentReplay'] ?? null);
+    ok(str_starts_with((string) ($first['data']['observationId'] ?? ''), 'swobs_'));
+    same('corr-cb-' . $tag, $first['data']['correlationId'] ?? null);
+    same(3, $app->skywriterRepo->findSite($siteId)?->observedGeneration, 'callback observation updates site projection');
+    $obsCount = count($app->skywriterRepo->observationsForTenant($tenant->id));
+    $auditBefore = count(array_filter($app->domainAuditService->rowsForTenant($tenant->id), static fn (array $row): bool => ($row['appId'] ?? '') === 'skywriter' && ($row['action'] ?? '') === 'observation.recorded'));
+    [$status, $replay] = $call('/api/skywriter/provider/observed', $token, $observedPayload, [
+        'x-idempotency-key' => 'obs-' . $tag, 'x-correlation-id' => 'corr-cb-replay-' . $tag,
+    ]);
+    same(200, $status);
+    same(true, $replay['data']['idempotentReplay'] ?? null, 'same idempotency key replays stored receipt');
+    same($first['data']['observationId'] ?? null, $replay['data']['observationId'] ?? null, 'replay returns original observation id');
+    same($first['data']['receiptId'] ?? null, $replay['data']['receiptId'] ?? null, 'replay returns original receipt id');
+    same($obsCount, count($app->skywriterRepo->observationsForTenant($tenant->id)), 'replay does not duplicate observation');
+    $auditAfter = count(array_filter($app->domainAuditService->rowsForTenant($tenant->id), static fn (array $row): bool => ($row['appId'] ?? '') === 'skywriter' && ($row['action'] ?? '') === 'observation.recorded'));
+    same($auditBefore, $auditAfter, 'replay does not duplicate observation audit event');
+    $receiptsPath = $app->store->tenantDirectory($tenant->id) . '/apps/skywriter/skywriter_callback_receipts.json';
+    $observationsPath = $app->store->tenantDirectory($tenant->id) . '/apps/skywriter/skywriter_observations.json';
+    ok(is_file($receiptsPath), 'callback receipt document stored in tenant app namespace');
+    $storedRaw = (string) file_get_contents($receiptsPath) . (string) file_get_contents($observationsPath);
+    ok(!str_contains($storedRaw, 'callback-secret-' . $tag) && !str_contains($storedRaw, 'nested-secret-' . $tag), 'callback receipts/observations never store secret payload values');
+    foreach (['x-correlation-id' => 'corr-cb-' . $tag, 'x-idempotency-key' => 'obs-' . $tag] as $header => $expected) {
+        $matched = false;
+        foreach ($responseHeaders as $name => $value) {
+            if (strtolower((string) $name) === $header && (string) $value === $expected) {
+                $matched = true;
+            }
+        }
+        ok($matched, 'callback response echoes ' . $header);
+    }
+    $conflictPayload = $observedPayload;
+    $conflictPayload['state'] = 'failed';
+    [$status, $conflict] = $call('/api/skywriter/provider/observed', $token, $conflictPayload, ['x-idempotency-key' => 'obs-' . $tag]);
+    same(409, $status);
+    same('idempotency_conflict', $conflict['error']['code'] ?? null, 'same idempotency key with different payload conflicts');
+    [$status, $missingKey] = $call('/api/skywriter/provider/observed', $token, $observedPayload);
+    same(422, $status);
+    ok(isset($missingKey['error']['details']['fields']['idempotencyKey']), 'callback requires X-Idempotency-Key');
+    $stalePayload = $observedPayload;
+    $stalePayload['observedGeneration'] = 2;
+    [$status, $stale] = $call('/api/skywriter/provider/observed', $token, $stalePayload, ['x-idempotency-key' => 'stale-' . $tag]);
+    same(409, $status);
+    same('stale_generation', $stale['error']['code'] ?? null, 'out-of-order observed generation rejected');
+    [$status, $badSite] = $call('/api/skywriter/provider/observed', $token, ['siteId' => 'sws_missing', 'resourceId' => 'sws_missing', 'state' => 'ready'], ['x-idempotency-key' => 'bad-site-' . $tag]);
+    same(422, $status);
+    ok(isset($badSite['error']['details']['fields']['siteId']));
+    [$status, $oversize] = $call('/api/skywriter/provider/observed', $token, [
+        'siteId' => $siteId, 'resourceId' => $siteId, 'state' => 'ready', 'observed' => ['blob' => str_repeat('x', 70000)],
+    ], ['x-idempotency-key' => 'oversize-' . $tag]);
+    same(413, $status);
+    [$status, $invalidJson] = $call('/api/skywriter/provider/observed', $token, [], ['x-idempotency-key' => 'bad-json-' . $tag, 'content-type' => 'application/json'], '{bad json');
+    same(400, $status);
+    same('invalid_json', $invalidJson['error']['code'] ?? null);
+
+    // Operation callback transitions and result sanitization.
+    $queued = new \TinyTickets\Dto\SkywriterOperationDTO(
+        id: \TinyTickets\Support\Ids::new('swop'), tenantId: $tenant->id, type: 'site.sync', siteId: $siteId,
+        resourceType: 'site', resourceId: $siteId, status: 'queued', desiredGeneration: 3,
+        idempotencyKey: 'op-cb-source-' . $tag, createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(),
+    );
+    $app->skywriterRepo->saveOperation($queued);
+    [$status, $running] = $call('/api/skywriter/provider/operations', $token, [
+        'operationId' => $queued->id, 'status' => 'running', 'observedGeneration' => 1, 'providerStatus' => 'applying',
+    ], ['x-idempotency-key' => 'op-running-' . $tag]);
+    same(200, $status, 'operation running callback accepted: ' . json_encode($running));
+    same('running', $app->skywriterRepo->findOperation($tenant->id, $queued->id)?->status);
+    [$status, $done] = $call('/api/skywriter/provider/operations', $token, [
+        'operationId' => $queued->id, 'status' => 'succeeded', 'observedGeneration' => 3,
+        'result' => ['provider' => 'control', 'secretToken' => 'op-secret-' . $tag],
+    ], ['x-idempotency-key' => 'op-done-' . $tag]);
+    same(200, $status, 'operation terminal callback accepted');
+    same(true, $done['data']['accepted'] ?? null);
+    $storedOp = $app->skywriterRepo->findOperation($tenant->id, $queued->id);
+    same('succeeded', $storedOp?->status);
+    same(3, $storedOp?->observedGeneration);
+    ok(!str_contains((string) json_encode($storedOp?->result ?? []), 'op-secret-' . $tag), 'operation callback result sanitizes secrets');
+    [$status, $badTransition] = $call('/api/skywriter/provider/operations', $token, [
+        'operationId' => $queued->id, 'status' => 'running',
+    ], ['x-idempotency-key' => 'op-invalid-' . $tag]);
+    same(409, $status);
+    same('invalid_operation_transition', $badTransition['error']['code'] ?? null);
+    [$status, $unknownOp] = $call('/api/skywriter/provider/operations', $token, [
+        'operationId' => 'swop_missing_' . $tag, 'status' => 'succeeded',
+    ], ['x-idempotency-key' => 'op-unknown-' . $tag]);
+    same(404, $status);
+
+    // Usage and heartbeat callbacks are bounded/idempotent and audited.
+    [$status, $usage] = $call('/api/skywriter/provider/usage', $token, [
+        'periodStart' => '2026-12-01T00:00:00Z', 'periodEnd' => '2026-12-02T00:00:00Z',
+        'records' => [['metric' => 'compute.vcpu', 'unit' => 'vcpu_hour', 'quantity' => 2.5, 'secretToken' => 'usage-secret-' . $tag]],
+    ], ['x-idempotency-key' => 'usage-' . $tag]);
+    same(200, $status, 'usage callback accepted: ' . json_encode($usage));
+    same(1, $usage['data']['recordCount'] ?? null);
+    [$status, $usageReplay] = $call('/api/skywriter/provider/usage', $token, [
+        'periodStart' => '2026-12-01T00:00:00Z', 'periodEnd' => '2026-12-02T00:00:00Z',
+        'records' => [['metric' => 'compute.vcpu', 'unit' => 'vcpu_hour', 'quantity' => 2.5, 'secretToken' => 'usage-secret-' . $tag]],
+    ], ['x-idempotency-key' => 'usage-' . $tag]);
+    same(true, $usageReplay['data']['idempotentReplay'] ?? null, 'usage callback replay is idempotent');
+    [$status, $tooMany] = $call('/api/skywriter/provider/usage', $token, ['records' => array_fill(0, 201, ['metric' => 'compute.vcpu'])], ['x-idempotency-key' => 'usage-many-' . $tag]);
+    same(422, $status);
+    ok(isset($tooMany['error']['details']['fields']['records']));
+    [$status, $heartbeat] = $call('/api/skywriter/provider/heartbeat', $token, [
+        'siteId' => $siteId, 'status' => 'ok', 'details' => ['agent' => 'site-cell', 'password' => 'hb-secret-' . $tag],
+    ], ['x-idempotency-key' => 'heartbeat-' . $tag]);
+    same(200, $status, 'heartbeat callback accepted: ' . json_encode($heartbeat));
+    same('ok', $heartbeat['data']['status'] ?? null);
+    $rawReceipts = (string) file_get_contents($receiptsPath);
+    ok(!str_contains($rawReceipts, 'usage-secret-' . $tag) && !str_contains($rawReceipts, 'hb-secret-' . $tag), 'usage/heartbeat receipts are secret-free');
+    $callbackAudit = array_column(array_filter($app->domainAuditService->rowsForTenant($tenant->id), static fn (array $row): bool => ($row['appId'] ?? '') === 'skywriter'), 'action');
+    foreach (['operation.succeeded', 'provider.usage_received', 'provider.heartbeat'] as $action) {
+        ok(in_array($action, $callbackAudit, true), 'callback audit projection present: ' . $action);
+    }
+
+    // Revoking the credential invalidates outstanding callback tokens immediately.
+    $app->platformService->revokeAppCredential($ctx, 'skywriter', $credentialId);
+    [$status] = $call('/api/skywriter/provider/heartbeat', $token, ['status' => 'ok'], ['x-idempotency-key' => 'revoked-' . $tag]);
+    same(401, $status, 'revoked actorless provider credential rejects callbacks');
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Skywriter settings and HTTP provider support mounted mTLS paths and hardened error handling', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter MTLS ' . $tag, 'slug' => 'skywriter-mtls-' . $tag,
+        'supportEmail' => 'sky.mtls.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $settingsDef = $app->appSettings->definition('skywriter_settings');
+    foreach (['mtlsCertPath', 'mtlsKeyPath', 'caCertPath'] as $field) {
+        ok(in_array($field, $settingsDef->fieldNames(), true), 'typed settings include ' . $field);
+    }
+    $base = [
+        'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example', 'allowedHosts' => ['skywriter.example'],
+        'verifyTls' => true, 'timeoutSeconds' => 8, 'maxResponseBytes' => 8192, 'retryCount' => 1,
+    ];
+    $onlyCert = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, $base + ['mtlsCertPath' => '/run/secrets/client.crt']), 422, 'validation_failed');
+    ok(isset($onlyCert->details['fields']['mtlsKeyPath']));
+    $onlyKey = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, $base + ['mtlsKeyPath' => '/run/secrets/client.key']), 422, 'validation_failed');
+    ok(isset($onlyKey->details['fields']['mtlsCertPath']));
+    $relative = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, $base + ['mtlsCertPath' => 'client.crt', 'mtlsKeyPath' => '/run/secrets/client.key']), 422, 'validation_failed');
+    ok(isset($relative->details['fields']['mtlsCertPath']));
+    $traversal = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, $base + ['mtlsCertPath' => '/run/secrets/../client.crt', 'mtlsKeyPath' => '/run/secrets/client.key']), 422, 'validation_failed');
+    ok(isset($traversal->details['fields']['mtlsCertPath']));
+    $saved = $app->skywriterService->saveSettings($ctx, $base + [
+        'mtlsCertPath' => '/run/secrets/skywriter-client.crt',
+        'mtlsKeyPath' => '/run/secrets/skywriter-client.key',
+        'caCertPath' => '/run/secrets/skywriter-ca.crt',
+    ]);
+    same('/run/secrets/skywriter-client.crt', $saved['settings']['mtlsCertPath'] ?? null);
+    same('/run/secrets/skywriter-client.key', $saved['settings']['mtlsKeyPath'] ?? null);
+    same('/run/secrets/skywriter-ca.crt', $saved['settings']['caCertPath'] ?? null);
+    $options = \TinyTickets\Services\HttpSkywriterProvider::optionsFromSettings($saved['settings']);
+    same('/run/secrets/skywriter-client.crt', $options['clientCertPath']);
+    same('/run/secrets/skywriter-client.key', $options['clientKeyPath']);
+    same('/run/secrets/skywriter-ca.crt', $options['caFile']);
+    same(true, $options['verifyTls']);
+    $normalised = \TinyTickets\Support\ProviderHttpPolicy::normaliseOptions($options);
+    same('/run/secrets/skywriter-client.crt', $normalised['clientCertPath']);
+    same('/run/secrets/skywriter-client.key', $normalised['clientKeyPath']);
+    same('/run/secrets/skywriter-ca.crt', $normalised['caFile']);
+    $restored = $app->skywriterService->saveSettings($ctx, [
+        'providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => [], 'verifyTls' => true,
+        'mtlsCertPath' => '', 'mtlsKeyPath' => '', 'caCertPath' => '',
+        'timeoutSeconds' => 10, 'maxResponseBytes' => 1048576, 'retryCount' => 2,
+    ]);
+    same('local', $restored['settings']['providerMode'] ?? null);
+
+    $transport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public array $requests = [];
+        public array $queue = [];
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+            $next = array_shift($this->queue);
+            if ($next instanceof \Throwable) {
+                throw $next;
+            }
+            return is_array($next) ? $next : ['status' => 200, 'body' => '{}'];
+        }
+    };
+    $provider = new \TinyTickets\Services\HttpSkywriterProvider(
+        'https://skywriter.example',
+        $transport,
+        ['allowedHosts' => ['skywriter.example'], 'maxRetries' => 0, 'retryBackoffMs' => 0, 'clientCertPath' => '/run/secrets/skywriter-client.crt', 'clientKeyPath' => '/run/secrets/skywriter-client.key', 'caFile' => '/run/secrets/skywriter-ca.crt'],
+        static fn (): string => 'mtls-token'
+    );
+    $transport->queue[] = new \RuntimeException('timeout');
+    $timeout = expectHttp(fn () => $provider->health(), 502, 'provider_transport_error');
+    ok(isset($timeout->details['correlationId']));
+    $transport->queue[] = ['status' => 200, 'body' => '{broken json'];
+    expectHttp(fn () => $provider->health(), 502, 'provider_invalid_response');
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => 'not-an-array'])];
+    expectHttp(fn () => $provider->health(), 502, 'provider_invalid_response');
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['accepted' => true]])];
+    same(true, $provider->syncDesired(['siteId' => 'sws_1', 'desiredGeneration' => 1])['accepted']);
+    $last = end($transport->requests);
+    ok(in_array('Authorization: Bearer mtls-token', $last['headers'], true), 'optional token supplier remains compatible with mTLS options');
+
+    // Reload smoke: settings and callback receipts are excluded from tenant export.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(!array_key_exists('skywriterCallbackReceipts', $bundle['sections']), 'callback receipts are operational and not exported');
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Skywriter core image, compose profiles and mTLS override contract validate without requiring Docker', function () use ($root): void {
+    foreach ([
+        'docker/core/Dockerfile',
+        '.dockerignore',
+        'deploy/compose/skywriter/compose.yaml',
+        'deploy/compose/skywriter/.env.example',
+        'deploy/compose/skywriter/compose.mtls.example.yaml',
+        'deploy/compose/skywriter/observability/prometheus.yml',
+        'deploy/compose/skywriter/observability/loki.yml',
+        'deploy/compose/skywriter/observability/otel-collector.yaml',
+        'deploy/compose/skywriter/README.md',
+    ] as $file) {
+        ok(is_file($root . '/' . $file), 'deployment contract file exists: ' . $file);
+    }
+    $output = [];
+    $code = 0;
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/skywriter-compose-check') . ' --static-only 2>&1', $output, $code);
+    same(0, $code, 'static compose/Dockerfile contract check exits 0: ' . implode(' ', $output));
+    ok(str_contains(implode("\n", $output), 'skywriter-compose-check: ok'), 'compose check reports success');
+    $output = [];
+    $code = 0;
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/skywriter-compose-check') . ' 2>&1', $output, $code);
+    same(0, $code, 'compose check passes or skips Docker cleanly: ' . implode(' ', $output));
+    ok(str_contains(implode("\n", $output), 'docker:'), 'compose check reports Docker validation status');
+    $compose = (string) file_get_contents($root . '/deploy/compose/skywriter/compose.yaml');
+    foreach (['profiles: ["core"]', 'profiles: ["skywriter"]', 'profiles: ["host"]', 'profiles: ["bootstrap"]', 'profiles: ["secrets"]', 'profiles: ["data"]', 'profiles: ["observability"]', 'profiles: ["identity"]'] as $profile) {
+        ok(str_contains($compose, $profile), 'compose declares ' . $profile);
+    }
+    $mtls = (string) file_get_contents($root . '/deploy/compose/skywriter/compose.mtls.example.yaml');
+    ok(str_contains($mtls, '.secrets/skywriter-client.crt') && str_contains($mtls, 'skywriter_core_client_key'));
 });
 
 echo "\n----------------------------------------\n";

@@ -303,6 +303,17 @@
         "label": "Disabled"
       }
     ],
-    "defaultBillingMode": "disabled"
+    "defaultBillingMode": "disabled",
+    "callbacks": {
+      "scopes": [
+        "provider.observed",
+        "provider.operations",
+        "provider.usage",
+        "provider.heartbeat"
+      ],
+      "maxPayloadBytes": 65536,
+      "maxReceipts": 500,
+      "usageMaxRecords": 200
+    }
   }
 }

@@ -20,6 +20,9 @@ final class ProviderHttpPolicy
             'requireHttps' => true,
             'allowInsecureHttp' => false,
             'verifyTls' => true,
+            'clientCertPath' => '',
+            'clientKeyPath' => '',
+            'caFile' => '',
             'allowedHosts' => [],
             'allowPrivateHosts' => false,
             'timeoutSeconds' => 10,
@@ -42,6 +45,10 @@ final class ProviderHttpPolicy
         $merged['allowInsecureHttp'] = (bool) $merged['allowInsecureHttp'] || !$merged['requireHttps'];
         $merged['verifyTls'] = (bool) $merged['verifyTls'];
         $merged['allowPrivateHosts'] = (bool) $merged['allowPrivateHosts'];
+        foreach (['clientCertPath', 'clientKeyPath', 'caFile'] as $tlsPathKey) {
+            $value = is_string($merged[$tlsPathKey] ?? null) ? trim($merged[$tlsPathKey]) : '';
+            $merged[$tlsPathKey] = preg_match('/[\x00-\x1F\x7F]/', $value) === 1 ? '' : $value;
+        }
         $hosts = [];
         $rawHosts = is_array($merged['allowedHosts']) ? $merged['allowedHosts'] : [];
         foreach ($rawHosts as $host) {

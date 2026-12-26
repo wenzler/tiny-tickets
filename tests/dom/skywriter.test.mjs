@@ -299,7 +299,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   let current = {
     settings: {
       providerMode: 'http', baseUrl: 'https://skywriter.example', allowedHosts: ['skywriter.example'],
-      verifyTls: true, timeoutSeconds: 5, maxResponseBytes: 4096, retryCount: 1, billingMode: 'disabled',
+      verifyTls: true, mtlsCertPath: '/run/secrets/skywriter-client.crt', mtlsKeyPath: '/run/secrets/skywriter-client.key', caCertPath: '/run/secrets/skywriter-ca.crt', timeoutSeconds: 5, maxResponseBytes: 4096, retryCount: 1, billingMode: 'disabled',
       updatedAt: '2026-12-25T10:00:00Z', updatedByName: 'Dana Demo',
     },
     access: { read: true, manage: true },
@@ -331,10 +331,16 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   assert.equal(host.querySelector('[data-skywriter-settings-allowed-hosts]').value, 'skywriter.example');
   assert.equal(host.querySelector('[data-skywriter-settings-timeout]').value, '5');
   assert.equal(host.querySelector('[data-skywriter-settings-retries]').value, '1');
+  assert.equal(host.querySelector('[data-skywriter-settings-mtls-cert]').value, '/run/secrets/skywriter-client.crt');
+  assert.equal(host.querySelector('[data-skywriter-settings-mtls-key]').value, '/run/secrets/skywriter-client.key');
+  assert.equal(host.querySelector('[data-skywriter-settings-ca-cert]').value, '/run/secrets/skywriter-ca.crt');
   host.querySelector('[data-skywriter-settings-mode]').value = 'local';
   host.querySelector('[data-skywriter-settings-base-url]').value = '';
   host.querySelector('[data-skywriter-settings-allowed-hosts]').value = 'skywriter.example\n*.internal.example';
   host.querySelector('[data-skywriter-settings-verify-tls]').checked = false;
+  host.querySelector('[data-skywriter-settings-mtls-cert]').value = '/run/secrets/new-client.crt';
+  host.querySelector('[data-skywriter-settings-mtls-key]').value = '/run/secrets/new-client.key';
+  host.querySelector('[data-skywriter-settings-ca-cert]').value = '';
   host.querySelector('[data-skywriter-settings-timeout]').value = '12';
   host.querySelector('[data-skywriter-settings-max-response]').value = '8192';
   host.querySelector('[data-skywriter-settings-retries]').value = '3';
@@ -342,7 +348,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   await waitFor(() => saved.length === 1);
   assert.deepEqual(saved[0], {
     providerMode: 'local', baseUrl: '', allowedHosts: ['skywriter.example', '*.internal.example'],
-    verifyTls: false, timeoutSeconds: 12, maxResponseBytes: 8192, retryCount: 3,
+    verifyTls: false, mtlsCertPath: '/run/secrets/new-client.crt', mtlsKeyPath: '/run/secrets/new-client.key', caCertPath: '', timeoutSeconds: 12, maxResponseBytes: 8192, retryCount: 3,
   });
 
   // Read-only settings hide save and disable controls.

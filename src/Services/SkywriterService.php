@@ -37,6 +37,7 @@ final class SkywriterService
         private readonly DomainAuditService $audit,
         private readonly bool $readOnly = false,
         private readonly ?\Closure $httpProviderFactory = null,
+        private readonly ?AppGrantService $grants = null,
     ) {
     }
 
@@ -856,36 +857,7 @@ final class SkywriterService
                 createdAt: $observationNow,
                 updatedAt: $observationNow,
             );
-            $this->repo->saveObservation($observation);
-            $this->publish($ctx, 'observation.recorded', [
-                'observationId' => $observation->id,
-                'resourceId' => $observation->resourceId,
-                'resourceType' => $observation->resourceType,
-                'siteId' => $observation->siteId,
-                'state' => $observation->state,
-                'desiredGeneration' => $observation->desiredGeneration,
-                'observedGeneration' => $observation->observedGeneration,
-                'operationId' => $observation->operationId ?? '',
-            ], 'observation-recorded-' . $observation->id);
-            if ($observation->resourceType === 'site') {
-                $site = $this->repo->findSite($observation->resourceId);
-                if ($site !== null) {
-                    $site->providerStatus = $observation->providerStatus;
-                    $site->observedGeneration = $observation->observedGeneration;
-                    $site->lastObservedAt = $observation->observedAt;
-                    $site->lastError = $observation->lastError;
-                    $site->status = match ($observation->state) {
-                        'ready', 'running' => 'ready',
-                        'failed' => 'failed',
-                        'retired' => 'retired',
-                        'maintenance' => 'maintenance',
-                        'provisioning', 'pending' => 'provisioning',
-                        default => $site->status,
-                    };
-                    $site->updatedAt = $observationNow;
-                    $this->repo->saveSite($site);
-                }
-            }
+            $this->recordObservationProjection($ctx, $observation);
             $operation->observedGeneration = $observation->observedGeneration;
             $operation->updatedAt = $observationNow;
             $this->repo->saveOperation($operation);
@@ -910,6 +882,428 @@ final class SkywriterService
         } catch (\Throwable) {
             // Desired intent is already persisted in core; the operation record
             // and provider health/callback path surface reconciliation failures.
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function ingestProviderCallback(
+        string $kind,
+        AuthContextDTO $ctx,
+        array $payload,
+        string $idempotencyKey = '',
+        string $correlationId = '',
+    ): array {
+        $kind = strtolower(trim($kind));
+        if (!in_array($kind, ['observed', 'operations', 'usage', 'heartbeat'], true)) {
+            throw HttpException::notFound('Unknown Skywriter provider callback.');
+        }
+        $this->requireEnabled($ctx);
+        $action = 'provider.' . $kind;
+        if (!$ctx->isAppToken()) {
+            throw HttpException::forbidden('A scoped Skywriter provider service token is required for provider callbacks.', 'app_token_required');
+        }
+        if (!$ctx->isActorless()) {
+            throw HttpException::forbidden('Skywriter provider callbacks require an actorless service token.', 'actorless_forbidden');
+        }
+        if ($ctx->appProvider !== 'skywriter' || $ctx->callingApp !== 'skywriter') {
+            throw HttpException::forbidden('The provider callback token audience does not match the Skywriter callback API.', 'app_token_audience', [
+                'app' => $ctx->callingApp,
+                'provider' => $ctx->appProvider,
+                'requiredApp' => 'skywriter',
+                'requiredProvider' => 'skywriter',
+            ]);
+        }
+        if ($this->grants !== null) {
+            $this->grants->authorize($ctx, 'skywriter', 'skywriter', [$action], $action);
+        } elseif (!$ctx->tokenAllows($action)) {
+            throw HttpException::forbidden('The provider callback token does not include the required scope.', 'app_token_scope_missing', [
+                'app' => 'skywriter',
+                'provider' => 'skywriter',
+                'missingScopes' => [$action],
+            ]);
+        }
+        $idempotencyKey = trim($idempotencyKey);
+        if ($idempotencyKey === '') {
+            throw HttpException::validation(['idempotencyKey' => 'Send an X-Idempotency-Key header for Skywriter provider callbacks.']);
+        }
+        if (strlen($idempotencyKey) > 200 || preg_match('/[\x00-\x1F\x7F]/', $idempotencyKey) === 1) {
+            throw HttpException::validation(['idempotencyKey' => 'Idempotency key must be a single line of 200 characters or fewer.']);
+        }
+        $correlationId = trim($correlationId);
+        if ($correlationId === '' || strlen($correlationId) > 120 || preg_match('/[\x00-\x1F\x7F]/', $correlationId) === 1) {
+            $correlationId = 'corr_' . bin2hex(random_bytes(8));
+        }
+        $callbackConfig = is_array($this->config()['callbacks'] ?? null) ? $this->config()['callbacks'] : [];
+        $maxPayload = max(1024, min(1_048_576, (int) ($callbackConfig['maxPayloadBytes'] ?? 65536)));
+        try {
+            $rawJson = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            throw HttpException::validation(['payload' => 'The provider callback payload must be valid JSON data.']);
+        }
+        if (strlen($rawJson) > $maxPayload) {
+            throw new HttpException(413, 'payload_too_large', 'The Skywriter provider callback payload exceeds the configured limit.', ['maxBytes' => $maxPayload]);
+        }
+        $tenantId = $ctx->tenant->id;
+        $safePayload = $this->sanitizeCallbackData($payload);
+        try {
+            $payloadHash = hash('sha256', json_encode($safePayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        } catch (\Throwable) {
+            $payloadHash = hash('sha256', serialize($safePayload));
+        }
+        $scope = $action;
+        $existing = $this->repo->findCallbackReceipt($tenantId, $scope, $idempotencyKey);
+        if ($existing !== null) {
+            if (!hash_equals((string) ($existing['payloadHash'] ?? ''), $payloadHash)) {
+                throw HttpException::conflict('This idempotency key was already used with a different Skywriter provider payload.', 'idempotency_conflict');
+            }
+            $result = is_array($existing['result'] ?? null) ? $existing['result'] : [];
+            $result['idempotentReplay'] = true;
+            $result['receiptId'] = (string) ($existing['id'] ?? ($result['receiptId'] ?? ''));
+            $result['correlationId'] = $correlationId;
+            return $result;
+        }
+        $now = Dates::now();
+        $receiptId = Ids::new('swcb');
+        $result = match ($kind) {
+            'observed' => $this->applyProviderObservedCallback($ctx, $safePayload),
+            'operations' => $this->applyProviderOperationCallback($ctx, $safePayload),
+            'usage' => $this->applyProviderUsageCallback($safePayload, $callbackConfig),
+            'heartbeat' => $this->applyProviderHeartbeatCallback($safePayload),
+            default => throw HttpException::notFound('Unknown Skywriter provider callback.'),
+        };
+        $result['receiptId'] = $receiptId;
+        $result['idempotentReplay'] = false;
+        $result['correlationId'] = $correlationId;
+        $this->repo->saveCallbackReceipt($tenantId, [
+            'id' => $receiptId,
+            'scope' => $scope,
+            'idempotencyKey' => $idempotencyKey,
+            'correlationId' => $correlationId,
+            'payloadHash' => $payloadHash,
+            'result' => $result,
+            'receivedAt' => $now,
+            'actorName' => $ctx->actorName(),
+            'actorType' => $ctx->actorKind(),
+        ], (int) ($callbackConfig['maxReceipts'] ?? 500));
+        if ($kind === 'usage') {
+            $this->publish($ctx, 'provider.usage_received', [
+                'receiptId' => $receiptId,
+                'scope' => $scope,
+                'recordCount' => (int) ($result['recordCount'] ?? 0),
+                'periodStart' => (string) ($result['periodStart'] ?? ''),
+                'periodEnd' => (string) ($result['periodEnd'] ?? ''),
+            ], 'skywriter-usage-callback-' . $receiptId);
+        } elseif ($kind === 'heartbeat') {
+            $this->publish($ctx, 'provider.heartbeat', [
+                'receiptId' => $receiptId,
+                'siteId' => (string) ($result['siteId'] ?? ''),
+                'status' => (string) ($result['status'] ?? 'ok'),
+                'observedAt' => (string) ($result['observedAt'] ?? $now),
+            ], 'skywriter-heartbeat-callback-' . $receiptId);
+        }
+        return $result;
+    }
+
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
+    private function applyProviderObservedCallback(AuthContextDTO $ctx, array $payload): array
+    {
+        $resourceType = $this->optionalString($payload, 'resourceType', 'site');
+        if (!in_array($resourceType, $this->resourceTypeIds(), true)) {
+            throw HttpException::validation(['resourceType' => 'Select a valid Skywriter resource type.']);
+        }
+        $resourceId = $this->optionalString($payload, 'resourceId', '');
+        if ($resourceType === 'site' && $resourceId === '') {
+            $resourceId = $this->optionalString($payload, 'siteId', '');
+        }
+        if ($resourceId === '' || strlen($resourceId) > 160) {
+            throw HttpException::validation(['resourceId' => 'Enter the observed resource identifier.']);
+        }
+        $siteId = $this->optionalString($payload, 'siteId', $resourceType === 'site' ? $resourceId : '');
+        if ($resourceType === 'site' && $this->repo->findSite($resourceId) === null) {
+            throw HttpException::validation(['siteId' => 'Choose an existing Skywriter site.']);
+        }
+        if ($siteId !== '' && $this->repo->findSite($siteId) === null) {
+            throw HttpException::validation(['siteId' => 'Choose an existing Skywriter site.']);
+        }
+        $desiredGeneration = max(0, (int) ($payload['desiredGeneration'] ?? 0));
+        $observedGeneration = max(0, (int) ($payload['observedGeneration'] ?? 0));
+        $state = $this->optionalString($payload, 'state', 'unknown');
+        if (!in_array($state, SkywriterObservationDTO::STATES, true)) {
+            throw HttpException::validation(['state' => 'Select a valid observed state.']);
+        }
+        $providerStatus = $this->optionalString($payload, 'providerStatus', '');
+        if (strlen($providerStatus) > 80) {
+            throw HttpException::validation(['providerStatus' => 'Provider status must be 80 characters or fewer.']);
+        }
+        $observed = is_array($payload['observed'] ?? null) ? $this->sanitizeCallbackData($payload['observed']) : [];
+        if (strlen((string) json_encode($observed, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > 16384) {
+            throw HttpException::validation(['observed' => 'Observed facts are too large.']);
+        }
+        $operationId = $this->optionalString($payload, 'operationId', '');
+        if ($operationId !== '' && $this->repo->findOperation($ctx->tenant->id, $operationId) === null) {
+            throw HttpException::validation(['operationId' => 'Choose an existing Skywriter operation.']);
+        }
+        $latest = $this->repo->findLatestObservationForResource($ctx->tenant->id, $resourceType, $resourceId);
+        if ($latest !== null && $observedGeneration > 0 && $latest->observedGeneration > $observedGeneration) {
+            throw HttpException::conflict('The observed projection is older than the latest recorded generation.', 'stale_generation', [
+                'latestObservedGeneration' => $latest->observedGeneration,
+                'receivedObservedGeneration' => $observedGeneration,
+            ]);
+        }
+        $lastError = $this->optionalString($payload, 'lastError', '');
+        if (strlen($lastError) > 500) {
+            throw HttpException::validation(['lastError' => 'Last error must be 500 characters or fewer.']);
+        }
+        $now = Dates::now();
+        $expectedObservedAt = $this->optionalString($payload, 'observedAt', $now);
+        if (strlen($expectedObservedAt) > 60) {
+            $expectedObservedAt = $now;
+        }
+        $observation = new SkywriterObservationDTO(
+            id: Ids::new('swobs'),
+            tenantId: $ctx->tenant->id,
+            siteId: $siteId,
+            resourceType: $resourceType,
+            resourceId: $resourceId,
+            desiredGeneration: $desiredGeneration,
+            observedGeneration: $observedGeneration,
+            state: $state,
+            providerStatus: $providerStatus,
+            observed: $observed,
+            lastError: $lastError !== '' ? $lastError : null,
+            operationId: $operationId !== '' ? $operationId : null,
+            observedAt: $expectedObservedAt,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $this->recordObservationProjection($ctx, $observation);
+        return [
+            'accepted' => true,
+            'observationId' => $observation->id,
+            'resourceType' => $resourceType,
+            'resourceId' => $resourceId,
+            'siteId' => $siteId,
+            'state' => $state,
+            'observedGeneration' => $observedGeneration,
+        ];
+    }
+
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
+    private function applyProviderOperationCallback(AuthContextDTO $ctx, array $payload): array
+    {
+        $operationId = $this->optionalString($payload, 'operationId', '');
+        if ($operationId === '') {
+            throw HttpException::validation(['operationId' => 'Enter the Skywriter operation identifier.']);
+        }
+        $operation = $this->repo->findOperation($ctx->tenant->id, $operationId);
+        if ($operation === null) {
+            throw HttpException::notFound('Skywriter operation not found.');
+        }
+        $status = $this->optionalString($payload, 'status', $this->optionalString($payload, 'providerStatus', ''));
+        if (!in_array($status, SkywriterOperationDTO::STATUSES, true)) {
+            throw HttpException::validation(['status' => 'Select a valid Skywriter operation status.']);
+        }
+        $transitions = [
+            'queued' => ['queued', 'running', 'succeeded', 'failed', 'cancelled'],
+            'running' => ['running', 'succeeded', 'failed', 'cancelled'],
+            'succeeded' => ['succeeded'],
+            'failed' => ['failed'],
+            'cancelled' => ['cancelled'],
+        ];
+        if (!in_array($status, $transitions[$operation->status] ?? [], true)) {
+            throw HttpException::conflict('Invalid Skywriter operation status transition.', 'invalid_operation_transition', [
+                'from' => $operation->status,
+                'to' => $status,
+            ]);
+        }
+        $observedGeneration = $operation->observedGeneration;
+        if (array_key_exists('observedGeneration', $payload)) {
+            if (!is_int($payload['observedGeneration']) && !(is_string($payload['observedGeneration']) && preg_match('/^\d+$/', $payload['observedGeneration']) === 1)) {
+                throw HttpException::validation(['observedGeneration' => 'Observed generation must be a whole number.']);
+            }
+            $observedGeneration = max(0, (int) $payload['observedGeneration']);
+        }
+        $resultData = is_array($payload['result'] ?? null) ? $this->sanitizeCallbackData($payload['result']) : [];
+        if (strlen((string) json_encode($resultData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > 16384) {
+            throw HttpException::validation(['result' => 'Operation result is too large.']);
+        }
+        $error = $this->optionalString($payload, 'error', '');
+        if (strlen($error) > 500) {
+            throw HttpException::validation(['error' => 'Operation error must be 500 characters or fewer.']);
+        }
+        $now = Dates::now();
+        $operation->status = $status;
+        $operation->providerStatus = $this->optionalString($payload, 'providerStatus', $status);
+        $operation->observedGeneration = $observedGeneration;
+        $operation->result = $resultData;
+        $operation->error = $error;
+        if ($operation->providerOperationId === '') {
+            $operation->providerOperationId = $this->optionalString($payload, 'providerOperationId', '');
+        }
+        if (in_array($status, ['running', 'succeeded', 'failed', 'cancelled'], true) && ($operation->startedAt === null || $operation->startedAt === '')) {
+            $operation->startedAt = $now;
+        }
+        if (in_array($status, ['succeeded', 'failed', 'cancelled'], true)) {
+            $operation->completedAt = $now;
+        }
+        $operation->updatedAt = $now;
+        $this->repo->saveOperation($operation);
+        if ($status === 'failed') {
+            $this->publish($ctx, 'operation.failed', $this->operationEventPayload($operation), 'operation-failed-' . $operation->id);
+        } elseif ($status === 'succeeded') {
+            $this->publish($ctx, 'operation.succeeded', $this->operationEventPayload($operation), 'operation-succeeded-' . $operation->id);
+        } elseif ($status === 'cancelled') {
+            $this->publish($ctx, 'operation.cancelled', $this->operationEventPayload($operation), 'operation-cancelled-' . $operation->id);
+        }
+        return [
+            'accepted' => true,
+            'operationId' => $operation->id,
+            'status' => $operation->status,
+            'observedGeneration' => $operation->observedGeneration,
+        ];
+    }
+
+    /** @param array<string, mixed> $payload @param array<string, mixed> $callbackConfig @return array<string, mixed> */
+    private function applyProviderUsageCallback(array $payload, array $callbackConfig): array
+    {
+        if (!array_key_exists('records', $payload) || !is_array($payload['records'])) {
+            throw HttpException::validation(['records' => 'Provide a records list from the Skywriter usage worker.']);
+        }
+        $records = array_values($payload['records']);
+        $maxRecords = max(1, min(500, (int) ($callbackConfig['usageMaxRecords'] ?? 200)));
+        if (count($records) > $maxRecords) {
+            throw HttpException::validation(['records' => 'At most ' . $maxRecords . ' usage records are accepted per callback.']);
+        }
+        foreach ($records as $index => $record) {
+            if (!is_array($record)) {
+                throw HttpException::validation(['records' => 'Usage record at index ' . $index . ' must be an object.']);
+            }
+        }
+        $periodStart = $this->optionalString($payload, 'periodStart', '');
+        $periodEnd = $this->optionalString($payload, 'periodEnd', '');
+        foreach (['periodStart' => $periodStart, 'periodEnd' => $periodEnd] as $field => $value) {
+            if (strlen($value) > 60) {
+                throw HttpException::validation([$field => 'Period timestamp must be 60 characters or fewer.']);
+            }
+        }
+        $safeRecords = array_map(fn (array $record): array => $this->sanitizeCallbackData($record), $records);
+        if (strlen((string) json_encode($safeRecords, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > 32768) {
+            throw HttpException::validation(['records' => 'Usage records payload is too large.']);
+        }
+        return [
+            'accepted' => true,
+            'recordCount' => count($records),
+            'periodStart' => $periodStart,
+            'periodEnd' => $periodEnd,
+        ];
+    }
+
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
+    private function applyProviderHeartbeatCallback(array $payload): array
+    {
+        $siteId = $this->optionalString($payload, 'siteId', '');
+        if (strlen($siteId) > 160) {
+            throw HttpException::validation(['siteId' => 'Site identifier must be 160 characters or fewer.']);
+        }
+        $status = $this->optionalString($payload, 'status', 'ok');
+        if (strlen($status) > 80) {
+            throw HttpException::validation(['status' => 'Heartbeat status must be 80 characters or fewer.']);
+        }
+        $observedAt = $this->optionalString($payload, 'observedAt', Dates::now());
+        if (strlen($observedAt) > 60) {
+            throw HttpException::validation(['observedAt' => 'Heartbeat timestamp must be 60 characters or fewer.']);
+        }
+        $details = is_array($payload['details'] ?? null) ? $this->sanitizeCallbackData($payload['details']) : [];
+        if (strlen((string) json_encode($details, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > 8192) {
+            throw HttpException::validation(['details' => 'Heartbeat details are too large.']);
+        }
+        return [
+            'accepted' => true,
+            'siteId' => $siteId,
+            'status' => $status,
+            'observedAt' => $observedAt,
+            'serverTime' => Dates::now(),
+        ];
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function optionalString(array $payload, string $key, string $default = ''): string
+    {
+        if (!array_key_exists($key, $payload) || $payload[$key] === null) {
+            return $default;
+        }
+        if (!is_scalar($payload[$key])) {
+            throw HttpException::validation([$key => 'Value must be a string.']);
+        }
+        return trim((string) $payload[$key]);
+    }
+
+    /**
+     * Sanitize provider callback data while preserving list shapes (usage
+     * records, observed arrays). Secret/internal keys are dropped with the
+     * same rules as domain-event payloads; bounded depth and string length.
+     *
+     * @param array<string|int, mixed> $value
+     * @return array<string|int, mixed>
+     */
+    private function sanitizeCallbackData(array $value, int $depth = 0): array
+    {
+        if ($depth > 6) {
+            return [];
+        }
+        $out = [];
+        foreach ($value as $key => $entry) {
+            if (is_string($key)) {
+                $probe = DomainEventSanitizer::sanitizePayload([$key => 'x']);
+                if (!array_key_exists($key, $probe)) {
+                    continue;
+                }
+            }
+            if (is_array($entry)) {
+                $clean = $this->sanitizeCallbackData($entry, $depth + 1);
+            } elseif (is_string($entry)) {
+                $clean = mb_strlen($entry) > 500 ? mb_substr($entry, 0, 500) : $entry;
+            } elseif (is_bool($entry) || is_int($entry) || is_float($entry) || $entry === null) {
+                $clean = $entry;
+            } else {
+                $clean = null;
+            }
+            $out[$key] = $clean;
+        }
+        return array_is_list($value) ? array_values($out) : $out;
+    }
+
+    private function recordObservationProjection(AuthContextDTO $ctx, SkywriterObservationDTO $observation): void
+    {
+        $this->repo->saveObservation($observation);
+        $this->publish($ctx, 'observation.recorded', [
+            'observationId' => $observation->id,
+            'resourceId' => $observation->resourceId,
+            'resourceType' => $observation->resourceType,
+            'siteId' => $observation->siteId,
+            'state' => $observation->state,
+            'desiredGeneration' => $observation->desiredGeneration,
+            'observedGeneration' => $observation->observedGeneration,
+            'operationId' => $observation->operationId ?? '',
+        ], 'observation-recorded-' . $observation->id);
+        if ($observation->resourceType === 'site') {
+            $site = $this->repo->findSite($observation->resourceId);
+            if ($site !== null) {
+                $site->providerStatus = $observation->providerStatus;
+                $site->observedGeneration = $observation->observedGeneration;
+                $site->lastObservedAt = $observation->observedAt;
+                $site->lastError = $observation->lastError;
+                $site->status = match ($observation->state) {
+                    'ready', 'running' => 'ready',
+                    'failed' => 'failed',
+                    'retired' => 'retired',
+                    'maintenance' => 'maintenance',
+                    'provisioning', 'pending' => 'provisioning',
+                    default => $site->status,
+                };
+                $site->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveSite($site);
+            }
         }
     }
 

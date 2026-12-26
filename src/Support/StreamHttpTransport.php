@@ -41,6 +41,21 @@ final class StreamHttpTransport implements HttpTransportInterface
         }
         $host = (string) (parse_url($url, PHP_URL_HOST) ?? '');
         $verified = (bool) $this->options['verifyTls'];
+        $ssl = [
+            'verify_peer' => $verified,
+            'verify_peer_name' => $verified,
+            'allow_self_signed' => false,
+            'peer_name' => $host,
+        ];
+        if (($this->options['caFile'] ?? '') !== '') {
+            $ssl['cafile'] = (string) $this->options['caFile'];
+        }
+        if (($this->options['clientCertPath'] ?? '') !== '') {
+            $ssl['local_cert'] = (string) $this->options['clientCertPath'];
+        }
+        if (($this->options['clientKeyPath'] ?? '') !== '') {
+            $ssl['local_pk'] = (string) $this->options['clientKeyPath'];
+        }
         $context = stream_context_create([
             'http' => [
                 'method' => strtoupper($method),
@@ -52,12 +67,7 @@ final class StreamHttpTransport implements HttpTransportInterface
                 'max_redirects' => 0,
                 'user_agent' => 'TinyTickets-AppClient/1.0',
             ],
-            'ssl' => [
-                'verify_peer' => $verified,
-                'verify_peer_name' => $verified,
-                'allow_self_signed' => false,
-                'peer_name' => $host,
-            ],
+            'ssl' => $ssl,
         ]);
         $maxBytes = (int) $this->options['maxResponseBytes'];
         $maxLength = $maxBytes + 1;
