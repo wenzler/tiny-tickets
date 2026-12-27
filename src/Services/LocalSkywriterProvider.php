@@ -19,6 +19,15 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
     private array $operations = [];
     /** @var array<string, string> idempotency key => provider operation id */
     private array $idempotency = [];
+    private int $leaderEpoch = 1;
+    private string $leaderNodeId = 'local-control-1';
+    private string $fencingState = 'unfenced';
+    private bool $fenced = false;
+    private ?string $lastFailoverAt = null;
+    private ?string $lastLeaderChangeAt = null;
+    private int $replicationLagSeconds = 0;
+    /** @var array<string, array<string, mixed>> */
+    private array $failoverIdempotency = [];
 
     public function capabilities(): array
     {
@@ -419,5 +428,137 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'generation' => max(1, (int) ($request['generation'] ?? 1)),
             'acknowledgedAt' => Dates::now(),
         ];
+    }
+
+    public function controlPlaneStatus(array $scope = []): array
+    {
+        $haMode = strtolower(trim((string) ($scope['haMode'] ?? 'leader_standby')));
+        $haMode = in_array($haMode, ['single', 'leader_standby'], true) ? $haMode : 'leader_standby';
+        $simulate = strtolower(trim((string) ($scope['simulate'] ?? '')));
+        $clusterId = trim((string) ($scope['clusterId'] ?? 'local-control')) ?: 'local-control';
+        $maxLag = max(0, (int) ($scope['replicaStalenessSeconds'] ?? 60));
+        $fenced = $this->fenced || $simulate === 'fenced';
+        $fencingState = $fenced ? 'fenced' : $this->fencingState;
+        $leaderNodeId = $simulate === 'no_leader' ? '' : $this->leaderNodeId;
+        $leaderEpoch = $this->leaderEpoch;
+        $fencingToken = SkywriterProviderContract::fencingTokenFor($leaderEpoch, $clusterId);
+        $nodes = [
+            [
+                'nodeId' => $this->leaderNodeId,
+                'role' => 'api',
+                'status' => $simulate === 'degraded' ? 'degraded' : ($simulate === 'no_leader' ? 'down' : 'healthy'),
+                'leader' => $leaderNodeId !== '',
+                'replicationLagSeconds' => $simulate === 'degraded' ? max($maxLag + 30, 90) : 0,
+                'version' => 'stage2-local-mock',
+                'compatibility' => 'compatible',
+                'lastHeartbeatAt' => Dates::now(),
+            ],
+        ];
+        if ($haMode === 'leader_standby') {
+            $standbyId = $this->leaderNodeId === 'local-control-1' ? 'local-control-2' : 'local-control-1';
+            $nodes[] = [
+                'nodeId' => $standbyId,
+                'role' => 'standby',
+                'status' => $simulate === 'no_leader' ? 'healthy' : ($simulate === 'quorum_loss' ? 'down' : 'healthy'),
+                'leader' => false,
+                'replicationLagSeconds' => $simulate === 'degraded' ? max($maxLag + 15, 45) : 0,
+                'version' => 'stage2-local-mock',
+                'compatibility' => 'compatible',
+                'lastHeartbeatAt' => Dates::now(),
+            ];
+        }
+        $healthy = count(array_filter($nodes, static fn (array $node): bool => $node['status'] === 'healthy'));
+        $quorumStatus = 'healthy';
+        $readiness = 'ready';
+        $readinessMessage = 'Local mock control plane is ready.';
+        if ($fenced) {
+            $quorumStatus = 'healthy';
+            $readiness = 'fenced';
+            $readinessMessage = 'The control plane is fenced for operator action.';
+        } elseif ($simulate === 'quorum_loss') {
+            $quorumStatus = 'quorum_loss';
+            $readiness = 'quorum_loss';
+            $readinessMessage = 'The control plane has lost quorum.';
+        } elseif ($leaderNodeId === '') {
+            $quorumStatus = 'no_leader';
+            $readiness = 'no_leader';
+            $readinessMessage = 'No control-plane leader is elected.';
+        } elseif ($simulate === 'degraded') {
+            $quorumStatus = 'degraded';
+            $readiness = 'degraded';
+            $readinessMessage = 'The control-plane standby is lagging behind the leader.';
+        }
+        $replicationLag = $simulate === 'degraded' ? max($maxLag + 30, 90) : $this->replicationLagSeconds;
+        return [
+            'provider' => 'local',
+            'clusterId' => $clusterId,
+            'haMode' => $haMode,
+            'leaderNodeId' => $leaderNodeId,
+            'leaderEpoch' => $leaderEpoch,
+            'fencingToken' => $fencingToken,
+            'leaderState' => $leaderNodeId !== '' ? 'leader' : 'unknown',
+            'quorumStatus' => $quorumStatus,
+            'quorumSize' => $haMode === 'leader_standby' ? 2 : 1,
+            'healthyNodes' => $healthy,
+            'nodes' => $nodes,
+            'replicationLagSeconds' => $replicationLag,
+            'replicaStalenessSeconds' => $maxLag,
+            'readiness' => $readiness,
+            'readinessMessage' => $readinessMessage,
+            'providerApiVersion' => SkywriterProviderContract::PROVIDER_API_VERSION,
+            'version' => 'stage2-local-mock',
+            'compatibility' => 'compatible',
+            'fencingState' => $fencingState,
+            'fenced' => $fenced,
+            'fencingReason' => $fenced ? 'operator_fence' : '',
+            'lastFailoverAt' => $this->lastFailoverAt,
+            'lastLeaderChangeAt' => $this->lastLeaderChangeAt,
+            'lastHeartbeatAt' => Dates::now(),
+            'details' => ['deterministic' => true, 'externalDependency' => false],
+        ];
+    }
+
+    public function failoverControlPlane(array $request = []): array
+    {
+        $idempotencyKey = trim((string) ($request['idempotencyKey'] ?? ''));
+        if ($idempotencyKey !== '' && isset($this->failoverIdempotency[$idempotencyKey])) {
+            return $this->failoverIdempotency[$idempotencyKey] + ['idempotentReplay' => true];
+        }
+        $simulate = strtolower(trim((string) ($request['simulate'] ?? '')));
+        if ($simulate === 'quorum_loss') {
+            return ['accepted' => false, 'provider' => 'local', 'error' => 'quorum_loss', 'message' => 'A failover requires control-plane quorum.'];
+        }
+        if ($this->fenced) {
+            return ['accepted' => false, 'provider' => 'local', 'error' => 'control_plane_fenced', 'message' => 'The local mock control plane is fenced.'];
+        }
+        $clusterId = trim((string) ($request['clusterId'] ?? 'local-control')) ?: 'local-control';
+        $previousEpoch = $this->leaderEpoch;
+        $previousLeader = $this->leaderNodeId;
+        $this->leaderEpoch = max($this->leaderEpoch + 1, (int) ($request['leaderEpoch'] ?? 0));
+        $this->leaderNodeId = $previousLeader === 'local-control-1' ? 'local-control-2' : 'local-control-1';
+        $now = Dates::now();
+        $this->lastFailoverAt = $now;
+        $this->lastLeaderChangeAt = $now;
+        $status = $this->controlPlaneStatus([
+            'clusterId' => $clusterId,
+            'haMode' => (string) ($request['haMode'] ?? 'leader_standby'),
+        ]);
+        $result = [
+            'accepted' => true,
+            'provider' => 'local',
+            'clusterId' => $clusterId,
+            'previousLeaderEpoch' => $previousEpoch,
+            'leaderEpoch' => $this->leaderEpoch,
+            'fencingToken' => SkywriterProviderContract::fencingTokenFor($this->leaderEpoch, $clusterId),
+            'previousLeaderNodeId' => $previousLeader,
+            'leaderNodeId' => $this->leaderNodeId,
+            'lastFailoverAt' => $now,
+            'lastLeaderChangeAt' => $now,
+            'status' => $status,
+        ];
+        if ($idempotencyKey !== '') {
+            $this->failoverIdempotency[$idempotencyKey] = $result;
+        }
+        return $result;
     }
 }

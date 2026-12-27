@@ -80,4 +80,20 @@ interface SkywriterProviderInterface
      * @return array<string, mixed>
      */
     public function acknowledgeRelay(array $request): array;
+
+    /**
+     * Read bounded control-plane HA/leader/quorum/readiness metadata.
+     *
+     * @param array<string, mixed> $scope
+     * @return array<string, mixed>
+     */
+    public function controlPlaneStatus(array $scope = []): array;
+
+    /**
+     * Request a managed single-leader failover through the provider/control plane.
+     *
+     * @param array<string, mixed> $request
+     * @return array<string, mixed>
+     */
+    public function failoverControlPlane(array $request = []): array;
 }

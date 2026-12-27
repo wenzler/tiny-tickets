@@ -28,6 +28,7 @@ use TinyTickets\Services\AppTransferContext;
 use TinyTickets\Services\AppTransferSection;
 use TinyTickets\Services\HttpSkywriterProvider;
 use TinyTickets\Services\LocalSkywriterProvider;
+use TinyTickets\Services\SkywriterControlPlaneService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterSiteCellService;
@@ -82,9 +83,18 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
     {
         $defs = [];
         $events = [
-            'site.created' => ['skywriter_site', 'siteId', 'siteName', ['status', 'location', 'desiredGeneration', 'observedGeneration']],
-            'site.updated' => ['skywriter_site', 'siteId', 'siteName', ['status', 'location', 'desiredGeneration', 'observedGeneration']],
+            'site.created' => ['skywriter_site', 'siteId', 'siteName', ['status', 'location', 'desiredGeneration', 'observedGeneration', 'fenced', 'fencingEpoch', 'fencingReason']],
+            'site.updated' => ['skywriter_site', 'siteId', 'siteName', ['status', 'location', 'desiredGeneration', 'observedGeneration', 'fenced', 'fencingEpoch', 'fencingReason']],
             'site.deleted' => ['skywriter_site', 'siteId', 'siteName', ['status', 'desiredGeneration', 'observedGeneration']],
+            'site.fenced' => ['skywriter_site', 'siteId', 'siteName', ['status', 'fenced', 'fencingEpoch', 'fencingReason']],
+            'site.unfenced' => ['skywriter_site', 'siteId', 'siteName', ['status', 'fenced', 'fencingEpoch', 'previousFencingEpoch']],
+            'control_plane.leader_changed' => ['skywriter_control_plane', 'controlPlaneId', 'clusterId', ['leaderNodeId', 'previousLeaderNodeId', 'leaderEpoch', 'previousLeaderEpoch', 'fencingToken', 'readiness']],
+            'control_plane.failover_completed' => ['skywriter_control_plane', 'controlPlaneId', 'clusterId', ['leaderNodeId', 'previousLeaderNodeId', 'leaderEpoch', 'previousLeaderEpoch', 'fencingToken', 'readiness', 'lastFailoverAt']],
+            'control_plane.fenced' => ['skywriter_control_plane', 'controlPlaneId', 'clusterId', ['fenced', 'fencingState', 'fencingReason', 'leaderEpoch', 'readiness']],
+            'control_plane.unfenced' => ['skywriter_control_plane', 'controlPlaneId', 'clusterId', ['fenced', 'fencingState', 'fencingReason', 'leaderEpoch', 'readiness']],
+            'control_plane.readiness_changed' => ['skywriter_control_plane', 'controlPlaneId', 'clusterId', ['previousReadiness', 'readiness', 'quorumStatus', 'previousQuorumStatus', 'leaderEpoch']],
+            'control_plane.callback_rejected' => ['skywriter_control_plane', 'controlPlaneId', 'clusterId', ['reason', 'leaderEpoch', 'readiness']],
+            'control_plane.stale_callback_rejected' => ['skywriter_control_plane', 'controlPlaneId', 'clusterId', ['reason', 'leaderEpoch', 'expectedLeaderEpoch', 'receivedLeaderEpoch', 'operationId', 'leaseId']],
             'site_cell.created' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'role', 'status', 'protocol', 'autonomyMode', 'maxOfflineSeconds', 'upstreamCellId', 'rotationSerial']],
             'site_cell.updated' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'role', 'status', 'protocol', 'autonomyMode', 'maxOfflineSeconds', 'upstreamCellId', 'rotationSerial']],
             'site_cell.enrolled' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'role', 'status', 'protocol', 'rotationSerial', 'signingKeyRef', 'enrolledAt']],
@@ -102,10 +112,12 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'cluster.created' => ['skywriter_cluster', 'clusterId', 'clusterName', ['siteId', 'status', 'desiredGeneration']],
             'cluster.updated' => ['skywriter_cluster', 'clusterId', 'clusterName', ['siteId', 'status', 'desiredGeneration']],
             'cluster.deleted' => ['skywriter_cluster', 'clusterId', 'clusterName', ['siteId', 'status', 'desiredGeneration']],
-            'host.created' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'clusterId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
-            'host.updated' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'clusterId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
+            'host.created' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'clusterId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration', 'fenced', 'fencingEpoch', 'fencingReason']],
+            'host.updated' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'clusterId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration', 'fenced', 'fencingEpoch', 'fencingReason']],
             'host.deleted' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'clusterId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
-            'host.transitioned' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'previousState', 'state', 'operationType', 'desiredGeneration', 'observedGeneration', 'approvalRef']],
+            'host.transitioned' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'previousState', 'state', 'operationType', 'desiredGeneration', 'observedGeneration', 'approvalRef', 'fenced', 'fencingEpoch']],
+            'host.fenced' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'fenced', 'fencingEpoch', 'fencingReason']],
+            'host.unfenced' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'fenced', 'fencingEpoch', 'previousFencingEpoch']],
             'host_image.created' => ['skywriter_host_image', 'imageId', 'imageName', ['version', 'format', 'active']],
             'host_image.updated' => ['skywriter_host_image', 'imageId', 'imageName', ['version', 'format', 'active']],
             'host_image.deleted' => ['skywriter_host_image', 'imageId', 'imageName', ['version', 'format', 'active']],
@@ -210,7 +222,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -320,6 +332,16 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->readOnly
         );
         $app->skywriterService->setSiteCellService($app->skywriterSiteCellService);
+        $app->skywriterControlPlaneService = new SkywriterControlPlaneService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->readOnly
+        );
+        $app->skywriterService->setControlPlaneService($app->skywriterControlPlaneService);
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
         }
@@ -327,6 +349,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
 
     public function appSettings(App $app): array
     {
+        $controlPlaneConfig = $app->itsm->get('skywriter', []);
+        $maxFailoverEndpoints = max(1, min(10, (int) ($controlPlaneConfig['controlPlane']['maxFailoverEndpoints'] ?? 3)));
         return [
             new AppSettingsDefinition(
                 id: 'skywriter_settings',
@@ -349,6 +373,14 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     'timeoutSeconds' => ['type' => 'int', 'default' => 10, 'min' => 1, 'max' => 30, 'storage_key' => 'timeoutSeconds'],
                     'maxResponseBytes' => ['type' => 'int', 'default' => 1048576, 'min' => 1024, 'max' => 1048576, 'storage_key' => 'maxResponseBytes'],
                     'retryCount' => ['type' => 'int', 'default' => 2, 'min' => 0, 'max' => 5, 'storage_key' => 'retryCount'],
+                    'haMode' => [
+                        'type' => 'enum',
+                        'options' => ['single', 'leader_standby'],
+                        'default' => 'single',
+                        'storage_key' => 'haMode',
+                    ],
+                    'failoverEndpoints' => ['type' => 'string_list', 'default' => [], 'storage_key' => 'failoverEndpoints'],
+                    'readReplicaMaxLagSeconds' => ['type' => 'int', 'default' => 60, 'min' => 1, 'max' => 86400, 'storage_key' => 'readReplicaMaxLagSeconds'],
                     'billingMode' => [
                         'type' => 'enum',
                         'options' => ['disabled'],
@@ -358,7 +390,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 ],
                 permissions: ['read' => 'app:skywriter:view', 'manage' => 'app:skywriter:settings.manage'],
                 defaultDocumentLabel: 'Skywriter settings',
-                customValidator: static function (array $doc): array {
+                customValidator: static function (array $doc) use ($maxFailoverEndpoints): array {
                     $errors = [];
                     $mode = (string) ($doc['providerMode'] ?? 'local');
                     $baseUrl = trim((string) ($doc['baseUrl'] ?? ''));
@@ -405,6 +437,71 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     }
                     if ($mode === 'http' && $baseUrl === '') {
                         $errors['baseUrl'] = 'Enter the provider base URL for remote HTTP mode.';
+                    }
+                    $haMode = (string) ($doc['haMode'] ?? 'single');
+                    if (!in_array($haMode, ['single', 'leader_standby'], true)) {
+                        $errors['haMode'] = 'Select a valid control-plane HA mode.';
+                    }
+                    $failoverEndpoints = is_array($doc['failoverEndpoints'] ?? null) ? $doc['failoverEndpoints'] : [];
+                    if (count($failoverEndpoints) > $maxFailoverEndpoints) {
+                        $errors['failoverEndpoints'] = 'At most ' . $maxFailoverEndpoints . ' failover endpoints can be configured.';
+                    } else {
+                        $validateEndpoint = static function (string $endpoint, array $allowedHosts): string {
+                            $endpoint = trim($endpoint);
+                            if ($endpoint === '' || strlen($endpoint) > 500) {
+                                return 'Enter a valid absolute HTTPS failover endpoint of 500 characters or fewer.';
+                            }
+                            $parts = @parse_url($endpoint);
+                            if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+                                return 'Enter a valid absolute HTTPS failover endpoint.';
+                            }
+                            if (strtolower((string) $parts['scheme']) !== 'https') {
+                                return 'Failover endpoints must use HTTPS.';
+                            }
+                            if (isset($parts['user']) || isset($parts['pass'])) {
+                                return 'Failover endpoints must not contain embedded credentials.';
+                            }
+                            if (isset($parts['query']) || isset($parts['fragment'])) {
+                                return 'Failover endpoints must not contain a query string or fragment.';
+                            }
+                            if ($allowedHosts !== []) {
+                                $host = strtolower(rtrim((string) $parts['host'], '.'));
+                                $matched = false;
+                                foreach ($allowedHosts as $pattern) {
+                                    $pattern = strtolower(rtrim(trim((string) $pattern), '.'));
+                                    if ($pattern === $host || (str_starts_with($pattern, '*.') && str_ends_with($host, substr($pattern, 1)) && $host !== substr($pattern, 2))) {
+                                        $matched = true;
+                                        break;
+                                    }
+                                }
+                                if (!$matched) {
+                                    return 'Each failover endpoint host must be listed in the allowed provider hosts.';
+                                }
+                            }
+                            return '';
+                        };
+                        $seenEndpoints = [];
+                        foreach ($failoverEndpoints as $endpoint) {
+                            if (!is_string($endpoint)) {
+                                $errors['failoverEndpoints'] = 'Failover endpoints must be a list of HTTPS URLs.';
+                                break;
+                            }
+                            $endpointError = $validateEndpoint($endpoint, $allowedHosts);
+                            if ($endpointError !== '') {
+                                $errors['failoverEndpoints'] = $endpointError;
+                                break;
+                            }
+                            $normalized = rtrim(trim($endpoint), '/');
+                            if (isset($seenEndpoints[$normalized])) {
+                                $errors['failoverEndpoints'] = 'Failover endpoints must be unique.';
+                                break;
+                            }
+                            $seenEndpoints[$normalized] = true;
+                        }
+                    }
+                    $maxLag = (int) ($doc['readReplicaMaxLagSeconds'] ?? 60);
+                    if ($maxLag < 1 || $maxLag > 86400) {
+                        $errors['readReplicaMaxLagSeconds'] = 'Read-replica staleness threshold must be between 1 and 86400 seconds.';
                     }
                     $pathPattern = '#^/[A-Za-z0-9._/-]{1,250}$#';
                     foreach (['mtlsCertPath', 'mtlsKeyPath', 'caCertPath'] as $pathField) {

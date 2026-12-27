@@ -6,6 +6,7 @@ namespace TinyTickets\Contracts;
 
 use TinyTickets\Dto\SkywriterClusterDTO;
 use TinyTickets\Dto\SkywriterConsoleSessionDTO;
+use TinyTickets\Dto\SkywriterControlPlaneDTO;
 use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
@@ -50,6 +51,10 @@ interface SkywriterRepositoryInterface
     public function saveSite(SkywriterSiteDTO $site): void;
 
     public function deleteSite(string $id): void;
+
+    public function controlPlane(): ?SkywriterControlPlaneDTO;
+
+    public function saveControlPlane(SkywriterControlPlaneDTO $controlPlane): void;
 
     /** @return SkywriterSiteCellDTO[] */
     public function siteCells(): array;

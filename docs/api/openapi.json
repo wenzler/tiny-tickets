@@ -65829,6 +65829,643 @@
                 }
             }
         },
+        "/api/skywriter/control-plane": {
+            "get": {
+                "operationId": "getApiSkywriterControlPlane",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "GET /api/skywriter/control-plane",
+                "description": "GET endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "skywriter_control_plane",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "app:skywriter:view"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "app:skywriter:view"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            }
+        },
+        "/api/skywriter/control-plane/failover": {
+            "post": {
+                "operationId": "postApiSkywriterControlPlaneFailover",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/control-plane/failover",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_control_plane",
+                        "operations": [
+                            "failover"
+                        ],
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "operationPolicies": {
+                            "failover": {
+                                "permissions": [
+                                    "app:skywriter:site.manage"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/skywriter/control-plane/fence": {
+            "post": {
+                "operationId": "postApiSkywriterControlPlaneFence",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/control-plane/fence",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_control_plane",
+                        "operations": [
+                            "fence"
+                        ],
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "operationPolicies": {
+                            "fence": {
+                                "permissions": [
+                                    "app:skywriter:site.manage"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/skywriter/control-plane/refresh": {
+            "post": {
+                "operationId": "postApiSkywriterControlPlaneRefresh",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/control-plane/refresh",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_control_plane",
+                        "operations": [
+                            "refresh"
+                        ],
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "operationPolicies": {
+                            "refresh": {
+                                "permissions": [
+                                    "app:skywriter:site.manage"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/skywriter/control-plane/unfence": {
+            "post": {
+                "operationId": "postApiSkywriterControlPlaneUnfence",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/control-plane/unfence",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_control_plane",
+                        "operations": [
+                            "unfence"
+                        ],
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "operationPolicies": {
+                            "unfence": {
+                                "permissions": [
+                                    "app:skywriter:site.manage"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
         "/api/skywriter/fabric-profiles": {
             "get": {
                 "operationId": "getApiSkywriterFabricProfiles",
@@ -68369,6 +69006,142 @@
                 }
             }
         },
+        "/api/skywriter/hosts/{id}/fence": {
+            "post": {
+                "operationId": "postApiSkywriterHostsByIdFence",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/hosts/{id}/fence",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_kvm_host",
+                        "operations": [
+                            "fence"
+                        ],
+                        "permissions": [
+                            "app:skywriter:host.manage"
+                        ],
+                        "operationPolicies": {
+                            "fence": {
+                                "permissions": [
+                                    "app:skywriter:host.manage"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
         "/api/skywriter/hosts/{id}/reimage": {
             "post": {
                 "operationId": "postApiSkywriterHostsByIdReimage",
@@ -68736,6 +69509,142 @@
                         ],
                         "operationPolicies": {
                             "transition": {
+                                "permissions": [
+                                    "app:skywriter:host.manage"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/skywriter/hosts/{id}/unfence": {
+            "post": {
+                "operationId": "postApiSkywriterHostsByIdUnfence",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/hosts/{id}/unfence",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_kvm_host",
+                        "operations": [
+                            "unfence"
+                        ],
+                        "permissions": [
+                            "app:skywriter:host.manage"
+                        ],
+                        "operationPolicies": {
+                            "unfence": {
                                 "permissions": [
                                     "app:skywriter:host.manage"
                                 ],
@@ -78963,6 +79872,142 @@
                 }
             }
         },
+        "/api/skywriter/sites/{id}/fence": {
+            "post": {
+                "operationId": "postApiSkywriterSitesByIdFence",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/sites/{id}/fence",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_site",
+                        "operations": [
+                            "fence"
+                        ],
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "operationPolicies": {
+                            "fence": {
+                                "permissions": [
+                                    "app:skywriter:site.manage"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
         "/api/skywriter/sites/{id}/snapshots": {
             "get": {
                 "operationId": "getApiSkywriterSitesByIdSnapshots",
@@ -79489,6 +80534,142 @@
                             "read": {
                                 "permissions": [
                                     "app:skywriter:view"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/skywriter/sites/{id}/unfence": {
+            "post": {
+                "operationId": "postApiSkywriterSitesByIdUnfence",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/sites/{id}/unfence",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_site",
+                        "operations": [
+                            "unfence"
+                        ],
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "operationPolicies": {
+                            "unfence": {
+                                "permissions": [
+                                    "app:skywriter:site.manage"
                                 ],
                                 "scopeTypes": [
                                     "platform",
@@ -122267,7 +123448,9 @@
                     "create",
                     "update",
                     "delete",
-                    "manage"
+                    "manage",
+                    "fence",
+                    "unfence"
                 ],
                 "operationPolicies": {
                     "read": {
@@ -122349,6 +123532,38 @@
                         "overrideRoles": [
                             "core:master_administrator"
                         ]
+                    },
+                    "fence": {
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "unfence": {
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
                     }
                 },
                 "scopeTypes": [
@@ -122361,14 +123576,18 @@
                         "create",
                         "update",
                         "delete",
-                        "manage"
+                        "manage",
+                        "fence",
+                        "unfence"
                     ],
                     "app:skywriter:platform_operator": [
                         "read",
                         "create",
                         "update",
                         "delete",
-                        "manage"
+                        "manage",
+                        "fence",
+                        "unfence"
                     ],
                     "app:skywriter:site_operator": [
                         "read"
@@ -122539,7 +123758,9 @@
                     "transition",
                     "enroll",
                     "reimage",
-                    "retire"
+                    "retire",
+                    "fence",
+                    "unfence"
                 ],
                 "operationPolicies": {
                     "read": {
@@ -122685,6 +123906,38 @@
                         "overrideRoles": [
                             "core:master_administrator"
                         ]
+                    },
+                    "fence": {
+                        "permissions": [
+                            "app:skywriter:host.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "unfence": {
+                        "permissions": [
+                            "app:skywriter:host.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
                     }
                 },
                 "scopeTypes": [
@@ -122701,7 +123954,9 @@
                         "transition",
                         "enroll",
                         "reimage",
-                        "retire"
+                        "retire",
+                        "fence",
+                        "unfence"
                     ],
                     "app:skywriter:platform_operator": [
                         "read",
@@ -122712,7 +123967,9 @@
                         "transition",
                         "enroll",
                         "reimage",
-                        "retire"
+                        "retire",
+                        "fence",
+                        "unfence"
                     ],
                     "app:skywriter:site_operator": [
                         "read"
@@ -126447,6 +127704,159 @@
                     "visibility": false
                 }
             },
+            "skywriter_control_plane": {
+                "appId": "skywriter",
+                "label": "Skywriter control plane",
+                "operations": [
+                    "read",
+                    "manage",
+                    "refresh",
+                    "failover",
+                    "fence",
+                    "unfence"
+                ],
+                "operationPolicies": {
+                    "read": {
+                        "permissions": [
+                            "app:skywriter:view"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "manage": {
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "refresh": {
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "failover": {
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "fence": {
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "unfence": {
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    }
+                },
+                "scopeTypes": [
+                    "platform",
+                    "tenant"
+                ],
+                "roleGrants": {
+                    "app:skywriter:platform_admin": [
+                        "read",
+                        "manage",
+                        "refresh",
+                        "failover",
+                        "fence",
+                        "unfence"
+                    ],
+                    "app:skywriter:platform_operator": [
+                        "read",
+                        "manage",
+                        "refresh",
+                        "failover",
+                        "fence",
+                        "unfence"
+                    ],
+                    "app:skywriter:site_operator": [
+                        "read"
+                    ],
+                    "app:skywriter:tenant_operator": [
+                        "read"
+                    ],
+                    "app:skywriter:approver": [
+                        "read"
+                    ],
+                    "app:skywriter:viewer": [
+                        "read"
+                    ]
+                },
+                "overrideRoles": [
+                    "core:master_administrator"
+                ],
+                "hooks": {
+                    "ownership": false,
+                    "acl": false,
+                    "constraints": true,
+                    "visibility": false
+                }
+            },
             "skywriter_plan": {
                 "appId": "skywriter",
                 "label": "Skywriter plan",
@@ -127107,6 +128517,7 @@
                     "console_use",
                     "manage_plans",
                     "manage_site_cells",
+                    "manage_control_plane",
                     "manage_settings",
                     "approve",
                     "view_audit",
@@ -127278,6 +128689,21 @@
                             "core:master_administrator"
                         ]
                     },
+                    "manage_control_plane": {
+                        "permissions": [
+                            "app:skywriter:site.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
                     "manage_settings": {
                         "permissions": [
                             "app:skywriter:settings.manage"
@@ -127354,6 +128780,7 @@
                         "console_use",
                         "manage_plans",
                         "manage_site_cells",
+                        "manage_control_plane",
                         "manage_settings",
                         "approve",
                         "view_audit",
@@ -127370,6 +128797,7 @@
                         "console_use",
                         "manage_plans",
                         "manage_site_cells",
+                        "manage_control_plane",
                         "provider_health"
                     ],
                     "app:skywriter:site_operator": [
@@ -129057,14 +130485,14 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 796,
+            "totalRoutes": 805,
             "byCoverage": {
                 "auth": 10,
                 "dynamic": 5,
-                "policy": 748,
+                "policy": 757,
                 "public": 33
             },
-            "policyMappedRoutes": 767,
+            "policyMappedRoutes": 776,
             "mappedObjectTypes": [
                 "approval",
                 "asset",
@@ -129173,6 +130601,7 @@
                 "skywriter_audit_log",
                 "skywriter_cluster",
                 "skywriter_console_session",
+                "skywriter_control_plane",
                 "skywriter_fabric_profile",
                 "skywriter_host_config",
                 "skywriter_host_image",
@@ -129289,7 +130718,7 @@
                 "security": 2,
                 "service_catalog": 5,
                 "service_requests": 4,
-                "skywriter": 177,
+                "skywriter": 186,
                 "slm": 23,
                 "standalone": 6,
                 "support_queues": 2,

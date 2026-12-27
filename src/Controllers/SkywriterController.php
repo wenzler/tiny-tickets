@@ -7,6 +7,7 @@ namespace TinyTickets\Controllers;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\SkywriterControlPlaneService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterSiteCellService;
@@ -19,7 +20,70 @@ final class SkywriterController
         private readonly AuthService $auth,
         private readonly ?SkywriterPlanService $plans = null,
         private readonly ?SkywriterSiteCellService $siteCells = null,
+        private readonly ?SkywriterControlPlaneService $controlPlane = null,
     ) {
+    }
+
+    private function controlPlaneService(): SkywriterControlPlaneService
+    {
+        if ($this->controlPlane === null) {
+            throw new \TinyTickets\Core\HttpException(503, 'control_plane_service_unavailable', 'Skywriter control-plane HA orchestration is not available.');
+        }
+        return $this->controlPlane;
+    }
+
+    public function controlPlane(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->controlPlaneService()->status($ctx, $this->query($request, ['refresh', 'simulate']))]);
+    }
+
+    public function refreshControlPlane(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->controlPlaneService()->refresh($ctx, $request->json())]);
+    }
+
+    public function failoverControlPlane(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->controlPlaneService()->failover($ctx, $request->json())]);
+    }
+
+    public function fenceControlPlane(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->controlPlaneService()->fence($ctx, $request->json())]);
+    }
+
+    public function unfenceControlPlane(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->controlPlaneService()->unfence($ctx, $request->json())]);
+    }
+
+    public function fenceSite(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->fenceSite($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function unfenceSite(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->unfenceSite($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function fenceHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->fenceHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function unfenceHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->unfenceHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
     private function planService(): SkywriterPlanService

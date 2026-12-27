@@ -957,7 +957,18 @@
         "site_cell.relay_changed",
         "site.snapshot_generated",
         "site.snapshot_superseded",
-        "site.snapshot_verified"
+        "site.snapshot_verified",
+        "site.fenced",
+        "site.unfenced",
+        "host.fenced",
+        "host.unfenced",
+        "control_plane.leader_changed",
+        "control_plane.failover_completed",
+        "control_plane.fenced",
+        "control_plane.unfenced",
+        "control_plane.readiness_changed",
+        "control_plane.callback_rejected",
+        "control_plane.stale_callback_rejected"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

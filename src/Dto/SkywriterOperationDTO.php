@@ -36,6 +36,8 @@ final class SkywriterOperationDTO
         public string $leaseId = '',
         public int $epoch = 0,
         public int $attempts = 0,
+        public int $leaderEpoch = 0,
+        public string $fencingToken = '',
     ) {
     }
 
@@ -69,6 +71,8 @@ final class SkywriterOperationDTO
             (string) ($data['leaseId'] ?? ''),
             max(0, (int) ($data['epoch'] ?? 0)),
             max(0, (int) ($data['attempts'] ?? 0)),
+            max(0, (int) ($data['leaderEpoch'] ?? 0)),
+            (string) ($data['fencingToken'] ?? ''),
         );
     }
 
@@ -101,6 +105,8 @@ final class SkywriterOperationDTO
             'leaseId' => $this->leaseId,
             'epoch' => $this->epoch,
             'attempts' => $this->attempts,
+            'leaderEpoch' => $this->leaderEpoch,
+            'fencingToken' => $this->fencingToken,
         ];
     }
 }

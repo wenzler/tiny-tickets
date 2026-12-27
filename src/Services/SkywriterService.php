@@ -11,6 +11,7 @@ use TinyTickets\Domain\DomainEventSanitizer;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\SkywriterClusterDTO;
 use TinyTickets\Dto\SkywriterConsoleSessionDTO;
+use TinyTickets\Dto\SkywriterControlPlaneDTO;
 use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
@@ -71,6 +72,7 @@ final class SkywriterService
 
     private ?SkywriterPlanService $plans = null;
     private ?SkywriterSiteCellService $siteCells = null;
+    private ?SkywriterControlPlaneService $controlPlaneService = null;
 
     public function setPlanService(SkywriterPlanService $plans): void
     {
@@ -87,9 +89,75 @@ final class SkywriterService
         $this->siteCells = $siteCells;
     }
 
+    public function setControlPlaneService(SkywriterControlPlaneService $controlPlaneService): void
+    {
+        $this->controlPlaneService = $controlPlaneService;
+    }
+
     public function providerClient(AuthContextDTO $ctx): SkywriterProviderInterface
     {
         return $this->providerFor($ctx);
+    }
+
+    /** @return array<string, mixed> */
+    public function settingsValues(AuthContextDTO $ctx): array
+    {
+        return $this->appSettings->read($ctx->tenant->id, self::SETTINGS_ID);
+    }
+
+    public function controlPlaneSnapshot(AuthContextDTO $ctx): SkywriterControlPlaneDTO
+    {
+        $settings = $this->settingsValues($ctx);
+        $record = $this->repo->controlPlane();
+        if ($record !== null) {
+            return $record;
+        }
+        return SkywriterControlPlaneService::defaultRecord($settings);
+    }
+
+    /** @return array{leaderEpoch:int,fencingToken:string} */
+    public function leaderContext(AuthContextDTO $ctx): array
+    {
+        $controlPlane = $this->controlPlaneSnapshot($ctx);
+        return ['leaderEpoch' => $controlPlane->leaderEpoch, 'fencingToken' => $controlPlane->fencingToken];
+    }
+
+    public function assertControlPlaneAvailable(AuthContextDTO $ctx): void
+    {
+        $controlPlane = $this->controlPlaneSnapshot($ctx);
+        $reason = SkywriterControlPlaneService::writeBlockReason($controlPlane);
+        if ($reason === '') {
+            return;
+        }
+        if ($reason === 'fenced') {
+            throw HttpException::conflict('The Skywriter control plane is fenced; writes, leases and callbacks are blocked.', 'control_plane_fenced', [
+                'readiness' => $controlPlane->readiness,
+                'leaderEpoch' => $controlPlane->leaderEpoch,
+                'fencingReason' => $controlPlane->fencingReason,
+            ]);
+        }
+        throw HttpException::conflict('The Skywriter control plane is not ready for writes, leases or callbacks.', 'control_plane_not_ready', [
+            'readiness' => $controlPlane->readiness,
+            'quorumStatus' => $controlPlane->quorumStatus,
+            'leaderEpoch' => $controlPlane->leaderEpoch,
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    public function controlPlaneView(AuthContextDTO $ctx): array
+    {
+        if ($this->controlPlaneService === null) {
+            $this->controlPlaneService = new SkywriterControlPlaneService(
+                $this->repo,
+                $this,
+                $this->config,
+                $this->plugins,
+                $this->authorization,
+                $this->domainEvents,
+                $this->readOnly
+            );
+        }
+        return $this->controlPlaneService->view($ctx);
     }
 
     /** @return array<string, mixed> */
@@ -254,6 +322,12 @@ final class SkywriterService
             'siteCellAutonomyModes' => $this->config()['siteCellAutonomyModes'] ?? [],
             'siteCellSharedScopes' => $this->config()['siteCellSharedScopes'] ?? [],
             'siteCellSnapshotAlgorithms' => $this->config()['siteCellSnapshotAlgorithms'] ?? [],
+            'haModes' => $this->config()['haModes'] ?? [],
+            'controlPlaneNodeRoles' => $this->config()['controlPlaneNodeRoles'] ?? [],
+            'controlPlaneNodeStates' => $this->config()['controlPlaneNodeStates'] ?? [],
+            'controlPlaneReadinessStates' => $this->config()['controlPlaneReadinessStates'] ?? [],
+            'fencingReasons' => $this->config()['fencingReasons'] ?? [],
+            'controlPlane' => $this->config()['controlPlane'] ?? [],
             'planStepStates' => $this->config()['planStepStates'] ?? [],
             'planStepKinds' => $this->config()['planStepKinds'] ?? [],
             'siteCellStates' => $this->config()['siteCellStates'] ?? [],
@@ -476,6 +550,7 @@ final class SkywriterService
                 'health' => $health,
                 'capabilities' => $capabilities,
             ],
+            'controlPlane' => $this->controlPlaneView($ctx),
             'sites' => $siteViews,
             'recentOperations' => $operationViews,
             'recentObservations' => array_map(fn (SkywriterObservationDTO $row): array => $this->observationView($ctx, $row), array_slice($observations, 0, 10)),
@@ -622,6 +697,9 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanManageSites($ctx);
         $site = $this->findSiteOrFail($id);
+        if ($site->fenced) {
+            throw HttpException::conflict('The Skywriter site is fenced; site changes are blocked until it is unfenced.', 'site_fenced', ['siteId' => $site->id, 'fencingEpoch' => $site->fencingEpoch]);
+        }
         $errors = [];
         if (array_key_exists('name', $input)) {
             $site->name = trim((string) $input['name']);
@@ -688,6 +766,9 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanManageSites($ctx);
         $site = $this->findSiteOrFail($id);
+        if ($site->fenced) {
+            throw HttpException::conflict('The Skywriter site is fenced; site deletion is blocked until it is unfenced.', 'site_fenced', ['siteId' => $site->id, 'fencingEpoch' => $site->fencingEpoch]);
+        }
         foreach ($this->repo->clusters() as $cluster) {
             if ($cluster->siteId === $site->id) {
                 throw HttpException::conflict('Delete or move clusters before deleting this Skywriter site.', 'skywriter_site_in_use');
@@ -1353,6 +1434,122 @@ final class SkywriterService
             ]);
         }
         return $this->performHostAction($ctx, $host, 'host.retire', 'retired', $input, 'retire');
+    }
+
+    /** @return array<string, mixed> */
+    public function fenceSite(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageSites($ctx);
+        $site = $this->findSiteOrFail($id);
+        if ($site->fenced) {
+            return $this->siteView($ctx, $site) + ['idempotentReplay' => true];
+        }
+        $reason = trim((string) ($input['reason'] ?? 'operator_fence')) ?: 'operator_fence';
+        $allowed = $this->configIds('fencingReasons');
+        if ($allowed !== [] && !in_array($reason, $allowed, true)) {
+            throw HttpException::validation(['reason' => 'Select a valid fencing reason.']);
+        }
+        $this->assertApprovalGate($ctx, 'siteGates', 'fence', $input, [
+            'operationType' => 'site.fence', 'siteId' => $site->id, 'resourceType' => 'site',
+            'resourceId' => $site->id, 'desiredGeneration' => $site->desiredGeneration,
+            'input' => ['name' => $site->name, 'reason' => $reason],
+        ]);
+        $now = Dates::now();
+        $site->fenced = true;
+        $site->fencingEpoch = max(1, $site->fencingEpoch + 1);
+        $site->fencingReason = $reason;
+        $site->updatedBy = $ctx->actorId();
+        $site->updatedAt = $now;
+        $this->repo->saveSite($site);
+        $this->publish($ctx, 'site.fenced', $this->siteEventPayload($site) + ['fenced' => true, 'fencingEpoch' => $site->fencingEpoch, 'fencingReason' => $reason], 'site-fenced-' . $site->id . '-' . $site->fencingEpoch);
+        return $this->siteView($ctx, $site);
+    }
+
+    /** @return array<string, mixed> */
+    public function unfenceSite(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageSites($ctx);
+        $site = $this->findSiteOrFail($id);
+        if (!$site->fenced) {
+            return $this->siteView($ctx, $site) + ['idempotentReplay' => true];
+        }
+        $this->assertApprovalGate($ctx, 'siteGates', 'unfence', $input, [
+            'operationType' => 'site.unfence', 'siteId' => $site->id, 'resourceType' => 'site',
+            'resourceId' => $site->id, 'desiredGeneration' => $site->desiredGeneration,
+            'input' => ['name' => $site->name, 'reason' => trim((string) ($input['reason'] ?? ''))],
+        ]);
+        $previousEpoch = $site->fencingEpoch;
+        $now = Dates::now();
+        $site->fenced = false;
+        $site->fencingEpoch = max(1, $site->fencingEpoch + 1);
+        $site->fencingReason = null;
+        $site->updatedBy = $ctx->actorId();
+        $site->updatedAt = $now;
+        $this->repo->saveSite($site);
+        $this->publish($ctx, 'site.unfenced', $this->siteEventPayload($site) + ['fenced' => false, 'fencingEpoch' => $site->fencingEpoch, 'previousFencingEpoch' => $previousEpoch], 'site-unfenced-' . $site->id . '-' . $site->fencingEpoch);
+        return $this->siteView($ctx, $site);
+    }
+
+    /** @return array<string, mixed> */
+    public function fenceHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        if ($host->fenced) {
+            return $this->hostView($ctx, $host) + ['idempotentReplay' => true];
+        }
+        $reason = trim((string) ($input['reason'] ?? 'operator_fence')) ?: 'operator_fence';
+        $allowed = $this->configIds('fencingReasons');
+        if ($allowed !== [] && !in_array($reason, $allowed, true)) {
+            throw HttpException::validation(['reason' => 'Select a valid fencing reason.']);
+        }
+        $this->assertApprovalGate($ctx, 'hostGates', 'fence', $input, [
+            'operationType' => 'host.fence', 'siteId' => $host->siteId, 'resourceType' => 'host',
+            'resourceId' => $host->id, 'desiredGeneration' => $host->desiredGeneration,
+            'input' => ['name' => $host->name, 'reason' => $reason],
+        ]);
+        $now = Dates::now();
+        $host->fenced = true;
+        $host->fencingEpoch = max(1, $host->fencingEpoch + 1);
+        $host->fencingReason = $reason;
+        $host->updatedBy = $ctx->actorId();
+        $host->updatedAt = $now;
+        $this->repo->saveHost($host);
+        $this->publish($ctx, 'host.fenced', $this->hostEventPayload($host) + ['fenced' => true, 'fencingEpoch' => $host->fencingEpoch, 'fencingReason' => $reason], 'host-fenced-' . $host->id . '-' . $host->fencingEpoch);
+        return $this->hostView($ctx, $host);
+    }
+
+    /** @return array<string, mixed> */
+    public function unfenceHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        if (!$host->fenced) {
+            return $this->hostView($ctx, $host) + ['idempotentReplay' => true];
+        }
+        $this->assertApprovalGate($ctx, 'hostGates', 'unfence', $input, [
+            'operationType' => 'host.unfence', 'siteId' => $host->siteId, 'resourceType' => 'host',
+            'resourceId' => $host->id, 'desiredGeneration' => $host->desiredGeneration,
+            'input' => ['name' => $host->name, 'reason' => trim((string) ($input['reason'] ?? ''))],
+        ]);
+        $previousEpoch = $host->fencingEpoch;
+        $now = Dates::now();
+        $host->fenced = false;
+        $host->fencingEpoch = max(1, $host->fencingEpoch + 1);
+        $host->fencingReason = null;
+        $host->updatedBy = $ctx->actorId();
+        $host->updatedAt = $now;
+        $this->repo->saveHost($host);
+        $this->publish($ctx, 'host.unfenced', $this->hostEventPayload($host) + ['fenced' => false, 'fencingEpoch' => $host->fencingEpoch, 'previousFencingEpoch' => $previousEpoch], 'host-unfenced-' . $host->id . '-' . $host->fencingEpoch);
+        return $this->hostView($ctx, $host);
     }
 
     /** @return array<string, mixed> */
@@ -4418,6 +4615,7 @@ final class SkywriterService
         $ttl = max(30, min((int) ($console['maxTtlSeconds'] ?? 900), (int) ($console['sessionTtlSeconds'] ?? 300)));
         $token = bin2hex(random_bytes(24));
         $now = Dates::now();
+        $leaderContext = $this->leaderContext($ctx);
         $expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() + $ttl);
         $session = new SkywriterConsoleSessionDTO(Ids::new('swcon'), $ctx->tenant->id, $vm->id, $vm->siteId, $protocol, $gatewayUrl, hash('sha256', $token), 'requested', $expiresAt, null, null, null, null, $ctx->actorId(), $ctx->actorName(), $now, $now);
         $this->repo->saveConsoleSession($session);
@@ -4585,8 +4783,11 @@ final class SkywriterService
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
+        $this->assertControlPlaneAvailable($ctx);
         $this->assertCanTenantOperation($ctx, 'manage', trim($operationId));
         $operation = $this->findOperationOrFail($ctx, $operationId);
+        $this->assertOperationLeaderFence($ctx, $operation);
+        $this->assertResourceNotFenced($operation->siteId, $operation->resourceType === 'host' ? $operation->resourceId : '', $operation->resourceType, $operation->resourceId);
         if (!in_array($operation->status, ['approved', 'queued'], true)) {
             throw HttpException::conflict('Only approved or queued Skywriter operations can be leased.', 'invalid_operation_status', ['status' => $operation->status]);
         }
@@ -4606,6 +4807,7 @@ final class SkywriterService
         $epoch = max($maxEpoch + 1, $operation->epoch + 1);
         $token = bin2hex(random_bytes(24));
         $now = Dates::now();
+        $leaderContext = $this->leaderContext($ctx);
         $cache = [
             'operationId' => $operation->id, 'type' => $operation->type, 'siteId' => $operation->siteId,
             'resourceType' => $operation->resourceType, 'resourceId' => $operation->resourceId,
@@ -4618,6 +4820,7 @@ final class SkywriterService
             snapshotHash: hash('sha256', (string) json_encode($cache, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
             status: 'active', expiresAt: gmdate('Y-m-d\TH:i:s\Z', time() + $ttl),
             createdBy: $ctx->actorId(), createdByName: $ctx->actorName(), createdAt: $now, updatedAt: $now,
+            leaderEpoch: $leaderContext['leaderEpoch'], fencingToken: $leaderContext['fencingToken'],
         );
         $this->repo->saveLease($lease);
         $operation->status = 'leased'; $operation->providerStatus = 'leased';
@@ -4633,6 +4836,7 @@ final class SkywriterService
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
+        $this->assertControlPlaneAvailable($ctx);
         $this->assertCanTenantLease($ctx, 'manage', trim($id));
         $lease = $this->findLeaseOrFail($ctx, $id);
         $this->assertLeaseUsable($ctx, $lease, trim((string) ($input['token'] ?? '')));
@@ -5318,6 +5522,7 @@ final class SkywriterService
         $this->requireEnabled($ctx);
         $result = $this->appSettings->get($ctx, self::SETTINGS_ID);
         $result['providerModes'] = $this->config()['providerModes'] ?? [];
+        $result['haModes'] = $this->config()['haModes'] ?? [];
         $result['billing'] = [
             'mode' => (string) ($result['settings']['billingMode'] ?? $this->config()['defaultBillingMode'] ?? 'disabled'),
             'enabled' => false,
@@ -5325,6 +5530,7 @@ final class SkywriterService
             'unitCatalog' => $this->config()['units'] ?? [],
         ];
         $result['provider'] = $this->providerHealthSummary($ctx);
+        $result['controlPlane'] = $this->controlPlaneView($ctx);
         return $result;
     }
 
@@ -5348,6 +5554,7 @@ final class SkywriterService
     private function recordOperation(AuthContextDTO $ctx, array $input, bool $checkPermission, array $internal = []): array
     {
         $tenantId = $ctx->tenant->id;
+        $this->assertControlPlaneAvailable($ctx);
         $errors = [];
         $retryExistingId = trim((string) ($internal['retryOperationId'] ?? ''));
         $type = trim((string) ($input['type'] ?? ''));
@@ -5429,6 +5636,8 @@ final class SkywriterService
             }
         }
         $site = $siteId !== '' ? $this->repo->findSite($siteId) : null;
+        $this->assertResourceNotFenced($siteId, $resourceType === 'host' ? $resourceId : '', $resourceType, $resourceId);
+        $leaderContext = $this->leaderContext($ctx);
         $desiredGeneration = max(1, (int) ($input['desiredGeneration'] ?? ($host?->desiredGeneration ?? ($site?->desiredGeneration ?? 1))));
         $now = Dates::now();
         $operationId = Ids::new('swop');
@@ -5455,6 +5664,8 @@ final class SkywriterService
             $operation->leaseId = trim((string) ($internal['leaseId'] ?? ''));
             $operation->epoch = max(0, (int) ($internal['epoch'] ?? 0));
             $operation->input = $safeInput;
+            $operation->leaderEpoch = $leaderContext['leaderEpoch'];
+            $operation->fencingToken = $leaderContext['fencingToken'];
             $operation->updatedAt = $now;
             $this->repo->saveOperation($operation);
             $this->publish($ctx, 'operation.retried', $this->operationEventPayload($operation) + ['previousOperationId' => $operation->id], 'operation-retried-' . $operation->id . '-a' . $attempts);
@@ -5480,6 +5691,8 @@ final class SkywriterService
                 leaseId: trim((string) ($internal['leaseId'] ?? '')),
                 epoch: max(0, (int) ($internal['epoch'] ?? 0)),
                 attempts: $attempts,
+                leaderEpoch: $leaderContext['leaderEpoch'],
+                fencingToken: $leaderContext['fencingToken'],
             );
             $this->repo->saveOperation($operation);
             $this->publish($ctx, 'operation.created', $this->operationEventPayload($operation), 'operation-created-' . $operation->id);
@@ -5517,6 +5730,8 @@ final class SkywriterService
                 'planId' => trim((string) ($internal['planId'] ?? '')),
                 'stepId' => trim((string) ($internal['stepId'] ?? '')),
                 'stepKey' => trim((string) ($internal['stepKey'] ?? '')),
+                'leaderEpoch' => $leaderContext['leaderEpoch'],
+                'fencingToken' => $leaderContext['fencingToken'],
             ]);
         } catch (\Throwable $e) {
             $result = [
@@ -5720,7 +5935,7 @@ final class SkywriterService
                 'siteId' => $site->id,
                 'desiredGeneration' => $site->desiredGeneration,
                 'site' => $site->toArray(),
-            ]);
+            ] + $this->leaderContext($ctx));
         } catch (\Throwable) {
             // Desired intent is already persisted in core; the operation record
             // and provider health/callback path surface reconciliation failures.
@@ -5787,9 +6002,12 @@ final class SkywriterService
         }
         $tenantId = $ctx->tenant->id;
         $rawLeaseToken = isset($payload['leaseToken']) && is_scalar($payload['leaseToken']) ? trim((string) $payload['leaseToken']) : '';
+        $rawFencingToken = isset($payload['fencingToken']) && is_scalar($payload['fencingToken']) ? trim((string) $payload['fencingToken']) : '';
         $safePayload = $this->sanitizeCallbackData($payload);
         // Lease proof is secret-bearing and never persisted in receipts/results, but the operation callback validator must see it.
         if ($rawLeaseToken !== '') $safePayload['leaseToken'] = $rawLeaseToken;
+        // Fencing token is safe non-secret contract metadata; preserve it for leader-epoch validation.
+        if ($rawFencingToken !== '') $safePayload['fencingToken'] = $rawFencingToken;
         try {
             $payloadHash = hash('sha256', json_encode($safePayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         } catch (\Throwable) {
@@ -5809,6 +6027,7 @@ final class SkywriterService
         }
         $now = Dates::now();
         $receiptId = Ids::new('swcb');
+        $this->assertControlPlaneCallback($ctx, $safePayload, $idempotencyKey);
         $result = match ($kind) {
             'observed' => $this->applyProviderObservedCallback($ctx, $safePayload),
             'operations' => $this->applyProviderOperationCallback($ctx, $safePayload),
@@ -5939,6 +6158,7 @@ final class SkywriterService
         if ($operationId !== '' && $this->repo->findOperation($ctx->tenant->id, $operationId) === null) {
             throw HttpException::validation(['operationId' => 'Choose an existing Skywriter operation.']);
         }
+        $this->assertResourceNotFenced($siteId, $resourceType === 'host' ? $resourceId : '', $resourceType, $resourceId);
         $latest = $this->repo->findLatestObservationForResource($ctx->tenant->id, $resourceType, $resourceId);
         if ($latest !== null && $observedGeneration > 0 && $latest->observedGeneration > $observedGeneration) {
             throw HttpException::conflict('The observed projection is older than the latest recorded generation.', 'stale_generation', [
@@ -5995,6 +6215,8 @@ final class SkywriterService
         if ($operation === null) {
             throw HttpException::notFound('Skywriter operation not found.');
         }
+        $this->assertOperationLeaderFence($ctx, $operation);
+        $this->assertResourceNotFenced($operation->siteId, $operation->resourceType === 'host' ? $operation->resourceId : '', $operation->resourceType, $operation->resourceId);
         $status = $this->optionalString($payload, 'status', $this->optionalString($payload, 'providerStatus', ''));
         if (!in_array($status, SkywriterOperationDTO::STATUSES, true)) {
             throw HttpException::validation(['status' => 'Select a valid Skywriter operation status.']);
@@ -6154,6 +6376,9 @@ final class SkywriterService
         $cellId = $this->optionalString($payload, 'cellId', '');
         if (strlen($cellId) > 120) {
             throw HttpException::validation(['cellId' => 'Site-cell identifier must be 120 characters or fewer.']);
+        }
+        if ($siteId !== '' && ($site = $this->repo->findSite($siteId)) !== null && $site->fenced) {
+            throw HttpException::conflict('The Skywriter site is fenced; heartbeats are rejected.', 'site_fenced', ['siteId' => $siteId, 'fencingEpoch' => $site->fencingEpoch]);
         }
         $status = $this->optionalString($payload, 'status', 'ok');
         if (strlen($status) > 80) {
@@ -6425,6 +6650,136 @@ final class SkywriterService
         $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
     }
 
+    private function assertOperationLeaderFence(AuthContextDTO $ctx, SkywriterOperationDTO $operation): void
+    {
+        $controlPlane = $this->controlPlaneSnapshot($ctx);
+        if ($operation->leaderEpoch > 0 && $operation->leaderEpoch !== $controlPlane->leaderEpoch) {
+            $this->publish($ctx, 'control_plane.stale_callback_rejected', [
+                'reason' => 'stale_leader_epoch',
+                'operationId' => $operation->id,
+                'expectedLeaderEpoch' => $controlPlane->leaderEpoch,
+                'receivedLeaderEpoch' => $operation->leaderEpoch,
+                'leaderEpoch' => $controlPlane->leaderEpoch,
+            ], 'stale-operation-leader-' . $operation->id . '-' . $controlPlane->leaderEpoch);
+            throw HttpException::conflict('The Skywriter operation belongs to an older control-plane leader epoch and must be retried.', 'stale_leader_epoch', [
+                'operationId' => $operation->id,
+                'expectedLeaderEpoch' => $controlPlane->leaderEpoch,
+                'receivedLeaderEpoch' => $operation->leaderEpoch,
+            ]);
+        }
+        if ($operation->fencingToken !== '' && !hash_equals($controlPlane->fencingToken, $operation->fencingToken)) {
+            $this->publish($ctx, 'control_plane.stale_callback_rejected', [
+                'reason' => 'stale_fencing_token',
+                'operationId' => $operation->id,
+                'leaderEpoch' => $controlPlane->leaderEpoch,
+            ], 'stale-operation-fence-' . $operation->id . '-' . $controlPlane->leaderEpoch);
+            throw HttpException::conflict('The Skywriter operation fencing token is stale.', 'stale_fencing_token', [
+                'operationId' => $operation->id,
+                'expectedLeaderEpoch' => $controlPlane->leaderEpoch,
+            ]);
+        }
+    }
+
+    private function assertLeaseLeaderFence(AuthContextDTO $ctx, SkywriterLeaseDTO $lease): void
+    {
+        $controlPlane = $this->controlPlaneSnapshot($ctx);
+        $epochStale = $lease->leaderEpoch > 0 && $lease->leaderEpoch !== $controlPlane->leaderEpoch;
+        $tokenStale = $lease->fencingToken !== '' && !hash_equals($controlPlane->fencingToken, $lease->fencingToken);
+        if (!$epochStale && !$tokenStale) {
+            return;
+        }
+        if ($lease->status === 'active') {
+            $lease->status = 'expired';
+            $lease->releasedAt = Dates::now();
+            $lease->updatedAt = Dates::now();
+            $this->repo->saveLease($lease);
+            $this->publish($ctx, 'lease.expired', $this->leaseEventPayload($lease) + ['reason' => 'leader_changed'], 'lease-expired-leader-' . $lease->id . '-' . $controlPlane->leaderEpoch);
+        }
+        $reason = $epochStale ? 'stale_leader_epoch' : 'stale_fencing_token';
+        $this->publish($ctx, 'control_plane.stale_callback_rejected', [
+            'reason' => $reason,
+            'leaseId' => $lease->id,
+            'leaderEpoch' => $controlPlane->leaderEpoch,
+            'receivedLeaderEpoch' => $lease->leaderEpoch,
+        ], 'stale-lease-leader-' . $lease->id . '-' . $controlPlane->leaderEpoch);
+        throw HttpException::conflict('The Skywriter lease belongs to an older control-plane leader epoch.', $reason, [
+            'leaseId' => $lease->id,
+            'expectedLeaderEpoch' => $controlPlane->leaderEpoch,
+            'receivedLeaderEpoch' => $lease->leaderEpoch,
+        ]);
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function assertControlPlaneCallback(AuthContextDTO $ctx, array $payload, string $idempotencyKey): void
+    {
+        $controlPlane = $this->controlPlaneSnapshot($ctx);
+        $reason = SkywriterControlPlaneService::writeBlockReason($controlPlane);
+        if ($reason !== '') {
+            $this->publish($ctx, 'control_plane.callback_rejected', [
+                'reason' => $reason,
+                'leaderEpoch' => $controlPlane->leaderEpoch,
+                'readiness' => $controlPlane->readiness,
+            ], 'control-plane-callback-blocked-' . $idempotencyKey);
+            throw HttpException::conflict(
+                $reason === 'fenced' ? 'The Skywriter control plane is fenced; callbacks are rejected.' : 'The Skywriter control plane is not ready for callbacks.',
+                $reason === 'fenced' ? 'control_plane_fenced' : 'control_plane_not_ready',
+                ['readiness' => $controlPlane->readiness, 'leaderEpoch' => $controlPlane->leaderEpoch]
+            );
+        }
+        if (array_key_exists('leaderEpoch', $payload) && $payload['leaderEpoch'] !== null && $payload['leaderEpoch'] !== '') {
+            $received = SkywriterProviderContract::normaliseLeaderEpoch($payload['leaderEpoch']);
+            if ($received !== $controlPlane->leaderEpoch) {
+                $this->publish($ctx, 'control_plane.stale_callback_rejected', [
+                    'reason' => 'stale_leader_epoch',
+                    'expectedLeaderEpoch' => $controlPlane->leaderEpoch,
+                    'receivedLeaderEpoch' => $received,
+                    'leaderEpoch' => $controlPlane->leaderEpoch,
+                ], 'control-plane-stale-epoch-' . $idempotencyKey);
+                throw HttpException::conflict('The provider callback leader epoch is stale.', 'stale_leader_epoch', [
+                    'expectedLeaderEpoch' => $controlPlane->leaderEpoch,
+                    'receivedLeaderEpoch' => $received,
+                ]);
+            }
+        }
+        if (array_key_exists('fencingToken', $payload) && $payload['fencingToken'] !== null && trim((string) $payload['fencingToken']) !== '') {
+            $receivedToken = SkywriterProviderContract::normaliseFencingToken($payload['fencingToken']);
+            if (!hash_equals($controlPlane->fencingToken, $receivedToken)) {
+                $this->publish($ctx, 'control_plane.stale_callback_rejected', [
+                    'reason' => 'stale_fencing_token',
+                    'expectedLeaderEpoch' => $controlPlane->leaderEpoch,
+                    'leaderEpoch' => $controlPlane->leaderEpoch,
+                ], 'control-plane-stale-token-' . $idempotencyKey);
+                throw HttpException::conflict('The provider callback fencing token is stale.', 'stale_fencing_token', [
+                    'expectedLeaderEpoch' => $controlPlane->leaderEpoch,
+                ]);
+            }
+        }
+    }
+
+    private function assertResourceNotFenced(string $siteId, string $hostId, string $resourceType = '', string $resourceId = ''): void
+    {
+        if ($siteId !== '') {
+            $site = $this->repo->findSite($siteId);
+            if ($site !== null && $site->fenced) {
+                throw HttpException::conflict('The Skywriter site is fenced; mutations and stale agent updates are blocked.', 'site_fenced', [
+                    'siteId' => $site->id,
+                    'fencingEpoch' => $site->fencingEpoch,
+                    'fencingReason' => $site->fencingReason,
+                ]);
+            }
+        }
+        if ($hostId !== '') {
+            $host = $this->repo->findHost($hostId);
+            if ($host !== null && $host->fenced) {
+                throw HttpException::conflict('The Skywriter host is fenced; mutations and stale agent updates are blocked.', 'host_fenced', [
+                    'hostId' => $host->id,
+                    'fencingEpoch' => $host->fencingEpoch,
+                    'fencingReason' => $host->fencingReason,
+                ]);
+            }
+        }
+    }
+
     private function providerFor(AuthContextDTO $ctx): SkywriterProviderInterface
     {
         $settings = $this->appSettings->read($ctx->tenant->id, self::SETTINGS_ID);
@@ -6438,6 +6793,9 @@ final class SkywriterService
         $provider = ($this->httpProviderFactory)($settings);
         if (!$provider instanceof SkywriterProviderInterface) {
             throw new HttpException(502, 'provider_not_configured', 'The Skywriter HTTP provider factory returned an invalid adapter.');
+        }
+        if ($provider instanceof HttpSkywriterProvider) {
+            $provider->setDefaultContext($this->leaderContext($ctx));
         }
         return $provider;
     }
@@ -6459,6 +6817,11 @@ final class SkywriterService
     /** @return array<string, mixed> */
     private function performHostAction(AuthContextDTO $ctx, SkywriterKvmHostDTO $host, string $operationType, string $targetState, array $input, ?string $gateKey): array
     {
+        if ($host->fenced) {
+            throw HttpException::conflict('The Skywriter host is fenced; host actions are blocked until it is unfenced.', 'host_fenced', [
+                'hostId' => $host->id, 'fencingEpoch' => $host->fencingEpoch, 'fencingReason' => $host->fencingReason,
+            ]);
+        }
         $gateApprovalId = $gateKey !== null ? $this->assertApprovalGate($ctx, 'hostGates', $gateKey, $input, [
             'operationType' => $operationType, 'siteId' => $host->siteId, 'resourceType' => 'host',
             'resourceId' => $host->id, 'desiredGeneration' => $host->desiredGeneration + 1,
@@ -6537,7 +6900,7 @@ final class SkywriterService
                 'hostId' => $host->id,
                 'desiredGeneration' => $host->desiredGeneration,
                 'host' => $host->toArray(),
-            ]);
+            ] + $this->leaderContext($ctx));
         } catch (\Throwable) {
             // Desired intent is already persisted; provider callbacks surface reconciliation errors.
         }
@@ -6781,6 +7144,13 @@ final class SkywriterService
         $mutable = SkywriterPolicies::fleetMutable($ctx);
         $transitions = $this->config()['hostTransitions'] ?? [];
         $raw['availableTransitions'] = $mutable && is_array($transitions[$host->state] ?? null) ? array_values($transitions[$host->state]) : [];
+        $raw['fencingState'] = $host->fenced ? 'fenced' : 'unfenced';
+        $raw['fencingStateLabel'] = $this->labelFor('fencingStates', $raw['fencingState']);
+        $raw['fencingReasonLabel'] = $host->fencingReason !== null && $host->fencingReason !== '' ? $this->labelFor('fencingReasons', $host->fencingReason) : '';
+        $raw['permissions'] = [
+            'canFence' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'fence', SkywriterPolicies::fleetObject($host->toArray())),
+            'canUnfence' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'unfence', SkywriterPolicies::fleetObject($host->toArray())),
+        ];
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_kvm_host', SkywriterPolicies::fleetObject($host->toArray()));
         if (!$mutable) {
             unset($raw['ilaRef'], $raw['observed'], $raw['createdBy'], $raw['updatedBy']);
@@ -6886,7 +7256,7 @@ final class SkywriterService
     }
 
     /** @param string[] $fallback @return string[] */
-    private function configIds(string $key, array $fallback): array
+    private function configIds(string $key, array $fallback = []): array
     {
         $out = [];
         foreach (($this->config()[$key] ?? []) as $row) {
@@ -7810,7 +8180,7 @@ final class SkywriterService
     private function syncVmDesired(AuthContextDTO $ctx, SkywriterVirtualMachineDTO $vm): void
     {
         try {
-            $this->providerFor($ctx)->syncDesired(['tenantId' => $ctx->tenant->id, 'siteId' => $vm->siteId, 'vmId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'virtualMachine' => $vm->toArray()]);
+            $this->providerFor($ctx)->syncDesired(['tenantId' => $ctx->tenant->id, 'siteId' => $vm->siteId, 'vmId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'virtualMachine' => $vm->toArray()] + $this->leaderContext($ctx));
         } catch (\Throwable) {
             // Desired intent is already persisted; provider callbacks surface reconciliation errors.
         }
@@ -7971,7 +8341,9 @@ final class SkywriterService
             $existing = $this->repo->findOperation($ctx->tenant->id, $existingId);
             if ($existing !== null) $operation = $existing;
         }
+        $leaderContext = $this->leaderContext($ctx);
         $operation->status = 'requested'; $operation->providerStatus = 'awaiting_approval'; $operation->updatedAt = $now;
+        $operation->leaderEpoch = $leaderContext['leaderEpoch']; $operation->fencingToken = $leaderContext['fencingToken'];
         $this->repo->saveOperation($operation);
         $this->publish($ctx, 'operation.requested', $this->operationEventPayload($operation), 'operation-requested-' . $operation->id);
         $chains = $this->config()['approvalChains'] ?? [];
@@ -8040,6 +8412,7 @@ final class SkywriterService
 
     private function assertLeaseUsable(AuthContextDTO $ctx, SkywriterLeaseDTO $lease, string $token = ''): void
     {
+        $this->assertLeaseLeaderFence($ctx, $lease);
         if ($lease->status === 'released') throw HttpException::conflict('This Skywriter operation lease has been released.', 'lease_released', ['leaseId' => $lease->id]);
         if ($lease->status === 'expired' || ($lease->expiresAt !== '' && strtotime($lease->expiresAt) <= time())) {
             if ($lease->status !== 'expired') {
@@ -8642,6 +9015,22 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
+    private function siteEventPayload(SkywriterSiteDTO $site): array
+    {
+        return [
+            'siteId' => $site->id,
+            'siteName' => $site->name,
+            'status' => $site->status,
+            'location' => $site->location,
+            'desiredGeneration' => $site->desiredGeneration,
+            'observedGeneration' => $site->observedGeneration,
+            'fenced' => $site->fenced,
+            'fencingEpoch' => $site->fencingEpoch,
+            'fencingReason' => $site->fencingReason ?? '',
+        ];
+    }
+
+    /** @return array<string, mixed> */
     private function siteView(AuthContextDTO $ctx, SkywriterSiteDTO $site): array
     {
         $raw = $site->toArray();
@@ -8653,6 +9042,13 @@ final class SkywriterService
         $access = $this->authorization->accessMap($ctx, 'skywriter_site', SkywriterPolicies::siteObject($site->toArray()));
         $access['create'] = $this->authorization->can($ctx, 'skywriter_site', 'create', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform']));
         $raw['statusLabel'] = $this->labelFor('siteStatuses', $site->status);
+        $raw['fencingState'] = $site->fenced ? 'fenced' : 'unfenced';
+        $raw['fencingStateLabel'] = $this->labelFor('fencingStates', $raw['fencingState']);
+        $raw['fencingReasonLabel'] = $site->fencingReason !== null && $site->fencingReason !== '' ? $this->labelFor('fencingReasons', $site->fencingReason) : '';
+        $raw['permissions'] = [
+            'canFence' => $this->authorization->can($ctx, 'skywriter_site', 'fence', SkywriterPolicies::siteObject($site->toArray())),
+            'canUnfence' => $this->authorization->can($ctx, 'skywriter_site', 'unfence', SkywriterPolicies::siteObject($site->toArray())),
+        ];
         $raw['access'] = $access;
         if ($redacted !== []) {
             $raw['redactedFields'] = $redacted;

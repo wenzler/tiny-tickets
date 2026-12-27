@@ -53,11 +53,12 @@ final class SkywriterSiteCellService
         $this->plugins->requireEnabled($ctx, 'skywriter');
     }
 
-    private function assertWritable(): void
+    private function assertWritable(AuthContextDTO $ctx): void
     {
         if ($this->readOnly) {
             throw HttpException::forbidden('This deployment is read-only. Skywriter site cells cannot be changed.', 'read_only');
         }
+        $this->skywriter->assertControlPlaneAvailable($ctx);
     }
 
     private function assertCan(AuthContextDTO $ctx, string $objectType, string $operation, string $id = 'site_cells', string $siteId = ''): void
@@ -135,7 +136,7 @@ final class SkywriterSiteCellService
     public function createSiteCell(AuthContextDTO $ctx, array $input): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $this->assertCan($ctx, 'skywriter_site_cell', 'create', 'new', trim((string) ($input['siteId'] ?? '')));
         $this->skywriter->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_SITE_CELLS);
         $this->assertNoSecretInput($input);
@@ -189,7 +190,7 @@ final class SkywriterSiteCellService
     public function updateSiteCell(AuthContextDTO $ctx, string $id, array $input): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $cell = $this->findCellOrFail($id);
         $this->assertCan($ctx, 'skywriter_site_cell', 'update', $cell->id, $cell->siteId);
         $this->assertNoSecretInput($input);
@@ -242,7 +243,7 @@ final class SkywriterSiteCellService
     public function enrollSiteCell(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $cell = $this->findCellOrFail($id);
         $this->assertCan($ctx, 'skywriter_site_cell', 'enroll', $cell->id, $cell->siteId);
         $this->skywriter->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_SITE_CELLS);
@@ -254,6 +255,7 @@ final class SkywriterSiteCellService
             return $this->cellView($ctx, $cell) + ['idempotentReplay' => true];
         }
         $this->assertSiteStillExists($cell->siteId);
+        $this->assertSiteNotFenced($cell->siteId);
         $result = $this->skywriter->providerClient($ctx)->enrollSiteCell([
             'action' => 'enroll',
             'cellId' => $cell->id,
@@ -286,7 +288,7 @@ final class SkywriterSiteCellService
     public function rotateSiteCell(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $cell = $this->findCellOrFail($id);
         $this->assertCan($ctx, 'skywriter_site_cell', 'rotate', $cell->id, $cell->siteId);
         $this->skywriter->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_SITE_CELLS);
@@ -295,6 +297,7 @@ final class SkywriterSiteCellService
             throw HttpException::conflict('Revoked Skywriter site cells cannot be rotated.', 'site_cell_revoked', ['cellId' => $cell->id]);
         }
         $this->assertSiteStillExists($cell->siteId);
+        $this->assertSiteNotFenced($cell->siteId);
         $rotation = max($cell->rotationSerial + 1, 1);
         $result = $this->skywriter->providerClient($ctx)->enrollSiteCell([
             'action' => 'rotate',
@@ -323,7 +326,7 @@ final class SkywriterSiteCellService
     public function revokeSiteCell(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $cell = $this->findCellOrFail($id);
         $this->assertCan($ctx, 'skywriter_site_cell', 'revoke', $cell->id, $cell->siteId);
         $this->assertNoSecretInput($input);
@@ -346,7 +349,7 @@ final class SkywriterSiteCellService
     public function heartbeatSiteCell(AuthContextDTO $ctx, string $id, array $input): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $cell = $this->findCellOrFail($id);
         $this->assertCan($ctx, 'skywriter_site_cell', 'heartbeat', $cell->id, $cell->siteId);
         $this->assertNoSecretInput($input);
@@ -357,7 +360,7 @@ final class SkywriterSiteCellService
     public function refreshSiteCellStatus(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $cell = $this->findCellOrFail($id);
         $this->assertCan($ctx, 'skywriter_site_cell', 'refresh', $cell->id, $cell->siteId);
         $this->skywriter->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_SITE_CELLS);
@@ -367,6 +370,7 @@ final class SkywriterSiteCellService
         if ($cell->status === 'pending') {
             throw HttpException::conflict('Enroll this Skywriter site cell before refreshing status.', 'site_cell_not_enrolled', ['cellId' => $cell->id]);
         }
+        $this->assertSiteNotFenced($cell->siteId);
         $result = $this->skywriter->providerClient($ctx)->getSiteCellStatus([
             'cellId' => $cell->id,
             'siteId' => $cell->siteId,
@@ -382,11 +386,12 @@ final class SkywriterSiteCellService
     public function syncSiteCell(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $cell = $this->findCellOrFail($id);
         $this->assertCan($ctx, 'skywriter_site_cell', 'sync', $cell->id, $cell->siteId);
         $this->skywriter->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_SITE_CELLS);
         $this->assertNoSecretInput($input);
+        $this->assertSiteNotFenced($cell->siteId);
         if ($cell->status === 'revoked') {
             throw HttpException::conflict('Revoked Skywriter site cells cannot sync snapshots.', 'site_cell_revoked', ['cellId' => $cell->id]);
         }
@@ -480,11 +485,12 @@ final class SkywriterSiteCellService
     public function relayAckSiteCell(AuthContextDTO $ctx, string $id, array $input): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $cell = $this->findCellOrFail($id);
         $this->assertCan($ctx, 'skywriter_site_cell', 'relay_ack', $cell->id, $cell->siteId);
         $this->skywriter->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_SITE_CELLS);
         $this->assertNoSecretInput($input);
+        $this->assertSiteNotFenced($cell->siteId);
         if ($cell->status === 'revoked' || $cell->status === 'pending') {
             throw HttpException::conflict('This Skywriter site cell cannot acknowledge relay snapshots in its current state.', 'invalid_site_cell_transition', ['cellId' => $cell->id, 'status' => $cell->status]);
         }
@@ -576,7 +582,7 @@ final class SkywriterSiteCellService
     public function createSiteSnapshot(AuthContextDTO $ctx, string $siteId, array $input = []): array
     {
         $this->requireEnabled($ctx);
-        $this->assertWritable();
+        $this->assertWritable($ctx);
         $site = $this->findSiteOrFail($siteId);
         $this->assertCan($ctx, 'skywriter_site_snapshot', 'create', 'new', $site->id);
         $this->skywriter->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_SITE_CELLS);
@@ -819,6 +825,7 @@ final class SkywriterSiteCellService
     /** @return array<string, mixed> */
     private function recordHeartbeat(AuthContextDTO $ctx, SkywriterSiteCellDTO $cell, array $input, bool $fromProvider): array
     {
+        $this->assertSiteNotFenced($cell->siteId);
         if ($cell->status === 'revoked') {
             throw HttpException::conflict('Revoked Skywriter site cells cannot send heartbeats.', 'site_cell_revoked', ['cellId' => $cell->id]);
         }
@@ -1233,6 +1240,16 @@ final class SkywriterSiteCellService
     {
         if ($this->repo->findSite($siteId) === null) {
             throw HttpException::validation(['siteId' => 'Choose an existing Skywriter site.']);
+        }
+    }
+
+    private function assertSiteNotFenced(string $siteId): void
+    {
+        $site = $this->repo->findSite($siteId);
+        if ($site !== null && $site->fenced) {
+            throw HttpException::conflict('The Skywriter site is fenced; site-cell operations and heartbeats are rejected.', 'site_fenced', [
+                'siteId' => $site->id, 'fencingEpoch' => $site->fencingEpoch, 'fencingReason' => $site->fencingReason,
+            ]);
         }
     }
 

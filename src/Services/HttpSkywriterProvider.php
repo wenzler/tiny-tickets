@@ -21,6 +21,10 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
 {
     /** @var array<string, mixed> */
     private array $options;
+    /** @var string[] */
+    private array $failoverEndpoints = [];
+    /** @var array<string, mixed> */
+    private array $defaultContext = [];
 
     /**
      * @param array<string, mixed> $options ProviderHttpPolicy overrides
@@ -32,7 +36,20 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
         array $options = [],
         private readonly ?\Closure $tokenProvider = null,
     ) {
+        $endpoints = [];
+        foreach ((is_array($options['failoverEndpoints'] ?? null) ? $options['failoverEndpoints'] : []) as $endpoint) {
+            if (is_string($endpoint) && trim($endpoint) !== '') {
+                $endpoints[] = rtrim(trim($endpoint), '/');
+            }
+        }
+        $this->failoverEndpoints = array_values(array_unique($endpoints));
         $this->options = ProviderHttpPolicy::normaliseOptions($options);
+    }
+
+    /** @param array<string, mixed> $context */
+    public function setDefaultContext(array $context): void
+    {
+        $this->defaultContext = $context;
     }
 
     /**
@@ -55,6 +72,7 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
             'timeoutSeconds' => max(1, min(30, (int) ($settings['timeoutSeconds'] ?? 10))),
             'maxResponseBytes' => max(1024, min(1_048_576, (int) ($settings['maxResponseBytes'] ?? 1_048_576))),
             'maxRetries' => max(0, min(5, (int) ($settings['retryCount'] ?? 2))),
+            'failoverEndpoints' => is_array($settings['failoverEndpoints'] ?? null) ? array_values($settings['failoverEndpoints']) : [],
         ];
     }
 
@@ -149,6 +167,26 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
         return $this->request('POST', '/api/v1/site-cells/relay-ack', [], $request, $options);
     }
 
+    public function controlPlaneStatus(array $scope = []): array
+    {
+        $query = [];
+        foreach (['clusterId', 'haMode', 'simulate', 'replicaStalenessSeconds'] as $key) {
+            if (isset($scope[$key]) && is_scalar($scope[$key]) && trim((string) $scope[$key]) !== '') {
+                $query[$key] = trim((string) $scope[$key]);
+            }
+        }
+        return $this->request('GET', '/api/v1/control-plane/status', $query, null, SkywriterProviderContract::headerOptions($scope));
+    }
+
+    public function failoverControlPlane(array $request = []): array
+    {
+        $options = ['idempotent' => true];
+        foreach (SkywriterProviderContract::headerOptions($this->requestContext($request)) as $key => $value) {
+            $options[$key] = $value;
+        }
+        return $this->request('POST', '/api/v1/control-plane/failover', [], $request, $options);
+    }
+
     /**
      * @param array<string, mixed> $query
      * @param array<string, mixed>|null $body
@@ -157,76 +195,118 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
      */
     private function request(string $method, string $path, array $query = [], ?array $body = null, array $options = []): array
     {
-        $base = rtrim(trim($this->baseUrl), '/');
-        if ($base === '') {
+        $bases = [];
+        foreach (array_merge([$this->baseUrl], $this->failoverEndpoints) as $candidate) {
+            $base = rtrim(trim((string) $candidate), '/');
+            if ($base !== '' && !in_array($base, $bases, true)) {
+                $bases[] = $base;
+            }
+        }
+        if ($bases === []) {
             throw new HttpException(502, 'provider_not_configured', 'The Skywriter provider base URL is not configured.');
         }
-        $url = $base . '/' . ltrim($path, '/');
-        if ($query !== []) {
-            $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        $context = $this->requestContext($body ?? [], $options);
+        if (trim((string) ($context['correlationId'] ?? '')) === '') {
+            $context['correlationId'] = 'corr_' . bin2hex(random_bytes(8));
         }
         $headers = ['Accept: application/json'];
         $token = $this->tokenProvider !== null ? trim((string) ($this->tokenProvider)()) : '';
         if ($token !== '') {
             $headers[] = 'Authorization: Bearer ' . $token;
         }
-        $context = $this->requestContext($body ?? [], $options);
         $headers = array_merge($headers, SkywriterProviderContract::headers($context));
-        $options = array_replace($options, SkywriterProviderContract::headerOptions($context));
+        $requestOptions = array_replace($options, SkywriterProviderContract::headerOptions($context));
         $payload = null;
         if ($body !== null) {
             $headers[] = 'Content-Type: application/json';
             $payload = json_encode($body === [] ? new \stdClass() : $body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         }
-        $response = ProviderHttpExecutor::request(
-            $this->transport,
-            strtoupper($method),
-            $url,
-            $headers,
-            $payload,
-            array_replace($this->options, $options)
-        );
-        $status = (int) $response['status'];
-        $raw = (string) $response['body'];
-        try {
-            $decoded = $raw === '' ? [] : json_decode($raw, true, 128, JSON_THROW_ON_ERROR);
-        } catch (\Throwable) {
-            throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned invalid JSON.', [
-                'correlationId' => $response['correlationId'] ?? null,
-                'status' => $status,
-            ]);
+        $retryCount = max(0, min(5, (int) ($this->options['maxRetries'] ?? 0)));
+        $attempts = min(8, max(1, count($bases) + $retryCount));
+        $transportOptions = array_replace($this->options, $requestOptions);
+        $transportOptions['maxRetries'] = 0;
+        $lastException = null;
+        for ($attempt = 0; $attempt < $attempts; $attempt++) {
+            $base = $bases[$attempt % count($bases)];
+            $url = $base . '/' . ltrim($path, '/');
+            if ($query !== []) {
+                $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+            }
+            try {
+                $response = ProviderHttpExecutor::request(
+                    $this->transport,
+                    strtoupper($method),
+                    $url,
+                    $headers,
+                    $payload,
+                    $transportOptions
+                );
+            } catch (HttpException $e) {
+                $lastException = $e;
+                if ($e->errorCode === 'provider_transport_error' && $attempt < $attempts - 1) {
+                    $this->backoff($attempt);
+                    continue;
+                }
+                throw $e;
+            }
+            $status = (int) $response['status'];
+            $raw = (string) $response['body'];
+            try {
+                $decoded = $raw === '' ? [] : json_decode($raw, true, 128, JSON_THROW_ON_ERROR);
+            } catch (\Throwable) {
+                throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned invalid JSON.', [
+                    'correlationId' => $response['correlationId'] ?? null,
+                    'status' => $status,
+                ]);
+            }
+            if (!is_array($decoded)) {
+                throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned an invalid payload.', [
+                    'correlationId' => $response['correlationId'] ?? null,
+                    'status' => $status,
+                ]);
+            }
+            if (in_array($status, [429, 502, 503, 504], true) && $attempt < $attempts - 1) {
+                $this->backoff($attempt);
+                continue;
+            }
+            if ($status >= 400) {
+                $error = is_array($decoded['error'] ?? null) ? $decoded['error'] : [];
+                $details = is_array($error['details'] ?? null) ? $error['details'] : [];
+                $details['correlationId'] = $response['correlationId'] ?? null;
+                throw new HttpException(
+                    $status >= 500 ? 502 : $status,
+                    (string) ($error['code'] ?? 'provider_api_error'),
+                    (string) ($error['message'] ?? 'The Skywriter provider request failed.'),
+                    $details
+                );
+            }
+            if ($status < 200 || $status >= 300) {
+                throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned an unexpected response.', [
+                    'correlationId' => $response['correlationId'] ?? null,
+                    'status' => $status,
+                ]);
+            }
+            $data = array_key_exists('data', $decoded) ? $decoded['data'] : $decoded;
+            if (!is_array($data)) {
+                throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned a non-array data payload.', [
+                    'correlationId' => $response['correlationId'] ?? null,
+                    'status' => $status,
+                ]);
+            }
+            return $data;
         }
-        if (!is_array($decoded)) {
-            throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned an invalid payload.', [
-                'correlationId' => $response['correlationId'] ?? null,
-                'status' => $status,
-            ]);
+        throw $lastException ?? new HttpException(502, 'provider_transport_error', 'The remote provider could not be reached.', [
+            'correlationId' => $context['correlationId'] ?? null,
+            'attempts' => $attempts,
+        ]);
+    }
+
+    private function backoff(int $attempt): void
+    {
+        $delayMs = min(5000, max(0, (int) ($this->options['retryBackoffMs'] ?? 0)) * (2 ** $attempt));
+        if ($delayMs > 0) {
+            usleep($delayMs * 1000);
         }
-        if ($status >= 400) {
-            $error = is_array($decoded['error'] ?? null) ? $decoded['error'] : [];
-            $details = is_array($error['details'] ?? null) ? $error['details'] : [];
-            $details['correlationId'] = $response['correlationId'] ?? null;
-            throw new HttpException(
-                $status >= 500 ? 502 : $status,
-                (string) ($error['code'] ?? 'provider_api_error'),
-                (string) ($error['message'] ?? 'The Skywriter provider request failed.'),
-                $details
-            );
-        }
-        if ($status < 200 || $status >= 300) {
-            throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned an unexpected response.', [
-                'correlationId' => $response['correlationId'] ?? null,
-                'status' => $status,
-            ]);
-        }
-        $data = array_key_exists('data', $decoded) ? $decoded['data'] : $decoded;
-        if (!is_array($data)) {
-            throw new HttpException(502, 'provider_invalid_response', 'The Skywriter provider returned a non-array data payload.', [
-                'correlationId' => $response['correlationId'] ?? null,
-                'status' => $status,
-            ]);
-        }
-        return $data;
     }
 
     /**
@@ -238,7 +318,10 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
     {
         $meta = is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
         $context = [];
-        foreach (['correlationId', 'idempotencyKey', 'leaderEpoch'] as $key) {
+        foreach (['correlationId', 'idempotencyKey', 'leaderEpoch', 'fencingToken'] as $key) {
+            if (array_key_exists($key, $this->defaultContext)) {
+                $context[$key] = $this->defaultContext[$key];
+            }
             if (array_key_exists($key, $options)) {
                 $context[$key] = $options[$key];
             }

@@ -75,6 +75,11 @@ final class SkywriterPlanService
         }
     }
 
+    private function assertControlPlaneReady(AuthContextDTO $ctx): void
+    {
+        $this->skywriter->assertControlPlaneAvailable($ctx);
+    }
+
     private function assertCanPlan(AuthContextDTO $ctx, string $operation, ?SkywriterPlanDTO $plan = null, string $fallbackId = 'plans'): void
     {
         $object = $plan !== null
@@ -168,6 +173,7 @@ final class SkywriterPlanService
             return $this->previewView($ctx, $normalized, $input);
         }
         $this->assertWritable();
+        $this->assertControlPlaneReady($ctx);
         $tenantId = $ctx->tenant->id;
         $maxPlans = max(1, min(1000, (int) ($this->settings()['maxPlansPerTenant'] ?? 100)));
         if (count($this->repo->plansForTenant($tenantId)) >= $maxPlans) {
@@ -241,6 +247,7 @@ final class SkywriterPlanService
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
+        $this->assertControlPlaneReady($ctx);
         $plan = $this->findPlanOrFail($ctx, $id);
         $canManage = $this->authorization->can($ctx, 'skywriter_plan', 'manage', SkywriterPolicies::planObject($plan->toArray()));
         $canApprove = $ctx->tokenAllows('app:skywriter:approve') && $ctx->can('app:skywriter:approve')
@@ -308,6 +315,7 @@ final class SkywriterPlanService
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
+        $this->assertControlPlaneReady($ctx);
         $plan = $this->findPlanOrFail($ctx, $id);
         $this->assertCanPlan($ctx, 'pause', $plan, $plan->id);
         if (!in_array($plan->status, ['planned', 'awaiting_approval', 'leased', 'running'], true)) {
@@ -327,6 +335,7 @@ final class SkywriterPlanService
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
+        $this->assertControlPlaneReady($ctx);
         $plan = $this->findPlanOrFail($ctx, $id);
         $this->assertCanPlan($ctx, 'resume', $plan, $plan->id);
         if ($plan->status !== 'paused') {
@@ -351,6 +360,7 @@ final class SkywriterPlanService
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
+        $this->assertControlPlaneReady($ctx);
         $plan = $this->findPlanOrFail($ctx, $id);
         $this->assertCanPlan($ctx, 'cancel', $plan, $plan->id);
         if (in_array($plan->status, ['succeeded', 'failed', 'cancelled', 'rolling_back', 'rolled_back'], true)) {
@@ -406,6 +416,7 @@ final class SkywriterPlanService
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
+        $this->assertControlPlaneReady($ctx);
         $plan = $this->findPlanOrFail($ctx, $id);
         $this->assertCanPlan($ctx, 'retry', $plan, $plan->id);
         if ($plan->status !== 'failed') {
@@ -454,6 +465,7 @@ final class SkywriterPlanService
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
+        $this->assertControlPlaneReady($ctx);
         $plan = $this->findPlanOrFail($ctx, $id);
         $this->assertCanPlan($ctx, 'rollback', $plan, $plan->id);
         if (in_array($plan->status, ['draft', 'planned', 'awaiting_approval', 'leased', 'rolling_back', 'rolled_back'], true)) {

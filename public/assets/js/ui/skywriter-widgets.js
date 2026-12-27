@@ -32,6 +32,16 @@ const STATUS_TONES = {
   deleted: 'dark',
   enabled: 'success',
   disabled: 'dark',
+  ready: 'success',
+  degraded: 'warning',
+  no_leader: 'danger',
+  quorum_loss: 'danger',
+  fenced: 'danger',
+  unfenced: 'secondary',
+  healthy: 'success',
+  down: 'danger',
+  online: 'success',
+  offline: 'warning',
 };
 
 export function skywriterStatusTone(status) {
@@ -48,6 +58,8 @@ export function skywriterStatusBadge(status, label = '') {
     available: 'bi-check2', assigned: 'bi-diagram-2', maintenance: 'bi-tools',
     attached: 'bi-link-45deg', reserved: 'bi-hourglass', allocated: 'bi-check-circle',
     released: 'bi-unlock', deleted: 'bi-trash', enabled: 'bi-check-circle', disabled: 'bi-slash-circle',
+    ready: 'bi-check-circle', degraded: 'bi-exclamation-triangle', no_leader: 'bi-x-octagon',
+    quorum_loss: 'bi-x-octagon', fenced: 'bi-shield-lock', unfenced: 'bi-shield-check',
   };
   return badge(label || key || '-', skywriterStatusTone(key), icons[key] || null);
 }
@@ -117,4 +129,35 @@ export function skywriterEscape(value) {
 export function skywriterStateLabel(state, label = '') {
   if (label) return String(label);
   return String(state || '-').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+}
+
+export function skywriterControlPlaneSummary(controlPlane) {
+  if (!controlPlane || typeof controlPlane !== 'object') return null;
+  const readiness = String(controlPlane.readiness || 'unknown');
+  const fenced = Boolean(controlPlane.fenced || readiness === 'fenced');
+  const readReplica = controlPlane.readReplica && typeof controlPlane.readReplica === 'object' ? controlPlane.readReplica : {};
+  return {
+    readiness,
+    readinessLabel: String(controlPlane.readinessLabel || readiness.replace(/_/g, ' ')),
+    tone: fenced || readiness === 'fenced' ? 'danger' : skywriterStatusTone(readiness),
+    haModeLabel: String(controlPlane.haModeLabel || controlPlane.haMode || ''),
+    leaderNodeId: String(controlPlane.leaderNodeId || ''),
+    leaderEpoch: Number(controlPlane.leaderEpoch ?? 0),
+    leaderStateLabel: String(controlPlane.leaderStateLabel || controlPlane.leaderState || ''),
+    quorumStatus: String(controlPlane.quorumStatus || 'unknown'),
+    quorumSize: Number(controlPlane.quorumSize ?? 0),
+    healthyNodes: Number(controlPlane.healthyNodes ?? 0),
+    fenced,
+    fencingState: String(controlPlane.fencingState || (fenced ? 'fenced' : 'unfenced')),
+    fencingStateLabel: String(controlPlane.fencingStateLabel || controlPlane.fencingState || ''),
+    fencingReasonLabel: String(controlPlane.fencingReasonLabel || controlPlane.fencingReason || ''),
+    lastFailoverAt: controlPlane.lastFailoverAt || '',
+    lastLeaderChangeAt: controlPlane.lastLeaderChangeAt || '',
+    replicationLagSeconds: Number(readReplica.replicationLagSeconds ?? controlPlane.replicationLagSeconds ?? 0),
+    replicaStale: Boolean(readReplica.stale),
+    maxLagSeconds: Number(readReplica.maxLagSeconds ?? 0),
+    writeBlocked: Boolean(controlPlane.writeBlocked),
+    writeBlockReason: String(controlPlane.writeBlockReason || ''),
+    permissions: controlPlane.permissions && typeof controlPlane.permissions === 'object' ? controlPlane.permissions : {},
+  };
 }

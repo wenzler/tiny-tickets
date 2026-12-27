@@ -10,7 +10,7 @@ import { openFormModal } from '../ui/modal.js';
 import { renderAlert, renderCardHead, renderLoadingCard, renderStatCard } from '../ui/components.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { t, tOptional } from '../i18n/messages.js';
-import { skywriterDate, skywriterProviderHealthSummary } from '../ui/skywriter-widgets.js';
+import { skywriterDate, skywriterProviderHealthSummary, skywriterControlPlaneSummary, skywriterStatusBadge } from '../ui/skywriter-widgets.js';
 
 function providerModeLabel(mode, fallback = '') {
   const key = `domain.skywriter.providerMode.${String(mode || 'local')}`;
@@ -20,6 +20,11 @@ function providerModeLabel(mode, fallback = '') {
 function renderModeOptions(modes, selected) {
   const list = Array.isArray(modes) && modes.length ? modes : [{ id: 'local', label: 'Local mock' }, { id: 'http', label: 'Remote HTTP' }];
   return list.map((row) => `<option value="${escapeHtml(row.id)}"${String(row.id) === String(selected) ? ' selected' : ''}>${escapeHtml(providerModeLabel(row.id, row.label))}</option>`).join('');
+}
+
+function renderHaModeOptions(modes, selected) {
+  const list = Array.isArray(modes) && modes.length ? modes : [{ id: 'single', label: 'Single control node' }, { id: 'leader_standby', label: 'Leader with standby' }];
+  return list.map((row) => `<option value="${escapeHtml(row.id)}"${String(row.id) === String(selected) ? ' selected' : ''}>${escapeHtml(row.label || row.id)}</option>`).join('');
 }
 
 function secretRefStatusTone(status) {
@@ -77,6 +82,8 @@ export async function renderSkywriterSettingsPage() {
   const billing = data.billing || {};
   const metrics = Array.isArray(billing.metrics) ? billing.metrics : [];
   const allowedHosts = Array.isArray(settings.allowedHosts) ? settings.allowedHosts : [];
+  const failoverEndpoints = Array.isArray(settings.failoverEndpoints) ? settings.failoverEndpoints : [];
+  const controlPlane = skywriterControlPlaneSummary(data.controlPlane);
 
   shell.setHeader({
     title: t('pages.skywriterSettings.title'),
@@ -156,6 +163,23 @@ export async function renderSkywriterSettingsPage() {
               <label class="form-label" for="skywriter-settings-retries">${escapeHtml(t('pages.skywriterSettings.retryLabel'))}</label>
               <input class="form-control" id="skywriter-settings-retries" name="retryCount" type="number" min="0" max="5" value="${escapeHtml(String(settings.retryCount ?? 2))}" data-skywriter-settings-retries ${canManage ? '' : 'disabled'}>
             </div>
+            <div class="col-12"><div class="border-top pt-3 mt-1"><h3 class="h6 fw-semibold mb-1"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.haTitle'))}</h3><p class="small text-body-secondary mb-0">${escapeHtml(t('pages.skywriterSettings.haSubtitle'))}</p></div></div>
+            <div class="col-12 col-lg-6">
+              <label class="form-label" for="skywriter-settings-ha-mode">${escapeHtml(t('pages.skywriterSettings.haModeLabel'))}</label>
+              <select class="form-select" id="skywriter-settings-ha-mode" name="haMode" data-skywriter-settings-ha-mode ${canManage ? '' : 'disabled'}>
+                ${renderHaModeOptions(data.haModes, settings.haMode || 'single')}
+              </select>
+              <div class="form-text">${escapeHtml(t('pages.skywriterSettings.haModeHelp'))}</div>
+            </div>
+            <div class="col-6 col-lg-3">
+              <label class="form-label" for="skywriter-settings-replica-lag">${escapeHtml(t('pages.skywriterSettings.replicaMaxLagLabel'))}</label>
+              <input class="form-control" id="skywriter-settings-replica-lag" name="readReplicaMaxLagSeconds" type="number" min="1" max="86400" value="${escapeHtml(String(settings.readReplicaMaxLagSeconds ?? 60))}" data-skywriter-settings-replica-lag ${canManage ? '' : 'disabled'}>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="skywriter-settings-failover-endpoints">${escapeHtml(t('pages.skywriterSettings.failoverEndpointsLabel'))}</label>
+              <textarea class="form-control font-monospace" id="skywriter-settings-failover-endpoints" name="failoverEndpoints" rows="2" data-skywriter-settings-failover-endpoints ${canManage ? '' : 'disabled'} placeholder="https://skywriter-control-standby.example">${escapeHtml(failoverEndpoints.join('\n'))}</textarea>
+              <div class="form-text">${escapeHtml(t('pages.skywriterSettings.failoverEndpointsHelp'))}</div>
+            </div>
           </div>
           <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
             ${canManage ? `<button type="submit" class="btn btn-primary" data-skywriter-settings-save><i class="bi bi-save me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.saveButton'))}</button>` : ''}
@@ -164,6 +188,29 @@ export async function renderSkywriterSettingsPage() {
         </form>
       </div>
     </section>
+    ${controlPlane ? `<section class="tt-card mb-3" data-skywriter-settings-control-plane>
+      ${renderCardHead({
+        titleHtml: `<i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.controlPlaneTitle'))}`,
+        subtitleHtml: escapeHtml(t('pages.skywriterSettings.controlPlaneSubtitle')),
+        actionsHtml: `${controlPlane.permissions.canRefresh ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-control-plane-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.controlPlaneRefresh'))}</button>` : ''}${controlPlane.permissions.canFailover ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-control-plane-failover><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.controlPlaneFailover'))}</button>` : ''}`,
+      })}
+      <div class="tt-card-body">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+          ${badge(controlPlane.readinessLabel, controlPlane.tone, controlPlane.readiness === 'ready' ? 'bi-check-circle' : 'bi-exclamation-triangle')}
+          ${badge(controlPlane.haModeLabel, 'info')}
+          ${badge(controlPlane.fencingStateLabel, controlPlane.fenced ? 'danger' : 'secondary', controlPlane.fenced ? 'bi-shield-lock' : 'bi-shield-check')}
+          ${controlPlane.replicaStale ? badge(t('pages.skywriter.overview.readReplicaStale'), 'warning') : badge(t('pages.skywriter.overview.readReplicaFresh'), 'secondary')}
+        </div>
+        <dl class="row small mb-0">
+          <dt class="col-5 col-lg-3">${escapeHtml(t('pages.skywriter.overview.controlPlaneLeader'))}</dt><dd class="col-7 col-lg-3">${escapeHtml(controlPlane.leaderNodeId || '-')}</dd>
+          <dt class="col-5 col-lg-3">${escapeHtml(t('pages.skywriter.overview.controlPlaneEpoch'))}</dt><dd class="col-7 col-lg-3">${escapeHtml(String(controlPlane.leaderEpoch))}</dd>
+          <dt class="col-5 col-lg-3">${escapeHtml(t('pages.skywriter.overview.controlPlaneQuorum'))}</dt><dd class="col-7 col-lg-3">${escapeHtml(String(controlPlane.healthyNodes))} / ${escapeHtml(String(controlPlane.quorumSize))}</dd>
+          <dt class="col-5 col-lg-3">${escapeHtml(t('pages.skywriter.overview.controlPlaneFailover'))}</dt><dd class="col-7 col-lg-3">${escapeHtml(skywriterDate(controlPlane.lastFailoverAt))}</dd>
+          <dt class="col-5 col-lg-3">${escapeHtml(t('pages.skywriter.overview.controlPlaneFencing'))}</dt><dd class="col-7 col-lg-3">${escapeHtml(controlPlane.fencingStateLabel || '-')}${controlPlane.fencingReasonLabel ? ` (${escapeHtml(controlPlane.fencingReasonLabel)})` : ''}</dd>
+          <dt class="col-5 col-lg-3">${escapeHtml(t('pages.skywriterSettings.replicaMaxLagLabel'))}</dt><dd class="col-7 col-lg-3">${escapeHtml(String(controlPlane.replicationLagSeconds))}s / ${escapeHtml(String(controlPlane.maxLagSeconds))}s</dd>
+        </dl>
+      </div>
+    </section>` : ''}
     <section class="tt-card tt-card-table mb-3" data-skywriter-secret-refs>
       ${renderCardHead({ titleHtml: `<i class="bi bi-key me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.secretRefsTitle'))} (${secretRefs.length})`, subtitleHtml: escapeHtml(t('pages.skywriterSettings.secretRefsSubtitle')), actionsHtml: canManageSecrets ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-secret-ref><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.secretRefAdd'))}</button>` : '' })}
       <div class="tt-card-body">
@@ -231,6 +278,32 @@ export async function renderSkywriterSettingsPage() {
   </div>`;
 
   const form = shell.contentEl.querySelector('[data-skywriter-settings-form]');
+  shell.contentEl.querySelector('[data-skywriter-control-plane-refresh]')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await dataSource.refreshSkywriterControlPlane({});
+      toast(t('pages.skywriterSettings.controlPlaneRefreshed'), { type: 'success', title: t('pages.skywriterSettings.title') });
+      await renderSkywriterSettingsPage();
+    } catch (error) {
+      button.disabled = false;
+      toast(error?.message || t('pages.skywriterSettings.controlPlaneActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
+    }
+  });
+  shell.contentEl.querySelector('[data-skywriter-control-plane-failover]')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const ok = await confirmDialog({ title: t('pages.skywriterSettings.controlPlaneFailoverTitle'), message: t('pages.skywriterSettings.controlPlaneFailoverMessage'), confirmLabel: t('pages.skywriterSettings.controlPlaneFailover'), variant: 'warning' });
+    if (!ok) return;
+    button.disabled = true;
+    try {
+      await dataSource.failoverSkywriterControlPlane({});
+      toast(t('pages.skywriterSettings.controlPlaneFailedOver'), { type: 'success', title: t('pages.skywriterSettings.title') });
+      await renderSkywriterSettingsPage();
+    } catch (error) {
+      button.disabled = false;
+      toast(error?.message || t('pages.skywriterSettings.controlPlaneActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
+    }
+  });
   shell.contentEl.querySelector('[data-skywriter-add-secret-ref]')?.addEventListener('click', () => openSecretRefModal(null, () => renderSkywriterSettingsPage()));
   shell.contentEl.querySelectorAll('[data-skywriter-edit-secret-ref]').forEach((button) => {
     const ref = secretRefs.find((row) => row.id === button.dataset.skywriterEditSecretRef);
@@ -265,6 +338,8 @@ export async function renderSkywriterSettingsPage() {
     if (button) button.disabled = true;
     const allowedRaw = form.querySelector('[data-skywriter-settings-allowed-hosts]')?.value || '';
     const allowedHostsList = allowedRaw.split(/[\r\n,]+/).map((entry) => entry.trim()).filter(Boolean);
+    const failoverRaw = form.querySelector('[data-skywriter-settings-failover-endpoints]')?.value || '';
+    const failoverList = failoverRaw.split(/[\r\n,]+/).map((entry) => entry.trim()).filter(Boolean);
     try {
       await dataSource.saveSkywriterSettings({
         providerMode: form.querySelector('[data-skywriter-settings-mode]')?.value || 'local',
@@ -278,6 +353,9 @@ export async function renderSkywriterSettingsPage() {
         timeoutSeconds: Number(form.querySelector('[data-skywriter-settings-timeout]')?.value || 10),
         maxResponseBytes: Number(form.querySelector('[data-skywriter-settings-max-response]')?.value || 1048576),
         retryCount: Number(form.querySelector('[data-skywriter-settings-retries]')?.value || 2),
+        haMode: form.querySelector('[data-skywriter-settings-ha-mode]')?.value || 'single',
+        failoverEndpoints: failoverList,
+        readReplicaMaxLagSeconds: Number(form.querySelector('[data-skywriter-settings-replica-lag]')?.value || 60),
       });
       toast(t('pages.skywriterSettings.savedToast'), { type: 'success', title: t('pages.skywriterSettings.title') });
       await renderSkywriterSettingsPage();

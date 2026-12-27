@@ -38,8 +38,9 @@ $mvpComposePath = $root . '/deploy/compose/skywriter/compose.mvp.yaml';
 $mvpFakePath = $root . '/deploy/compose/skywriter/compose.mvp.fake.yaml';
 $mvpServiceDockerfilePath = $root . '/services/skywriter/Dockerfile';
 $mvpSystemdPath = $root . '/deploy/systemd/skywriter-host-agent.service';
+$composeReadmePath = $root . '/deploy/compose/skywriter/README.md';
 
-foreach ([$composePath, $envExamplePath, $mtlsExamplePath, $dockerfilePath, $dockerignorePath, $mvpComposePath, $mvpFakePath, $mvpServiceDockerfilePath, $mvpSystemdPath] as $path) {
+foreach ([$composePath, $envExamplePath, $mtlsExamplePath, $dockerfilePath, $dockerignorePath, $mvpComposePath, $mvpFakePath, $mvpServiceDockerfilePath, $mvpSystemdPath, $composeReadmePath] as $path) {
     $ok(is_file($path), 'missing required deployment contract file: ' . str_replace($root . '/', '', $path));
 }
 
@@ -53,6 +54,7 @@ $dockerfile = (string) file_get_contents($dockerfilePath);
 $envExample = (string) file_get_contents($envExamplePath);
 $mtlsExample = (string) file_get_contents($mtlsExamplePath);
 $dockerignore = (string) file_get_contents($dockerignorePath);
+$composeReadme = (string) file_get_contents($composeReadmePath);
 
 // --- Dockerfile contract ---------------------------------------------------------
 $ok(preg_match('/\bFROM\s+\$\{PHP_IMAGE\}|\bFROM\s+php:/', $dockerfile) === 1, 'core Dockerfile declares a PHP base image stage');
@@ -65,6 +67,8 @@ $ok(str_contains($dockerfile, 'pdo_pgsql') && str_contains($dockerfile, 'pdo_sql
 $ok(str_contains($dockerfile, 'USER www-data'), 'worker/cli targets run as non-root www-data');
 $ok(stripos($dockerfile, 'composer') === false, 'core image has no Composer/build step');
 $ok(str_contains($dockerignore, 'data/') && str_contains($dockerignore, '.env') && str_contains($dockerignore, '.git'), '.dockerignore excludes runtime data, local env and git metadata');
+$ok(str_contains($composeReadme, 'single writable leader') && str_contains($composeReadme, 'no multi-master/active-active database'), 'Skywriter Compose README documents single-leader HA and forbids multi-master/active-active DB claims');
+$ok(str_contains($composeReadme, 'X-Skywriter-Fencing-Token') && str_contains($composeReadme, 'failoverEndpoints'), 'Skywriter Compose README documents fencing header and failover endpoint contract');
 
 // --- Minimal Compose structure parser -------------------------------------------
 $lines = preg_split('/\r?\n/', $composeText) ?: [];

@@ -1,0 +1,166 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for the Skywriter control-plane HA/fencing (#103) data shape.
+ *
+ * Rewrites current-generation JSON documents so every site, KVM host, operation
+ * and lease carries explicit fencing/leader-epoch fields. Idempotent and safe to
+ * run with --dry-run; stop the app or take a backup first.
+ *
+ * Usage:
+ *   php bin/migrate-skywriter-ha-fencing [--data-dir=DIR] [--tenant=ID] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-skywriter-ha-fencing [--data-dir=DIR] [--tenant=ID] [--dry-run]\n";
+        echo "Adds explicit fenced/fencingEpoch/fencingReason fields to Skywriter fleet sites/hosts and leaderEpoch/fencingToken fields to tenant operations/leases.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--tenant=(.*)$/', $arg, $m) === 1) {
+        $options['tenant'] = trim($m[1]);
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$tenantFilter = (string) ($options['tenant'] ?? '');
+$changes = 0;
+$filesChanged = 0;
+
+$readDoc = static function (string $path): ?array {
+    if (!is_file($path)) {
+        return null;
+    }
+    $raw = file_get_contents($path);
+    $doc = $raw === false ? null : json_decode($raw, true);
+    return is_array($doc) ? $doc : null;
+};
+
+$writeDoc = static function (string $path, array $doc): bool {
+    $encoded = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($encoded === false) {
+        return false;
+    }
+    $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $encoded . "\n", LOCK_EX) === false || !rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+};
+
+$migrateFleet = static function (string $path) use (&$changes, &$filesChanged, $dryRun, $readDoc, $writeDoc): void {
+    $doc = $readDoc($path);
+    if ($doc === null) {
+        return;
+    }
+    $changed = false;
+    foreach (['items', 'site_cells'] as $key) {
+        $rows = is_array($doc[$key] ?? null) ? $doc[$key] : [];
+        foreach ($rows as $index => $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            if (!array_key_exists('fenced', $row)) {
+                $rows[$index]['fenced'] = false;
+                $changed = true;
+                $changes++;
+            }
+            if (!array_key_exists('fencingEpoch', $row)) {
+                $rows[$index]['fencingEpoch'] = 0;
+                $changed = true;
+                $changes++;
+            }
+            if (!array_key_exists('fencingReason', $row)) {
+                $rows[$index]['fencingReason'] = null;
+                $changed = true;
+                $changes++;
+            }
+        }
+        if ($rows !== []) {
+            $doc[$key] = $rows;
+        }
+    }
+    if ($changed) {
+        $filesChanged++;
+        if (!$dryRun && !$writeDoc($path, $doc)) {
+            throw new RuntimeException('Failed to write ' . $path);
+        }
+    }
+};
+
+$migrateTenantDoc = static function (string $path, string $file) use (&$changes, &$filesChanged, $dryRun, $readDoc, $writeDoc): void {
+    $doc = $readDoc($path);
+    if ($doc === null) {
+        return;
+    }
+    $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+    $changed = false;
+    foreach ($items as $index => $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        if (!array_key_exists('leaderEpoch', $row)) {
+            $items[$index]['leaderEpoch'] = 0;
+            $changed = true;
+            $changes++;
+        }
+        if (!array_key_exists('fencingToken', $row)) {
+            $items[$index]['fencingToken'] = '';
+            $changed = true;
+            $changes++;
+        }
+    }
+    if ($changed) {
+        $doc['items'] = $items;
+        $filesChanged++;
+        if (!$dryRun && !$writeDoc($path, $doc)) {
+            throw new RuntimeException('Failed to write ' . $path);
+        }
+    }
+};
+
+try {
+    $fleetPath = $dataDir . '/skywriter_fleet.json';
+    if (is_file($fleetPath)) {
+        $migrateFleet($fleetPath);
+    }
+    $tenantsDir = $dataDir . '/tenants';
+    if (is_dir($tenantsDir)) {
+        foreach (scandir($tenantsDir) ?: [] as $tenantId) {
+            if ($tenantId === '.' || $tenantId === '..' || ($tenantFilter !== '' && $tenantId !== $tenantFilter)) {
+                continue;
+            }
+            $appDir = $tenantsDir . '/' . $tenantId . '/apps/skywriter';
+            if (!is_dir($appDir)) {
+                continue;
+            }
+            foreach (['skywriter_operations.json', 'skywriter_leases.json'] as $file) {
+                $path = $appDir . '/' . $file;
+                if (is_file($path)) {
+                    $migrateTenantDoc($path, $file);
+                }
+            }
+        }
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Skywriter HA/fencing migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$mode = $dryRun ? 'dry-run' : 'applied';
+echo "Skywriter HA/fencing migration ({$mode}) in {$dataDir}: {$filesChanged} file(s), {$changes} field(s) updated.\n";

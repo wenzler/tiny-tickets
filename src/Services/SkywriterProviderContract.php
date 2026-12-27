@@ -53,6 +53,7 @@ final class SkywriterProviderContract
     public const HEADER_CORRELATION_ID = 'X-Correlation-Id';
     public const HEADER_IDEMPOTENCY_KEY = 'X-Idempotency-Key';
     public const HEADER_LEADER_EPOCH = 'X-Skywriter-Leader-Epoch';
+    public const HEADER_FENCING_TOKEN = 'X-Skywriter-Fencing-Token';
 
     /** Canonical JSON for signed site desired snapshots (sorted object keys, list order preserved). */
     public static function canonicalJson(mixed $value): string
@@ -212,6 +213,9 @@ final class SkywriterProviderContract
         if (array_key_exists('leaderEpoch', $context) && $context['leaderEpoch'] !== null && $context['leaderEpoch'] !== '') {
             $envelope['leaderEpoch'] = self::normaliseLeaderEpoch($context['leaderEpoch']);
         }
+        if (array_key_exists('fencingToken', $context) && trim((string) $context['fencingToken']) !== '') {
+            $envelope['fencingToken'] = self::normaliseFencingToken($context['fencingToken']);
+        }
         $envelope['payload'] = $payload;
         return $envelope;
     }
@@ -258,6 +262,9 @@ final class SkywriterProviderContract
         if (array_key_exists('leaderEpoch', $context) && $context['leaderEpoch'] !== null && $context['leaderEpoch'] !== '') {
             $options['leaderEpoch'] = self::normaliseLeaderEpoch($context['leaderEpoch']);
         }
+        if (array_key_exists('fencingToken', $context) && trim((string) $context['fencingToken']) !== '') {
+            $options['fencingToken'] = self::normaliseFencingToken($context['fencingToken']);
+        }
         return $options;
     }
 
@@ -281,7 +288,26 @@ final class SkywriterProviderContract
         if (array_key_exists('leaderEpoch', $context) && $context['leaderEpoch'] !== null && $context['leaderEpoch'] !== '') {
             $headers[] = self::HEADER_LEADER_EPOCH . ': ' . (string) self::normaliseLeaderEpoch($context['leaderEpoch']);
         }
+        if (array_key_exists('fencingToken', $context) && trim((string) $context['fencingToken']) !== '') {
+            $headers[] = self::HEADER_FENCING_TOKEN . ': ' . self::normaliseFencingToken($context['fencingToken']);
+        }
         return $headers;
+    }
+
+    /** Deterministic opaque fencing token for a control-plane leader epoch. */
+    public static function fencingTokenFor(int $leaderEpoch, string $clusterId = 'skywriter-control'): string
+    {
+        $cluster = strtolower(trim($clusterId)) ?: 'skywriter-control';
+        return 'swf_' . substr(hash('sha256', $cluster . '|' . max(0, $leaderEpoch)), 0, 32);
+    }
+
+    public static function normaliseFencingToken(mixed $value): string
+    {
+        $token = is_scalar($value) ? trim((string) $value) : '';
+        if ($token === '' || strlen($token) > 120 || preg_match('/^[A-Za-z0-9._:-]+$/', $token) !== 1) {
+            throw HttpException::validation(['fencingToken' => 'Fencing token must be 1 to 120 safe characters.']);
+        }
+        return $token;
     }
 
     public static function normaliseLeaderEpoch(mixed $value): int

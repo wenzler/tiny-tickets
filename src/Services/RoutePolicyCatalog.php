@@ -358,7 +358,9 @@ final class RoutePolicyCatalog
                 $candidates = ['drawer'];
             }
         } elseif (str_starts_with($path, '/api/skywriter')) {
-            if (str_starts_with($path, '/api/skywriter/site-cells')) {
+            if (str_starts_with($path, '/api/skywriter/control-plane')) {
+                $candidates = ['skywriter_control_plane'];
+            } elseif (str_starts_with($path, '/api/skywriter/site-cells')) {
                 $candidates = ['skywriter_site_cell'];
             } elseif (str_starts_with($path, '/api/skywriter/sites') && str_contains($path, '/snapshots')) {
                 $candidates = ['skywriter_site_snapshot'];
@@ -713,6 +715,8 @@ final class RoutePolicyCatalog
             'GET /api/skywriter/sites/{id}' => ['read'],
             'PATCH /api/skywriter/sites/{id}' => ['update'],
             'DELETE /api/skywriter/sites/{id}' => ['delete'],
+            'POST /api/skywriter/sites/{id}/fence' => ['fence'],
+            'POST /api/skywriter/sites/{id}/unfence' => ['unfence'],
             'GET /api/skywriter/clusters' => ['read'],
             'POST /api/skywriter/clusters' => ['create'],
             'GET /api/skywriter/clusters/{id}' => ['read'],
@@ -727,6 +731,13 @@ final class RoutePolicyCatalog
             'POST /api/skywriter/hosts/{id}/enroll' => ['enroll'],
             'POST /api/skywriter/hosts/{id}/reimage' => ['reimage'],
             'POST /api/skywriter/hosts/{id}/retire' => ['retire'],
+            'POST /api/skywriter/hosts/{id}/fence' => ['fence'],
+            'POST /api/skywriter/hosts/{id}/unfence' => ['unfence'],
+            'GET /api/skywriter/control-plane' => ['read'],
+            'POST /api/skywriter/control-plane/refresh' => ['refresh'],
+            'POST /api/skywriter/control-plane/failover' => ['failover'],
+            'POST /api/skywriter/control-plane/fence' => ['fence'],
+            'POST /api/skywriter/control-plane/unfence' => ['unfence'],
             'GET /api/skywriter/host-images' => ['read'],
             'POST /api/skywriter/host-images' => ['create'],
             'GET /api/skywriter/host-images/{id}' => ['read'],

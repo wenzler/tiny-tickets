@@ -27,6 +27,9 @@ final class SkywriterSiteDTO
         public string $updatedBy = '',
         public string $createdAt = '',
         public string $updatedAt = '',
+        public bool $fenced = false,
+        public int $fencingEpoch = 0,
+        public ?string $fencingReason = null,
     ) {
     }
 
@@ -49,6 +52,9 @@ final class SkywriterSiteDTO
             (string) ($data['updatedBy'] ?? ''),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            (bool) ($data['fenced'] ?? false),
+            max(0, (int) ($data['fencingEpoch'] ?? 0)),
+            $nullable('fencingReason'),
         );
     }
 
@@ -70,6 +76,9 @@ final class SkywriterSiteDTO
             'updatedBy' => $this->updatedBy,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'fenced' => $this->fenced,
+            'fencingEpoch' => $this->fencingEpoch,
+            'fencingReason' => $this->fencingReason,
         ];
     }
 }

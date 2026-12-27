@@ -26,6 +26,8 @@ final class SkywriterLeaseDTO
         public string $createdByName = '',
         public string $createdAt = '',
         public string $updatedAt = '',
+        public int $leaderEpoch = 0,
+        public string $fencingToken = '',
     ) {
     }
 
@@ -42,6 +44,7 @@ final class SkywriterLeaseDTO
             (string) ($data['expiresAt'] ?? ''), $nullable('releasedAt'),
             (string) ($data['createdBy'] ?? ''), (string) ($data['createdByName'] ?? ''),
             (string) ($data['createdAt'] ?? ''), (string) ($data['updatedAt'] ?? ''),
+            max(0, (int) ($data['leaderEpoch'] ?? 0)), (string) ($data['fencingToken'] ?? ''),
         );
     }
 
@@ -55,6 +58,7 @@ final class SkywriterLeaseDTO
             'snapshotHash' => $this->snapshotHash, 'status' => $this->status, 'expiresAt' => $this->expiresAt,
             'releasedAt' => $this->releasedAt, 'createdBy' => $this->createdBy,
             'createdByName' => $this->createdByName, 'createdAt' => $this->createdAt, 'updatedAt' => $this->updatedAt,
+            'leaderEpoch' => $this->leaderEpoch, 'fencingToken' => $this->fencingToken,
         ];
     }
 }

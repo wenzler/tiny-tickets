@@ -26248,7 +26248,7 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     $settingsDef = $app->appSettings->definition('skywriter_settings');
     same('skywriter', $settingsDef->appId);
     same('skywriter_settings.json', $settingsDef->file);
-    same(['providerMode', 'baseUrl', 'allowedHosts', 'allowPrivateHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'billingMode'], $settingsDef->fieldNames());
+    same(['providerMode', 'baseUrl', 'allowedHosts', 'allowPrivateHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'haMode', 'failoverEndpoints', 'readReplicaMaxLagSeconds', 'billingMode'], $settingsDef->fieldNames());
     ok(!array_key_exists('token', $settingsDef->fields) && !array_key_exists('password', $settingsDef->fields), 'settings store no secret values');
     ok($app->forms->has('skywriter_site') && $app->forms->has('skywriter_settings'), 'skywriter forms auto-discovered');
     $siteForm = $app->forms->get('skywriter_site');
@@ -26745,6 +26745,8 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
         public function getSiteCellStatus(array $scope): array { return ['provider' => 'stub', 'cellId' => $scope['cellId'] ?? '', 'siteId' => $scope['siteId'] ?? '', 'status' => 'online', 'observedAt' => \TinyTickets\Support\Dates::now()]; }
         public function getDesiredSnapshot(array $scope): array { return ['provider' => 'stub', 'siteId' => $scope['siteId'] ?? '', 'generation' => $scope['generation'] ?? 1, 'digest' => hash('sha256', 'stub'), 'signature' => 'stub', 'signatureAlgorithm' => 'mock-sha256', 'signingKeyRef' => 'stub', 'signingKeyId' => 'stub', 'issuedAt' => $scope['issuedAt'] ?? \TinyTickets\Support\Dates::now(), 'validUntil' => $scope['validUntil'] ?? \TinyTickets\Support\Dates::now()]; }
         public function acknowledgeRelay(array $request): array { return ['accepted' => true, 'provider' => 'stub']; }
+        public function controlPlaneStatus(array $scope = []): array { return ['provider' => 'stub', 'clusterId' => 'stub', 'haMode' => 'single', 'leaderNodeId' => 'stub-1', 'leaderEpoch' => 1, 'fencingToken' => 'stub-token', 'leaderState' => 'leader', 'quorumStatus' => 'healthy', 'quorumSize' => 1, 'healthyNodes' => 1, 'nodes' => [], 'replicationLagSeconds' => 0, 'readiness' => 'ready', 'readinessMessage' => 'ready', 'providerApiVersion' => \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, 'version' => 'stub-1', 'compatibility' => 'compatible', 'fencingState' => 'unfenced', 'fenced' => false]; }
+        public function failoverControlPlane(array $request = []): array { return ['accepted' => true, 'provider' => 'stub', 'leaderEpoch' => 2, 'fencingToken' => 'stub-token-2', 'leaderNodeId' => 'stub-2', 'status' => []]; }
     };
     $tenant = $app->tenantService->create($adminCtx, [
         'name' => 'Skywriter HTTP Mode ' . bin2hex(random_bytes(3)), 'slug' => 'skywriter-http-' . bin2hex(random_bytes(3)),
@@ -29531,6 +29533,8 @@ test('Skywriter plans preview without side effects, validate DAGs and execute de
         public function getSiteCellStatus(array $scope): array { return ['provider' => 'stub', 'cellId' => $scope['cellId'] ?? '', 'siteId' => $scope['siteId'] ?? '', 'status' => 'online', 'observedAt' => \TinyTickets\Support\Dates::now()]; }
         public function getDesiredSnapshot(array $scope): array { return ['provider' => 'stub', 'siteId' => $scope['siteId'] ?? '', 'generation' => $scope['generation'] ?? 1, 'digest' => hash('sha256', 'stub'), 'signature' => 'stub', 'signatureAlgorithm' => 'mock-sha256', 'signingKeyRef' => 'stub', 'signingKeyId' => 'stub', 'issuedAt' => $scope['issuedAt'] ?? \TinyTickets\Support\Dates::now(), 'validUntil' => $scope['validUntil'] ?? \TinyTickets\Support\Dates::now()]; }
         public function acknowledgeRelay(array $request): array { return ['accepted' => true, 'provider' => 'stub']; }
+        public function controlPlaneStatus(array $scope = []): array { return ['provider' => 'stub', 'clusterId' => 'stub', 'haMode' => 'single', 'leaderNodeId' => 'stub-1', 'leaderEpoch' => 1, 'fencingToken' => 'stub-token', 'leaderState' => 'leader', 'quorumStatus' => 'healthy', 'quorumSize' => 1, 'healthyNodes' => 1, 'nodes' => [], 'replicationLagSeconds' => 0, 'readiness' => 'ready', 'readinessMessage' => 'ready', 'providerApiVersion' => \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, 'version' => 'stub-1', 'compatibility' => 'compatible', 'fencingState' => 'unfenced', 'fenced' => false]; }
+        public function failoverControlPlane(array $request = []): array { return ['accepted' => true, 'provider' => 'stub', 'leaderEpoch' => 2, 'fencingToken' => 'stub-token-2', 'leaderNodeId' => 'stub-2', 'status' => []]; }
     };
     $gatedService = new \TinyTickets\Services\SkywriterService(
         $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), $app->itsm, $app->workspacePlugins,
@@ -29991,6 +29995,8 @@ test('Skywriter site cells validate lifecycle, topology, permissions, read-only,
         public function getSiteCellStatus(array $scope): array { return ['status' => 'online']; }
         public function getDesiredSnapshot(array $scope): array { return []; }
         public function acknowledgeRelay(array $request): array { return ['accepted' => true]; }
+        public function controlPlaneStatus(array $scope = []): array { return []; }
+        public function failoverControlPlane(array $request = []): array { return ['accepted' => true]; }
     };
     $gatedService = new \TinyTickets\Services\SkywriterService(
         $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), $app->itsm, $app->workspacePlugins,
@@ -30237,6 +30243,400 @@ test('Skywriter signed site snapshots validate digest/expiry/generation/replay, 
     $app->skywriterRepo->deleteSite($siteBId);
 });
 
+
+
+echo "\nSkywriter stage 2 control-plane HA, leader epochs, fencing and failover readiness\n";
+
+test('Skywriter control-plane HA validates settings, failover epochs, callback/lease fencing, site/host fencing, HTTP failover and readiness', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter HA ' . $tag, 'slug' => 'skywriter-ha-' . $tag,
+        'supportEmail' => 'sky.ha.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Sky HA Operator ' . $tag, 'email' => 'sky.ha.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Sky HA Viewer ' . $tag, 'email' => 'sky.ha.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+
+    $skyConfig = $app->itsm->get('skywriter', []);
+    foreach (['haModes', 'controlPlaneNodeRoles', 'controlPlaneNodeStates', 'controlPlaneReadinessStates', 'fencingReasons', 'controlPlane'] as $key) {
+        ok(isset($skyConfig[$key]), 'control-plane config present: ' . $key);
+    }
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    ok(!empty($metadata['haModes']) && !empty($metadata['controlPlaneReadinessStates']) && !empty($metadata['controlPlane']), 'control-plane metadata options exposed');
+    $contextMeta = $app->metaService->build($ctx);
+    ok(!empty($contextMeta['skywriterHaModes']) && !empty($contextMeta['skywriterControlPlaneReadinessStates']), 'control-plane form metadata exposed');
+    ok($app->authorizationPolicies->hasObjectType('skywriter_control_plane'), 'control-plane policy object registered');
+    foreach (['fence', 'unfence'] as $op) {
+        ok(in_array($op, array_keys($app->authorizationPolicies->objectType('skywriter_site')['operations'] ?? []), true), 'site policy has fencing operation: ' . $op);
+        ok(in_array($op, array_keys($app->authorizationPolicies->objectType('skywriter_kvm_host')['operations'] ?? []), true), 'host policy has fencing operation: ' . $op);
+    }
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['control_plane.leader_changed', 'control_plane.failover_completed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.readiness_changed', 'control_plane.stale_callback_rejected', 'site.fenced', 'site.unfenced', 'host.fenced', 'host.unfenced'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), 'control-plane/fencing event declared in manifest: ' . $eventType);
+    }
+
+    // Settings validation: HA mode, bounded allowlisted HTTPS failover endpoints and staleness threshold.
+    $defaults = $app->skywriterService->settings($ctx);
+    same('single', $defaults['settings']['haMode'] ?? null);
+    ok(!empty($defaults['haModes']), 'settings response exposes HA modes');
+    same('ready', $defaults['controlPlane']['readiness'] ?? null, 'settings response includes control-plane HA projection');
+    expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'haMode' => 'multi_master']), 422, 'validation_failed');
+    expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'haMode' => 'leader_standby', 'failoverEndpoints' => ['http://standby.example']]), 422, 'validation_failed');
+    expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'haMode' => 'leader_standby', 'failoverEndpoints' => ['https://standby.example'], 'allowedHosts' => ['other.example']]), 422, 'validation_failed');
+    expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'haMode' => 'leader_standby', 'failoverEndpoints' => ['https://user:pass@standby.example']]), 422, 'validation_failed');
+    expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'haMode' => 'leader_standby', 'failoverEndpoints' => ['https://a.example', 'https://b.example', 'https://c.example', 'https://d.example'], 'allowedHosts' => ['*.example']]), 422, 'validation_failed');
+    expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'readReplicaMaxLagSeconds' => 0]), 422, 'validation_failed');
+    $savedSettings = $app->skywriterService->saveSettings($ctx, [
+        'providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => ['skywriter-standby.example'],
+        'haMode' => 'leader_standby', 'failoverEndpoints' => ['https://skywriter-standby.example'],
+        'readReplicaMaxLagSeconds' => 90, 'retryCount' => 2,
+    ]);
+    same('leader_standby', $savedSettings['settings']['haMode'] ?? null);
+    same(['https://skywriter-standby.example'], $savedSettings['settings']['failoverEndpoints'] ?? null);
+    same(90, $savedSettings['settings']['readReplicaMaxLagSeconds'] ?? null);
+
+    // Read/redaction and permission separation.
+    $status = $app->skywriterControlPlaneService->status($ctx);
+    same('ready', $status['readiness'] ?? null);
+    same('Leader with standby', $status['haModeLabel'] ?? null);
+    ok(($status['fencingToken'] ?? '') !== '' && ($status['leaderEpoch'] ?? 0) >= 1, 'control-plane view includes epoch and fencing token metadata');
+    same(true, $status['permissions']['canManage'] ?? null);
+    $viewerStatus = $app->skywriterControlPlaneService->status($viewerCtx);
+    same('ready', $viewerStatus['readiness'] ?? null);
+    ok(in_array('updatedBy', $viewerStatus['redactedFields'] ?? [], true) && !array_key_exists('details', $viewerStatus), 'viewer control-plane projection redacts platform fields');
+    expectHttp(fn () => $app->skywriterControlPlaneService->refresh($viewerCtx), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterControlPlaneService->failover($viewerCtx), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterControlPlaneService->fence($viewerCtx), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterControlPlaneService->refresh($operatorCtx), 403, 'forbidden');
+
+    // Refresh HA projection, degraded replication/staleness and readiness transitions.
+    $ready = $app->skywriterControlPlaneService->refresh($ctx, []);
+    same('ready', $ready['readiness'] ?? null);
+    same('leader_standby', $ready['haMode'] ?? null);
+    same('stage2-local-mock', $ready['version'] ?? null);
+    same(2, $ready['quorumSize'] ?? null);
+    same(2, count($ready['nodes'] ?? []));
+    same(false, $ready['readReplica']['stale'] ?? null);
+    ok(($ready['lastHeartbeatAt'] ?? '') !== '', 'HA refresh records heartbeat timestamp');
+    $degraded = $app->skywriterControlPlaneService->refresh($ctx, ['simulate' => 'degraded']);
+    same('degraded', $degraded['readiness'] ?? null);
+    ok(($degraded['replicationLagSeconds'] ?? 0) > 90);
+    same(true, $degraded['readReplica']['stale'] ?? null);
+    same(false, $degraded['writeBlocked'] ?? null, 'degraded but leader-ready control plane keeps writes available');
+    $ready = $app->skywriterControlPlaneService->refresh($ctx, []);
+    same('ready', $ready['readiness'] ?? null);
+    same(false, $ready['readReplica']['stale'] ?? null);
+
+    // Site/host records and an approved lease/operation before failover.
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'HA Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $host = $app->skywriterService->createHost($ctx, ['name' => 'HA Host ' . $tag, 'siteId' => $siteId]);
+    $hostId = (string) $host['id'];
+    $cp = $app->skywriterRepo->controlPlane();
+    ok($cp !== null && $cp->leaderEpoch >= 1, 'control-plane projection persisted');
+    $leaseOp = new \TinyTickets\Dto\SkywriterOperationDTO(
+        id: \TinyTickets\Support\Ids::new('swop'), tenantId: $tenant->id, type: 'site.sync', siteId: $siteId,
+        resourceType: 'site', resourceId: $siteId, status: 'queued', desiredGeneration: 1,
+        idempotencyKey: 'ha-lease-op-' . $tag, requestedBy: $ctx->actorId(), requestedByName: $ctx->actorName(),
+        leaderEpoch: $cp->leaderEpoch, fencingToken: $cp->fencingToken,
+        createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(),
+    );
+    $app->skywriterRepo->saveOperation($leaseOp);
+    $leased = $app->skywriterService->acquireLease($ctx, $leaseOp->id);
+    $leaseId = (string) ($leased['lease']['id'] ?? '');
+    $leaseToken = (string) ($leased['token'] ?? '');
+    ok($leaseId !== '' && $leaseToken !== '', 'lease acquired with token before failover');
+    same($cp->leaderEpoch, $leased['lease']['leaderEpoch'] ?? null);
+    same($cp->fencingToken, $leased['lease']['fencingToken'] ?? null);
+    $oldOp = $app->skywriterService->createOperation($ctx, [
+        'type' => 'site.sync', 'siteId' => $siteId, 'input' => ['simulate' => 'timeout'],
+    ]);
+    $oldOpId = (string) ($oldOp['id'] ?? '');
+    same('running', $oldOp['status'] ?? null);
+    same($cp->leaderEpoch, $app->skywriterRepo->findOperation($tenant->id, $oldOpId)?->leaderEpoch);
+
+    // Provider callback credential for operations and heartbeat.
+    $credential = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'HA callback worker ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.observed', 'provider.operations', 'provider.heartbeat'],
+    ]);
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => (string) $credential['clientId'], 'clientSecret' => (string) $credential['clientSecret']]);
+    $bearer = (string) $issued['token'];
+    $call = function (string $path, array $body, string $idem) use ($app, $bearer): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
+        $request = new \TinyTickets\Core\Request('POST', $path, [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+
+    // Quorum loss blocks writes, lease renewal and callbacks while overview/read remain available.
+    $quorumLoss = $app->skywriterControlPlaneService->refresh($ctx, ['simulate' => 'quorum_loss']);
+    same('quorum_loss', $quorumLoss['readiness'] ?? null);
+    same(true, $quorumLoss['writeBlocked'] ?? null);
+    $statusRead = $app->skywriterControlPlaneService->status($viewerCtx);
+    same('quorum_loss', $statusRead['readiness'] ?? null, 'readiness remains readable during quorum loss');
+    $opErr = expectHttp(fn () => $app->skywriterService->createOperation($ctx, ['type' => 'site.sync', 'siteId' => $siteId]), 409, 'control_plane_not_ready');
+    same('quorum_loss', $opErr->details['quorumStatus'] ?? null);
+    expectHttp(fn () => $app->skywriterService->renewLease($ctx, $leaseId, ['token' => $leaseToken]), 409, 'control_plane_not_ready');
+    [$status, $blockedCb] = $call('/api/skywriter/provider/heartbeat', [
+        'siteId' => $siteId, 'status' => 'ok', 'leaderEpoch' => $cp->leaderEpoch, 'fencingToken' => $cp->fencingToken,
+    ], 'ha-quorum-hb-' . $tag);
+    same(409, $status, 'quorum-loss heartbeat callback status');
+    same('control_plane_not_ready', $blockedCb['error']['code'] ?? null);
+    $ready = $app->skywriterControlPlaneService->refresh($ctx, []);
+    same('ready', $ready['readiness'] ?? null);
+
+    // Failover increments epoch/token, preserves idempotent retry and invalidates old leases/operations/callbacks.
+    $beforeEpoch = $ready['leaderEpoch'];
+    $beforeToken = $ready['fencingToken'];
+    $beforeLeader = $ready['leaderNodeId'];
+    $failedOver = $app->skywriterControlPlaneService->failover($ctx, ['idempotencyKey' => 'ha-failover-' . $tag]);
+    same($beforeEpoch + 1, $failedOver['leaderEpoch'] ?? null);
+    ok(($failedOver['fencingToken'] ?? '') !== $beforeToken, 'failover rotates fencing token');
+    ok(($failedOver['leaderNodeId'] ?? '') !== $beforeLeader, 'failover changes leader node');
+    ok(($failedOver['lastFailoverAt'] ?? '') !== '' && ($failedOver['lastLeaderChangeAt'] ?? '') !== '', 'failover timestamps recorded');
+    $replay = $app->skywriterControlPlaneService->failover($ctx, ['idempotencyKey' => 'ha-failover-' . $tag]);
+    same(true, $replay['idempotentReplay'] ?? null, 'repeated failover with same idempotency key replays without bumping epoch');
+    same($beforeEpoch + 1, $replay['leaderEpoch'] ?? null);
+    $renewErr = expectHttp(fn () => $app->skywriterService->renewLease($ctx, $leaseId, ['token' => $leaseToken]), 409, 'stale_leader_epoch');
+    same($beforeEpoch, $renewErr->details['receivedLeaderEpoch'] ?? null);
+    same('expired', $app->skywriterRepo->findLease($tenant->id, $leaseId)?->status, 'old lease expired on leader change');
+    [$status, $oldCb] = $call('/api/skywriter/provider/operations', [
+        'operationId' => $oldOpId, 'status' => 'succeeded', 'observedGeneration' => 1,
+    ], 'ha-old-op-cb-' . $tag);
+    same(409, $status, 'stale operation callback status');
+    same('stale_leader_epoch', $oldCb['error']['code'] ?? null);
+    [$status, $staleEpoch] = $call('/api/skywriter/provider/heartbeat', [
+        'siteId' => $siteId, 'status' => 'ok', 'leaderEpoch' => $beforeEpoch, 'fencingToken' => $beforeToken,
+    ], 'ha-stale-epoch-' . $tag);
+    same(409, $status, 'stale epoch heartbeat status');
+    same('stale_leader_epoch', $staleEpoch['error']['code'] ?? null);
+    [$status, $staleToken] = $call('/api/skywriter/provider/heartbeat', [
+        'siteId' => $siteId, 'status' => 'ok', 'fencingToken' => $beforeToken,
+    ], 'ha-stale-token-' . $tag);
+    same(409, $status, 'stale token heartbeat status');
+    same('stale_fencing_token', $staleToken['error']['code'] ?? null);
+
+    // New-leader operation callback with current epoch/token succeeds.
+    $newOp = $app->skywriterService->createOperation($ctx, [
+        'type' => 'site.sync', 'siteId' => $siteId, 'input' => ['simulate' => 'timeout'],
+    ]);
+    $newOpId = (string) ($newOp['id'] ?? '');
+    same($beforeEpoch + 1, $app->skywriterRepo->findOperation($tenant->id, $newOpId)?->leaderEpoch);
+    [$status, $newCb] = $call('/api/skywriter/provider/operations', [
+        'operationId' => $newOpId, 'status' => 'succeeded', 'observedGeneration' => 1,
+        'leaderEpoch' => $failedOver['leaderEpoch'], 'fencingToken' => $failedOver['fencingToken'],
+    ], 'ha-new-op-cb-' . $tag);
+    same(200, $status, 'new-leader operation callback accepted: ' . json_encode($newCb));
+    same('succeeded', $app->skywriterRepo->findOperation($tenant->id, $newOpId)?->status);
+
+    // Site fencing blocks operations, site changes and stale agent callbacks; unfence increments epoch.
+    $fencedSite = $app->skywriterService->fenceSite($ctx, $siteId, ['reason' => 'maintenance']);
+    same(true, $fencedSite['fenced'] ?? null);
+    same(1, $fencedSite['fencingEpoch'] ?? null);
+    same('maintenance', $fencedSite['fencingReason'] ?? null);
+    same(true, $fencedSite['permissions']['canUnfence'] ?? null);
+    same(true, $app->skywriterService->fenceSite($ctx, $siteId)['idempotentReplay'] ?? null);
+    expectHttp(fn () => $app->skywriterService->updateSite($ctx, $siteId, ['location' => 'Blocked']), 409, 'site_fenced');
+    expectHttp(fn () => $app->skywriterService->createOperation($ctx, ['type' => 'site.sync', 'siteId' => $siteId]), 409, 'site_fenced');
+    [$status, $siteObserved] = $call('/api/skywriter/provider/observed', [
+        'resourceType' => 'site', 'resourceId' => $siteId, 'siteId' => $siteId,
+        'desiredGeneration' => 2, 'observedGeneration' => 2, 'state' => 'ready', 'providerStatus' => 'stale-agent',
+        'leaderEpoch' => $failedOver['leaderEpoch'], 'fencingToken' => $failedOver['fencingToken'],
+    ], 'ha-fenced-site-obs-' . $tag);
+    same(409, $status, 'fenced site observed status');
+    same('site_fenced', $siteObserved['error']['code'] ?? null);
+    [$status, $siteHb] = $call('/api/skywriter/provider/heartbeat', [
+        'siteId' => $siteId, 'status' => 'ok', 'leaderEpoch' => $failedOver['leaderEpoch'], 'fencingToken' => $failedOver['fencingToken'],
+    ], 'ha-fenced-site-hb-' . $tag);
+    same(409, $status, 'fenced site heartbeat status');
+    same('site_fenced', $siteHb['error']['code'] ?? null);
+    $unfencedSite = $app->skywriterService->unfenceSite($ctx, $siteId);
+    same(false, $unfencedSite['fenced'] ?? null);
+    same(2, $unfencedSite['fencingEpoch'] ?? null);
+    same(true, $app->skywriterService->unfenceSite($ctx, $siteId)['idempotentReplay'] ?? null);
+
+    // Host fencing blocks lifecycle actions, operations and observed callbacks.
+    $fencedHost = $app->skywriterService->fenceHost($ctx, $hostId, ['reason' => 'security_incident']);
+    same(true, $fencedHost['fenced'] ?? null);
+    same(1, $fencedHost['fencingEpoch'] ?? null);
+    expectHttp(fn () => $app->skywriterService->enrollHost($ctx, $hostId), 409, 'host_fenced');
+    expectHttp(fn () => $app->skywriterService->createOperation($ctx, [
+        'type' => 'host.sync', 'siteId' => $siteId, 'resourceType' => 'host', 'resourceId' => $hostId,
+    ]), 409, 'host_fenced');
+    [$status, $hostObserved] = $call('/api/skywriter/provider/observed', [
+        'resourceType' => 'host', 'resourceId' => $hostId, 'siteId' => $siteId,
+        'desiredGeneration' => 2, 'observedGeneration' => 2, 'state' => 'available', 'providerStatus' => 'stale-agent',
+        'leaderEpoch' => $failedOver['leaderEpoch'], 'fencingToken' => $failedOver['fencingToken'],
+    ], 'ha-fenced-host-obs-' . $tag);
+    same(409, $status, 'fenced host observed status');
+    same('host_fenced', $hostObserved['error']['code'] ?? null);
+    $unfencedHost = $app->skywriterService->unfenceHost($ctx, $hostId);
+    same(false, $unfencedHost['fenced'] ?? null);
+    same(2, $unfencedHost['fencingEpoch'] ?? null);
+
+    // Control-plane fencing blocks writes/callbacks and unfence restores readiness.
+    $cpFenced = $app->skywriterControlPlaneService->fence($ctx, ['reason' => 'maintenance']);
+    same(true, $cpFenced['fenced'] ?? null);
+    same('fenced', $cpFenced['readiness'] ?? null);
+    same(true, $cpFenced['writeBlocked'] ?? null);
+    expectHttp(fn () => $app->skywriterService->createOperation($ctx, ['type' => 'site.sync', 'siteId' => $siteId]), 409, 'control_plane_fenced');
+    [$status, $fencedCb] = $call('/api/skywriter/provider/heartbeat', [
+        'siteId' => $siteId, 'status' => 'ok', 'leaderEpoch' => $failedOver['leaderEpoch'], 'fencingToken' => $failedOver['fencingToken'],
+    ], 'ha-cp-fenced-hb-' . $tag);
+    same(409, $status, 'fenced control-plane callback status');
+    same('control_plane_fenced', $fencedCb['error']['code'] ?? null);
+    $cpUnfenced = $app->skywriterControlPlaneService->unfence($ctx);
+    same(false, $cpUnfenced['fenced'] ?? null);
+    same('ready', $cpUnfenced['readiness'] ?? null);
+    $okOp = $app->skywriterService->createOperation($ctx, ['type' => 'site.sync', 'siteId' => $siteId]);
+    same('succeeded', $okOp['status'] ?? null, 'operations resume after control-plane unfence');
+
+    // Read-only deployment can read HA state but rejects mutations.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    same('ready', $roApp->skywriterControlPlaneService->status($roCtx)['readiness'] ?? null, 'read-only deployment can read control-plane HA state');
+    expectHttp(fn () => $roApp->skywriterControlPlaneService->refresh($roCtx), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterControlPlaneService->failover($roCtx), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterControlPlaneService->fence($roCtx), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->fenceSite($roCtx, $siteId), 403, 'read_only');
+
+    // Event/audit projections cover failover, readiness, stale callbacks and fencing.
+    $auditActions = array_column($app->skywriterService->auditLog($ctx)['items'], 'action');
+    foreach ([
+        'control_plane.failover_completed', 'control_plane.leader_changed', 'control_plane.readiness_changed',
+        'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected',
+        'site.fenced', 'site.unfenced', 'host.fenced', 'host.unfenced',
+    ] as $action) {
+        ok(in_array($action, $auditActions, true), 'control-plane/fencing audit projection present: ' . $action);
+    }
+    $roCalls = array_values(array_filter($app->domainAuditService->rowsForTenant($tenant->id), static fn (array $row): bool => ($row['action'] ?? '') === 'control_plane.stale_callback_rejected'));
+    ok($roCalls !== [], 'stale callback rejections audited');
+    $auditJson = (string) json_encode($auditActions);
+    ok(!str_contains($auditJson, 'PRIVATE KEY') && !str_contains($auditJson, $leaseToken), 'control-plane/fencing audit carries no lease token or key material');
+
+    // Provider contract fencing token helpers and HTTP failover endpoints/idempotency preservation.
+    same(\TinyTickets\Services\SkywriterProviderContract::fencingTokenFor(7, 'cluster-a'), \TinyTickets\Services\SkywriterProviderContract::fencingTokenFor(7, 'cluster-a'));
+    ok(\TinyTickets\Services\SkywriterProviderContract::fencingTokenFor(8, 'cluster-a') !== \TinyTickets\Services\SkywriterProviderContract::fencingTokenFor(7, 'cluster-a'));
+    $headers = \TinyTickets\Services\SkywriterProviderContract::headers([
+        'leaderEpoch' => 7, 'fencingToken' => 'swf_test_token',
+    ]);
+    ok(in_array('X-Skywriter-Fencing-Token: swf_test_token', $headers, true));
+    $env = \TinyTickets\Services\SkywriterProviderContract::requestEnvelope(['x' => 1], ['leaderEpoch' => 7, 'fencingToken' => 'swf_test_token']);
+    same('swf_test_token', $env['fencingToken'] ?? null);
+    expectHttp(fn () => \TinyTickets\Services\SkywriterProviderContract::normaliseFencingToken('bad token!'), 422, 'validation_failed');
+    $transport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public array $requests = [];
+        public array $queue = [];
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+            $next = array_shift($this->queue);
+            if ($next instanceof \Throwable) throw $next;
+            return is_array($next) ? $next : ['status' => 200, 'body' => '{}'];
+        }
+    };
+    $provider = new \TinyTickets\Services\HttpSkywriterProvider(
+        'https://skywriter-primary.example/base',
+        $transport,
+        [
+            'allowedHosts' => ['skywriter-primary.example', 'skywriter-standby.example'],
+            'verifyTls' => true, 'maxRetries' => 1, 'retryBackoffMs' => 0,
+            'failoverEndpoints' => ['https://skywriter-standby.example/base'],
+        ]
+    );
+    $transport->queue[] = ['status' => 503, 'body' => json_encode(['error' => ['code' => 'control_unavailable', 'message' => 'Leader down']])];
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['id' => 'ctrl_retry_1', 'status' => 'succeeded']])];
+    $retried = $provider->createOperation([
+        'operationId' => 'swop_retry_1', 'type' => 'site.sync', 'siteId' => 'sws_x', 'desiredGeneration' => 1,
+        'idempotencyKey' => 'failover-idem-' . $tag, 'leaderEpoch' => 4, 'fencingToken' => 'swf_failover_token',
+    ]);
+    same('ctrl_retry_1', $retried['id'] ?? null);
+    same(2, count($transport->requests), 'failover request retried through fallback endpoint');
+    ok(str_starts_with($transport->requests[0]['url'], 'https://skywriter-primary.example/'));
+    ok(str_starts_with($transport->requests[1]['url'], 'https://skywriter-standby.example/'));
+    $h0 = implode("\n", $transport->requests[0]['headers']);
+    $h1 = implode("\n", $transport->requests[1]['headers']);
+    foreach (['X-Idempotency-Key: failover-idem-' . $tag, 'X-Skywriter-Leader-Epoch: 4', 'X-Skywriter-Fencing-Token: swf_failover_token'] as $needle) {
+        ok(str_contains($h0, $needle) && str_contains($h1, $needle), 'failover retry preserves header: ' . $needle);
+    }
+    preg_match('/X-Correlation-Id: ([^\r\n]+)/', $h0, $m0);
+    preg_match('/X-Correlation-Id: ([^\r\n]+)/', $h1, $m1);
+    ok(($m0[1] ?? '') !== '' && ($m0[1] ?? '') === ($m1[1] ?? ''), 'failover attempts keep correlation id stable');
+    same($transport->requests[0]['body'], $transport->requests[1]['body']);
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => [
+        'provider' => 'control', 'clusterId' => 'cluster-http', 'haMode' => 'leader_standby', 'leaderNodeId' => 'api-1',
+        'leaderEpoch' => 3, 'fencingToken' => 'swf_http_3', 'leaderState' => 'leader', 'quorumStatus' => 'healthy',
+        'quorumSize' => 2, 'healthyNodes' => 2, 'nodes' => [], 'replicationLagSeconds' => 0, 'readiness' => 'ready',
+    ]])];
+    $httpStatus = $provider->controlPlaneStatus(['haMode' => 'leader_standby', 'replicaStalenessSeconds' => 60]);
+    same('ready', $httpStatus['readiness'] ?? null);
+    $last = end($transport->requests);
+    ok(str_contains($last['url'], '/api/v1/control-plane/status?') && str_contains($last['url'], 'haMode=leader_standby'));
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['accepted' => true, 'leaderEpoch' => 4, 'fencingToken' => 'swf_http_4', 'leaderNodeId' => 'api-2']])];
+    $httpFailover = $provider->failoverControlPlane(['clusterId' => 'cluster-http', 'idempotencyKey' => 'http-failover-1', 'leaderEpoch' => 3]);
+    same(true, $httpFailover['accepted'] ?? null);
+    $last = end($transport->requests);
+    ok(str_ends_with(parse_url($last['url'], PHP_URL_PATH) ?? '', '/api/v1/control-plane/failover'));
+    ok(str_contains(implode("\n", $last['headers']), 'X-Idempotency-Key: http-failover-1'));
+
+    // Offline migration upgrades current-generation fleet/ops/leases with fencing fields idempotently.
+    $migDir = sys_get_temp_dir() . '/tt-skywriter-ha-mig-' . bin2hex(random_bytes(4));
+    mkdir($migDir . '/tenants/ten_mig/apps/skywriter', 0777, true);
+    file_put_contents($migDir . '/skywriter_fleet.json', json_encode(['version' => 1, 'items' => [['id' => 'sws_old', 'name' => 'Old Site']], 'site_cells' => []], JSON_PRETTY_PRINT));
+    file_put_contents($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_operations.json', json_encode(['version' => 1, 'items' => [['id' => 'swop_old']]], JSON_PRETTY_PRINT));
+    file_put_contents($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_leases.json', json_encode(['version' => 1, 'items' => [['id' => 'swlease_old']]], JSON_PRETTY_PRINT));
+    $migScript = dirname(__DIR__) . '/bin/migrate-skywriter-ha-fencing';
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' --dry-run 2>&1', $migOut, $migCode);
+    same(0, $migCode, 'HA migration dry-run succeeds: ' . implode("\n", $migOut));
+    $fleetBefore = json_decode((string) file_get_contents($migDir . '/skywriter_fleet.json'), true);
+    ok(!array_key_exists('fenced', $fleetBefore['items'][0] ?? []), 'dry-run does not rewrite files');
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut2, $migCode2);
+    same(0, $migCode2, 'HA migration applies cleanly: ' . implode("\n", $migOut2));
+    $fleetAfter = json_decode((string) file_get_contents($migDir . '/skywriter_fleet.json'), true);
+    same(false, $fleetAfter['items'][0]['fenced'] ?? null);
+    same(0, $fleetAfter['items'][0]['fencingEpoch'] ?? null);
+    $opsAfter = json_decode((string) file_get_contents($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_operations.json'), true);
+    same(0, $opsAfter['items'][0]['leaderEpoch'] ?? null);
+    same('', $opsAfter['items'][0]['fencingToken'] ?? null);
+    $leasesAfter = json_decode((string) file_get_contents($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_leases.json'), true);
+    same(0, $leasesAfter['items'][0]['leaderEpoch'] ?? null);
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut3, $migCode3);
+    same(0, $migCode3);
+    ok(str_contains(implode("\n", $migOut3), '0 file(s), 0 field(s) updated'), 'HA migration is idempotent');
+    @unlink($migDir . '/skywriter_fleet.json');
+    @unlink($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_operations.json');
+    @unlink($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_leases.json');
+    @rmdir($migDir . '/tenants/ten_mig/apps/skywriter');
+    @rmdir($migDir . '/tenants/ten_mig/apps');
+    @rmdir($migDir . '/tenants/ten_mig');
+    @rmdir($migDir . '/tenants');
+    @rmdir($migDir);
+
+    // Restore clean settings and remove test platform records.
+    $app->skywriterService->saveSettings($ctx, [
+        'providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => [],
+        'haMode' => 'single', 'failoverEndpoints' => [], 'readReplicaMaxLagSeconds' => 60,
+    ]);
+    $app->skywriterRepo->deleteHost($hostId);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    $app->skywriterRepo->deleteSite($siteId);
+});
 
 echo "\nSkywriter stage 1.5 single-site KVM MVP reference flow\n";
 

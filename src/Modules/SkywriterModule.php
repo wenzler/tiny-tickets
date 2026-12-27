@@ -25,13 +25,15 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
         $router->get('/api/skywriter/sites/{id}', fn (Request $r, array $p) => $controller->showSite($r, $p));
         $router->patch('/api/skywriter/sites/{id}', fn (Request $r, array $p) => $controller->updateSite($r, $p));
         $router->delete('/api/skywriter/sites/{id}', fn (Request $r, array $p) => $controller->deleteSite($r, $p));
+        $router->post('/api/skywriter/sites/{id}/fence', fn (Request $r, array $p) => $controller->fenceSite($r, $p));
+        $router->post('/api/skywriter/sites/{id}/unfence', fn (Request $r, array $p) => $controller->unfenceSite($r, $p));
         $router->get('/api/skywriter/sites/{id}/snapshots', fn (Request $r, array $p) => $controller->siteSnapshots($r, $p));
         $router->post('/api/skywriter/sites/{id}/snapshots', fn (Request $r, array $p) => $controller->createSiteSnapshot($r, $p));
         $router->get('/api/skywriter/sites/{id}/snapshots/{snapshotId}', fn (Request $r, array $p) => $controller->showSiteSnapshot($r, $p));
@@ -61,6 +63,8 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->post('/api/skywriter/hosts/{id}/enroll', fn (Request $r, array $p) => $controller->enrollHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/reimage', fn (Request $r, array $p) => $controller->reimageHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/retire', fn (Request $r, array $p) => $controller->retireHost($r, $p));
+        $router->post('/api/skywriter/hosts/{id}/fence', fn (Request $r, array $p) => $controller->fenceHost($r, $p));
+        $router->post('/api/skywriter/hosts/{id}/unfence', fn (Request $r, array $p) => $controller->unfenceHost($r, $p));
         $router->get('/api/skywriter/host-images', fn (Request $r, array $p = []) => $controller->hostImages($r));
         $router->post('/api/skywriter/host-images', fn (Request $r, array $p = []) => $controller->createHostImage($r));
         $router->get('/api/skywriter/host-images/{id}', fn (Request $r, array $p) => $controller->showHostImage($r, $p));
@@ -194,6 +198,11 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->get('/api/skywriter/observations', fn (Request $r, array $p = []) => $controller->observations($r));
         $router->get('/api/skywriter/observations/{id}', fn (Request $r, array $p) => $controller->showObservation($r, $p));
         $router->get('/api/skywriter/audit-log', fn (Request $r, array $p = []) => $controller->auditLog($r));
+        $router->get('/api/skywriter/control-plane', fn (Request $r, array $p = []) => $controller->controlPlane($r));
+        $router->post('/api/skywriter/control-plane/refresh', fn (Request $r, array $p = []) => $controller->refreshControlPlane($r));
+        $router->post('/api/skywriter/control-plane/failover', fn (Request $r, array $p = []) => $controller->failoverControlPlane($r));
+        $router->post('/api/skywriter/control-plane/fence', fn (Request $r, array $p = []) => $controller->fenceControlPlane($r));
+        $router->post('/api/skywriter/control-plane/unfence', fn (Request $r, array $p = []) => $controller->unfenceControlPlane($r));
         $router->get('/api/skywriter/provider/health', fn (Request $r, array $p = []) => $controller->providerHealth($r));
         $router->get('/api/skywriter/provider/capabilities', fn (Request $r, array $p = []) => $controller->providerCapabilities($r));
         $router->post('/api/skywriter/provider/observed', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.observed'));
@@ -284,6 +293,12 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterSiteCellStates'] = $meta['skywriter']['siteCellStates'] ?? [];
         $meta['skywriterLeaderStates'] = $meta['skywriter']['leaderStates'] ?? [];
         $meta['skywriterFencingStates'] = $meta['skywriter']['fencingStates'] ?? [];
+        $meta['skywriterHaModes'] = $meta['skywriter']['haModes'] ?? [];
+        $meta['skywriterControlPlaneNodeRoles'] = $meta['skywriter']['controlPlaneNodeRoles'] ?? [];
+        $meta['skywriterControlPlaneNodeStates'] = $meta['skywriter']['controlPlaneNodeStates'] ?? [];
+        $meta['skywriterControlPlaneReadinessStates'] = $meta['skywriter']['controlPlaneReadinessStates'] ?? [];
+        $meta['skywriterFencingReasons'] = $meta['skywriter']['fencingReasons'] ?? [];
+        $meta['skywriterControlPlaneLimits'] = $meta['skywriter']['controlPlane'] ?? [];
         $meta['skywriterMaintenanceWindowModes'] = $meta['skywriter']['maintenanceWindowModes'] ?? [];
         $meta['skywriterUpgradeStrategies'] = $meta['skywriter']['upgradeStrategies'] ?? [];
         $meta['skywriterSelfHealingModes'] = $meta['skywriter']['selfHealingModes'] ?? [];

@@ -892,12 +892,14 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   let current = {
     settings: {
       providerMode: 'http', baseUrl: 'https://skywriter.example', allowedHosts: ['skywriter.example'], allowPrivateHosts: true,
-      verifyTls: true, mtlsCertPath: '/run/secrets/skywriter-client.crt', mtlsKeyPath: '/run/secrets/skywriter-client.key', caCertPath: '/run/secrets/skywriter-ca.crt', timeoutSeconds: 5, maxResponseBytes: 4096, retryCount: 1, billingMode: 'disabled',
+      verifyTls: true, mtlsCertPath: '/run/secrets/skywriter-client.crt', mtlsKeyPath: '/run/secrets/skywriter-client.key', caCertPath: '/run/secrets/skywriter-ca.crt', timeoutSeconds: 5, maxResponseBytes: 4096, retryCount: 1,
+      haMode: 'leader_standby', failoverEndpoints: ['https://skywriter-standby.example'], readReplicaMaxLagSeconds: 90, billingMode: 'disabled',
       updatedAt: '2026-12-25T10:00:00Z', updatedByName: 'Dana Demo',
     },
     access: { read: true, manage: true },
     permissions: { canManage: true },
     providerModes: [{ id: 'local', label: 'Local mock' }, { id: 'http', label: 'Remote HTTP' }],
+    haModes: [{ id: 'single', label: 'Single control node' }, { id: 'leader_standby', label: 'Leader with standby' }],
     billing: { mode: 'disabled', enabled: false, metrics: [
       { id: 'compute.vcpu', label: 'vCPU allocation', unit: 'vcpu_hour', billableCandidate: true },
       { id: 'console.session', label: 'Console session', unit: 'minute', billableCandidate: false },
@@ -924,6 +926,9 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   assert.equal(host.querySelector('[data-skywriter-settings-allowed-hosts]').value, 'skywriter.example');
   assert.equal(host.querySelector('[data-skywriter-settings-timeout]').value, '5');
   assert.equal(host.querySelector('[data-skywriter-settings-retries]').value, '1');
+  assert.equal(host.querySelector('[data-skywriter-settings-ha-mode]').value, 'leader_standby');
+  assert.equal(host.querySelector('[data-skywriter-settings-failover-endpoints]').value, 'https://skywriter-standby.example');
+  assert.equal(host.querySelector('[data-skywriter-settings-replica-lag]').value, '90');
   assert.equal(host.querySelector('[data-skywriter-settings-mtls-cert]').value, '/run/secrets/skywriter-client.crt');
   assert.equal(host.querySelector('[data-skywriter-settings-mtls-key]').value, '/run/secrets/skywriter-client.key');
   assert.equal(host.querySelector('[data-skywriter-settings-ca-cert]').value, '/run/secrets/skywriter-ca.crt');
@@ -943,6 +948,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   assert.deepEqual(saved[0], {
     providerMode: 'local', baseUrl: '', allowedHosts: ['skywriter.example', '*.internal.example'], allowPrivateHosts: true,
     verifyTls: false, mtlsCertPath: '/run/secrets/new-client.crt', mtlsKeyPath: '/run/secrets/new-client.key', caCertPath: '', timeoutSeconds: 12, maxResponseBytes: 8192, retryCount: 3,
+    haMode: 'leader_standby', failoverEndpoints: ['https://skywriter-standby.example'], readReplicaMaxLagSeconds: 90,
   });
 
   // Read-only settings hide save and disable controls.
@@ -1478,4 +1484,95 @@ test('Skywriter site cells page lists, creates, shows autonomy/relay state and p
   assert.equal(document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="enroll"]'), null);
   assert.equal(document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="rotate"]'), null);
   assert.equal(document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="revoke"]'), null);
+});
+
+test('Skywriter control-plane HA status renders in overview/settings and settings actions refresh/failover through API', async () => {
+  const refreshCalls = [];
+  const failoverCalls = [];
+  let controlPlane = {
+    clusterId: 'skywriter-control', haMode: 'leader_standby', haModeLabel: 'Leader with standby',
+    leaderNodeId: 'control-1', leaderEpoch: 3, fencingToken: 'swf_epoch_3',
+    leaderState: 'leader', leaderStateLabel: 'Leader', quorumStatus: 'healthy',
+    quorumSize: 2, healthyNodes: 2, readiness: 'ready', readinessLabel: 'Ready',
+    fencingState: 'unfenced', fencingStateLabel: 'Unfenced', fenced: false,
+    lastFailoverAt: '2026-12-27T10:00:00Z', lastHeartbeatAt: '2026-12-27T10:05:00Z',
+    replicationLagSeconds: 5, readReplica: { replicationLagSeconds: 5, maxLagSeconds: 60, stale: false },
+    writeBlocked: false, writeBlockReason: '',
+    permissions: { canManage: true, canRefresh: true, canFailover: true, canFence: true, canUnfence: true },
+  };
+
+  stubDataSource({
+    getSkywriterOverview: async () => baseOverview({ controlPlane }),
+  });
+  await renderSkywriterPage({ path: '/skywriter', query: {}, isCurrent: () => true });
+  const overview = await waitFor(() => document.querySelector('[data-skywriter-overview]'));
+  const cpCard = overview.querySelector('[data-skywriter-control-plane-card]');
+  assert.ok(cpCard, 'overview control-plane HA card renders');
+  assert.match(cpCard.textContent, /Control-plane HA and fencing/);
+  assert.match(cpCard.textContent, /Ready/);
+  assert.match(cpCard.textContent, /Leader with standby/);
+  assert.match(cpCard.textContent, /control-1/);
+  assert.match(cpCard.textContent, /3/);
+  assert.match(cpCard.textContent, /2 \/ 2/);
+  assert.match(cpCard.textContent, /Unfenced/);
+
+  stubDataSource({
+    getSkywriterOverview: async () => baseOverview({
+      controlPlane: {
+        ...controlPlane, readiness: 'quorum_loss', readinessLabel: 'Quorum loss', quorumStatus: 'quorum_loss',
+        writeBlocked: true, writeBlockReason: 'quorum_loss', readReplica: { replicationLagSeconds: 180, maxLagSeconds: 60, stale: true },
+      },
+    }),
+  });
+  await renderSkywriterPage({ path: '/skywriter', query: {}, isCurrent: () => true });
+  const degradedOverview = await waitFor(() => document.querySelector('[data-skywriter-overview]'));
+  const degradedCard = degradedOverview.querySelector('[data-skywriter-control-plane-card]');
+  assert.match(degradedCard.textContent, /Quorum loss/);
+  assert.match(degradedCard.textContent, /Read replica stale/);
+  assert.match(degradedCard.textContent, /Writes, leases and callbacks are blocked/);
+
+  stubDataSource({
+    getSkywriterSettings: async () => ({
+      settings: {
+        providerMode: 'local', baseUrl: '', allowedHosts: [], allowPrivateHosts: false, verifyTls: true,
+        mtlsCertPath: '', mtlsKeyPath: '', caCertPath: '', timeoutSeconds: 10, maxResponseBytes: 1048576, retryCount: 2,
+        haMode: 'leader_standby', failoverEndpoints: ['https://skywriter-standby.example'], readReplicaMaxLagSeconds: 60,
+        billingMode: 'disabled', updatedAt: '2026-12-27T10:00:00Z', updatedByName: 'Dana Demo',
+      },
+      access: { read: true, manage: true }, permissions: { canManage: true },
+      providerModes: [{ id: 'local', label: 'Local mock' }, { id: 'http', label: 'Remote HTTP' }],
+      haModes: [{ id: 'single', label: 'Single control node' }, { id: 'leader_standby', label: 'Leader with standby' }],
+      billing: { mode: 'disabled', enabled: false, metrics: [] },
+      provider: { mode: 'local', health: { status: 'ok', provider: 'local', version: 'stage2-local-mock', message: 'Local mock provider is ready.' } },
+      controlPlane,
+    }),
+    listSkywriterSecretRefs: async () => ({ items: [], total: 0, permissions: { canManageSecrets: true } }),
+    refreshSkywriterControlPlane: async (payload) => {
+      refreshCalls.push(payload);
+      controlPlane = { ...controlPlane, readiness: 'degraded', readinessLabel: 'Degraded', replicationLagSeconds: 120, readReplica: { replicationLagSeconds: 120, maxLagSeconds: 60, stale: true } };
+      return controlPlane;
+    },
+    failoverSkywriterControlPlane: async (payload) => {
+      failoverCalls.push(payload);
+      controlPlane = { ...controlPlane, readiness: 'ready', readinessLabel: 'Ready', leaderEpoch: 4, leaderNodeId: 'control-2', fencingToken: 'swf_epoch_4', lastFailoverAt: '2026-12-27T10:10:00Z', readReplica: { replicationLagSeconds: 0, maxLagSeconds: 60, stale: false } };
+      return controlPlane;
+    },
+  });
+  await renderSkywriterSettingsPage();
+  const settingsHost = await waitFor(() => document.querySelector('[data-skywriter-settings]'));
+  const settingsCp = settingsHost.querySelector('[data-skywriter-settings-control-plane]');
+  assert.ok(settingsCp, 'settings control-plane card renders');
+  assert.match(settingsCp.textContent, /Control-plane readiness/);
+  assert.match(settingsCp.textContent, /control-1/);
+  assert.match(settingsCp.textContent, /Unfenced/);
+  settingsCp.querySelector('[data-skywriter-control-plane-refresh]').click();
+  await waitFor(() => refreshCalls.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-settings-control-plane]').textContent.includes('Degraded'));
+  document.querySelector('[data-skywriter-settings-control-plane] [data-skywriter-control-plane-failover]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => failoverCalls.length === 1);
+  const refreshed = await waitFor(() => document.querySelector('[data-skywriter-settings-control-plane]'));
+  assert.match(refreshed.textContent, /control-2/);
+  assert.match(refreshed.textContent, /4/);
 });

@@ -753,6 +753,12 @@
       },
       "retire": {
         "requireApproval": false
+      },
+      "fence": {
+        "requireApproval": false
+      },
+      "unfence": {
+        "requireApproval": false
       }
     },
     "hostImageFormats": [
@@ -1816,6 +1822,128 @@
       "defaultSigningAlgorithm": "mock-sha256",
       "defaultSigningKeyId": "local-mock-site-snapshot-v1",
       "heartbeatFutureSkewSeconds": 300
+    },
+    "haModes": [
+      {
+        "id": "single",
+        "label": "Single control node"
+      },
+      {
+        "id": "leader_standby",
+        "label": "Leader with standby"
+      }
+    ],
+    "controlPlaneNodeRoles": [
+      {
+        "id": "api",
+        "label": "API"
+      },
+      {
+        "id": "worker",
+        "label": "Worker"
+      },
+      {
+        "id": "standby",
+        "label": "Standby"
+      }
+    ],
+    "controlPlaneNodeStates": [
+      {
+        "id": "healthy",
+        "label": "Healthy"
+      },
+      {
+        "id": "degraded",
+        "label": "Degraded"
+      },
+      {
+        "id": "down",
+        "label": "Down"
+      },
+      {
+        "id": "unknown",
+        "label": "Unknown"
+      }
+    ],
+    "controlPlaneReadinessStates": [
+      {
+        "id": "ready",
+        "label": "Ready",
+        "color": "success"
+      },
+      {
+        "id": "degraded",
+        "label": "Degraded",
+        "color": "warning"
+      },
+      {
+        "id": "no_leader",
+        "label": "No leader",
+        "color": "danger"
+      },
+      {
+        "id": "quorum_loss",
+        "label": "Quorum loss",
+        "color": "danger"
+      },
+      {
+        "id": "fenced",
+        "label": "Fenced",
+        "color": "danger"
+      },
+      {
+        "id": "unknown",
+        "label": "Unknown",
+        "color": "secondary"
+      }
+    ],
+    "fencingReasons": [
+      {
+        "id": "operator_fence",
+        "label": "Operator fence"
+      },
+      {
+        "id": "control_failover",
+        "label": "Control-plane failover"
+      },
+      {
+        "id": "quorum_loss",
+        "label": "Quorum loss"
+      },
+      {
+        "id": "maintenance",
+        "label": "Maintenance"
+      },
+      {
+        "id": "security_incident",
+        "label": "Security incident"
+      }
+    ],
+    "controlPlane": {
+      "maxFailoverEndpoints": 3,
+      "maxNodes": 16,
+      "maxReplicationLagSeconds": 86400,
+      "defaultReplicaStalenessSeconds": 60,
+      "maxDetailsBytes": 2048
+    },
+    "controlPlaneGates": {
+      "failover": {
+        "requireApproval": false
+      },
+      "fence": {
+        "requireApproval": false
+      },
+      "unfence": {
+        "requireApproval": false
+      }
+    },
+    "siteGates": {
+      "fence": {
+        "requireApproval": false
+      },
+      "unfence": {
+        "requireApproval": false
+      }
     },
     "leaderStates": [
       {

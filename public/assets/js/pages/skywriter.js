@@ -16,6 +16,7 @@ import { t } from '../i18n/messages.js';
 import {
   skywriterDate, skywriterEscape, skywriterOperationTypeLabel, skywriterProviderHealthSummary,
   skywriterProviderModeLabel, skywriterSafeJson, skywriterSiteLabel, skywriterStateLabel, skywriterStatusBadge,
+  skywriterControlPlaneSummary,
 } from '../ui/skywriter-widgets.js';
 
 const PLACEHOLDER_SECTIONS = {
@@ -210,6 +211,7 @@ async function renderOverview(shell, navCtx) {
     const capabilities = provider.capabilities || {};
     const supportedFeatures = Array.isArray(capabilities.supportedFeatures) ? capabilities.supportedFeatures : [];
     const features = supportedFeatures.length ? supportedFeatures : (Array.isArray(capabilities.features) ? capabilities.features : []);
+    const controlPlane = skywriterControlPlaneSummary(overview.controlPlane);
     shell.setHeader({
       title: t('pages.skywriter.overview.title'),
       subtitle: t('pages.skywriter.overview.subtitle'),
@@ -247,6 +249,25 @@ async function renderOverview(shell, navCtx) {
           </section>
         </div>
       </div>
+      ${controlPlane ? `<section class="tt-card mb-3" data-skywriter-control-plane-card>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.overview.controlPlaneTitle'))}`, subtitleHtml: escapeHtml(t('pages.skywriter.overview.controlPlaneSubtitle')) })}
+        <div class="tt-card-body">
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+            ${badge(controlPlane.readinessLabel, controlPlane.tone, controlPlane.readiness === 'ready' ? 'bi-check-circle' : 'bi-exclamation-triangle')}
+            ${badge(controlPlane.haModeLabel, 'info')}
+            ${badge(controlPlane.fencingStateLabel, controlPlane.fenced ? 'danger' : 'secondary', controlPlane.fenced ? 'bi-shield-lock' : 'bi-shield-check')}
+            ${controlPlane.replicaStale ? badge(t('pages.skywriter.overview.readReplicaStale'), 'warning') : badge(t('pages.skywriter.overview.readReplicaFresh'), 'secondary')}
+          </div>
+          <dl class="row small mb-0">
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.overview.controlPlaneLeader'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(controlPlane.leaderNodeId || '-')}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.overview.controlPlaneEpoch'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(String(controlPlane.leaderEpoch))}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.overview.controlPlaneQuorum'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(String(controlPlane.healthyNodes))} / ${skywriterEscape(String(controlPlane.quorumSize))}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.overview.controlPlaneFailover'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(skywriterDate(controlPlane.lastFailoverAt))}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.overview.controlPlaneFencing'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(controlPlane.fencingStateLabel || '-')}${controlPlane.fencingReasonLabel ? ` (${skywriterEscape(controlPlane.fencingReasonLabel)})` : ''}</dd>
+          </dl>
+          ${controlPlane.writeBlocked ? renderAlert({ tone: 'danger', icon: 'bi-shield-exclamation', contentHtml: escapeHtml(t('pages.skywriter.overview.controlPlaneBlocked')) }) : ''}
+        </div>
+      </section>` : ''}
       <section class="tt-card tt-table-card" data-skywriter-overview-operations>
         ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.overview.recentOperations'))}`, actionsHtml: `<a class="small" href="#/skywriter/operations">${escapeHtml(t('pages.skywriter.overview.viewAllOperations'))}</a>` })}
         <div class="tt-card-body">${operations.length ? operationsTableHtml(operations) : renderEmptyState({ icon: 'bi-arrow-repeat', contentHtml: escapeHtml(t('pages.skywriter.overview.noOperations')) })}</div>

@@ -201,6 +201,59 @@
         "de": "Optionaler absoluter Pfad zu einem eingebundenen CA-Bundle (PEM) zur Prüfung des Skywriter-Steuerungsebene-Zertifikats.",
         "ru": "Необязательный абсолютный путь к смонтированному CA-пакету PEM для проверки сертификата плоскости управления Skywriter."
       }
+    },
+    {
+      "name": "haMode",
+      "label": {
+        "en": "Control-plane HA mode",
+        "de": "HA-Modus der Steuerungsebene",
+        "ru": "Режим HA плоскости управления"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterHaModes",
+      "help": {
+        "en": "Declares external single-leader + standby/quorum topology metadata. Core never runs leader election or multi-master writes.",
+        "de": "Deklariert Metadaten für eine externe Einzel-Leader- plus Standby-/Quorum-Topologie. Der Core führt weder Leader-Wahlen noch Multi-Master-Schreibvorgänge aus.",
+        "ru": "Объявляет метаданные внешней топологии «один лидер + резерв/кворум». Ядро не выполняет выборы лидера и не допускает мультимастерную запись."
+      }
+    },
+    {
+      "name": "failoverEndpoints",
+      "label": {
+        "en": "Failover control endpoints",
+        "de": "Failover-Steuerungsendpunkte",
+        "ru": "Конечные точки отказоустойчивого переключения"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "rows": 2,
+      "help": {
+        "en": "Optional HTTPS fallback leader/proxy endpoints, one per line (allowlisted hosts only, no credentials). Requests reuse the same idempotency key across bounded failover attempts.",
+        "de": "Optionale HTTPS-Fallback-Endpunkte für Leader/Proxy, einer pro Zeile (nur zugelassene Hosts, keine Anmeldedaten). Anfragen verwenden denselben Idempotenzschlüssel für begrenzte Failover-Versuche.",
+        "ru": "Необязательные резервные HTTPS-конечные точки лидера/прокси, по одной в строке (только разрешённые хосты, без учётных данных). Запросы сохраняют один и тот же ключ идемпотентности при ограниченных попытках переключения."
+      }
+    },
+    {
+      "name": "readReplicaMaxLagSeconds",
+      "label": {
+        "en": "Read-replica staleness threshold (seconds)",
+        "de": "Veraltungsschwelle für Lesereplikate (Sekunden)",
+        "ru": "Порог устаревания реплики чтения (секунды)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": true,
+      "min": 1,
+      "max": 86400,
+      "default": 60,
+      "help": {
+        "en": "Replication lag above this threshold marks replicas stale. Stale replicas may serve overview/reporting reads only; writes, leases and coordination always use the leader/primary.",
+        "de": "Replikationsverzögerung über dieser Schwelle markiert Replikate als veraltet. Veraltete Replikate dürfen nur Übersichts-/Berichtslesevorgänge bedienen; Schreibvorgänge, Leases und Koordination verwenden stets Leader/Primary.",
+        "ru": "Задержка репликации выше этого порога помечает реплики как устаревшие. Устаревшие реплики могут обслуживать только обзорные/отчётные чтения; запись, аренды и координация всегда идут через лидера/первичный узел."
+      }
     }
   ]
 }

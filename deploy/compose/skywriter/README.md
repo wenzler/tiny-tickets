@@ -64,9 +64,13 @@ docker compose -f compose.mvp.yaml -f compose.mvp.fake.yaml up -d --build
 
 The MVP supports site/host/VM define/start/stop/restart/delete against libvirt/QEMU on one KVM host (or the deterministic fake backend); storage/network records are metadata-only and Ceph/OVN/PXE/Redfish/console/HA/DR/scheduling remain out of scope for the MVP.
 
+## Control-plane HA and failover (#103)
+
+The reference topology uses a **single writable leader** control plane with external managed failover/fencing (Patroni/repmgr/managed PostgreSQL or equivalent + PgBouncer/cluster proxy); **no multi-master/active-active database** or shared core DB is supported or claimed. Core stores non-secret `skywriter_settings.haMode` (`single`/`leader_standby`), bounded allowlisted HTTPS `failoverEndpoints` and `readReplicaMaxLagSeconds`; `HttpSkywriterProvider` retries fallback endpoints within bounds preserving idempotency/correlation headers, and sends `X-Skywriter-Leader-Epoch` and `X-Skywriter-Fencing-Token` headers. Provider callbacks with stale leader epochs/fencing tokens are rejected and audited; leases/old operations from an older leader epoch are invalidated. Read replicas serve only stale-tolerant overview/reporting reads and never writes, leases or coordination. External `skywriter-control` HA/leader election is out of core scope; core ships only the contract, projection, runbook and simulation/tests. See [`docs/ha-operations.md`](../../../docs/ha-operations.md) §6 and [`docs/skywriter.md`](../../../docs/skywriter.md) §13.
+
 ## Provider contract expectations
 
-Core and external Skywriter services use **one evolving provider contract** (`providerApiVersion` `v1-2026.12`) with no `v1`/`v2` compatibility routes or fallback before an explicit end-user release. `GET /api/v1/capabilities` must report the current `providerApiVersion`, `apiVersion: v1` and a bounded `supportedFeatures` list; requests carry `X-Skywriter-Contract-Version: v1-2026.12` (plus correlation/idempotency and optional `X-Skywriter-Leader-Epoch` headers). Mismatched contract versions fail with `provider_version_incompatible` and required unsupported features fail with `provider_feature_unsupported`; update core, reference services, images and tests together when the contract evolves.
+Core and external Skywriter services use **one evolving provider contract** (`providerApiVersion` `v1-2026.12`) with no `v1`/`v2` compatibility routes or fallback before an explicit end-user release. `GET /api/v1/capabilities` must report the current `providerApiVersion`, `apiVersion: v1` and a bounded `supportedFeatures` list; requests carry `X-Skywriter-Contract-Version: v1-2026.12` (plus correlation/idempotency, `X-Skywriter-Leader-Epoch` and `X-Skywriter-Fencing-Token` headers). Mismatched contract versions fail with `provider_version_incompatible` and required unsupported features fail with `provider_feature_unsupported`; update core, reference services, images and tests together when the contract evolves.
 
 ## Build commands
 
@@ -121,7 +125,7 @@ provider mode `http`, base URL `https://skywriter-control:8443`, the allowed
 host, and absolute mounted paths such as `/run/secrets/skywriter_core_client_cert`.
 
 External Skywriter services authenticate to core callback endpoints
-`/api/skywriter/provider/{observed,operations,usage,heartbeat}` with short-lived
+`/api/skywriter/provider/{observed,operations,plans,usage,heartbeat}` with short-lived
 actorless `ttapp_...` tokens issued from a `skywriter` provider credential
 (client ID/secret kept in an external secret) and per-callback scopes
 (`provider.observed`, `provider.operations`, `provider.usage`,

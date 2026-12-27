@@ -9,6 +9,7 @@ use TinyTickets\Contracts\SkywriterRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\SkywriterClusterDTO;
 use TinyTickets\Dto\SkywriterConsoleSessionDTO;
+use TinyTickets\Dto\SkywriterControlPlaneDTO;
 use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
@@ -129,6 +130,21 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
                 $items,
                 static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)
             ));
+        }, self::DEFAULT_DOC);
+    }
+
+    public function controlPlane(): ?SkywriterControlPlaneDTO
+    {
+        $doc = $this->platformControl->readControl(self::FLEET_FILE, self::DEFAULT_DOC);
+        $row = $doc['control_plane'] ?? null;
+        return is_array($row) && $row !== [] ? SkywriterControlPlaneDTO::fromArray($row) : null;
+    }
+
+    public function saveControlPlane(SkywriterControlPlaneDTO $controlPlane): void
+    {
+        $this->platformControl->mutateControl(self::FLEET_FILE, static function (array &$doc) use ($controlPlane): void {
+            $doc['version'] = max(1, (int) ($doc['version'] ?? 1));
+            $doc['control_plane'] = $controlPlane->toArray();
         }, self::DEFAULT_DOC);
     }
 
