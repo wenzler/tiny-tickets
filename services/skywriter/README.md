@@ -23,6 +23,10 @@ never loaded into the dependency-free Tiny Tickets core runtime.
 
 Quick start, prerequisites, Compose/systemd usage and troubleshooting are in
 [`docs/skywriter-getting-started.md`](../../docs/skywriter-getting-started.md).
+`bin/skywriter-kvm-demo` automates the same-host demo (preflight checks,
+local Tiny Tickets tenant, certs, services, metadata resources and tiny BusyBox
+VM) or remote-core API mode with API-token setup guidance; use
+`bin/skywriter-kvm-demo --help` and `--check-only` on the KVM host.
 Run service tests with `npm run test:skywriter-mvp` (or
 `python3 -m unittest discover -s services/skywriter/tests -p 'test_*.py'`).
 

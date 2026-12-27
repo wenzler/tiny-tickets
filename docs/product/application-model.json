@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.27.4",
+  "modelVersion": "2026.12.27.5",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -5335,7 +5335,7 @@
       "label": "Skywriter functional single-site KVM MVP (stage 1.5)",
       "status": "implemented",
       "componentId": "skywriter",
-      "summary": "Implemented stage 1.5 reference single-site KVM MVP (#113-#117, DEC-080): Python 3 stdlib skywriter-control provider API v1 service (health/capabilities/desired/observed/operations/idempotency/persistence, synchronous host-agent dispatch, metadata-only storage/network ops, clear unsupported errors) and skywriter-host-agent for one KVM host (libvirt backend via safe virsh/qemu-img argument-array commands for host facts and VM define/start/stop/restart/delete/simple clone, deterministic fake backend, safe path/name validation, non-root Dockerfile and systemd hardening). Core adds explicit skywriter_settings.allowPrivateHosts opt-in for self-hosted loopback/private HTTPS endpoints (default SSRF blocked), passes CA/mTLS/verify options into StreamHttpTransport, plus bin/skywriter-mvp-setup and bin/skywriter-mvp-certs CLIs; Compose MVP/fake assets, getting-started guide and real-HTTP HTTPS integration/Python tests cover the runnable one-web + one-KVM path. Ceph/OVN/PXE/Redfish, console, live migration/HA/fencing/DR/self-healing/rolling upgrades/production PKI/billing remain stage 2 or full external services.",
+      "summary": "Implemented stage 1.5 reference single-site KVM MVP (#113-#117, DEC-080): Python 3 stdlib skywriter-control provider API v1 service (health/capabilities/desired/observed/operations/idempotency/persistence, synchronous host-agent dispatch, metadata-only storage/network ops, clear unsupported errors) and skywriter-host-agent for one KVM host (libvirt backend via safe virsh/qemu-img argument-array commands for host facts and VM define/start/stop/restart/delete/simple clone, deterministic fake backend, safe path/name validation, non-root Dockerfile and systemd hardening). Core adds explicit skywriter_settings.allowPrivateHosts opt-in for self-hosted loopback/private HTTPS endpoints (default SSRF blocked), passes CA/mTLS/verify options into StreamHttpTransport, plus bin/skywriter-mvp-setup and bin/skywriter-mvp-certs CLIs and bin/skywriter-kvm-demo (preflight/check-only, interactive same-host demo with tiny BusyBox direct-kernel VM, or remote-core API mode with API-token setup guidance and permission validation); Compose MVP/fake assets, getting-started guide and real-HTTP HTTPS integration/Python tests cover the runnable one-web + one-KVM path. Ceph/OVN/PXE/Redfish, console, live migration/HA/fencing/DR/self-healing/rolling upgrades/production PKI/billing remain stage 2 or full external services.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5353,6 +5353,7 @@
         "services/skywriter/Dockerfile",
         "bin/skywriter-mvp-setup",
         "bin/skywriter-mvp-certs",
+        "bin/skywriter-kvm-demo",
         "src/Apps/SkywriterAppProvider.php",
         "src/Services/HttpSkywriterProvider.php",
         "config/forms/skywriter_settings.json",
@@ -5360,7 +5361,8 @@
         "deploy/systemd/skywriter-host-agent.service",
         "docs/skywriter-getting-started.md",
         "tests/run.php",
-        "services/skywriter/tests/test_services.py"
+        "services/skywriter/tests/test_services.py",
+        "services/skywriter/tests/test_kvm_demo_script.py"
       ],
       "issues": [
         "#77",
@@ -9604,7 +9606,7 @@
       "status": "accepted",
       "date": "2026-12-27",
       "context": "Stage 1 (#91-#99) shipped the Skywriter core app and provider contract with an in-process LocalSkywriterProvider only; external control/site-cell/host-agent services remained unimplemented. A one-web + one-KVM-host MVP was needed to exercise the real HTTP provider path.",
-      "decision": "Add reference Python 3 stdlib services under services/skywriter/ (separate workloads, never loaded into core): control provider API v1 service with persistent JSON state/idempotency/observed storage and synchronous dispatch to a single host agent, plus host agent with a real libvirt/qemu-img subprocess backend and deterministic fake backend for one KVM host (host observe/enroll/provision and VM define/start/stop/restart/delete/simple clone). Add core typed skywriter_settings.allowPrivateHosts opt-in (default SSRF blocked) and pass full provider TLS/CA/mTLS options to StreamHttpTransport; add bin/skywriter-mvp-certs and bin/skywriter-mvp-setup CLIs; add Dockerfile control/agent targets, Compose MVP/fake assets, systemd unit and docs/skywriter-getting-started.md; validate with Python unittest suite and PHP real-HTTPS integration test through unmodified HttpSkywriterProvider, plus compose static checks.",
+      "decision": "Add reference Python 3 stdlib services under services/skywriter/ (separate workloads, never loaded into core): control provider API v1 service with persistent JSON state/idempotency/observed storage and synchronous dispatch to a single host agent, plus host agent with a real libvirt/qemu-img subprocess backend and deterministic fake backend for one KVM host (host observe/enroll/provision and VM define/start/stop/restart/delete/simple clone). Add core typed skywriter_settings.allowPrivateHosts opt-in (default SSRF blocked) and pass full provider TLS/CA/mTLS options to StreamHttpTransport; add bin/skywriter-mvp-certs and bin/skywriter-mvp-setup CLIs plus the bin/skywriter-kvm-demo preflight/interactive same-host demo and remote-core API helper (API-token guidance, permission checks, self-signed or supplied TLS, tiny BusyBox VM, idempotent reruns and --stop); add Dockerfile control/agent targets, Compose MVP/fake assets, systemd unit and docs/skywriter-getting-started.md; validate with Python unittest suite and PHP real-HTTPS integration test through unmodified HttpSkywriterProvider, plus compose static checks.",
       "rationale": "Provides a runnable vertical slice and honest single-site KVM baseline without weakening default SSRF/TLS security, adding Python dependencies to core, or claiming stage 2 resilience/scale features. Reuses existing core provider/callback/operations/approval/observation model so stage 2 slices can build on it.",
       "alternatives": [
         "Keep core/local-mock only and defer any real KVM execution to an external repo",
@@ -9626,7 +9628,7 @@
       "consequences": [
         "One Tiny Tickets web instance + reference control + host agent can drive real single-site libvirt/KVM VM lifecycle (or fake backend for tests) through the existing provider API",
         "Default core install/tests remain dependency-free; private-host opt-in is explicit/audited and TLS verification remains enforced; services never access core data/secrets",
-        "Docs/Compose/systemd/getting-started guide and Python/PHP tests provide a runnable MVP baseline; stage 2 #100-#112 remains planned and not implemented"
+        "Docs/Compose/systemd/getting-started guide and Python/PHP tests provide a runnable MVP baseline, with bin/skywriter-kvm-demo automating same-host demo or remote-core API setup; stage 2 #100-#112 remains planned and not implemented"
       ]
     }
   ]

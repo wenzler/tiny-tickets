@@ -1,0 +1,1186 @@
+#!/usr/bin/env python3
+"""Interactive Skywriter KVM demo helper.
+
+Local mode (default): prechecks this KVM host, builds tiny busybox+kernel boot
+assets, installs/starts a local Tiny Tickets demo instance + reference
+host-agent/control services, configures Skywriter and creates a tiny VM.
+
+Remote mode: runs the reference services on this KVM host and configures an
+existing Tiny Tickets core over its HTTP API using a full user API token.
+
+Run with --help for options. No third-party Python packages are required.
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import glob
+import ipaddress
+import json
+import os
+import platform
+import re
+import secrets
+import shutil
+import signal
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_WORK_DIR = Path(os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local/share'))) / 'skywriter-kvm-demo'
+TINY_BOOT_CMDLINE = 'console=ttyS0,115200 console=tty0 rdinit=/init panic=1'
+REQUIRED_PERMISSIONS = [
+    'app:skywriter:view',
+    'app:skywriter:settings.manage',
+    'app:skywriter:site.manage',
+    'app:skywriter:host.manage',
+    'app:skywriter:storage.manage',
+    'app:skywriter:network.manage',
+    'app:skywriter:operation.manage',
+    'app:skywriter:vm.manage',
+]
+
+
+class DemoError(RuntimeError):
+    pass
+
+
+def c(text: str, code: str) -> str:
+    return f'\033[{code}m{text}\033[0m' if sys.stdout.isatty() else text
+
+
+def heading(text: str) -> None:
+    print('\n' + c('== ' + text + ' ==', '1;36'))
+
+
+def info(text: str) -> None:
+    print('  ' + text)
+
+
+def step_ok(text: str) -> None:
+    print('  ' + c('[ OK ]', '32') + ' ' + text)
+
+
+def step_warn(text: str) -> None:
+    print('  ' + c('[WARN]', '33') + ' ' + text)
+
+
+def step_fail(text: str) -> None:
+    print('  ' + c('[FAIL]', '31') + ' ' + text)
+
+
+def confirm(prompt: str, auto_yes: bool) -> bool:
+    if auto_yes:
+        print(f'  {prompt} [auto-yes]')
+        return True
+    if not sys.stdin.isatty():
+        raise DemoError('Interactive confirmation required; re-run with --yes for non-interactive use.')
+    while True:
+        answer = input(f'  {prompt} [Y/n] ').strip().lower()
+        if answer in ('', 'y', 'yes'):
+            return True
+        if answer in ('n', 'no'):
+            return False
+
+
+def run_command(command: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = None, timeout: int = 120, check: bool = False) -> subprocess.CompletedProcess[str]:
+    try:
+        result = subprocess.run(command, cwd=str(cwd) if cwd else None, env=env, text=True, capture_output=True, timeout=timeout, check=False)
+    except FileNotFoundError:
+        raise DemoError(f'Required command is not installed: {command[0]}')
+    except subprocess.TimeoutExpired:
+        raise DemoError(f'Command timed out: {command[0]}')
+    if check and result.returncode != 0:
+        detail = (result.stderr or result.stdout or '').strip().splitlines()
+        raise DemoError(f'Command failed ({command[0]} exit {result.returncode}): {detail[0] if detail else ""}')
+    return result
+
+
+def which(name: str) -> str | None:
+    return shutil.which(name)
+
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def read_pid(path: Path) -> int:
+    try:
+        return int(path.read_text(encoding='utf-8').strip())
+    except (OSError, ValueError):
+        return 0
+
+
+def port_free(host: str, port: int) -> bool:
+    family = socket.AF_INET6 if ':' in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
+def service_port_ok(host: str, port: int, pid_file: Path) -> bool:
+    return port_free(host, port) or (pid_alive(read_pid(pid_file)) and read_pid(pid_file) > 0)
+
+
+def control_bind_for(args: argparse.Namespace, *, local_mode: bool) -> str:
+    configured = str(getattr(args, 'control_bind', '') or '').strip()
+    if configured:
+        return configured
+    return '127.0.0.1' if local_mode else '0.0.0.0'
+
+
+def validate_control_public_url(url: str) -> None:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() != 'https' or not parts.hostname:
+        raise DemoError('--control-public-url must be an HTTPS URL with a hostname, e.g. https://kvm01.example:8443.')
+    if parts.username is not None or parts.password is not None or parts.query or parts.fragment or parts.path not in ('', '/'):
+        raise DemoError('--control-public-url must not contain credentials, a path, query string or fragment.')
+
+
+def url_host(url: str) -> str:
+    match = re.match(r'^[a-z][a-z0-9+.-]*://(\[[^\]]+\]|[^/:?#]+)', url.strip(), re.I)
+    if not match:
+        raise DemoError(f'Invalid URL: {url}')
+    return match.group(1).strip('[]').lower()
+
+
+def is_private_host(host: str) -> bool:
+    host = host.strip('[]').lower().rstrip('.')
+    if host in ('localhost',) or host.endswith(('.local', '.internal', '.localhost')):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return bool(ip.is_private or ip.is_loopback or ip.is_link_local)
+    except ValueError:
+        pass
+    try:
+        for info in socket.getaddrinfo(host, None):
+            try:
+                ip = ipaddress.ip_address(info[4][0])
+                if ip.is_private or ip.is_loopback or ip.is_link_local:
+                    return True
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    return False
+
+
+def http_json(method: str, url: str, payload: dict | None = None, *, token: str = '', ca_file: str = '', timeout: int = 30) -> dict:
+    headers = {'Accept': 'application/json', 'User-Agent': 'skywriter-kvm-demo/1.0'}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    data = None
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        headers['Content-Type'] = 'application/json'
+    context = None
+    if url.lower().startswith('https://'):
+        context = ssl.create_default_context(cafile=ca_file or None)
+    request = urllib.request.Request(url, data=data, method=method.upper(), headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        raw = exc.read()
+        try:
+            decoded = json.loads(raw.decode('utf-8')) if raw else {}
+        except Exception:
+            decoded = {}
+        error = decoded.get('error') if isinstance(decoded, dict) else None
+        code = (error or {}).get('code', 'http_' + str(exc.code))
+        message = (error or {}).get('message', f'HTTP {exc.code}')
+        details = (error or {}).get('details', {})
+        raise DemoError(f'API {method.upper()} {url} failed ({exc.code} {code}): {message} {json.dumps(details) if details else ""}'.strip())
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        raise DemoError(f'Could not reach {url}: {exc}')
+    try:
+        decoded = json.loads(raw.decode('utf-8')) if raw else {}
+    except ValueError:
+        raise DemoError(f'Invalid JSON response from {url}')
+    if not isinstance(decoded, dict):
+        raise DemoError(f'Unexpected response from {url}')
+    return decoded.get('data', decoded) if isinstance(decoded.get('data', decoded), dict) else decoded
+
+
+class Api:
+    def __init__(self, base_url: str, token: str, *, tenant: str = '', ca_file: str = ''):
+        self.base = base_url.rstrip('/')
+        if tenant:
+            self.base += '/t/' + tenant.strip('/')
+        self.token = token
+        self.ca_file = ca_file
+
+    def call(self, method: str, path: str, payload: dict | None = None) -> dict:
+        return http_json(method, self.base + path, payload, token=self.token, ca_file=self.ca_file)
+
+    def get(self, path: str) -> dict:
+        return self.call('GET', path)
+
+    def post(self, path: str, payload: dict | None = None) -> dict:
+        return self.call('POST', path, payload if payload is not None else {})
+
+    def patch(self, path: str, payload: dict) -> dict:
+        return self.call('PATCH', path, payload)
+
+
+class Checks:
+    def __init__(self) -> None:
+        self.failed = False
+
+    def check(self, name: str, condition: bool, detail: str = '', hint: str = '') -> bool:
+        if condition:
+            step_ok(name + (': ' + detail if detail else ''))
+            return True
+        self.failed = True
+        step_fail(name + (': ' + detail if detail else ''))
+        if hint:
+            info('Hint: ' + hint)
+        return False
+
+
+def precheck_host(checks: Checks, args: argparse.Namespace, *, local_mode: bool, allow_changes: bool) -> None:
+    heading('KVM host preflight checks')
+    command_hints = {
+        'virsh': 'Install libvirt-clients (Debian/Ubuntu: sudo apt install libvirt-clients libvirt-daemon-system).',
+        'qemu-img': 'Install qemu-utils (Debian/Ubuntu: sudo apt install qemu-utils).',
+        'qemu-system-x86_64': 'Install qemu-system-x86 (Debian/Ubuntu: sudo apt install qemu-system-x86).',
+        'python3': 'Install Python 3.10+.',
+        'openssl': 'Install openssl (needed to generate the local control TLS certificate if you do not supply --control-cert/--control-key).',
+    }
+    commands = ['virsh', 'qemu-img', 'qemu-system-x86_64', 'python3']
+    if not (args.control_cert and args.control_key):
+        commands.append('openssl')
+    for command in commands:
+        path = which(command)
+        checks.check(f'command {command}', path is not None, path or 'not found', command_hints.get(command, ''))
+    initrd_existing = (args.work_dir / 'assets' / 'initrd-busybox.gz').is_file()
+    if args.initrd:
+        initrd_path = Path(args.initrd).expanduser()
+        checks.check('custom initrd readable', initrd_path.is_file() and os.access(initrd_path, os.R_OK), str(initrd_path))
+    elif initrd_existing:
+        step_ok('initrd already built: ' + str(args.work_dir / 'assets' / 'initrd-busybox.gz'))
+    else:
+        checks.check(
+            'busybox available for tiny initramfs',
+            which('busybox') is not None or Path('/usr/bin/busybox').is_file(),
+            hint='Install busybox-static or pass --initrd=/path/to/initrd with a custom initrd.',
+        )
+        checks.check(
+            'cpio/gzip available for initramfs build',
+            which('cpio') is not None and which('gzip') is not None,
+            hint='Install cpio and gzip, or pass --initrd=/path/to/initrd.',
+        )
+    if local_mode:
+        php = which('php')
+        if php is None:
+            checks.check('PHP CLI 8.1+', False, 'not found', 'Install PHP 8.1+ or run this helper from a host that already has the core installed.')
+        else:
+            version = run_command([php, '-r', 'echo PHP_VERSION;']).stdout.strip()
+            try:
+                version_tuple = tuple(int(part) for part in version.split('.')[:2])
+            except ValueError:
+                version_tuple = (0, 0)
+            checks.check('PHP CLI 8.1+', len(version_tuple) >= 2 and version_tuple >= (8, 1), version)
+    kvm = Path('/dev/kvm')
+    accessible = False
+    if kvm.exists():
+        try:
+            with open(kvm, 'rb+') as handle:
+                handle.close()
+            accessible = True
+        except OSError:
+            accessible = False
+    checks.check('/dev/kvm exists and is read/write', accessible, str(kvm) if kvm.exists() else 'missing', 'Run: sudo usermod -aG kvm,libvirt "$USER", fully log out/in (or use newgrp/sg), verify ls -l /dev/kvm.')
+    libvirt = False
+    detail = ''
+    if which('virsh'):
+        result = run_command(['virsh', '-c', 'qemu:///system', 'version'])
+        libvirt = result.returncode == 0
+        detail = (result.stdout or result.stderr or '').strip().splitlines()[-1] if (result.stdout or result.stderr) else ''
+    checks.check('libvirt qemu:///system reachable', libvirt, detail, 'Ensure libvirtd.service is active and your user is in the libvirt group.')
+    net_active = False
+    if libvirt:
+        net = run_command(['virsh', '-c', 'qemu:///system', 'net-info', 'default'])
+        net_active = net.returncode == 0 and 'Active:' in net.stdout and re.search(r'Active:\s+yes', net.stdout) is not None
+        if not net_active and allow_changes and confirm('Default libvirt network is not active. Try starting it with virsh net-start default?', args.yes):
+            started = run_command(['virsh', '-c', 'qemu:///system', 'net-start', 'default'])
+            net = run_command(['virsh', '-c', 'qemu:///system', 'net-info', 'default'])
+            net_active = started.returncode == 0 and re.search(r'Active:\s+yes', net.stdout) is not None
+        checks.check('libvirt default network active', net_active, hint='Start it with: sudo virsh net-start default && sudo virsh net-autostart default')
+    else:
+        checks.check('libvirt default network active', False, 'skipped: libvirt unavailable')
+    checks.check(
+        f'host-agent TCP port {args.agent_port} available',
+        service_port_ok('127.0.0.1', args.agent_port, args.work_dir / 'host-agent.pid'),
+        hint='Stop the existing service (--stop) or choose a different --agent-port.',
+    )
+    control_bind = control_bind_for(args, local_mode=local_mode)
+    checks.check(
+        f'control TCP port {args.control_port} available on {control_bind}',
+        service_port_ok(control_bind, args.control_port, args.work_dir / 'control.pid'),
+        hint='Stop the existing service (--stop) or choose a different --control-port/--control-bind.',
+    )
+    if local_mode:
+        checks.check(
+            f'web TCP port {args.web_port} available',
+            service_port_ok('127.0.0.1', args.web_port, args.work_dir / 'web.pid'),
+            hint='Stop the existing service (--stop) or choose a different --web-port.',
+        )
+    usage = shutil.disk_usage(args.work_dir if args.work_dir.exists() else args.work_dir.parent)
+    checks.check('free disk space >= 1 GiB', usage.free >= 1024 ** 3, f'{usage.free // (1024 ** 2)} MiB free')
+    free_mb = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_AVPHYS_PAGES') // (1024 ** 2)
+    checks.check('available memory >= 512 MiB', free_mb >= 512, f'{free_mb} MiB available')
+    if args.kernel:
+        kernel_path = Path(args.kernel).expanduser()
+        checks.check('custom kernel readable', kernel_path.is_file() and os.access(kernel_path, os.R_OK), str(kernel_path))
+    if args.control_cert or args.control_key:
+        cert_ok = bool(args.control_cert and args.control_key)
+        if cert_ok:
+            cert_path = Path(args.control_cert).expanduser()
+            key_path = Path(args.control_key).expanduser()
+            cert_ok = cert_path.is_file() and os.access(cert_path, os.R_OK) and key_path.is_file() and os.access(key_path, os.R_OK)
+        checks.check('custom control TLS cert/key readable', cert_ok, 'both --control-cert and --control-key must be readable files')
+    if args.control_ca_cert:
+        ca_path = Path(args.control_ca_cert).expanduser()
+        checks.check('custom control CA certificate readable', ca_path.is_file() and os.access(ca_path, os.R_OK), str(ca_path))
+
+
+def precheck_remote(checks: Checks, args: argparse.Namespace) -> str:
+    heading('Remote Tiny Tickets core/API checks')
+    if not args.remote_url:
+        checks.check('--remote-url supplied', False, hint='Example: --remote-url=https://tickets.example')
+        return ''
+    checks.check('remote URL is HTTP(S)', args.remote_url.lower().startswith(('http://', 'https://')), args.remote_url)
+    if args.remote_url.lower().startswith('http://') and not is_private_host(url_host(args.remote_url)):
+        step_warn('Using plain HTTP to a non-private core URL exposes the API token. Use HTTPS in production.')
+    token = resolve_token(args, prompt=True)
+    if not token:
+        checks.check('API token supplied', False, hint='Pass --api-token-file=FILE, set TINY_TICKETS_API_TOKEN, or enter it at the prompt.')
+        return ''
+    try:
+        api = Api(args.remote_url, token, ca_file=args.core_ca_file)
+        ctx = api.get('/api/auth/context')
+        user = ctx.get('user') or {}
+        tenant = ctx.get('tenant') or {}
+        permissions = set(ctx.get('permissions') or [])
+        missing = [] if '*' in permissions else [p for p in REQUIRED_PERMISSIONS if p not in permissions]
+        checks.check('API token authentication', True, f"{user.get('email', '?')} @ {tenant.get('slug', '?')}")
+        checks.check('API token permissions', not missing, 'all required permissions present' if not missing else 'missing ' + ', '.join(missing), 'Use a full API token for a master/platform administrator with app:skywriter permissions and tenant admin access.')
+        if tenant.get('slug') and args.tenant and tenant.get('slug') != args.tenant:
+            step_warn(f"Core resolved tenant '{tenant.get('slug')}', script --tenant is '{args.tenant}'.")
+        return token
+    except DemoError as exc:
+        checks.check('API token authentication', False, str(exc), 'Check --remote-url, token value, tenant, and --core-ca-file for private CA.')
+        return ''
+
+
+def resolve_token(args: argparse.Namespace, prompt: bool = False) -> str:
+    token = os.environ.get('TINY_TICKETS_API_TOKEN', '').strip()
+    if not token and args.api_token_file:
+        path = Path(args.api_token_file).expanduser()
+        if not path.is_file():
+            raise DemoError('API token file not found: ' + str(path))
+        try:
+            token = path.read_text(encoding='utf-8').strip()
+        except OSError as exc:
+            raise DemoError(f'Unable to read API token file {path}: {exc}')
+    if not token and prompt and sys.stdin.isatty() and not args.yes:
+        token = getpass.getpass('  Tiny Tickets API token (tt_..., hidden): ').strip()
+    return token
+
+
+def print_api_token_guidance() -> None:
+    info('How to create the API token in Tiny Tickets:')
+    info('  1. Sign in as a master/platform administrator (or a dedicated account with the Skywriter permissions below).')
+    info('  2. Open Administration -> Users & roles -> edit the account -> API tokens -> Create API token.')
+    info('     (API equivalent: POST /api/users/{userId}/tokens with {"name": "...", "type": "full"}.)')
+    info('  3. Choose token type "full" (it inherits the account roles; other token types are integration-scoped).')
+    info('  4. Copy the one-time tt_... token into a file with chmod 600 and pass --api-token-file=FILE,')
+    info('     set TINY_TICKETS_API_TOKEN, or enter it at the hidden prompt. Never commit it or use shell history.')
+    info('  5. For a multi-tenant master, pass --tenant=SLUG so API calls target that tenant workspace.')
+    info('  Required permissions: app:skywriter:view, app:skywriter:settings.manage,')
+    info('  app:skywriter:site.manage, app:skywriter:host.manage, app:skywriter:storage.manage,')
+    info('  app:skywriter:network.manage, app:skywriter:operation.manage, app:skywriter:vm.manage (or master *).')
+    info('  The core also needs HTTPS reachability to this KVM host and its CA path for a self-signed control certificate.')
+
+
+def install_boot_asset(src: Path, dst: Path, label: str) -> None:
+    if not src.is_file() or not os.access(src, os.R_OK):
+        raise DemoError(f'{label} file is not readable: {src}')
+    if src.resolve() == dst.resolve():
+        step_ok(f'{label} already at {dst}')
+        return
+    if dst.is_file():
+        try:
+            same = dst.stat().st_size == src.stat().st_size and dst.read_bytes() == src.read_bytes()
+        except OSError:
+            same = False
+        if same:
+            step_ok(f'{label} already matches supplied {src}')
+            return
+        try:
+            shutil.copyfile(src, dst)
+            os.chmod(dst, 0o644)
+        except OSError as exc:
+            raise DemoError(
+                f'Could not replace existing {label} {dst}: {exc}. '
+                'A running libvirt VM may own this file (dynamic ownership); use a fresh --work-dir or stop/remove the VM first.'
+            )
+        step_ok(f'{label} replaced from {src}')
+        return
+    try:
+        shutil.copyfile(src, dst)
+        os.chmod(dst, 0o644)
+    except OSError as exc:
+        raise DemoError(f'Could not copy {label} to {dst}: {exc}')
+    step_ok(f'{label} from supplied file: {src}')
+
+
+def ensure_boot_assets(workdir: Path, args: argparse.Namespace) -> tuple[Path, Path, str]:
+    heading('Tiny BusyBox kernel/initramfs assets')
+    cmdline = str(getattr(args, 'cmdline', TINY_BOOT_CMDLINE) or TINY_BOOT_CMDLINE)
+    assets = workdir / 'assets'
+    assets.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(assets, 0o755)
+    except OSError:
+        pass
+    kernel_dst = assets / 'vmlinuz-busybox'
+    initrd_dst = assets / 'initrd-busybox.gz'
+    if args.kernel:
+        install_boot_asset(Path(args.kernel).expanduser(), kernel_dst, 'kernel')
+    elif not kernel_dst.is_file():
+        kernel_src = None
+        for candidate in sorted(glob.glob('/boot/vmlinuz-*')) + sorted(glob.glob('/usr/lib/modules/*/vmlinuz')):
+            if Path(candidate).is_file() and os.access(candidate, os.R_OK):
+                kernel_src = Path(candidate)
+                break
+        if kernel_src is not None:
+            shutil.copyfile(kernel_src, kernel_dst)
+            os.chmod(kernel_dst, 0o644)
+            step_ok('kernel copied from ' + str(kernel_src))
+        else:
+            if not confirm('No readable /boot/vmlinuz found. Download linux-image-' + platform.release() + ' via apt-get download (no root needed)?', args.yes):
+                raise DemoError('No readable kernel. Pass --kernel=/path/to/vmlinuz (chmod 644) or download a linux-image package.')
+            tmp = Path(tempfile.mkdtemp(prefix='sw-kernel-', dir=str(workdir)))
+            pkg = 'linux-image-' + platform.release()
+            result = run_command(['apt-get', 'download', pkg], cwd=tmp, timeout=300)
+            if result.returncode != 0:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise DemoError(f'Could not download {pkg}: {(result.stderr or result.stdout).strip()}\nPass --kernel=/path/to/readable/vmlinuz instead.')
+            deb = next(iter(tmp.glob('*.deb')), None)
+            if deb is None:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise DemoError('apt-get download produced no .deb file for ' + pkg)
+            extract = tmp / 'extract'
+            run_command(['dpkg-deb', '-x', str(deb), str(extract)], check=True, timeout=120)
+            found = next(iter(extract.glob('boot/vmlinuz-*')), None)
+            if found is None:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise DemoError('No vmlinuz found in downloaded kernel package.')
+            shutil.copyfile(found, kernel_dst)
+            os.chmod(kernel_dst, 0o644)
+            shutil.rmtree(tmp, ignore_errors=True)
+            step_ok('kernel extracted from downloaded ' + pkg)
+    else:
+        step_ok('kernel already built: ' + str(kernel_dst))
+    if args.initrd:
+        install_boot_asset(Path(args.initrd).expanduser(), initrd_dst, 'initrd')
+        return kernel_dst, initrd_dst, cmdline
+    if initrd_dst.is_file():
+        step_ok('initrd already built: ' + str(initrd_dst))
+        return kernel_dst, initrd_dst, cmdline
+    busybox = which('busybox') or ('/usr/bin/busybox' if Path('/usr/bin/busybox').is_file() else '')
+    if not busybox:
+        raise DemoError('busybox not found; install busybox-static or pass --initrd=/path/to/initrd.gz.')
+    rootfs = workdir / 'initramfs-root'
+    if rootfs.exists():
+        shutil.rmtree(rootfs)
+    (rootfs / 'bin').mkdir(parents=True)
+    (rootfs / 'dev').mkdir()
+    (rootfs / 'proc').mkdir()
+    (rootfs / 'sys').mkdir()
+    (rootfs / 'tmp').mkdir()
+    shutil.copyfile(busybox, rootfs / 'bin/busybox')
+    os.chmod(rootfs / 'bin/busybox', 0o755)
+    init = rootfs / 'init'
+    init.write_text('''#!/bin/busybox sh
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+mount -t tmpfs tmpfs /tmp
+echo "============================================================" > /dev/console
+echo " Skywriter tiny BusyBox VM booted (kernel $(uname -r))" > /dev/console
+echo " $(cat /proc/meminfo | head -1)" > /dev/console
+echo "============================================================" > /dev/console
+if [ -c /dev/tty1 ]; then
+  setsid sh -c 'exec sh </dev/tty1 >/dev/tty1 2>&1' &
+fi
+while true; do
+  sleep 3600
+done
+''', encoding='utf-8')
+    os.chmod(init, 0o755)
+    try:
+        archive = subprocess.run(
+            'find . -print0 | cpio --null -ov --format=newc 2>/dev/null | gzip -9 > ' + json.dumps(str(initrd_dst)),
+            cwd=str(rootfs), shell=True, executable='/bin/sh', text=True, capture_output=True,
+        )
+    finally:
+        shutil.rmtree(rootfs, ignore_errors=True)
+    if archive.returncode != 0 or not initrd_dst.is_file():
+        raise DemoError('Failed to build busybox initramfs: ' + (archive.stderr or archive.stdout or ''))
+    os.chmod(initrd_dst, 0o644)
+    step_ok('built tiny initramfs: ' + str(initrd_dst))
+    return kernel_dst, initrd_dst, cmdline
+
+
+def start_detached(command: list[str], log_path: Path, env: dict[str, str] | None = None) -> int:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    out = open(log_path, 'a', encoding='utf-8')
+    process = subprocess.Popen(command, cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    return process.pid
+
+
+def wait_http(url: str, *, ca_file: str = '', timeout: float = 20.0) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            http_json('GET', url, ca_file=ca_file, timeout=2)
+            return True
+        except DemoError:
+            time.sleep(0.25)
+    return False
+
+
+def ensure_local_install(workdir: Path, args: argparse.Namespace) -> tuple[str, str, str]:
+    data_dir = workdir / 'data'
+    data_dir.mkdir(parents=True, exist_ok=True)
+    admin_email = args.admin_email or 'admin@skywriter.demo'
+    password_file = workdir / 'admin-password.txt'
+    secrets_file = data_dir / 'secrets.json'
+    initialized = False
+    if secrets_file.is_file():
+        try:
+            data = json.loads(secrets_file.read_text(encoding='utf-8'))
+            initialized = isinstance(data, dict) and (data.get('app') or {}).get('initialized') is True and bool(data.get('users'))
+        except (OSError, ValueError):
+            initialized = False
+        if not initialized:
+            raise DemoError(
+                'The local data directory contains an uninitialised or unreadable secrets.json; '
+                'remove it or choose a fresh --work-dir instead of overwriting it.'
+            )
+    if not initialized:
+        heading('Installing local Tiny Tickets demo instance')
+        if not confirm(f'Install Tiny Tickets demo tenant "Skywriter Lab" in {data_dir}?', args.yes):
+            raise DemoError('Aborted by user.')
+        if not password_file.is_file():
+            password_file.write_text('Tt!' + secrets.token_urlsafe(18) + '\n', encoding='utf-8')
+            os.chmod(password_file, 0o600)
+        command = [
+            which('php') or 'php', str(ROOT / 'bin/install'),
+            '--data-dir=' + str(data_dir),
+            '--tenant-name=Skywriter Lab', '--tenant-slug=skywriter-lab',
+            '--support-email=desk@skywriter.demo', '--mail-queue-email=no-reply@skywriter.demo',
+            '--timezone=UTC', '--admin-name=Lab Admin', '--admin-email=' + admin_email,
+            '--admin-password-file=' + str(password_file), '--group-name=Service Desk',
+        ]
+        result = run_command(command)
+        if result.returncode != 0:
+            raise DemoError('bin/install failed: ' + (result.stderr or result.stdout).strip())
+        step_ok('Tiny Tickets installed at ' + str(data_dir))
+    else:
+        step_ok('using existing local demo instance at ' + str(data_dir))
+        if not password_file.is_file():
+            step_warn('Existing installation admin password file not found; use your existing admin login for the UI.')
+    return str(data_dir), admin_email, str(password_file)
+
+
+def ensure_local_token(workdir: Path, data_dir: str, core_url: str) -> str:
+    token_file = workdir / 'api-token'
+    token = token_file.read_text(encoding='utf-8').strip() if token_file.is_file() else ''
+    if token:
+        try:
+            http_json('GET', core_url + '/api/auth/context', token=token, timeout=5)
+            return token
+        except DemoError:
+            step_warn('Existing local API token was rejected; creating a new one.')
+    helper = workdir / '.create-local-token.php'
+    helper.write_text(r'''<?php
+declare(strict_types=1);
+$root = %s;
+require $root . '/src/Autoload.php';
+$config = require $root . '/config/config.php';
+$app = new TinyTickets\App($config);
+$master = null;
+foreach ($app->usersRepo->all() as $user) {
+    if ($user->active && $user->hasRole(TinyTickets\Support\Roles::MASTER)) { $master = $user; break; }
+}
+$tenant = null;
+foreach ($app->tenantsRepo->all() as $t) { if ($t->slug === 'skywriter-lab') { $tenant = $t; break; } }
+if ($master === null || $tenant === null) { fwrite(STDERR, "master/tenant missing\n"); exit(1); }
+$ctx = $app->auth->contextForUser($master, $tenant->id);
+$result = $app->userService->createApiToken($ctx, $master->id, ['name' => 'skywriter-kvm-demo', 'type' => 'full']);
+echo $result['token'];
+''' % json.dumps(str(ROOT)), encoding='utf-8')
+    os.chmod(helper, 0o600)
+    env = dict(os.environ, TINY_TICKETS_DATA_DIR=data_dir)
+    try:
+        result = run_command([which('php') or 'php', str(helper)], env=env, timeout=60)
+    finally:
+        helper.unlink(missing_ok=True)
+    token = (result.stdout or '').strip()
+    if result.returncode != 0 or not token.startswith('tt_'):
+        raise DemoError('Could not create local API token: ' + (result.stderr or result.stdout or '').strip())
+    token_file.write_text(token + '\n', encoding='utf-8')
+    os.chmod(token_file, 0o600)
+    step_ok('created local demo API token (stored mode 600 in ' + str(token_file) + ')')
+    return token
+
+
+def ensure_certs(workdir: Path, hosts: list[str], args: argparse.Namespace) -> dict:
+    heading('TLS certificate for Skywriter control')
+    if args.control_cert or args.control_key:
+        if not (args.control_cert and args.control_key):
+            raise DemoError('Pass both --control-cert and --control-key, or omit both to generate a self-signed certificate.')
+        cert = Path(args.control_cert).expanduser()
+        key = Path(args.control_key).expanduser()
+        if not cert.is_file() or not os.access(cert, os.R_OK) or not key.is_file() or not os.access(key, os.R_OK):
+            raise DemoError('Custom control certificate/key files must be readable.')
+        ca = Path(args.control_ca_cert).expanduser() if args.control_ca_cert else None
+        if ca is not None and (not ca.is_file() or not os.access(ca, os.R_OK)):
+            raise DemoError('Custom control CA certificate file is not readable: ' + str(ca))
+        step_ok(f'using supplied control TLS certificate {cert} and key {key}')
+        return {'cert': cert, 'key': key, 'ca': ca, 'verify_ca': ca, 'self_signed': False}
+    cert_dir = workdir / 'certs'
+    ca, cert, key = cert_dir / 'ca.crt', cert_dir / 'server.crt', cert_dir / 'server.key'
+    if ca.is_file() and cert.is_file() and key.is_file() and not args.regenerate_certs:
+        step_ok('using existing certificates in ' + str(cert_dir))
+        if not confirm('Continue with existing self-signed certificate? (Choose no to regenerate if the control hostname changed.)', args.yes):
+            args.regenerate_certs = True
+    if args.regenerate_certs or not (ca.is_file() and cert.is_file() and key.is_file()):
+        if pid_alive(read_pid(workdir / 'control.pid')):
+            raise DemoError('The control service is running with the current certificate; run --stop before regenerating certificates.')
+        clean_hosts: list[str] = []
+        for raw_host in hosts + ['127.0.0.1', 'localhost']:
+            host = raw_host.strip().strip('[]').strip()
+            if not host:
+                continue
+            try:
+                ipaddress.ip_address(host)
+            except ValueError:
+                if re.match(r'^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$', host) is None:
+                    raise DemoError('Invalid certificate hostname/IP for --cert-host/--control-public-url: ' + host)
+            host = host.lower()
+            if host not in clean_hosts:
+                clean_hosts.append(host)
+        san = []
+        for host in clean_hosts:
+            try:
+                ipaddress.ip_address(host)
+                san.append('IP:' + host)
+            except ValueError:
+                san.append('DNS:' + host)
+        cert_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(cert_dir, 0o755)
+        openssl = which('openssl') or 'openssl'
+        command = [
+            openssl, 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+            '-keyout', str(key), '-out', str(cert), '-days', '365',
+            '-subj', '/CN=' + clean_hosts[0],
+            '-addext', 'subjectAltName=' + ','.join(san),
+            '-addext', 'basicConstraints=critical,CA:TRUE',
+            '-addext', 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign',
+            '-addext', 'extendedKeyUsage=serverAuth',
+        ]
+        result = run_command(command, timeout=120)
+        if result.returncode != 0 or not cert.is_file() or not key.is_file():
+            raise DemoError('Certificate generation failed: ' + (result.stderr or result.stdout).strip())
+        shutil.copyfile(cert, ca)
+        os.chmod(ca, 0o644)
+        os.chmod(cert, 0o644)
+        os.chmod(key, 0o600)
+        step_ok('generated self-signed CA/server cert with SANs: ' + ', '.join(clean_hosts))
+    return {'cert': cert, 'key': key, 'ca': ca, 'verify_ca': ca, 'self_signed': True}
+
+
+def start_reference_services(workdir: Path, args: argparse.Namespace, certs: dict, assets: tuple[Path, Path, str], *, local_mode: bool) -> tuple[str, str]:
+    cert, key = certs['cert'], certs['key']
+    verify_ca = str(certs['verify_ca']) if certs.get('verify_ca') else ''
+    kernel, initrd, cmdline = assets
+    control_bind = control_bind_for(args, local_mode=local_mode)
+    host_dir = workdir / 'host'
+    vms_dir = host_dir / 'vms'
+    control_dir = workdir / 'control'
+    host_dir.mkdir(parents=True, exist_ok=True)
+    vms_dir.mkdir(parents=True, exist_ok=True)
+    control_dir.mkdir(parents=True, exist_ok=True)
+    for path in (workdir, host_dir, vms_dir):
+        os.chmod(path, 0o755)
+    agent_url = f'http://127.0.0.1:{args.agent_port}'
+    agent_pid_file = workdir / 'host-agent.pid'
+    agent_pid = read_pid(agent_pid_file)
+    agent_healthy = pid_alive(agent_pid) and wait_http(agent_url + '/healthz', timeout=2)
+    if not agent_healthy:
+        if pid_alive(agent_pid):
+            raise DemoError(f'Host agent process {agent_pid} is running but not healthy; run --stop or check {workdir / "host-agent.log"}.')
+        agent_command = [
+            sys.executable, str(ROOT / 'services/skywriter/host_agent.py'),
+            '--listen', f'127.0.0.1:{args.agent_port}', '--backend', 'libvirt',
+            '--state-dir', str(host_dir), '--vm-dir', str(vms_dir),
+            '--memory-mib', str(args.memory_mib), '--kernel', str(kernel), '--initrd', str(initrd), '--cmdline', cmdline,
+        ]
+        pid = start_detached(agent_command, workdir / 'host-agent.log')
+        agent_pid_file.write_text(str(pid) + '\n', encoding='utf-8')
+        if not wait_http(agent_url + '/healthz', timeout=15):
+            raise DemoError('Host agent failed to start; see ' + str(workdir / 'host-agent.log'))
+        step_ok(f'host agent started (pid {pid}, {agent_url})')
+    else:
+        step_ok(f'host agent already running (pid {agent_pid})')
+    if local_mode:
+        control_public_url = f'https://127.0.0.1:{args.control_port}'
+    else:
+        control_public_url = (args.control_public_url or f'https://{socket.gethostname()}:{args.control_port}').rstrip('/')
+    control_pid_file = workdir / 'control.pid'
+    control_pid = read_pid(control_pid_file)
+    control_healthy = pid_alive(control_pid) and wait_http(control_public_url + '/api/v1/healthz', ca_file=verify_ca, timeout=2)
+    if not control_healthy:
+        if pid_alive(control_pid):
+            raise DemoError(f'Control process {control_pid} is running but not healthy at {control_public_url}; run --stop or check {workdir / "control.log"}.')
+        control_command = [
+            sys.executable, str(ROOT / 'services/skywriter/control.py'),
+            '--listen', f'{control_bind}:{args.control_port}', '--state-file', str(control_dir / 'state.json'),
+            '--host-agent-url', agent_url, '--tls-cert', str(cert), '--tls-key', str(key),
+        ]
+        pid = start_detached(control_command, workdir / 'control.log')
+        control_pid_file.write_text(str(pid) + '\n', encoding='utf-8')
+        if not wait_http(control_public_url + '/api/v1/healthz', ca_file=verify_ca, timeout=15):
+            raise DemoError('Control service failed to start; see ' + str(workdir / 'control.log'))
+        step_ok(f'control service started (pid {pid}, {control_public_url})')
+    else:
+        step_ok(f'control service already running (pid {control_pid})')
+    return control_public_url, verify_ca
+
+
+def ensure_local_web(workdir: Path, args: argparse.Namespace, data_dir: str) -> tuple[str, str]:
+    web_url = f'http://127.0.0.1:{args.web_port}'
+    pid_file = workdir / 'web.pid'
+    pid = read_pid(pid_file)
+    if pid_alive(pid):
+        if wait_http(web_url + '/api/health', timeout=2):
+            step_ok(f'web server already running (pid {pid}, {web_url})')
+            return web_url, str(workdir / 'web.log')
+        raise DemoError(f'Web process {pid} is running but not healthy at {web_url}; run --stop or check {workdir / "web.log"}.')
+    env = dict(os.environ, TINY_TICKETS_DATA_DIR=data_dir, TINY_TICKETS_URL=web_url)
+    command = [which('php') or 'php', '-S', f'127.0.0.1:{args.web_port}', '-t', str(ROOT / 'public'), str(ROOT / 'public/router.php')]
+    pid = start_detached(command, workdir / 'web.log', env=env)
+    pid_file.write_text(str(pid) + '\n', encoding='utf-8')
+    if not wait_http(web_url + '/api/health', timeout=15):
+        raise DemoError('Tiny Tickets web server failed to start; see ' + str(workdir / 'web.log'))
+    step_ok(f'web server started (pid {pid}, {web_url})')
+    return web_url, str(workdir / 'web.log')
+
+
+def setup_skywriter_via_api(api: Api, args: argparse.Namespace, control_public_url: str, core_ca_cert_path: str) -> dict:
+    heading('Configure Skywriter via Tiny Tickets API')
+    ctx = api.get('/api/auth/context')
+    user = ctx.get('user') or {}
+    tenant = ctx.get('tenant') or {}
+    permissions = set(ctx.get('permissions') or [])
+    missing = [] if '*' in permissions else [p for p in REQUIRED_PERMISSIONS if p not in permissions]
+    if missing:
+        raise DemoError('API token lacks required permissions: ' + ', '.join(missing) + '. Use a full token for a master/platform administrator.')
+    step_ok(f"authenticated as {user.get('email', '?')} in tenant {tenant.get('slug', '?')}")
+    if not confirm("Enable the Skywriter app for this tenant and configure it to use this KVM control service?", args.yes):
+        raise DemoError('Aborted by user.')
+    api.patch('/api/workspace/plugins/skywriter', {'enabled': True})
+    step_ok('Skywriter app enabled for tenant')
+    control_host = url_host(control_public_url)
+    private = is_private_host(control_host)
+    allow_private = bool(getattr(args, 'allow_private_hosts', False) or private)
+    settings = {
+        'providerMode': 'http',
+        'baseUrl': control_public_url.rstrip('/'),
+        'allowedHosts': [control_host],
+        'allowPrivateHosts': allow_private,
+        'verifyTls': True,
+        'mtlsCertPath': '',
+        'mtlsKeyPath': '',
+        'caCertPath': core_ca_cert_path,
+        'timeoutSeconds': 30,
+        'maxResponseBytes': 1048576,
+        'retryCount': 2,
+    }
+    saved = api.patch('/api/skywriter/settings', settings)
+    step_ok(f"provider settings saved ({control_public_url}, private opt-in={allow_private})")
+    health = api.get('/api/skywriter/provider/health')
+    health_data = health.get('health') or {}
+    if health_data.get('status') != 'ok':
+        raise DemoError(
+            'Provider health check failed: ' + json.dumps(health_data) +
+            '\n  On the core server, verify: (1) control URL is reachable, (2) allowed host matches, '
+            '(3) caCertPath points to the copied CA bundle on the core host (for self-signed certs), '
+            '(4) allowPrivateHosts is true for loopback/private endpoints, (5) host agent is healthy.'
+        )
+    capabilities = api.get('/api/skywriter/provider/capabilities')
+    caps = capabilities.get('capabilities') or {}
+    step_ok(f"provider healthy: {health_data.get('provider', 'control-mvp')} {health_data.get('version', '')} (backend {((health_data.get('hostAgent') or {}).get('backend') or '?')})")
+    return {'context': ctx, 'settings': saved.get('settings', settings), 'capabilities': caps}
+
+
+def find_by_name(items: list[dict], name: str) -> dict | None:
+    for item in items:
+        if isinstance(item, dict) and str(item.get('name') or '') == name:
+            return item
+    return None
+
+
+def require_operation(result: dict, label: str) -> dict:
+    operation = result.get('operation') or {}
+    if operation.get('status') != 'succeeded':
+        detail = operation.get('error') or operation.get('providerStatus') or operation.get('status') or 'failed'
+        raise DemoError(f'{label} operation failed: {detail}')
+    return operation
+
+
+def ensure_skywriter_resources(api: Api, args: argparse.Namespace) -> dict:
+    heading('Create/reuse demo Skywriter fleet and workload resources')
+    site_name = 'Skywriter KVM Demo Site'
+    sites = api.get('/api/skywriter/sites').get('items') or []
+    site = find_by_name(sites, site_name)
+    if site is None:
+        site = api.post('/api/skywriter/sites', {'name': site_name, 'location': 'Local KVM host (' + socket.gethostname() + ')'})
+        step_ok(f"created site {site.get('id')}")
+    else:
+        step_ok(f"using existing site {site.get('id')}")
+    site_id = str(site['id'])
+    cluster_name = 'Demo Cluster'
+    clusters = api.get('/api/skywriter/clusters').get('items') or []
+    cluster = find_by_name([c for c in clusters if c.get('siteId') == site_id], cluster_name)
+    if cluster is None:
+        cluster = api.post('/api/skywriter/clusters', {'name': cluster_name, 'siteId': site_id})
+        step_ok(f"created cluster {cluster.get('id')}")
+    else:
+        step_ok(f"using existing cluster {cluster.get('id')}")
+    cluster_id = str(cluster['id'])
+    host_name = 'Demo KVM Host'
+    hosts = api.get('/api/skywriter/hosts').get('items') or []
+    host = find_by_name([h for h in hosts if h.get('siteId') == site_id], host_name)
+    if host is None:
+        total_mib = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') // (1024 ** 2)
+        host = api.post('/api/skywriter/hosts', {
+            'name': host_name, 'siteId': site_id, 'clusterId': cluster_id,
+            'hostname': socket.gethostname(), 'cpuCores': min(64, max(1, os.cpu_count() or 1)),
+            'memoryGiB': max(1, total_mib // 1024), 'description': 'Single KVM host managed by reference host-agent',
+        })
+        step_ok(f"created host {host.get('id')}")
+    else:
+        step_ok(f"using existing host {host.get('id')}")
+    host_id = str(host['id'])
+    host = api.get(f'/api/skywriter/hosts/{host_id}')
+    state = str(host.get('state') or 'quarantined')
+    if state == 'quarantined':
+        result = api.post(f'/api/skywriter/hosts/{host_id}/enroll', {})
+        require_operation(result, 'host enroll')
+        step_ok(f"host enroll: {(result.get('operation') or {}).get('status', '?')} (observed {result.get('observedState', '?')})")
+        host = api.get(f'/api/skywriter/hosts/{host_id}')
+        state = str(host.get('state') or '')
+    if state == 'enrolled':
+        result = api.post(f'/api/skywriter/hosts/{host_id}/transition', {'state': 'available'})
+        require_operation(result, 'host available')
+        step_ok(f"host available: {(result.get('operation') or {}).get('status', '?')} (observed {result.get('observedState', '?')})")
+        host = api.get(f'/api/skywriter/hosts/{host_id}')
+        state = str(host.get('state') or '')
+    if state == 'available':
+        result = api.post(f'/api/skywriter/hosts/{host_id}/transition', {'state': 'ready'})
+        require_operation(result, 'host ready')
+        step_ok(f"host ready: {(result.get('operation') or {}).get('status', '?')} (observed {result.get('observedState', '?')})")
+        host = api.get(f'/api/skywriter/hosts/{host_id}')
+    if str(host.get('observedState') or '') not in ('ready',):
+        step_warn(f"host observed state is {host.get('observedState', '?')} (expected ready); continuing only if operation succeeded.")
+    storage_name = 'Demo Local Storage'
+    storage_clusters = api.get('/api/skywriter/storage-clusters').get('items') or []
+    storage_cluster = find_by_name([s for s in storage_clusters if s.get('siteId') == site_id], storage_name)
+    if storage_cluster is None:
+        storage_cluster = api.post('/api/skywriter/storage-clusters', {'name': storage_name, 'siteId': site_id, 'backend': 'local'})
+        step_ok(f"created storage cluster {storage_cluster.get('id')} (metadata-only MVP backend)")
+    else:
+        step_ok(f"using existing storage cluster {storage_cluster.get('id')}")
+    storage_cluster_id = str(storage_cluster['id'])
+    pool_name = 'Demo Pool'
+    pools = api.get('/api/skywriter/storage-pools').get('items') or []
+    pool = find_by_name([p for p in pools if p.get('storageClusterId') == storage_cluster_id], pool_name)
+    if pool is None:
+        pool = api.post('/api/skywriter/storage-pools', {'name': pool_name, 'storageClusterId': storage_cluster_id, 'capacityGiB': 20, 'deviceClass': 'ssd'})
+        step_ok(f"created storage pool {pool.get('id')}")
+    else:
+        step_ok(f"using existing storage pool {pool.get('id')}")
+    pool_id = str(pool['id'])
+    network_name = 'Demo Network'
+    networks = api.get('/api/skywriter/networks').get('items') or []
+    network = find_by_name([n for n in networks if n.get('siteId') == site_id], network_name)
+    if network is None:
+        network = api.post('/api/skywriter/networks', {'name': network_name, 'siteId': site_id})
+        step_ok(f"created network {network.get('id')}")
+    else:
+        step_ok(f"using existing network {network.get('id')}")
+    network_id = str(network['id'])
+    return {
+        'siteId': site_id, 'clusterId': cluster_id, 'hostId': host_id, 'storageClusterId': storage_cluster_id,
+        'storagePoolId': pool_id, 'networkId': network_id,
+    }
+
+
+def ensure_demo_vm(api: Api, args: argparse.Namespace, resources: dict) -> dict | None:
+    if args.no_vm:
+        info('--no-vm specified; skipping demo VM creation/start.')
+        return None
+    heading('Create/start tiny BusyBox demo VM')
+    vm_name = args.vm_name or 'busybox-tiny-demo'
+    vms = api.get('/api/skywriter/virtual-machines').get('items') or []
+    vm = find_by_name(vms, vm_name)
+    if vm is None:
+        if not confirm(f"Create demo VM '{vm_name}' (1 vCPU, 1 GiB desired/{args.memory_mib} MiB lab memory, 1 GiB disk)?", args.yes):
+            return None
+        vm = api.post('/api/skywriter/virtual-machines', {
+            'name': vm_name,
+            'description': 'Tiny BusyBox direct-kernel lab VM managed by skywriter-kvm-demo',
+            'siteId': resources['siteId'], 'clusterId': resources['clusterId'], 'hostId': resources['hostId'],
+            'cpuCores': 1, 'memoryGiB': 1, 'firmware': 'bios', 'bootOrder': ['disk'],
+            'disks': [{'sizeGiB': 1, 'storagePoolId': resources['storagePoolId'], 'bus': 'virtio'}],
+            'nics': [{'networkId': resources['networkId'], 'model': 'virtio'}],
+        })
+        op = require_operation(vm, 'VM create')
+        step_ok(f"created VM {vm.get('id')} ({op.get('status', '?')}, observed {vm.get('observedState', '?')})")
+    else:
+        step_ok(f"using existing VM {vm.get('id')} ({vm.get('name')})")
+    vm_id = str(vm['id'])
+    vm = api.get(f'/api/skywriter/virtual-machines/{vm_id}')
+    if str(vm.get('observedState') or '') != 'running':
+        result = api.post(f'/api/skywriter/virtual-machines/{vm_id}/start', {})
+        require_operation(result, 'VM start')
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            vm = api.get(f'/api/skywriter/virtual-machines/{vm_id}')
+            if str(vm.get('observedState') or '') == 'running':
+                break
+            time.sleep(0.3)
+        if str(vm.get('observedState') or '') != 'running':
+            raise DemoError(f"VM {vm_id} did not reach observed state 'running' within 15 seconds (observed {vm.get('observedState', '?')}).")
+        step_ok(f"started VM {vm_id} (desired {vm.get('state', '?')}, observed {vm.get('observedState', '?')})")
+    else:
+        step_ok(f"VM {vm_id} already observed running")
+    return {'id': vm_id, 'name': vm.get('name'), 'state': vm.get('state'), 'observedState': vm.get('observedState')}
+
+
+def print_final_summary(*, mode: str, core_url: str, workdir: Path, admin_email: str, password_file: str | None, resources: dict, vm: dict | None, control_url: str, agent_port: int, certs: dict) -> None:
+    heading('Demo ready')
+    if mode == 'local':
+        info(f'Web UI:        {core_url}/#/skywriter/virtual-machines')
+        info(f'Admin login:   {admin_email}')
+        if password_file and Path(password_file).is_file():
+            info(f'Admin password: stored in {password_file} (read it locally; not echoed)')
+    else:
+        info(f'Core:          {core_url}/#/skywriter/virtual-machines')
+        info('API token:     supplied by you (not printed)')
+    info(f'Work dir:      {workdir}')
+    ca_label = certs.get('verify_ca') or certs.get('ca')
+    info(f'KVM control:   {control_url}' + (f' (TLS CA: {ca_label})' if ca_label else ''))
+    info(f'Host agent:    http://127.0.0.1:{agent_port} (log: {workdir / "host-agent.log"})')
+    info(f"Site:          {resources.get('siteId')}")
+    info(f"Host:          {resources.get('hostId')}")
+    info(f"Storage pool:  {resources.get('storagePoolId')} (metadata-only; disks live in {workdir / 'host/vms'})")
+    if vm:
+        info(f"VM:            {vm['id']} — {vm['name']} — desired={vm['state']} observed={vm['observedState']}")
+        info(f"VM status UI:  {core_url}/#/skywriter/virtual-machines")
+    info('Stop services: ' + f'{sys.argv[0]} --work-dir {workdir} --stop (stop VMs in the UI first if they are still running)')
+
+
+def stop_services(workdir: Path) -> None:
+    heading('Stopping Skywriter demo services')
+    for name in ('web', 'control', 'host-agent'):
+        pid_file = workdir / f'{name}.pid'
+        pid = read_pid(pid_file)
+        if pid > 0 and pid_alive(pid):
+            try:
+                os.killpg(os.getpgid(pid), signal.SIGTERM)
+            except Exception:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except OSError:
+                    pass
+            deadline = time.time() + 5
+            while time.time() < deadline and pid_alive(pid):
+                time.sleep(0.1)
+            if pid_alive(pid):
+                try:
+                    os.killpg(os.getpgid(pid), signal.SIGKILL)
+                except Exception:
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+            step_ok(f'stopped {name} (pid {pid})')
+        else:
+            info(f'{name} not running')
+        pid_file.unlink(missing_ok=True)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    epilog = '''Examples:
+  bin/skywriter-kvm-demo
+  bin/skywriter-kvm-demo --check-only
+  bin/skywriter-kvm-demo --yes --no-vm
+  bin/skywriter-kvm-demo --mode remote --remote-url=https://tickets.example \\
+    --api-token-file=~/.config/tt-token --tenant=demo \\
+    --control-public-url=https://kvm01.example:8443 \\
+    --core-ca-cert-path=/etc/tt/skywriter-ca.crt
+
+Remote mode API token setup (Tiny Tickets core):
+  1. Sign in as a master/platform administrator (or an account with the permissions below).
+  2. Open Administration -> Users & roles -> edit your account -> API tokens.
+  3. Create a token named e.g. "skywriter-kvm-demo" with type "full" (inherits account roles).
+  4. Save the one-time tt_... token to a chmod 600 file and pass --api-token-file=FILE
+     (or set TINY_TICKETS_API_TOKEN); never paste it into shell history or commit it.
+  5. Required permissions: app:skywriter:view, app:skywriter:settings.manage,
+     app:skywriter:site.manage, app:skywriter:host.manage, app:skywriter:storage.manage,
+     app:skywriter:network.manage, app:skywriter:operation.manage, app:skywriter:vm.manage
+     (or master *).
+  6. The core must be able to reach --control-public-url over HTTPS and read the CA file
+     at --core-ca-cert-path when the control service uses a self-signed/private CA cert.
+'''
+    parser = argparse.ArgumentParser(
+        description='Set up a small Skywriter KVM demo on this host (local core + reference services) or configure an existing remote Tiny Tickets core via its HTTP API.',
+        epilog=epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument('--mode', choices=['local', 'remote'], default='local', help='local (default): install/start Tiny Tickets demo on this host; remote: configure an existing core via API.')
+    parser.add_argument('--work-dir', type=Path, default=DEFAULT_WORK_DIR, help='State/assets/certs/log directory (default: %(default)s).')
+    parser.add_argument('--yes', '-y', action='store_true', help='Non-interactive: auto-confirm check/continue prompts.')
+    parser.add_argument('--check-only', action='store_true', help='Run preflight checks and exit without starting or changing anything.')
+    parser.add_argument('--stop', action='store_true', help='Stop detached local/remote reference services recorded in --work-dir.')
+    parser.add_argument('--no-vm', action='store_true', help='Do not create/start the tiny BusyBox demo VM.')
+    parser.add_argument('--vm-name', default='busybox-tiny-demo')
+    parser.add_argument('--web-port', type=int, default=8080)
+    parser.add_argument('--control-port', type=int, default=8443)
+    parser.add_argument('--agent-port', type=int, default=9100)
+    parser.add_argument('--control-bind', default='', help='Control listen address (default: 127.0.0.1 in local mode, 0.0.0.0 in remote mode).')
+    parser.add_argument('--memory-mib', type=int, default=96, help='Lab QEMU memory override in MiB (default 96; core UI still records GiB).')
+    parser.add_argument('--kernel', default='', help='Optional readable Linux kernel bzImage for direct boot (auto-detects or downloads if omitted).')
+    parser.add_argument('--initrd', default='', help='Optional initrd/initramfs.gz for direct boot (auto-builds busybox initramfs if omitted).')
+    parser.add_argument('--cmdline', default=TINY_BOOT_CMDLINE, help='Kernel command line for the direct-boot lab VM.')
+    parser.add_argument('--control-cert', default='', help='Existing TLS certificate file for the control service (use with --control-key; skips self-signed generation).')
+    parser.add_argument('--control-key', default='', help='Existing TLS private key file for the control service.')
+    parser.add_argument('--control-ca-cert', default='', help='CA/intermediate certificate used to verify --control-cert (for private PKI).')
+    parser.add_argument('--regenerate-certs', action='store_true', help='Regenerate the self-signed control certificate (stop services first).')
+    parser.add_argument('--admin-email', default='admin@skywriter.demo', help='Local mode admin email.')
+    parser.add_argument('--remote-url', default='', help='Remote Tiny Tickets core base URL (e.g. https://tickets.example).')
+    parser.add_argument('--api-token-file', default='', help='File containing a full Tiny Tickets API token (tt_...); env TINY_TICKETS_API_TOKEN also supported.')
+    parser.add_argument('--tenant', default='', help='Optional tenant slug for remote API calls (uses /t/<slug> prefix).')
+    parser.add_argument('--core-ca-file', default='', help='CA bundle for the script to verify the remote core HTTPS certificate.')
+    parser.add_argument('--core-ca-cert-path', default='', help='Path on the CORE server where its runtime reads the Skywriter control CA cert (required for remote self-signed/private TLS).')
+    parser.add_argument('--control-public-url', default='', help='Remote mode: HTTPS URL the core server uses to reach this KVM host control service (e.g. https://kvm01.example:8443).')
+    parser.add_argument('--cert-host', action='append', default=[], help='Additional DNS/IP SAN for generated control TLS certificate (repeatable).')
+    parser.add_argument('--allow-private-hosts', action='store_true', help='Force allowPrivateHosts on the core (auto-detected for private/loopback control addresses).')
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    args.work_dir = args.work_dir.expanduser()
+    if args.stop:
+        stop_services(args.work_dir)
+        return 0
+    local_mode = args.mode == 'local'
+    if args.mode == 'remote':
+        if not args.control_public_url:
+            args.control_public_url = f'https://{socket.gethostname()}:{args.control_port}'
+    try:
+        if args.mode == 'remote':
+            validate_control_public_url(args.control_public_url)
+            if url_host(args.control_public_url) in ('127.0.0.1', 'localhost'):
+                step_warn('Remote mode control public URL is loopback; a remote core cannot reach it. Pass --control-public-url=https://<kvm-host>:<port>.')
+            if control_bind_for(args, local_mode=False) in ('0.0.0.0', '::'):
+                step_warn('Remote mode binds the reference control service on all interfaces without authentication; use a private network/VPN/firewall and never expose it to the public internet.')
+        checks = Checks()
+        precheck_host(checks, args, local_mode=local_mode, allow_changes=not args.check_only)
+        remote_token = ''
+        if args.mode == 'remote':
+            if not args.api_token_file and not os.environ.get('TINY_TICKETS_API_TOKEN'):
+                print_api_token_guidance()
+            remote_token = precheck_remote(checks, args)
+        if checks.failed:
+            print('\nPreflight failed. Fix the items marked [FAIL] above and re-run (use --check-only to re-run preflight checks).')
+            return 1
+        if args.check_only:
+            step_ok('check-only complete; preflight checks passed, no changes made.')
+            return 0
+        if not confirm('Preflight checks passed. Continue with Skywriter KVM demo setup?', args.yes):
+            info('Stopped by user.')
+            return 0
+        args.work_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(args.work_dir, 0o755)
+        if local_mode:
+            data_dir, admin_email, password_file = ensure_local_install(args.work_dir, args)
+        else:
+            data_dir, admin_email, password_file = '', '', ''
+        control_hosts = list(args.cert_host)
+        if args.mode == 'remote':
+            control_hosts.append(url_host(args.control_public_url))
+        assets = ensure_boot_assets(args.work_dir, args)
+        certs = ensure_certs(args.work_dir, control_hosts, args)
+        control_url, verify_ca_local = start_reference_services(args.work_dir, args, certs, assets, local_mode=local_mode)
+        if local_mode:
+            core_url, _ = ensure_local_web(args.work_dir, args, data_dir)
+            token = ensure_local_token(args.work_dir, data_dir, core_url)
+            core_ca_cert_path = verify_ca_local
+        else:
+            core_url = args.remote_url.rstrip('/')
+            token = remote_token
+            core_ca_cert_path = args.core_ca_cert_path
+            if not core_ca_cert_path and not args.yes and sys.stdin.isatty():
+                if certs.get('verify_ca'):
+                    info(f"Control CA bundle is at {certs['verify_ca']}. Copy it to the core server so its runtime can verify control TLS (chmod 644).")
+                else:
+                    info('If the core uses a private CA for the control certificate, copy that CA bundle to the core server.')
+                core_ca_cert_path = input('  CA certificate path as seen by the CORE server (blank if using a publicly trusted cert): ').strip()
+            if not core_ca_cert_path and certs.get('verify_ca'):
+                step_warn('No --core-ca-cert-path set; for a self-signed/private control certificate provider health will fail until the CA is installed on the core server.')
+        api = Api(core_url, token, tenant=args.tenant, ca_file=args.core_ca_file)
+        config = setup_skywriter_via_api(api, args, control_url, core_ca_cert_path)
+        resources = ensure_skywriter_resources(api, args)
+        resources['agent_port'] = args.agent_port
+        vm = ensure_demo_vm(api, args, resources)
+        print_final_summary(mode=args.mode, core_url=core_url, workdir=args.work_dir, admin_email=admin_email, password_file=password_file or None, resources=resources, vm=vm, control_url=control_url, agent_port=args.agent_port, certs=certs)
+        return 0
+    except DemoError as exc:
+        step_fail(str(exc))
+        return 1
+    except KeyboardInterrupt:
+        print('\nAborted.')
+        return 130
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

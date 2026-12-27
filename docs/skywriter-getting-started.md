@@ -7,6 +7,67 @@ This guide covers the two working ways to try Skywriter today:
 
 > Stage 1 (#91–#99) delivered the core Skywriter app and provider contracts with a local mock provider. Stage 1.5 (#113–#117) adds the minimal reference control/host-agent services and wiring for one real single-site KVM host. Stage 2 (#100–#112) and the full production external Skywriter services remain separate/planned.
 
+## Fast path — one-command KVM demo helper (`bin/skywriter-kvm-demo`)
+
+`bin/skywriter-kvm-demo` is a dependency-free Python 3 helper that automates the same-host KVM demo (local Tiny Tickets **and** reference control/host-agent on this KVM host) and an optional remote-core mode where the reference services run here and an existing Tiny Tickets core is configured over its HTTP API.
+
+It runs preflight checks first (`virsh`, `qemu-img`, `qemu-system-x86_64`, `python3`, `openssl`, `/dev/kvm` read/write, `qemu:///system`, libvirt `default` network, ports, disk/memory, PHP 8.1+ in local mode, boot assets), prints `[ OK ]`/`[WARN]`/`[FAIL]` with hints, and prompts before making changes. Re-running reuses the existing installation, services, certificates, fleet records and VM.
+
+```sh
+# Preflight only — no files or services changed:
+bin/skywriter-kvm-demo --check-only
+
+# Interactive same-host setup (check-and-continue prompts):
+bin/skywriter-kvm-demo
+
+# Non-interactive demo/CI run:
+bin/skywriter-kvm-demo --yes
+```
+
+Local mode defaults:
+
+- Work directory `~/.local/share/skywriter-kvm-demo` (or `$XDG_DATA_HOME/skywriter-kvm-demo`): Tiny Tickets data under `data/`, generated CA/cert/key under `certs/`, assets/logs/state and local `api-token`/`admin-password.txt` (both mode `0600`) there. Keep it out of version control.
+- Ports: web `127.0.0.1:8080`, control TLS `https://127.0.0.1:8443`, host agent `http://127.0.0.1:9100` (override with `--web-port`/`--control-port`/`--agent-port`).
+- Installs tenant `Skywriter Lab` with admin `admin@skywriter.demo`, enables Skywriter, saves provider settings and CA path, creates site/cluster/host/storage/network metadata and a tiny BusyBox direct-kernel VM (`busybox-tiny-demo`, `--memory-mib=96`) and starts it through the real provider path.
+- Auto-detects a readable kernel or offers `apt-get download` of `linux-image-$(uname -r)`, builds a BusyBox initramfs (needs `busybox`, `cpio`, `gzip`), or accepts `--kernel=FILE --initrd=FILE [--cmdline=...]`.
+- `--no-vm` skips VM creation/start; `--stop` stops the detached web/control/host-agent services recorded in `--work-dir` (stop running VMs in the UI/`virsh` first). `--regenerate-certs` requires the control service to be stopped.
+- `--control-cert`/`--control-key`/`--control-ca-cert` use an existing TLS certificate instead of the self-signed development certificate.
+
+### Remote mode — KVM host calling an existing core over its API
+
+Remote mode starts only the reference host-agent/control services on this KVM host and configures an existing Tiny Tickets core through its HTTPS/HTTP API. PHP is not required on the KVM host for this mode.
+
+**Create the API token in Tiny Tickets:**
+
+1. Sign in to the existing core as a master/platform administrator, or an account with the Skywriter permissions below.
+2. Open **Administration → Users & roles → edit your account → API tokens → Create API token** (API equivalent: `POST /api/users/{userId}/tokens` with `{"name": "skywriter-kvm-demo", "type": "full"}`).
+3. Choose token type **`full`** so it inherits the account roles (other token types are integration-scoped, e.g. mail/SCIM/CI).
+4. Copy the one-time `tt_...` token immediately into a `chmod 600` file. Pass it with `--api-token-file=FILE`, set `TINY_TICKETS_API_TOKEN`, or enter it at the hidden interactive prompt. Never commit it or put it in shell history.
+5. Required permissions: `app:skywriter:view`, `app:skywriter:settings.manage`, `app:skywriter:site.manage`, `app:skywriter:host.manage`, `app:skywriter:storage.manage`, `app:skywriter:network.manage`, `app:skywriter:operation.manage`, `app:skywriter:vm.manage` (or master `*`).
+6. For a multi-tenant master, pass `--tenant=SLUG` so requests target `/t/<slug>/...`.
+
+```sh
+# Preflight the KVM host plus remote URL/token/permissions:
+bin/skywriter-kvm-demo --check-only --mode remote \
+  --remote-url=https://tickets.example \
+  --api-token-file="$HOME/.config/tt-token" --tenant=demo
+
+# Run remote setup:
+bin/skywriter-kvm-demo --mode remote \
+  --remote-url=https://tickets.example \
+  --api-token-file="$HOME/.config/tt-token" --tenant=demo \
+  --control-public-url=https://kvm01.example:8443 \
+  --core-ca-cert-path=/etc/tiny-tickets/skywriter-ca.crt \
+  --cert-host=kvm01.example
+```
+
+Remote-mode notes:
+
+- `--control-public-url` is the HTTPS URL the **core server** uses to reach this KVM host's control service (it becomes the provider `baseUrl` and certificate SAN; add extra SANs with repeatable `--cert-host`). `--core-ca-cert-path` is the CA certificate path **as seen by the core runtime**; copy the generated `workdir/certs/ca.crt` there (or pass the path interactively after the first run generates it, or use `--control-cert`/`--control-key`/`--control-ca-cert` with an existing certificate). If the core uses a publicly trusted certificate, omit `--core-ca-cert-path`.
+- Pass `--core-ca-file=FILE` when the script itself must verify a private CA on the core URL, and `--allow-private-hosts` to force `allowPrivateHosts=true` if private/loopback auto-detection cannot resolve the control hostname; for public endpoints leave it off.
+- Remote mode binds control on `0.0.0.0` by default because the core must reach it. The reference control service has no authentication: use a private network/VPN/firewall and restrict with `--control-bind=PRIVATE_IP`; never publish it to the public internet.
+- The helper never prints the API token, stores only the local demo token in `workdir/api-token` mode `0600`, and validates `/api/auth/context` permissions before changing the core.
+
 ## Path A — local mock demo (fastest, no infrastructure)
 
 Requirements: PHP 8.1+ (`json`, `session`, `openssl`, `mbstring`) and a writable data directory.
