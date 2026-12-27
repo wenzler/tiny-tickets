@@ -2399,6 +2399,188 @@
       "defaultMaxConcurrentMigrations": 2,
       "maxPlacementTags": 10,
       "defaultMigrationMode": "live"
+    },
+    "healingScopes": [
+      {
+        "id": "platform",
+        "label": "Platform"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "cluster",
+        "label": "Cluster"
+      },
+      {
+        "id": "host",
+        "label": "Host"
+      },
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      },
+      {
+        "id": "project",
+        "label": "Project"
+      }
+    ],
+    "healingResourceTypes": [
+      {
+        "id": "virtual_machine",
+        "label": "Virtual machine"
+      },
+      {
+        "id": "host",
+        "label": "KVM host"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "storage_cluster",
+        "label": "Storage cluster"
+      },
+      {
+        "id": "storage_pool",
+        "label": "Storage pool"
+      },
+      {
+        "id": "network",
+        "label": "Network"
+      },
+      {
+        "id": "subnet",
+        "label": "Subnet"
+      },
+      {
+        "id": "site_cell",
+        "label": "Site cell"
+      }
+    ],
+    "healingTriggers": [
+      {
+        "id": "vm_crashed",
+        "label": "VM crashed or stopped unexpectedly"
+      },
+      {
+        "id": "vm_missing",
+        "label": "VM missing"
+      },
+      {
+        "id": "vm_drift",
+        "label": "VM generation drift"
+      },
+      {
+        "id": "host_offline",
+        "label": "Host offline"
+      },
+      {
+        "id": "host_not_ready",
+        "label": "Host not ready"
+      },
+      {
+        "id": "resource_unhealthy",
+        "label": "Resource unhealthy"
+      },
+      {
+        "id": "generation_drift",
+        "label": "Generation drift"
+      },
+      {
+        "id": "heartbeat_stale",
+        "label": "Site-cell heartbeat stale"
+      }
+    ],
+    "healingActions": [
+      {
+        "id": "observe",
+        "label": "Observe only"
+      },
+      {
+        "id": "notify",
+        "label": "Notify"
+      },
+      {
+        "id": "auto_restart",
+        "label": "Auto-restart VM"
+      },
+      {
+        "id": "evacuate",
+        "label": "Evacuate"
+      },
+      {
+        "id": "recreate",
+        "label": "Recreate VM"
+      },
+      {
+        "id": "request_approval",
+        "label": "Request approval"
+      }
+    ],
+    "healingActionStatuses": [
+      {
+        "id": "observed",
+        "label": "Observed"
+      },
+      {
+        "id": "shadowed",
+        "label": "Shadowed"
+      },
+      {
+        "id": "suppressed",
+        "label": "Suppressed"
+      },
+      {
+        "id": "proposed",
+        "label": "Proposed"
+      },
+      {
+        "id": "awaiting_approval",
+        "label": "Awaiting approval"
+      },
+      {
+        "id": "executed",
+        "label": "Executed"
+      },
+      {
+        "id": "escalated",
+        "label": "Escalated"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      }
+    ],
+    "healingEscalationTargets": [
+      {
+        "id": "role",
+        "label": "Role"
+      },
+      {
+        "id": "group",
+        "label": "Support group"
+      },
+      {
+        "id": "user",
+        "label": "User"
+      }
+    ],
+    "healing": {
+      "maxPoliciesPerTenant": 50,
+      "maxPoliciesPlatform": 50,
+      "maxActionsStored": 500,
+      "defaultCooldownSeconds": 300,
+      "defaultMaxAttempts": 3,
+      "defaultMaxActionsPerWindow": 5,
+      "defaultWindowSeconds": 3600,
+      "defaultMaxResourcesPerAction": 5,
+      "maxCooldownSeconds": 86400,
+      "maxWindowSeconds": 86400,
+      "maxActionsPerWindowLimit": 100,
+      "maxResourcesPerActionLimit": 50
     }
   }
 }

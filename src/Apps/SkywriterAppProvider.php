@@ -10,6 +10,8 @@ use TinyTickets\Data\Json\JsonSkywriterRepository;
 use TinyTickets\Domain\DomainDefinitionFactory;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\SkywriterConsoleSessionDTO;
+use TinyTickets\Dto\SkywriterHealingActionDTO;
+use TinyTickets\Dto\SkywriterHealingPolicyDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
@@ -29,6 +31,7 @@ use TinyTickets\Services\AppTransferSection;
 use TinyTickets\Services\HttpSkywriterProvider;
 use TinyTickets\Services\LocalSkywriterProvider;
 use TinyTickets\Services\SkywriterControlPlaneService;
+use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterSiteCellService;
@@ -71,6 +74,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_secret_refs.json',
             'skywriter_usage_records.json',
             'skywriter_usage_rollups.json',
+            'skywriter_healing_policies.json',
+            'skywriter_healing_actions.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -121,6 +126,17 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'host.resumed' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'drainState', 'maintenanceReason']],
             'host.replaced' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'replacementHostId', 'fenced', 'fencingEpoch', 'fencingReason']],
             'cluster.rebalanced' => ['skywriter_cluster', 'clusterId', 'clusterName', ['siteId', 'reason', 'mode']],
+            'healing.policy_created' => ['skywriter_healing_policy', 'policyId', 'policyName', ['scope', 'scopeId', 'mode', 'enabled', 'triggerCount', 'targetResourceTypes', 'platformScoped']],
+            'healing.policy_updated' => ['skywriter_healing_policy', 'policyId', 'policyName', ['scope', 'scopeId', 'mode', 'enabled', 'paused', 'triggerCount', 'targetResourceTypes', 'platformScoped']],
+            'healing.policy_paused' => ['skywriter_healing_policy', 'policyId', 'policyName', ['scope', 'mode', 'paused', 'reason']],
+            'healing.policy_resumed' => ['skywriter_healing_policy', 'policyId', 'policyName', ['scope', 'mode', 'paused']],
+            'healing.policy_deleted' => ['skywriter_healing_policy', 'policyId', 'policyName', ['scope', 'scopeId', 'mode', 'enabled']],
+            'healing.kill_switch_changed' => ['skywriter_healing_policy', 'policyId', 'policyName', ['enabled', 'reason', 'updatedBy', 'updatedAt']],
+            'healing.evaluated' => ['skywriter_healing_action', 'evaluationId', 'evaluationId', ['automatic', 'candidateCount', 'actionCount', 'summary', 'killSwitch', 'siteId']],
+            'healing.action_proposed' => ['skywriter_healing_action', 'actionId', 'resourceName', ['policyId', 'policyName', 'resourceType', 'resourceId', 'siteId', 'trigger', 'action', 'status', 'reason', 'planId', 'operationId', 'approvalId', 'incidentId', 'evaluationId']],
+            'healing.action_executed' => ['skywriter_healing_action', 'actionId', 'resourceName', ['policyId', 'policyName', 'resourceType', 'resourceId', 'siteId', 'trigger', 'action', 'status', 'reason', 'planId', 'operationId', 'approvalId', 'incidentId', 'evaluationId']],
+            'healing.suppressed' => ['skywriter_healing_action', 'actionId', 'resourceName', ['policyId', 'policyName', 'resourceType', 'resourceId', 'siteId', 'trigger', 'action', 'status', 'reason', 'evaluationId']],
+            'healing.escalated' => ['skywriter_healing_action', 'actionId', 'resourceName', ['policyId', 'policyName', 'resourceType', 'resourceId', 'siteId', 'trigger', 'action', 'status', 'reason', 'incidentId', 'evaluationId']],
             'virtual_machine.migration_started' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState']],
             'virtual_machine.migrated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
             'virtual_machine.evacuated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
@@ -231,7 +247,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -352,6 +368,21 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->readOnly
         );
         $app->skywriterService->setControlPlaneService($app->skywriterControlPlaneService);
+        $app->skywriterHealingService = new SkywriterHealingService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->readOnly,
+            $app->userNotificationService ?? null,
+            static function (AuthContextDTO $ctx, array $input) use ($app): array {
+                return $app->ticketService->create($ctx, $input);
+            },
+            static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null
+        );
+        $app->skywriterService->setHealingService($app->skywriterHealingService);
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
         }
@@ -564,6 +595,28 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->appSettings->import($ctx->realTenant(), 'skywriter_settings', $row);
+                },
+            ),
+            'skywriterHealingPolicies' => new AppTransferSection(
+                name: 'skywriterHealingPolicies',
+                phase: 'transactions',
+                fullOnly: true,
+                idPrefix: 'swhp',
+                setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(
+                    static fn (SkywriterHealingPolicyDTO $policy): array => $policy->toArray(),
+                    $app->skywriterRepo->healingPoliciesForTenant($tenantId)
+                ),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    if (($raw['scope'] ?? '') === 'project') {
+                        $raw['scopeId'] = $raw['scopeId'] !== '' ? ($ctx->maps['project'][$raw['scopeId']] ?? '') : '';
+                    }
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $ctx->app->skywriterRepo->saveHealingPolicy(SkywriterHealingPolicyDTO::fromArray($row));
                 },
             ),
             'skywriterOperations' => new AppTransferSection(

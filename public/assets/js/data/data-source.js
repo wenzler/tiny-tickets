@@ -984,6 +984,18 @@ export class HttpDataSource {
   async resumeSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/resume`, payload)).data; }
   async replaceSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/replace`, payload)).data; }
   async rebalanceSkywriterCluster(id, payload = {}) { return (await this.http.post(`/skywriter/clusters/${encodeURIComponent(id)}/rebalance`, payload)).data; }
+  async listSkywriterHealingPolicies(params = {}) { return (await this.http.get('/skywriter/healing-policies', params)).data; }
+  async getSkywriterHealingPolicy(id) { return (await this.http.get(`/skywriter/healing-policies/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterHealingPolicy(payload) { return (await this.http.post('/skywriter/healing-policies', payload)).data; }
+  async updateSkywriterHealingPolicy(id, payload) { return (await this.http.patch(`/skywriter/healing-policies/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterHealingPolicy(id) { return (await this.http.delete(`/skywriter/healing-policies/${encodeURIComponent(id)}`)).data; }
+  async pauseSkywriterHealingPolicy(id, payload = {}) { return (await this.http.post(`/skywriter/healing-policies/${encodeURIComponent(id)}/pause`, payload)).data; }
+  async resumeSkywriterHealingPolicy(id, payload = {}) { return (await this.http.post(`/skywriter/healing-policies/${encodeURIComponent(id)}/resume`, payload)).data; }
+  async evaluateSkywriterHealing(payload = {}) { return (await this.http.post('/skywriter/healing/evaluate', payload)).data; }
+  async getSkywriterHealingStatus() { return (await this.http.get('/skywriter/healing/status')).data; }
+  async setSkywriterHealingKillSwitch(payload = {}) { return (await this.http.post('/skywriter/healing/kill-switch', payload)).data; }
+  async listSkywriterHealingActions(params = {}) { return (await this.http.get('/skywriter/healing-actions', params)).data; }
+  async getSkywriterHealingAction(id) { return (await this.http.get(`/skywriter/healing-actions/${encodeURIComponent(id)}`)).data; }
   async listSkywriterHostImages(params = {}) { return (await this.http.get('/skywriter/host-images', params)).data; }
   async getSkywriterHostImage(id) { return (await this.http.get(`/skywriter/host-images/${encodeURIComponent(id)}`)).data; }
   async createSkywriterHostImage(payload) { return (await this.http.post('/skywriter/host-images', payload)).data; }

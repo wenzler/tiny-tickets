@@ -2678,6 +2678,23 @@ final class DemoSeeder
                 }
             }
 
+            // Tenant self-healing policy fixture (shadow mode by default so demo callbacks never mutate unexpectedly).
+            $hasHealingPolicy = false;
+            foreach ($repo->healingPoliciesForTenant($tenantId) as $row) {
+                if ($row->name === 'Northwind Demo VM restart policy') { $hasHealingPolicy = true; break; }
+            }
+            if (!$hasHealingPolicy && isset($this->app->skywriterHealingService)) {
+                $this->app->skywriterHealingService->createPolicy($ctx, [
+                    'name' => 'Northwind Demo VM restart policy',
+                    'description' => 'Demo shadow-mode policy for crashed VM auto-restart with cooldown and blast-radius limits.',
+                    'scope' => 'tenant', 'mode' => 'shadow', 'enabled' => true,
+                    'targetResourceTypes' => ['virtual_machine'],
+                    'rules' => [['trigger' => 'vm_crashed', 'action' => 'auto_restart']],
+                    'shadowMode' => true, 'dryRun' => false, 'maxAttempts' => 3, 'cooldownSeconds' => 300,
+                    'maxActionsPerWindow' => 5, 'windowSeconds' => 3600, 'maxResourcesPerAction' => 2,
+                ]);
+            }
+
             // Metadata-only secret references (no values; tenant/host/site scopes).
             $secretDefs = [
                 [

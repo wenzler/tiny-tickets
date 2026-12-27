@@ -11,6 +11,8 @@ use TinyTickets\Dto\SkywriterClusterDTO;
 use TinyTickets\Dto\SkywriterConsoleSessionDTO;
 use TinyTickets\Dto\SkywriterControlPlaneDTO;
 use TinyTickets\Dto\SkywriterFabricProfileDTO;
+use TinyTickets\Dto\SkywriterHealingActionDTO;
+use TinyTickets\Dto\SkywriterHealingPolicyDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
@@ -59,6 +61,8 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const VM_SPECS_FILE = 'skywriter_vm_specs.json';
     public const VM_POOLS_FILE = 'skywriter_vm_pools.json';
     public const VMS_FILE = 'skywriter_vms.json';
+    public const HEALING_POLICIES_FILE = 'skywriter_healing_policies.json';
+    public const HEALING_ACTIONS_FILE = 'skywriter_healing_actions.json';
     public const TEMPLATES_FILE = 'skywriter_templates.json';
     public const ISOS_FILE = 'skywriter_isos.json';
     public const CONSOLE_SESSIONS_FILE = 'skywriter_console_sessions.json';
@@ -301,6 +305,131 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteCluster(string $id): void
     {
         $this->deleteFleetRow('clusters', $id);
+    }
+
+    public function healingPoliciesForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::HEALING_POLICIES_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterHealingPolicyDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterHealingPolicyDTO $a, SkywriterHealingPolicyDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $out;
+    }
+
+    public function findHealingPolicy(string $tenantId, string $id): ?SkywriterHealingPolicyDTO
+    {
+        foreach ($this->healingPoliciesForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveHealingPolicy(SkywriterHealingPolicyDTO $policy): void
+    {
+        $this->saveTenantRow($policy->tenantId, self::HEALING_POLICIES_FILE, $policy->id, $policy->toArray());
+    }
+
+    public function deleteHealingPolicy(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::HEALING_POLICIES_FILE, trim($id));
+    }
+
+    /** @return SkywriterHealingPolicyDTO[] */
+    public function platformHealingPolicies(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('healing_policies') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterHealingPolicyDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterHealingPolicyDTO $a, SkywriterHealingPolicyDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $out;
+    }
+
+    public function findPlatformHealingPolicy(string $id): ?SkywriterHealingPolicyDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->platformHealingPolicies() as $row) {
+            if ($row->id === $id) return $row;
+        }
+        return null;
+    }
+
+    public function savePlatformHealingPolicy(SkywriterHealingPolicyDTO $policy): void
+    {
+        $row = $policy->toArray();
+        $row['tenantId'] = '';
+        $this->saveFleetRow('healing_policies', $policy->id, $row);
+    }
+
+    public function deletePlatformHealingPolicy(string $id): void
+    {
+        $this->deleteFleetRow('healing_policies', trim($id));
+    }
+
+    /** @return SkywriterHealingActionDTO[] newest first */
+    public function healingActionsForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::HEALING_ACTIONS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterHealingActionDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterHealingActionDTO $a, SkywriterHealingActionDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findHealingAction(string $tenantId, string $id): ?SkywriterHealingActionDTO
+    {
+        foreach ($this->healingActionsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveHealingAction(SkywriterHealingActionDTO $action, int $maxStored = 500): void
+    {
+        $maxStored = max(1, min(5000, $maxStored));
+        $row = $action->toArray();
+        $row['tenantId'] = $action->tenantId;
+        $this->store->mutateTenant($action->tenantId, self::HEALING_ACTIONS_FILE, static function (array &$doc) use ($action, $row, $maxStored): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $replaced = false;
+            foreach ($items as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $action->id) {
+                    $items[$index] = $row;
+                    $replaced = true;
+                    break;
+                }
+            }
+            if (!$replaced) $items[] = $row;
+            usort($items, static fn (array $a, array $b): int => strcmp((string) ($b['createdAt'] ?? ''), (string) ($a['createdAt'] ?? '')) ?: strcmp((string) ($b['id'] ?? ''), (string) ($a['id'] ?? '')));
+            if (count($items) > $maxStored) $items = array_slice($items, 0, $maxStored);
+            $doc['items'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    public function deleteHealingAction(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::HEALING_ACTIONS_FILE, trim($id));
+    }
+
+    /** @return array<string, mixed> */
+    public function healingKillSwitch(): array
+    {
+        $doc = $this->platformControl->readControl(self::FLEET_FILE, self::DEFAULT_DOC);
+        $row = $doc['healing_kill_switch'] ?? [];
+        return is_array($row) ? $row : [];
+    }
+
+    /** @param array<string, mixed> $state */
+    public function saveHealingKillSwitch(array $state): void
+    {
+        $this->platformControl->mutateControl(self::FLEET_FILE, static function (array &$doc) use ($state): void {
+            $doc['version'] = max(1, (int) ($doc['version'] ?? 1));
+            $doc['healing_kill_switch'] = $state;
+        }, self::DEFAULT_DOC);
     }
 
     public function hosts(): array

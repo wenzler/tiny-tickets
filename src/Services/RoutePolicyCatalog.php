@@ -358,7 +358,11 @@ final class RoutePolicyCatalog
                 $candidates = ['drawer'];
             }
         } elseif (str_starts_with($path, '/api/skywriter')) {
-            if (str_starts_with($path, '/api/skywriter/control-plane')) {
+            if (str_starts_with($path, '/api/skywriter/healing-actions')) {
+                $candidates = ['skywriter_healing_action'];
+            } elseif (str_starts_with($path, '/api/skywriter/healing') || str_starts_with($path, '/api/skywriter/healing-policies')) {
+                $candidates = ['skywriter_healing_policy'];
+            } elseif (str_starts_with($path, '/api/skywriter/control-plane')) {
                 $candidates = ['skywriter_control_plane'];
             } elseif (str_starts_with($path, '/api/skywriter/site-cells')) {
                 $candidates = ['skywriter_site_cell'];
@@ -865,6 +869,18 @@ final class RoutePolicyCatalog
             'DELETE /api/skywriter/secret-refs/{id}' => ['deactivate'],
             'GET /api/skywriter/usage' => ['read'],
             'GET /api/skywriter/usage/{id}' => ['read'],
+            'GET /api/skywriter/healing/status' => ['read'],
+            'POST /api/skywriter/healing/kill-switch' => ['kill_switch'],
+            'POST /api/skywriter/healing/evaluate' => ['evaluate'],
+            'GET /api/skywriter/healing-policies' => ['read'],
+            'POST /api/skywriter/healing-policies' => ['create'],
+            'GET /api/skywriter/healing-policies/{id}' => ['read'],
+            'PATCH /api/skywriter/healing-policies/{id}' => ['update'],
+            'DELETE /api/skywriter/healing-policies/{id}' => ['delete'],
+            'POST /api/skywriter/healing-policies/{id}/pause' => ['pause'],
+            'POST /api/skywriter/healing-policies/{id}/resume' => ['resume'],
+            'GET /api/skywriter/healing-actions' => ['read'],
+            'GET /api/skywriter/healing-actions/{id}' => ['read'],
             'GET /api/skywriter/observations' => ['read'],
             'GET /api/skywriter/observations/{id}' => ['read'],
             'GET /api/skywriter/audit-log' => ['read'],

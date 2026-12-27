@@ -74,6 +74,7 @@ final class SkywriterService
     private ?SkywriterPlanService $plans = null;
     private ?SkywriterSiteCellService $siteCells = null;
     private ?SkywriterControlPlaneService $controlPlaneService = null;
+    private ?SkywriterHealingService $healing = null;
 
     public function setPlanService(SkywriterPlanService $plans): void
     {
@@ -93,6 +94,11 @@ final class SkywriterService
     public function setControlPlaneService(SkywriterControlPlaneService $controlPlaneService): void
     {
         $this->controlPlaneService = $controlPlaneService;
+    }
+
+    public function setHealingService(SkywriterHealingService $healing): void
+    {
+        $this->healing = $healing;
     }
 
     public function providerClient(AuthContextDTO $ctx): SkywriterProviderInterface
@@ -400,6 +406,13 @@ final class SkywriterService
             'maintenanceWindowModes' => $this->config()['maintenanceWindowModes'] ?? [],
             'upgradeStrategies' => $this->config()['upgradeStrategies'] ?? [],
             'selfHealingModes' => $this->config()['selfHealingModes'] ?? [],
+            'healingScopes' => $this->config()['healingScopes'] ?? [],
+            'healingResourceTypes' => $this->config()['healingResourceTypes'] ?? [],
+            'healingTriggers' => $this->config()['healingTriggers'] ?? [],
+            'healingActions' => $this->config()['healingActions'] ?? [],
+            'healingActionStatuses' => $this->config()['healingActionStatuses'] ?? [],
+            'healingEscalationTargets' => $this->config()['healingEscalationTargets'] ?? [],
+            'healing' => $this->config()['healing'] ?? [],
             'backupStates' => $this->config()['backupStates'] ?? [],
             'replicationStates' => $this->config()['replicationStates'] ?? [],
             'recoveryStates' => $this->config()['recoveryStates'] ?? [],
@@ -798,7 +811,7 @@ final class SkywriterService
         $site->status = 'provisioning';
         $site->providerStatus = 'pending';
         $site->lastError = null;
-        $site->updatedBy = $ctx->actorId();
+        $site->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $site->updatedAt = Dates::now();
         $this->repo->saveSite($site);
         $this->publish($ctx, 'site.updated', [
@@ -1049,7 +1062,7 @@ final class SkywriterService
             throw HttpException::validation($errors);
         }
         $cluster->desiredGeneration++;
-        $cluster->updatedBy = $ctx->actorId();
+        $cluster->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $cluster->updatedAt = Dates::now();
         $this->repo->saveCluster($cluster);
         $this->publish($ctx, 'cluster.updated', [
@@ -1381,7 +1394,7 @@ final class SkywriterService
         $host->desiredGeneration++;
         $host->providerStatus = 'pending';
         $host->lastError = null;
-        $host->updatedBy = $ctx->actorId();
+        $host->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $host->updatedAt = Dates::now();
         $this->repo->saveHost($host);
         $this->publish($ctx, 'host.updated', $this->hostEventPayload($host), 'host-updated-' . $host->id . '-g' . $host->desiredGeneration);
@@ -1409,7 +1422,7 @@ final class SkywriterService
         foreach ($this->repo->hostConfigs() as $config) {
             if ($config->hostId === $host->id) {
                 $config->hostId = null;
-                $config->updatedBy = $ctx->actorId();
+                $config->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
                 $config->updatedAt = Dates::now();
                 $this->repo->saveHostConfig($config);
             }
@@ -1536,7 +1549,7 @@ final class SkywriterService
         $site->fenced = true;
         $site->fencingEpoch = max(1, $site->fencingEpoch + 1);
         $site->fencingReason = $reason;
-        $site->updatedBy = $ctx->actorId();
+        $site->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $site->updatedAt = $now;
         $this->repo->saveSite($site);
         $this->publish($ctx, 'site.fenced', $this->siteEventPayload($site) + ['fenced' => true, 'fencingEpoch' => $site->fencingEpoch, 'fencingReason' => $reason], 'site-fenced-' . $site->id . '-' . $site->fencingEpoch);
@@ -1563,7 +1576,7 @@ final class SkywriterService
         $site->fenced = false;
         $site->fencingEpoch = max(1, $site->fencingEpoch + 1);
         $site->fencingReason = null;
-        $site->updatedBy = $ctx->actorId();
+        $site->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $site->updatedAt = $now;
         $this->repo->saveSite($site);
         $this->publish($ctx, 'site.unfenced', $this->siteEventPayload($site) + ['fenced' => false, 'fencingEpoch' => $site->fencingEpoch, 'previousFencingEpoch' => $previousEpoch], 'site-unfenced-' . $site->id . '-' . $site->fencingEpoch);
@@ -1595,7 +1608,7 @@ final class SkywriterService
         $host->fencingEpoch = max(1, $host->fencingEpoch + 1);
         $host->hostEpoch = max(1, $host->hostEpoch + 1);
         $host->fencingReason = $reason;
-        $host->updatedBy = $ctx->actorId();
+        $host->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $host->updatedAt = $now;
         $this->repo->saveHost($host);
         $this->publish($ctx, 'host.fenced', $this->hostEventPayload($host) + ['fenced' => true, 'fencingEpoch' => $host->fencingEpoch, 'fencingReason' => $reason], 'host-fenced-' . $host->id . '-' . $host->fencingEpoch);
@@ -1627,7 +1640,7 @@ final class SkywriterService
         $host->fencingEpoch = max(1, $host->fencingEpoch + 1);
         $host->hostEpoch = max(1, $host->hostEpoch + 1);
         $host->fencingReason = null;
-        $host->updatedBy = $ctx->actorId();
+        $host->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $host->updatedAt = $now;
         $this->repo->saveHost($host);
         $this->publish($ctx, 'host.unfenced', $this->hostEventPayload($host) + ['fenced' => false, 'fencingEpoch' => $host->fencingEpoch, 'previousFencingEpoch' => $previousEpoch], 'host-unfenced-' . $host->id . '-' . $host->fencingEpoch);
@@ -1902,12 +1915,12 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
-    private function startHostMaintenanceAction(AuthContextDTO $ctx, string $id, string $action, array $input): array
+    private function startHostMaintenanceAction(AuthContextDTO $ctx, string $id, string $action, array $input, bool $internal = false): array
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
         $this->assertControlPlaneAvailable($ctx);
-        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        if (!$internal) $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
         $host = $this->findHostOrFail($id);
         if ($host->fenced) {
             throw HttpException::conflict('The Skywriter host is fenced; maintenance actions are blocked until it is unfenced.', 'host_fenced', ['hostId' => $host->id, 'fencingEpoch' => $host->fencingEpoch]);
@@ -2040,7 +2053,7 @@ final class SkywriterService
             'input' => ['hostId' => $host->id, 'reason' => $reason, 'drainPolicy' => $policy, 'drainTimeoutSeconds' => $timeout, 'targetHostId' => trim((string) ($input['targetHostId'] ?? ''))],
             'rollbackOnFailure' => false,
             'steps' => $steps,
-        ]);
+        ], $internal);
         $fresh = $this->repo->findHost($host->id) ?? $host;
         return $this->hostView($ctx, $fresh) + ['plan' => $plan];
     }
@@ -2206,11 +2219,17 @@ final class SkywriterService
     /** @return array<string, mixed> */
     private function migrateVmInternal(AuthContextDTO $ctx, string $id, array $input, string $opType, bool $evacuate): array
     {
+        return $this->migrateVmInternalWithAccess($ctx, $id, $input, $opType, $evacuate, false);
+    }
+
+    /** @return array<string, mixed> */
+    private function migrateVmInternalWithAccess(AuthContextDTO $ctx, string $id, array $input, string $opType, bool $evacuate, bool $skipPermission): array
+    {
         $this->requireEnabled($ctx);
         $this->assertWritable();
         $this->assertControlPlaneAvailable($ctx);
         $vm = $this->findVmOrFail($ctx, $id);
-        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', $evacuate ? 'evacuate' : 'migrate', $vm->id);
+        if (!$skipPermission) $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', $evacuate ? 'evacuate' : 'migrate', $vm->id);
         if (in_array($vm->state, ['deleted', 'deleting'], true)) {
             throw HttpException::conflict('Deleted or deleting virtual machines cannot be migrated.', 'skywriter_vm_deleted');
         }
@@ -2272,7 +2291,7 @@ final class SkywriterService
         $vm->migrationStartedAt = $now;
         $vm->migrationCompletedAt = null;
         $vm->lastError = null;
-        $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = $now;
+        $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = $now;
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.migration_started', $this->vmEventPayload($vm) + [
             'sourceHostId' => $source->id, 'targetHostId' => $target->id, 'migrationMode' => $mode,
@@ -2290,6 +2309,77 @@ final class SkywriterService
         ], false);
         $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function healingRestartVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->vmAction($ctx, $id, 'restart', $input + ['internalHealing' => true], true);
+    }
+
+    /** @return array<string, mixed> */
+    public function healingRecreateVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $vm = $this->findVmOrFail($ctx, $id);
+        $action = in_array($vm->state, ['defined', 'stopped'], true) ? 'start' : 'restart';
+        return $this->vmAction($ctx, $id, $action, $input + ['internalHealing' => true], true);
+    }
+
+    /** @return array<string, mixed> */
+    public function healingEvacuateVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->migrateVmInternalWithAccess($ctx, $id, $input + ['mode' => trim((string) ($input['mode'] ?? 'cold')) ?: 'cold'], 'virtual_machine.evict', true, true);
+    }
+
+    /** @return array<string, mixed> */
+    public function healingEvacuateHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->startHostMaintenanceAction($ctx, $id, 'evacuate', array_merge(['drainPolicy' => 'migrate_cold', 'reason' => 'incident'], $input), true);
+    }
+
+    /** @return array<string, mixed> */
+    public function requestHealingApproval(AuthContextDTO $ctx, string $resourceType, string $resourceId, string $action): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertControlPlaneAvailable($ctx);
+        try {
+            if ($resourceType === 'virtual_machine') {
+                $vm = $this->findVmOrFail($ctx, $resourceId);
+                [$opType, $gateKey] = match ($action) {
+                    'evacuate' => ['virtual_machine.evict', 'evict'],
+                    'recreate' => ['virtual_machine.start', 'start'],
+                    default => ['virtual_machine.restart', 'restart'],
+                };
+                $approvalId = $this->assertVmGate($ctx, [], $gateKey, [
+                    'operationType' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine',
+                    'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration + 1,
+                    'input' => ['name' => $vm->name, 'state' => 'running', 'healingAction' => $action],
+                ], true);
+                return ['approved' => true, 'approvalId' => $approvalId, 'operationId' => '', 'status' => 'approved'];
+            }
+            if ($resourceType === 'host') {
+                $host = $this->findHostOrFail($resourceId);
+                $approvalId = $this->assertApprovalGate($ctx, 'hostGates', 'evacuate', [], [
+                    'operationType' => 'host.evict', 'siteId' => $host->siteId, 'resourceType' => 'host',
+                    'resourceId' => $host->id, 'desiredGeneration' => $host->desiredGeneration + 1,
+                    'input' => ['name' => $host->name, 'reason' => 'incident', 'healingAction' => $action],
+                ], true);
+                return ['approved' => true, 'approvalId' => $approvalId, 'operationId' => '', 'status' => 'approved'];
+            }
+        } catch (HttpException $e) {
+            if ($e->errorCode === 'approval_required') {
+                return [
+                    'approved' => false,
+                    'approvalId' => (string) ($e->details['approvalId'] ?? ''),
+                    'operationId' => (string) ($e->details['operationId'] ?? ''),
+                    'status' => 'awaiting_approval',
+                    'gate' => (string) ($e->details['gate'] ?? ''),
+                ];
+            }
+            throw $e;
+        }
+        return ['approved' => false, 'approvalId' => '', 'operationId' => '', 'status' => 'unsupported'];
     }
 
     /** @return array<string, mixed> */
@@ -2453,7 +2543,7 @@ final class SkywriterService
                     $vm->desiredGeneration = max($vm->desiredGeneration + 1, (int) $operation->desiredGeneration);
                     $vm->observedState = 'stopped';
                     $vm->lastError = null;
-                    $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = $now;
+                    $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = $now;
                     $this->repo->saveVm($vm);
                     $this->publish($ctx, 'virtual_machine.transitioned', [
                         'virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId,
@@ -2465,7 +2555,7 @@ final class SkywriterService
                 if ($hostId !== '') $this->refreshHostDrainState($ctx, $hostId);
             } elseif (in_array($status, ['failed', 'cancelled'], true)) {
                 $vm->lastError = $operation->error !== '' ? $operation->error : 'Virtual machine stop ' . $status . '.';
-                $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = $now;
+                $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = $now;
                 $this->repo->saveVm($vm);
             }
             return;
@@ -2488,7 +2578,7 @@ final class SkywriterService
             $vm->migrationMode = $mode;
             $vm->migrationSourceHostId = $sourceHostId !== '' ? $sourceHostId : null;
             $vm->migrationTargetHostId = $targetHostId !== '' ? $targetHostId : null;
-            $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = $now;
+            $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = $now;
             if ($status === 'succeeded') {
                 $oldHostId = (string) ($vm->hostId ?? '');
                 if ($targetHostId !== '') {
@@ -2547,7 +2637,7 @@ final class SkywriterService
                 $host->hostEpoch = max(1, $host->hostEpoch + 1);
                 $host->desiredGeneration = max($host->desiredGeneration + 1, (int) $operation->desiredGeneration);
                 $host->lastError = null;
-                $host->updatedBy = $ctx->actorId(); $host->updatedAt = $now;
+                $host->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $host->updatedAt = $now;
                 $this->repo->saveHost($host);
                 $this->publish($ctx, $operation->type === 'host.evict' ? 'host.evacuated' : 'host.drained', $this->hostEventPayload($host) + [
                     'drainState' => $host->drainState, 'maintenanceReason' => $host->maintenanceReason, 'maintenanceWindow' => $host->maintenanceWindow,
@@ -2560,7 +2650,7 @@ final class SkywriterService
             } elseif (in_array($status, ['failed', 'cancelled'], true)) {
                 $host->drainState = 'failed';
                 $host->lastError = $operation->error !== '' ? $operation->error : 'Host maintenance ' . $status . '.';
-                $host->updatedBy = $ctx->actorId(); $host->updatedAt = $now;
+                $host->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $host->updatedAt = $now;
                 $this->repo->saveHost($host);
             }
             return;
@@ -2579,7 +2669,7 @@ final class SkywriterService
                 $host->hostEpoch = max(1, $host->hostEpoch + 1);
                 $host->desiredGeneration = max($host->desiredGeneration + 1, (int) $operation->desiredGeneration);
                 $host->lastError = null;
-                $host->updatedBy = $ctx->actorId(); $host->updatedAt = $now;
+                $host->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $host->updatedAt = $now;
                 $this->repo->saveHost($host);
                 $this->publish($ctx, 'host.resumed', $this->hostEventPayload($host) + ['drainState' => 'none'], 'host-resumed-' . $host->id . '-' . $now);
                 $this->syncLinkedCiPlacement($ctx, $host->ciId, 'host', $host->id, [
@@ -2607,11 +2697,11 @@ final class SkywriterService
                 $old->replacedAt = $now;
                 $old->lastError = null;
                 $old->desiredGeneration = max($old->desiredGeneration + 1, (int) $operation->desiredGeneration);
-                $old->updatedBy = $ctx->actorId(); $old->updatedAt = $now;
+                $old->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $old->updatedAt = $now;
                 $this->repo->saveHost($old);
                 $replacement->replacesHostId = $old->id;
                 $replacement->hostEpoch = max(1, $replacement->hostEpoch + 1);
-                $replacement->updatedBy = $ctx->actorId(); $replacement->updatedAt = $now;
+                $replacement->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $replacement->updatedAt = $now;
                 $this->repo->saveHost($replacement);
                 $this->publish($ctx, 'host.replaced', $this->hostEventPayload($old) + [
                     'replacementHostId' => $replacement->id, 'fenced' => true, 'fencingEpoch' => $old->fencingEpoch,
@@ -2842,7 +2932,7 @@ final class SkywriterService
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
-        $image->updatedBy = $ctx->actorId();
+        $image->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $image->updatedAt = Dates::now();
         $this->repo->saveHostImage($image);
         $this->publish($ctx, 'host_image.updated', [
@@ -3022,7 +3112,7 @@ final class SkywriterService
         $config->networkProfile = $data['networkProfile'];
         $config->storageProfile = $data['storageProfile'];
         $config->description = $data['description'];
-        $config->updatedBy = $ctx->actorId();
+        $config->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $config->updatedAt = Dates::now();
         $this->repo->saveHostConfig($config);
         $this->publish($ctx, 'host_config.updated', [
@@ -3186,7 +3276,7 @@ final class SkywriterService
         if ($errors !== []) throw HttpException::validation($errors);
         $cluster->desiredGeneration++;
         $cluster->providerStatus = 'pending'; $cluster->lastError = null;
-        $cluster->updatedBy = $ctx->actorId(); $cluster->updatedAt = Dates::now();
+        $cluster->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $cluster->updatedAt = Dates::now();
         $this->repo->saveStorageCluster($cluster);
         $this->publish($ctx, 'storage_cluster.updated', [
             'storageClusterId' => $cluster->id, 'storageClusterName' => $cluster->name,
@@ -3391,7 +3481,7 @@ final class SkywriterService
         if ($errors !== []) throw HttpException::validation($errors);
         $pool->desiredGeneration++;
         $pool->providerStatus = 'pending'; $pool->lastError = null;
-        $pool->updatedBy = $ctx->actorId(); $pool->updatedAt = Dates::now();
+        $pool->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $pool->updatedAt = Dates::now();
         $this->repo->saveStoragePool($pool);
         $cluster = $this->repo->findStorageCluster($pool->storageClusterId);
         $this->publish($ctx, 'storage_pool.updated', [
@@ -3551,7 +3641,7 @@ final class SkywriterService
             if (mb_strlen($profile->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
         }
         if ($errors !== []) throw HttpException::validation($errors);
-        $profile->updatedBy = $ctx->actorId(); $profile->updatedAt = Dates::now();
+        $profile->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $profile->updatedAt = Dates::now();
         $this->repo->saveFabricProfile($profile);
         $this->publish($ctx, 'fabric_profile.updated', [
             'fabricProfileId' => $profile->id, 'fabricProfileName' => $profile->name, 'provider' => $profile->provider, 'status' => $profile->status,
@@ -3737,7 +3827,7 @@ final class SkywriterService
         if ($errors !== []) throw HttpException::validation($errors);
         $network->desiredGeneration++;
         $network->providerStatus = 'pending'; $network->lastError = null;
-        $network->updatedBy = $ctx->actorId(); $network->updatedAt = Dates::now();
+        $network->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $network->updatedAt = Dates::now();
         $this->repo->saveNetwork($network);
         $this->publish($ctx, 'network.updated', [
             'networkId' => $network->id, 'networkName' => $network->name, 'siteId' => $network->siteId,
@@ -3939,7 +4029,7 @@ final class SkywriterService
         $subnet->status = $data['status'];
         $subnet->desiredGeneration++;
         $subnet->providerStatus = 'pending'; $subnet->lastError = null;
-        $subnet->updatedBy = $ctx->actorId(); $subnet->updatedAt = Dates::now();
+        $subnet->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $subnet->updatedAt = Dates::now();
         $this->repo->saveSubnet($subnet);
         $this->publish($ctx, 'subnet.updated', [
             'subnetId' => $subnet->id, 'subnetName' => $subnet->name, 'networkId' => $subnet->networkId,
@@ -4159,7 +4249,7 @@ final class SkywriterService
         if ($sizeDelta > 0) $this->assertQuotaAllows($ctx, 'storage_gib', $sizeDelta, $volume->siteId);
         $volume->desiredGeneration++;
         $volume->providerStatus = 'pending'; $volume->lastError = null;
-        $volume->updatedBy = $ctx->actorId(); $volume->updatedAt = Dates::now();
+        $volume->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $volume->updatedAt = Dates::now();
         $this->repo->saveVolume($volume);
         $this->publish($ctx, 'volume.updated', [
             'volumeId' => $volume->id, 'volumeName' => $volume->name, 'storagePoolId' => $volume->storagePoolId,
@@ -4375,7 +4465,7 @@ final class SkywriterService
             if ($force) {
                 foreach ($clones as $clone) {
                     $clone->sourceSnapshotId = null;
-                    $clone->updatedBy = $ctx->actorId();
+                    $clone->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
                     $clone->updatedAt = Dates::now();
                     $this->repo->saveVolume($clone);
                 }
@@ -4517,7 +4607,7 @@ final class SkywriterService
         if ($errors !== []) throw HttpException::validation($errors);
         $quota->desiredGeneration++;
         $quota->providerStatus = 'pending'; $quota->lastError = null;
-        $quota->updatedBy = $ctx->actorId(); $quota->updatedAt = Dates::now();
+        $quota->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $quota->updatedAt = Dates::now();
         $this->repo->saveQuota($quota);
         $this->publish($ctx, 'quota.updated', [
             'quotaId' => $quota->id, 'quotaName' => $quota->name, 'resourceType' => $quota->resourceType,
@@ -4723,7 +4813,7 @@ final class SkywriterService
         $siteId = $network?->siteId ?? '';
         $allocation->desiredGeneration++;
         $allocation->providerStatus = 'pending'; $allocation->lastError = null;
-        $allocation->updatedBy = $ctx->actorId(); $allocation->updatedAt = Dates::now();
+        $allocation->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $allocation->updatedAt = Dates::now();
         $this->repo->saveIpAllocation($allocation);
         $operation = $this->recordOperation($ctx, [
             'type' => 'network.ip.release', 'siteId' => $siteId,
@@ -4737,7 +4827,7 @@ final class SkywriterService
             $fresh->status = 'released';
             $fresh->releasedAt = Dates::now();
             $fresh->providerStatus = 'succeeded';
-            $fresh->updatedBy = $ctx->actorId();
+            $fresh->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
             $fresh->updatedAt = Dates::now();
             $this->repo->saveIpAllocation($fresh);
             $this->publish($ctx, 'ip_allocation.released', [
@@ -4886,7 +4976,7 @@ final class SkywriterService
         $acl->description = $data['description'];
         $acl->desiredGeneration++;
         $acl->providerStatus = 'pending'; $acl->lastError = null;
-        $acl->updatedBy = $ctx->actorId(); $acl->updatedAt = Dates::now();
+        $acl->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $acl->updatedAt = Dates::now();
         $this->repo->saveNetworkAcl($acl);
         $this->publish($ctx, 'network_acl.updated', [
             'networkAclId' => $acl->id, 'networkAclName' => $acl->name, 'networkId' => $acl->networkId,
@@ -5013,7 +5103,7 @@ final class SkywriterService
         $spec->bootOrder = $config['bootOrder'];
         $spec->disks = $config['disks'];
         $spec->nics = $config['nics'];
-        $spec->updatedBy = $ctx->actorId(); $spec->updatedAt = Dates::now();
+        $spec->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $spec->updatedAt = Dates::now();
         $this->repo->saveVmSpec($spec);
         $this->publish($ctx, 'vm_spec.updated', ['vmSpecId' => $spec->id, 'vmSpecName' => $spec->name, 'siteId' => $spec->siteId, 'cpuCores' => $spec->cpuCores, 'memoryGiB' => $spec->memoryGiB], 'vm-spec-updated-' . $spec->id . '-' . $spec->updatedAt);
         return $this->vmSpecView($ctx, $spec);
@@ -5128,7 +5218,7 @@ final class SkywriterService
             if (mb_strlen($pool->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
         }
         if ($errors !== []) throw HttpException::validation($errors);
-        $pool->updatedBy = $ctx->actorId(); $pool->updatedAt = Dates::now();
+        $pool->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $pool->updatedAt = Dates::now();
         $this->repo->saveVmPool($pool);
         $this->publish($ctx, 'vm_pool.updated', ['vmPoolId' => $pool->id, 'vmPoolName' => $pool->name, 'siteId' => $pool->siteId ?? '', 'status' => $pool->status, 'maxVms' => $pool->maxVms], 'vm-pool-updated-' . $pool->id . '-' . $pool->updatedAt);
         return $this->vmPoolView($ctx, $pool);
@@ -5210,7 +5300,7 @@ final class SkywriterService
         if ($errors !== []) throw HttpException::validation($errors);
         $iso->version = $data['version']; $iso->sourceUrl = $data['sourceUrl']; $iso->checksum = $data['checksum'];
         $iso->sizeGiB = $data['sizeGiB']; $iso->description = $data['description']; $iso->active = $data['active'];
-        $iso->updatedBy = $ctx->actorId(); $iso->updatedAt = Dates::now();
+        $iso->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $iso->updatedAt = Dates::now();
         $this->repo->saveIso($iso);
         $this->publish($ctx, 'iso.updated', ['isoId' => $iso->id, 'isoName' => $iso->name, 'version' => $iso->version, 'active' => $iso->active], 'iso-updated-' . $iso->id . '-' . $iso->updatedAt);
         return $this->isoView($ctx, $iso);
@@ -5302,7 +5392,7 @@ final class SkywriterService
         $template->description = array_key_exists('description', $input) ? trim((string) $input['description']) : $template->description;
         $template->siteId = $config['siteId']; $template->config = $config;
         $template->desiredGeneration++; $template->providerStatus = 'pending'; $template->lastError = null;
-        $template->updatedBy = $ctx->actorId(); $template->updatedAt = Dates::now();
+        $template->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $template->updatedAt = Dates::now();
         $this->repo->saveTemplate($template);
         $this->publish($ctx, 'template.updated', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'desiredGeneration' => $template->desiredGeneration], 'template-updated-' . $template->id . '-g' . $template->desiredGeneration);
         $operation = $this->recordOperation($ctx, ['type' => 'template.update', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => $template->desiredGeneration, 'idempotencyKey' => 'template-update-' . $template->id . '-g' . $template->desiredGeneration, 'input' => ['name' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status]], false);
@@ -5505,7 +5595,7 @@ final class SkywriterService
         $this->applyVmConfig($vm, $config);
         $vm->vmPoolId = $pool?->id;
         $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
-        $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'virtual-machine-updated-' . $vm->id . '-g' . $vm->desiredGeneration);
         $this->syncVmDesired($ctx, $vm);
@@ -5526,7 +5616,7 @@ final class SkywriterService
         $approvalRef = $this->assertVmGate($ctx, $input, 'delete', ['operationType' => 'virtual_machine.delete', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration + 1, 'input' => ['name' => $vm->name]]);
         $previous = $vm->state;
         $vm->state = 'deleting'; $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
-        $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.transitioned', ['virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId, 'previousState' => $previous, 'state' => 'deleting', 'operationType' => 'virtual_machine.delete', 'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration], 'vm-transitioned-' . $vm->id . '-g' . $vm->desiredGeneration);
         $this->syncVmDesired($ctx, $vm);
@@ -5628,7 +5718,7 @@ final class SkywriterService
         }
         if ($errors !== []) throw HttpException::validation($errors);
         $vm->attachedVolumeIds[] = $volumeId;
-        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'vm-volume-attach-' . $vm->id . '-g' . $vm->desiredGeneration);
         $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.attach_volume', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-attach-volume-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state) + ['volumeId' => $volumeId]], false);
@@ -5646,7 +5736,7 @@ final class SkywriterService
         $volumeId = trim((string) ($input['volumeId'] ?? ''));
         if ($volumeId === '' || !in_array($volumeId, $vm->attachedVolumeIds, true)) throw HttpException::validation(['volumeId' => 'Choose a volume attached to this virtual machine.']);
         $vm->attachedVolumeIds = array_values(array_filter($vm->attachedVolumeIds, static fn (string $v): bool => $v !== $volumeId));
-        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'vm-volume-detach-' . $vm->id . '-g' . $vm->desiredGeneration);
         $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.detach_volume', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-detach-volume-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state) + ['volumeId' => $volumeId]], false);
@@ -5681,7 +5771,7 @@ final class SkywriterService
         $nic = ['networkId' => $networkId, 'model' => $model];
         if ($subnetId !== '') $nic['subnetId'] = $subnetId;
         $vm->nics[] = $nic;
-        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'vm-network-attach-' . $vm->id . '-g' . $vm->desiredGeneration);
         $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.attach_network', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-attach-network-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state) + $nic], false);
@@ -5702,7 +5792,7 @@ final class SkywriterService
         if ($networkId === '' || $index === null) throw HttpException::validation(['networkId' => 'Choose a network attached to this virtual machine.']);
         array_splice($vm->nics, $index, 1);
         $vm->nics = array_values($vm->nics);
-        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'vm-network-detach-' . $vm->id . '-g' . $vm->desiredGeneration);
         $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.detach_network', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-detach-network-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state) + ['networkId' => $networkId]], false);
@@ -6085,7 +6175,7 @@ final class SkywriterService
         $ref->siteId = $data['siteId']; $ref->hostId = $data['hostId']; $ref->rotationPolicyDays = $data['rotationPolicyDays'];
         $ref->expiresAt = $data['expiresAt']; $ref->lastResolvedAt = $data['lastResolvedAt']; $ref->lastRotatedAt = $data['lastRotatedAt'];
         $ref->active = $data['active']; $ref->metadata = $data['metadata'];
-        $ref->updatedBy = $ctx->actorId(); $ref->updatedAt = Dates::now();
+        $ref->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $ref->updatedAt = Dates::now();
         $this->repo->saveSecretRef($ref);
         $event = $wasActive && !$ref->active ? 'secret_ref.deactivated' : 'secret_ref.updated';
         $this->publish($ctx, $event, $this->secretRefEventPayload($ref), str_replace('secret_ref.', 'secret-ref-', $event) . '-' . $ref->id . '-' . $ref->updatedAt);
@@ -6100,7 +6190,7 @@ final class SkywriterService
         $this->assertCanManageSecretRefs($ctx, 'deactivate');
         $ref = $this->findSecretRefOrFail($ctx, $id);
         if ($ref->active) {
-            $ref->active = false; $ref->updatedBy = $ctx->actorId(); $ref->updatedAt = Dates::now();
+            $ref->active = false; $ref->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $ref->updatedAt = Dates::now();
             $this->repo->saveSecretRef($ref);
             $this->publish($ctx, 'secret_ref.deactivated', $this->secretRefEventPayload($ref), 'secret-ref-deactivated-' . $ref->id . '-' . $ref->updatedAt);
         }
@@ -7193,6 +7283,16 @@ final class SkywriterService
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
+    private function triggerHealingSignal(AuthContextDTO $ctx, string $resourceType, string $resourceId, string $siteId = ''): void
+    {
+        if ($this->healing === null || $this->readOnly) return;
+        try {
+            $this->healing->handleSignal($ctx, $resourceType, $resourceId, $siteId);
+        } catch (\Throwable) {
+            // Healing projections must never make observation ingestion fail.
+        }
+    }
+
     private function applyProviderObservedCallback(AuthContextDTO $ctx, array $payload): array
     {
         $resourceType = $this->optionalString($payload, 'resourceType', 'site');
@@ -7314,6 +7414,7 @@ final class SkywriterService
             updatedAt: $now,
         );
         $this->recordObservationProjection($ctx, $observation);
+        $this->triggerHealingSignal($ctx, $resourceType, $resourceId, $siteId);
         return [
             'accepted' => true,
             'observationId' => $observation->id,
@@ -7440,6 +7541,9 @@ final class SkywriterService
             }
         }
         $this->applyMobilityProjection($ctx, $operation, $status, $payload);
+        if (in_array($status, ['failed', 'cancelled'], true)) {
+            $this->triggerHealingSignal($ctx, $operation->resourceType, $operation->resourceId, $operation->siteId);
+        }
         $planSummary = $this->plans?->applyOperationCallback($ctx, $operation, $status, $payload);
         $response = [
             'accepted' => true,
@@ -7549,6 +7653,7 @@ final class SkywriterService
         if (is_array($cellSummary)) {
             $result['siteCell'] = $cellSummary;
         }
+        $this->triggerHealingSignal($ctx, 'site_cell', $cellId !== '' ? $cellId : $siteId, $siteId);
         return $result;
     }
 
@@ -7981,7 +8086,7 @@ final class SkywriterService
         $host->desiredGeneration++;
         $host->providerStatus = 'pending';
         $host->lastError = null;
-        $host->updatedBy = $ctx->actorId();
+        $host->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
         $host->updatedAt = Dates::now();
         $this->repo->saveHost($host);
         $this->publish($ctx, 'host.transitioned', [
@@ -9253,9 +9358,9 @@ final class SkywriterService
         return ['version' => $version, 'sourceUrl' => $sourceUrl, 'checksum' => $checksum, 'sizeGiB' => $sizeGiB, 'description' => $description, 'active' => ($input['active'] ?? true) !== false];
     }
 
-    private function assertVmGate(AuthContextDTO $ctx, array $input, string $gateKey, array $context): string
+    private function assertVmGate(AuthContextDTO $ctx, array $input, string $gateKey, array $context, bool $forceApproval = false): string
     {
-        return $this->assertApprovalGate($ctx, 'vmGates', $gateKey, $input, $context);
+        return $this->assertApprovalGate($ctx, 'vmGates', $gateKey, $input, $context, $forceApproval);
     }
 
     private function assertVmQuotaAllows(AuthContextDTO $ctx, array $config, ?string $ignoreVmId): void
@@ -9370,11 +9475,11 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
-    private function vmAction(AuthContextDTO $ctx, string $id, string $action, array $input = []): array
+    private function vmAction(AuthContextDTO $ctx, string $id, string $action, array $input = [], bool $internal = false): array
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
-        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', $action, trim($id));
+        if (!$internal) $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', $action, trim($id));
         $vm = $this->findVmOrFail($ctx, $id);
         $spec = match ($action) {
             'start' => [['defined', 'stopped'], 'running', 'virtual_machine.start', 'start'],
@@ -9386,10 +9491,10 @@ final class SkywriterService
         if ($allowed === [] || !in_array($vm->state, $allowed, true)) {
             throw HttpException::conflict('This Skywriter virtual-machine transition is not allowed.', 'invalid_vm_transition', ['from' => $vm->state, 'to' => $target, 'allowed' => $allowed]);
         }
-        $approvalRef = $this->assertVmGate($ctx, $input, $gateKey, ['operationType' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration + 1, 'input' => ['state' => $target]]);
+        $approvalRef = $this->assertVmGate($ctx, $input, $gateKey, ['operationType' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration + 1, 'input' => ['state' => $target]], $internal && (($input['forceApproval'] ?? false) === true));
         $previous = $vm->state;
         $vm->state = $target; $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
-        $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.transitioned', ['virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId, 'previousState' => $previous, 'state' => $target, 'operationType' => $opType, 'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration], 'vm-transitioned-' . $vm->id . '-g' . $vm->desiredGeneration);
         $this->syncVmDesired($ctx, $vm);
@@ -9476,11 +9581,11 @@ final class SkywriterService
         return $raw;
     }
 
-    private function assertApprovalGate(AuthContextDTO $ctx, string $gateGroup, string $gateKey, array $input, array $context): string
+    private function assertApprovalGate(AuthContextDTO $ctx, string $gateGroup, string $gateKey, array $input, array $context, bool $forceApproval = false): string
     {
         $gates = $this->config()[$gateGroup] ?? [];
         $gate = is_array($gates[$gateKey] ?? null) ? $gates[$gateKey] : [];
-        if (($gate['requireApproval'] ?? false) !== true) return '';
+        if (($gate['requireApproval'] ?? false) !== true && !$forceApproval) return '';
         $approvalId = trim((string) ($input['approvalId'] ?? ''));
         if ($approvalId !== '') {
             if ($this->approvals === null) return $approvalId;

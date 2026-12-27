@@ -1,0 +1,354 @@
+{
+  "id": "skywriter_healing_policy",
+  "title": {
+    "en": "Skywriter healing policy",
+    "de": "Skywriter-Heilungsrichtlinie",
+    "ru": "Политика самовосстановления Skywriter"
+  },
+  "description": {
+    "en": "Policy-bounded self-healing and drift reconciliation. Evaluation never executes arbitrary commands or mutates resources outside declared triggers/actions/blast radius/cooldown/maintenance windows and typed provider operations or plans.",
+    "de": "Richtliniengebundenes Selbstheilen und Drift-Abgleich. Die Auswertung führt niemals beliebige Befehle aus oder ändert Ressourcen außerhalb erklärter Auslöser/Aktionen/Blast-Radius/Cooldown/Wartungsfenster und typisierter Provider-Vorgänge oder Pläne.",
+    "ru": "Самовосстановление и согласование дрейфа в рамках политики. Оценка никогда не выполняет произвольные команды и не изменяет ресурсы вне объявленных триггеров/действий/радиуса поражения/задержки/окон обслуживания и типизированных операций или планов провайдера."
+  },
+  "submitLabel": {
+    "en": "Save healing policy",
+    "de": "Heilungsrichtlinie speichern",
+    "ru": "Сохранить политику самовосстановления"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Policy name",
+        "de": "Richtlinienname",
+        "ru": "Название политики"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "scope",
+      "label": {
+        "en": "Scope",
+        "de": "Bereich",
+        "ru": "Область"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterHealingScopes",
+      "default": "tenant"
+    },
+    {
+      "name": "scopeId",
+      "label": {
+        "en": "Scope target ID",
+        "de": "Ziel-ID des Bereichs",
+        "ru": "ID цели области"
+      },
+      "type": "text",
+      "col": 3,
+      "required": false,
+      "maxLength": 120,
+      "help": {
+        "en": "Site, cluster, host or project identifier; leave blank for platform/tenant scope.",
+        "de": "Standort-, Cluster-, Host- oder Projekt-ID; leer lassen für Plattform-/Mandantenbereich.",
+        "ru": "Идентификатор площадки, кластера, хоста или проекта; оставьте пустым для платформы/арендатора."
+      }
+    },
+    {
+      "name": "mode",
+      "label": {
+        "en": "Self-healing mode",
+        "de": "Selbstheilungsmodus",
+        "ru": "Режим самовосстановления"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterSelfHealingModes",
+      "default": "observe"
+    },
+    {
+      "name": "enabled",
+      "label": {
+        "en": "Enabled",
+        "de": "Aktiviert",
+        "ru": "Включено"
+      },
+      "type": "checkbox",
+      "col": 2,
+      "required": false
+    },
+    {
+      "name": "shadowMode",
+      "label": {
+        "en": "Shadow mode",
+        "de": "Schattenmodus",
+        "ru": "Теневой режим"
+      },
+      "type": "checkbox",
+      "col": 2,
+      "required": false
+    },
+    {
+      "name": "dryRun",
+      "label": {
+        "en": "Dry run",
+        "de": "Probelauf",
+        "ru": "Пробный запуск"
+      },
+      "type": "checkbox",
+      "col": 2,
+      "required": false
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    },
+    {
+      "name": "targetResourceTypes",
+      "label": {
+        "en": "Target resource types",
+        "de": "Zielressourcentypen",
+        "ru": "Целевые типы ресурсов"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "required": true,
+      "optionsSource": "skywriterHealingResourceTypes"
+    },
+    {
+      "name": "rules",
+      "label": {
+        "en": "Trigger and action rules",
+        "de": "Auslöser- und Aktionsregeln",
+        "ru": "Правила триггеров и действий"
+      },
+      "type": "list",
+      "col": 12,
+      "required": true,
+      "addLabel": {
+        "en": "Add rule",
+        "de": "Regel hinzufügen",
+        "ru": "Добавить правило"
+      },
+      "help": {
+        "en": "Each rule maps one controlled trigger to one controlled action.",
+        "de": "Jede Regel ordnet einem kontrollierten Auslöser eine kontrollierte Aktion zu.",
+        "ru": "Каждое правило связывает один управляемый триггер с одним управляемым действием."
+      },
+      "itemFields": [
+        {
+          "name": "trigger",
+          "label": {
+            "en": "Trigger",
+            "de": "Auslöser",
+            "ru": "Триггер"
+          },
+          "type": "select",
+          "col": 6,
+          "required": true,
+          "optionsSource": "skywriterHealingTriggers"
+        },
+        {
+          "name": "action",
+          "label": {
+            "en": "Action",
+            "de": "Aktion",
+            "ru": "Действие"
+          },
+          "type": "select",
+          "col": 6,
+          "required": true,
+          "optionsSource": "skywriterHealingActions"
+        }
+      ]
+    },
+    {
+      "name": "maxAttempts",
+      "label": {
+        "en": "Max attempts per fingerprint",
+        "de": "Maximale Versuche pro Fingerabdruck",
+        "ru": "Макс. попыток на отпечаток"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 20,
+      "default": 3
+    },
+    {
+      "name": "cooldownSeconds",
+      "label": {
+        "en": "Cooldown (seconds)",
+        "de": "Abkühlzeit (Sekunden)",
+        "ru": "Задержка (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 0,
+      "max": 86400,
+      "default": 300
+    },
+    {
+      "name": "maxActionsPerWindow",
+      "label": {
+        "en": "Max actions per window",
+        "de": "Max. Aktionen pro Fenster",
+        "ru": "Макс. действий на окно"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 100,
+      "default": 5
+    },
+    {
+      "name": "windowSeconds",
+      "label": {
+        "en": "Action window (seconds)",
+        "de": "Aktionsfenster (Sekunden)",
+        "ru": "Окно действий (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 60,
+      "max": 86400,
+      "default": 3600
+    },
+    {
+      "name": "maxResourcesPerAction",
+      "label": {
+        "en": "Blast radius (resources per evaluation)",
+        "de": "Blast-Radius (Ressourcen pro Auswertung)",
+        "ru": "Радиус поражения (ресурсов за оценку)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 50,
+      "default": 5
+    },
+    {
+      "name": "windowMode",
+      "label": {
+        "en": "Maintenance suppression mode",
+        "de": "Wartungsunterdrückungsmodus",
+        "ru": "Режим подавления обслуживания"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterMaintenanceWindowModes",
+      "default": "immediate"
+    },
+    {
+      "name": "startAt",
+      "label": {
+        "en": "Suppression start (UTC ISO)",
+        "de": "Unterdrückungsbeginn (UTC ISO)",
+        "ru": "Начало подавления (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40
+    },
+    {
+      "name": "endAt",
+      "label": {
+        "en": "Suppression end (UTC ISO)",
+        "de": "Unterdrückungsende (UTC ISO)",
+        "ru": "Конец подавления (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40
+    },
+    {
+      "name": "durationSeconds",
+      "label": {
+        "en": "Duration (seconds)",
+        "de": "Dauer (Sekunden)",
+        "ru": "Длительность (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 2592000
+    },
+    {
+      "name": "timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "default": "UTC"
+    },
+    {
+      "name": "escalationTargetType",
+      "label": {
+        "en": "Escalation target type",
+        "de": "Eskalationszieltyp",
+        "ru": "Тип цели эскалации"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterHealingEscalationTargets",
+      "emptyOption": {
+        "en": "No escalation target",
+        "de": "Kein Eskalationsziel",
+        "ru": "Без цели эскалации"
+      }
+    },
+    {
+      "name": "escalationTargetId",
+      "label": {
+        "en": "Escalation target ID",
+        "de": "ID des Eskalationsziels",
+        "ru": "ID цели эскалации"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "createIncident",
+      "label": {
+        "en": "Create incident on escalation",
+        "de": "Vorfall bei Eskalation erstellen",
+        "ru": "Создать инцидент при эскалации"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "required": false
+    }
+  ]
+}

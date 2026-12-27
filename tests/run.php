@@ -31115,6 +31115,356 @@ test('Skywriter host maintenance, VM migration, cluster rebalance and host repla
     $app->skywriterRepo->deleteSite($siteId);
 });
 
+
+echo "\nSkywriter policy-bounded self-healing, drift reconciliation and auto-restart\n";
+
+test('Skywriter self-healing policies validate, evaluate drift within safety bounds, escalate/approve, auto-heal from callbacks, respect kill switch/read-only/tenant isolation and migrate/export cleanly', function () use ($app, &$adminCtx, $config, $root): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Healing ' . $tag, 'slug' => 'skywriter-healing-' . $tag,
+        'supportEmail' => 'sky.heal.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Healing Viewer ' . $tag, 'email' => 'sky.heal.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $tenantOperator = $app->userService->create($ctx, [
+        'name' => 'Healing Tenant Operator ' . $tag, 'email' => 'sky.heal.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $tenantOperatorCtx = $app->auth->contextForUser($tenantOperator, $tenant->id);
+    $approver = $app->userService->create($ctx, [
+        'name' => 'Healing Approver ' . $tag, 'email' => 'sky.heal.approver.' . $tag . '@example.test',
+        'password' => $password, 'active' => true, 'groupIds' => [],
+        'assignments' => [['role' => 'app:skywriter:approver', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $approverCtx = $app->auth->contextForUser($approver, $tenant->id);
+
+    $skyConfig = $app->itsm->get('skywriter', []);
+    foreach (['healingScopes', 'healingResourceTypes', 'healingTriggers', 'healingActions', 'healingActionStatuses', 'healingEscalationTargets', 'healing', 'selfHealingModes'] as $key) {
+        ok(isset($skyConfig[$key]), '#105 config present: ' . $key);
+    }
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    foreach (['healingScopes', 'healingResourceTypes', 'healingTriggers', 'healingActions', 'healingActionStatuses', 'healingEscalationTargets', 'healing'] as $key) {
+        ok(!empty($metadata[$key]), '#105 metadata exposed: ' . $key);
+    }
+    $contextMeta = $app->metaService->build($ctx);
+    foreach (['skywriterHealingScopes', 'skywriterHealingResourceTypes', 'skywriterHealingTriggers', 'skywriterHealingActions', 'skywriterHealingActionStatuses', 'skywriterHealingEscalationTargets', 'skywriterSelfHealingModes'] as $key) {
+        ok(array_key_exists($key, $contextMeta), '#105 context metadata exposed: ' . $key);
+    }
+    ok($app->forms->has('skywriter_healing_policy'), 'self-healing policy form auto-discovered');
+    ok($app->authorizationPolicies->hasObjectType('skywriter_healing_policy') && $app->authorizationPolicies->hasObjectType('skywriter_healing_action'), 'healing policy/action object types registered');
+    ok(in_array('evaluate', array_keys($app->authorizationPolicies->objectType('skywriter_healing_policy')['operations'] ?? []), true), 'healing policy evaluate operation registered');
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['healing.policy_created', 'healing.policy_updated', 'healing.policy_paused', 'healing.policy_resumed', 'healing.policy_deleted', 'healing.kill_switch_changed', 'healing.evaluated', 'healing.action_proposed', 'healing.action_executed', 'healing.suppressed', 'healing.escalated'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), '#105 event declared in manifest: ' . $eventType);
+    }
+    ok($tenantOperatorCtx->can('app:skywriter:healing.manage'), 'tenant operator has healing manage permission');
+
+    // Platform/topology fixtures.
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Healing Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'Healing Cluster ' . $tag, 'siteId' => $siteId]);
+    $clusterId = (string) $cluster['id'];
+    $host = $app->skywriterService->createHost($ctx, ['name' => 'Healing Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId, 'cpuCores' => 32, 'memoryGiB' => 128]);
+    $hostId = (string) $host['id'];
+    $app->skywriterService->enrollHost($ctx, $hostId);
+    $app->skywriterService->transitionHost($ctx, $hostId, ['state' => 'available']);
+    $app->skywriterService->transitionHost($ctx, $hostId, ['state' => 'ready']);
+    $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'Healing Storage ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph']);
+    $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'Healing Pool ' . $tag, 'storageClusterId' => (string) $storageCluster['id'], 'capacityGiB' => 1000]);
+    $poolId = (string) $pool['id'];
+    $network = $app->skywriterService->createNetwork($ctx, ['name' => 'Healing Net ' . $tag, 'siteId' => $siteId, 'vlan' => 250]);
+    $networkId = (string) $network['id'];
+    $makeVm = function (string $label) use ($app, $ctx, $siteId, $clusterId, $hostId, $poolId, $networkId): string {
+        $vm = $app->skywriterService->createVm($ctx, [
+            'name' => $label, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $hostId,
+            'cpuCores' => 2, 'memoryGiB' => 4, 'firmware' => 'uefi',
+            'disks' => [['sizeGiB' => 10, 'storagePoolId' => $poolId, 'bus' => 'virtio']],
+            'nics' => [['networkId' => $networkId, 'model' => 'virtio']],
+        ]);
+        $id = (string) $vm['id'];
+        $app->skywriterService->startVm($ctx, $id);
+        return $id;
+    };
+    $breakVm = function (string $vmId, int $observedGeneration = 5) use ($app, $tenant): void {
+        $vm = $app->skywriterRepo->findVm($tenant->id, $vmId);
+        ok($vm !== null);
+        $vm->observedState = 'error';
+        $vm->observedGeneration = $observedGeneration;
+        $vm->lastError = 'Simulated crash.';
+        $vm->updatedAt = \TinyTickets\Support\Dates::now();
+        $app->skywriterRepo->saveVm($vm);
+    };
+    $operationCount = static fn (): int => count($app->skywriterRepo->operationsForTenant($tenant->id));
+
+    $healing = $app->skywriterHealingService;
+    $basePolicy = [
+        'name' => 'Tenant VM healing ' . $tag,
+        'description' => 'Auto restart crashed VMs within policy bounds.',
+        'scope' => 'tenant', 'mode' => 'automatic',
+        'targetResourceTypes' => ['virtual_machine'],
+        'rules' => [['trigger' => 'vm_crashed', 'action' => 'auto_restart']],
+        'maxAttempts' => 2, 'cooldownSeconds' => 120, 'maxActionsPerWindow' => 100,
+        'windowSeconds' => 3600, 'maxResourcesPerAction' => 50,
+    ];
+
+    // Policy validation and permission boundaries.
+    $invalidCases = [
+        [['name' => 'X'], 'name'],
+        [['scope' => 'galaxy'], 'scope'],
+        [['scope' => 'site', 'scopeId' => ''], 'scopeId'],
+        [['scope' => 'site', 'scopeId' => 'sws_missing'], 'scopeId'],
+        [['mode' => 'chaos'], 'mode'],
+        [['targetResourceTypes' => []], 'targetResourceTypes'],
+        [['targetResourceTypes' => ['toaster']], 'targetResourceTypes'],
+        [['rules' => []], 'rules'],
+        [['rules' => [['trigger' => 'bad_trigger', 'action' => 'observe']]], 'rules[0].trigger'],
+        [['rules' => [['trigger' => 'vm_crashed', 'action' => 'explode']]], 'rules[0].action'],
+        [['targetResourceTypes' => ['host'], 'rules' => [['trigger' => 'host_offline', 'action' => 'auto_restart']]], 'rules[0].action'],
+        [['cooldownSeconds' => 999999], 'cooldownSeconds'],
+        [['maxAttempts' => 0], 'maxAttempts'],
+        [['maintenanceWindow' => ['mode' => 'chaos']], 'maintenanceWindow.mode'],
+    ];
+    foreach ($invalidCases as [$override, $field]) {
+        $bad = expectHttp(fn () => $healing->createPolicy($ctx, array_merge($basePolicy, ['name' => 'Invalid ' . $field . ' ' . $tag], $override)), 422, 'validation_failed');
+        ok(isset($bad->details['fields'][$field]) || ($field === 'rules' && isset($bad->details['fields']['rules'])), 'healing policy validation reports ' . $field . ': ' . json_encode($bad->details['fields'] ?? []));
+    }
+    expectHttp(fn () => $healing->createPolicy($viewerCtx, $basePolicy), 403, 'forbidden');
+    expectHttp(fn () => $healing->createPolicy($tenantOperatorCtx, array_merge($basePolicy, ['name' => 'Tenant Platform Scope ' . $tag, 'scope' => 'site', 'scopeId' => $siteId])), 403, 'forbidden');
+
+    // Platform site-scoped observe policy + tenant automatic policy precedence.
+    $platformPolicy = $healing->createPolicy($ctx, [
+        'name' => 'Platform VM observe ' . $tag, 'scope' => 'site', 'scopeId' => $siteId, 'mode' => 'observe',
+        'targetResourceTypes' => ['virtual_machine'], 'rules' => [['trigger' => 'vm_crashed', 'action' => 'observe']],
+    ]);
+    ok(($platformPolicy['platformScoped'] ?? false) === true, 'platform healing policy is platform scoped');
+    $platformPolicyId = (string) $platformPolicy['id'];
+    $tenantPolicy = $healing->createPolicy($ctx, $basePolicy);
+    $tenantPolicyId = (string) $tenantPolicy['id'];
+    same('automatic', $tenantPolicy['mode'] ?? null);
+    expectHttp(fn () => $healing->createPolicy($ctx, $basePolicy), 422, 'validation_failed');
+    $listed = $healing->listPolicies($ctx, ['search' => $tag]);
+    ok(in_array($tenantPolicyId, array_column($listed['items'], 'id'), true) && in_array($platformPolicyId, array_column($listed['items'], 'id'), true), 'policy list returns tenant and platform policies');
+    $viewerPolicies = $healing->listPolicies($viewerCtx, ['search' => $tag]);
+    same(false, $viewerPolicies['permissions']['canManage'] ?? null, 'viewer healing policy access is read only');
+
+    // Automatic VM auto-restart is triggered from a provider observed callback.
+    $vm1 = $makeVm('Healing VM 1 ' . $tag);
+    $credential = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Healing callback worker ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.observed', 'provider.operations'],
+    ]);
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => (string) $credential['clientId'], 'clientSecret' => (string) $credential['clientSecret']]);
+    $bearer = (string) $issued['token'];
+    $cp = $app->skywriterRepo->controlPlane();
+    $cpFields = $cp !== null ? ['leaderEpoch' => $cp->leaderEpoch, 'fencingToken' => $cp->fencingToken] : [];
+    $call = function (string $path, array $body, string $idem) use ($app, $bearer): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
+        $request = new \TinyTickets\Core\Request('POST', $path, [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+    $observedPayload = [
+        'resourceType' => 'virtual_machine', 'resourceId' => $vm1, 'siteId' => $siteId,
+        'desiredGeneration' => 5, 'observedGeneration' => 5, 'state' => 'failed', 'providerStatus' => 'failed',
+        'observed' => ['provider' => 'local', 'crash' => true],
+    ] + $cpFields;
+    [$status, $cbResult] = $call('/api/skywriter/provider/observed', $observedPayload, 'heal-vm1-obs-' . $tag);
+    same(200, $status, 'healing observed callback accepted: ' . json_encode($cbResult));
+    $vm1After = $app->skywriterRepo->findVm($tenant->id, $vm1);
+    $actions1 = $healing->listActions($ctx, ['resourceId' => $vm1, 'limit' => 20]);
+    same('running', $vm1After?->observedState, 'automatic healing restarted VM: ' . json_encode($actions1['items'] ?? []));
+    $executed = null;
+    foreach ($actions1['items'] as $row) {
+        if (($row['status'] ?? '') === 'executed' && ($row['action'] ?? '') === 'auto_restart') { $executed = $row; break; }
+    }
+    ok($executed !== null, 'auto-restart action recorded as executed');
+    same($tenantPolicyId, $executed['policyId'] ?? null, 'tenant policy took precedence over platform observe default');
+    ok(($executed['operationId'] ?? '') !== '', 'auto-restart action links typed operation');
+    $restartOp = $app->skywriterRepo->findOperation($tenant->id, (string) $executed['operationId']);
+    same('virtual_machine.restart', $restartOp?->type);
+    same('succeeded', $restartOp?->status);
+
+    // Duplicate callback inside cooldown is suppressed without another operation.
+    $opsBeforeDup = $operationCount();
+    [$status, $dupResult] = $call('/api/skywriter/provider/observed', $observedPayload, 'heal-vm1-obs-dup-' . $tag);
+    same(200, $status, 'duplicate failing observation accepted for suppression history: ' . json_encode($dupResult));
+    same($opsBeforeDup, $operationCount(), 'cooldown suppression creates no new operation');
+    $suppressedActions = $healing->listActions($ctx, ['resourceId' => $vm1, 'status' => 'suppressed', 'limit' => 20]);
+    ok(($suppressedActions['total'] ?? 0) >= 1 && ($suppressedActions['items'][0]['reason'] ?? '') === 'cooldown_active', 'duplicate callback suppressed with cooldown_active');
+    $vm1AfterDup = $app->skywriterRepo->findVm($tenant->id, $vm1);
+    $vm1AfterDup->observedState = 'running'; $vm1AfterDup->updatedAt = \TinyTickets\Support\Dates::now(); $app->skywriterRepo->saveVm($vm1AfterDup);
+
+    // Blast-radius limit: notify escalates one resource and suppresses the rest in one evaluation.
+    $healing->updatePolicy($ctx, $tenantPolicyId, array_merge($basePolicy, [
+        'rules' => [['trigger' => 'vm_crashed', 'action' => 'notify']],
+        'cooldownSeconds' => 0, 'maxAttempts' => 5, 'maxActionsPerWindow' => 100, 'maxResourcesPerAction' => 1,
+        'escalationTargetType' => 'user', 'escalationTargetId' => $tenantOperator->id, 'createIncident' => false,
+    ]));
+    $vm2 = $makeVm('Healing VM 2 ' . $tag);
+    $vm3 = $makeVm('Healing VM 3 ' . $tag);
+    $breakVm($vm2, 6);
+    $breakVm($vm3, 6);
+    $blast = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'siteId' => $siteId]);
+    $blastStatuses = array_column($blast['actions'], 'status');
+    $blastReasons = array_column($blast['actions'], 'reason');
+    ok(in_array('escalated', $blastStatuses, true), 'notify action escalated');
+    ok(in_array('blast_radius_exceeded', $blastReasons, true), 'blast-radius excess suppressed');
+    $escalatedNotice = $app->userNotificationService->listFor($tenantOperatorCtx);
+    ok(count($escalatedNotice['items'] ?? []) >= 1, 'escalation user notification created');
+
+    // Window limit suppresses further actions in the configured window.
+    $healing->updatePolicy($ctx, $tenantPolicyId, array_merge($basePolicy, [
+        'rules' => [['trigger' => 'vm_crashed', 'action' => 'notify']],
+        'cooldownSeconds' => 0, 'maxAttempts' => 5, 'maxActionsPerWindow' => 1, 'windowSeconds' => 3600,
+        'maxResourcesPerAction' => 50, 'escalationTargetType' => '', 'escalationTargetId' => '', 'createIncident' => false,
+    ]));
+    $vm4 = $makeVm('Healing VM 4 ' . $tag);
+    $breakVm($vm4, 7);
+    $windowEval = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm4]);
+    ok(($windowEval['actions'][0]['status'] ?? '') === 'suppressed' && ($windowEval['actions'][0]['reason'] ?? '') === 'window_limit_reached', 'window limit suppresses action');
+
+    // Maintenance window blackout and host maintenance suppress healing.
+    $healing->updatePolicy($ctx, $tenantPolicyId, array_merge($basePolicy, [
+        'maintenanceWindow' => ['mode' => 'blackout', 'timezone' => 'UTC'],
+        'maxActionsPerWindow' => 100, 'cooldownSeconds' => 0, 'maxAttempts' => 5,
+    ]));
+    $vm5 = $makeVm('Healing VM 5 ' . $tag);
+    $breakVm($vm5, 8);
+    $windowSuppressed = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm5]);
+    ok(($windowSuppressed['actions'][0]['status'] ?? '') === 'suppressed' && ($windowSuppressed['actions'][0]['reason'] ?? '') === 'maintenance_window', 'policy maintenance blackout suppresses healing');
+    $healing->updatePolicy($ctx, $tenantPolicyId, array_merge($basePolicy, [
+        'maintenanceWindow' => [], 'maxActionsPerWindow' => 100, 'cooldownSeconds' => 0, 'maxAttempts' => 5,
+    ]));
+    $hostRecord = $app->skywriterRepo->findHost($hostId);
+    $hostRecord->state = 'maintenance'; $hostRecord->drainState = 'drained'; $app->skywriterRepo->saveHost($hostRecord);
+    $hostSuppressed = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm5]);
+    ok(($hostSuppressed['actions'][0]['reason'] ?? '') === 'maintenance_window', 'host maintenance suppresses VM healing');
+    $hostRecord->state = 'ready'; $hostRecord->drainState = 'none'; $app->skywriterRepo->saveHost($hostRecord);
+
+    // Shadow mode records proposals without side effects.
+    $healing->updatePolicy($ctx, $tenantPolicyId, array_merge($basePolicy, [
+        'shadowMode' => true, 'cooldownSeconds' => 0, 'maxAttempts' => 5, 'maxActionsPerWindow' => 100,
+    ]));
+    $vm6 = $makeVm('Healing VM 6 ' . $tag);
+    $breakVm($vm6, 9);
+    $opsBeforeShadow = $operationCount();
+    $shadowEval = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm6]);
+    ok(($shadowEval['actions'][0]['status'] ?? '') === 'shadowed' && ($shadowEval['actions'][0]['reason'] ?? '') === 'shadow_mode', 'shadow mode records proposal only');
+    same($opsBeforeShadow, $operationCount(), 'shadow mode creates no provider operation');
+    same('error', $app->skywriterRepo->findVm($tenant->id, $vm6)?->observedState, 'shadow mode leaves VM unchanged');
+    $healing->updatePolicy($ctx, $tenantPolicyId, array_merge($basePolicy, ['shadowMode' => false, 'maxActionsPerWindow' => 100, 'cooldownSeconds' => 0, 'maxAttempts' => 5]));
+
+    // Kill switch suppresses all actions; only platform authority can change it.
+    expectHttp(fn () => $healing->setKillSwitch($tenantOperatorCtx, ['enabled' => true, 'reason' => 'test']), 403, 'forbidden');
+    $killOn = $healing->setKillSwitch($ctx, ['enabled' => true, 'reason' => 'Emergency freeze for test']);
+    same(true, $killOn['killSwitch']['enabled'] ?? null);
+    $killEval = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm6]);
+    ok(($killEval['actions'][0]['status'] ?? '') === 'suppressed' && ($killEval['actions'][0]['reason'] ?? '') === 'kill_switch', 'kill switch suppresses healing');
+    $killOff = $healing->setKillSwitch($ctx, ['enabled' => false, 'reason' => '']);
+    same(false, $killOff['killSwitch']['enabled'] ?? null);
+
+    // Pause/resume policy and explicit approval-required path.
+    $paused = $healing->pausePolicy($ctx, $tenantPolicyId, ['reason' => 'Change freeze']);
+    same(true, $paused['paused'] ?? null);
+    same(true, $healing->pausePolicy($ctx, $tenantPolicyId, ['reason' => 'again'])['idempotentReplay'] ?? null, 'pause replays idempotently');
+    $pausedEval = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm6]);
+    ok(($pausedEval['actions'][0]['reason'] ?? '') === 'policy_paused', 'paused policy suppresses actions');
+    $resumed = $healing->resumePolicy($ctx, $tenantPolicyId);
+    same(false, $resumed['paused'] ?? null);
+    $resumedEval = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm6]);
+    ok(($resumedEval['actions'][0]['status'] ?? '') === 'executed', 'resumed policy executes action: ' . json_encode($resumedEval['actions'][0] ?? []));
+    same('running', $app->skywriterRepo->findVm($tenant->id, $vm6)?->observedState);
+
+    $healing->updatePolicy($ctx, $tenantPolicyId, array_merge($basePolicy, [
+        'mode' => 'approval_required', 'cooldownSeconds' => 0, 'maxAttempts' => 5, 'maxActionsPerWindow' => 100,
+    ]));
+    $vm8 = $makeVm('Healing VM 8 ' . $tag);
+    $breakVm($vm8, 10);
+    $approvalEval = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm8]);
+    $approvalAction = $approvalEval['actions'][0] ?? [];
+    same('awaiting_approval', $approvalAction['status'] ?? null, 'approval_required mode requests approval');
+    ok(($approvalAction['approvalId'] ?? '') !== '' && ($approvalAction['operationId'] ?? '') !== '', 'approval action links operation and approval');
+    $requestedOp = $app->skywriterRepo->findOperation($tenant->id, (string) $approvalAction['operationId']);
+    same('requested', $requestedOp?->status);
+    $approvalRow = $app->approvalsRepo->find($tenant->id, (string) $approvalAction['approvalId']);
+    same('pending', $approvalRow?->status);
+    $decided = $app->skywriterService->decideOperationApproval($approverCtx, $requestedOp?->id ?? '', ['action' => 'approve', 'note' => 'Approved healing restart']);
+    same('approved', $decided['operation']['status'] ?? null);
+
+    // Tenant isolation, viewer redaction/read-only and platform policy precedence fallback.
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Healing B ' . $tag, 'slug' => 'skywriter-healing-b-' . $tag,
+        'supportEmail' => 'sky.heal.b.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+    $policiesB = $healing->listPolicies($ctxB, ['search' => $tag]);
+    $idsB = array_column($policiesB['items'], 'id');
+    ok(in_array($platformPolicyId, $idsB, true) && !in_array($tenantPolicyId, $idsB, true), 'tenant B sees platform policy but not tenant A policy');
+    same(0, $healing->listActions($ctxB, [])['total'] ?? null, 'tenant B sees no tenant A healing actions');
+    expectHttp(fn () => $healing->evaluate($viewerCtx, []), 403, 'forbidden');
+    expectHttp(fn () => $healing->updatePolicy($viewerCtx, $tenantPolicyId, ['name' => 'Blocked']), 403, 'forbidden');
+    expectHttp(fn () => $healing->deletePolicy($viewerCtx, $tenantPolicyId), 403, 'forbidden');
+
+    // Export/clone tenant healing policies only; operational actions excluded.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(array_key_exists('skywriterHealingPolicies', $bundle['sections'] ?? []), 'tenant healing policies exported');
+    ok(!array_key_exists('skywriterHealingActions', $bundle['sections'] ?? []), 'operational healing actions excluded from export');
+    ok(!str_contains((string) json_encode($bundle['sections']['skywriterHealingPolicies'] ?? []), $platformPolicyId), 'platform healing policy excluded from tenant export');
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Healing Clone ' . $tag, 'slug' => 'skywriter-healing-clone-' . $tag]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneId !== '' && count($app->skywriterRepo->healingPoliciesForTenant($cloneId)) >= 1, 'cloned tenant keeps healing policies');
+
+    // Evaluate fallback to platform observe policy after deleting the tenant override.
+    $healing->deletePolicy($ctx, $tenantPolicyId);
+    $vm9 = $makeVm('Healing VM 9 ' . $tag);
+    $breakVm($vm9, 11);
+    $platformEval = $healing->evaluate($ctx, ['resourceType' => 'virtual_machine', 'resourceId' => $vm9]);
+    ok(($platformEval['actions'][0]['status'] ?? '') === 'observed' && ($platformEval['actions'][0]['policyId'] ?? '') === $platformPolicyId, 'platform policy fallback observes when tenant override is removed');
+
+    // Read-only deployment rejects healing writes/evaluation/kill switch.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    expectHttp(fn () => $roApp->skywriterHealingService->createPolicy($roCtx, $basePolicy), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterHealingService->evaluate($roCtx, []), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterHealingService->setKillSwitch($roCtx, ['enabled' => true, 'reason' => 'test']), 403, 'read_only');
+    ok(isset($roApp->skywriterHealingService->listActions($roCtx, [])['items']), 'read-only deployment can read healing actions');
+
+    // Audit/event projections contain safe healing metadata.
+    foreach ([
+        'healing.policy_created', 'healing.policy_updated', 'healing.policy_paused', 'healing.policy_resumed', 'healing.policy_deleted',
+        'healing.kill_switch_changed', 'healing.evaluated', 'healing.action_proposed', 'healing.action_executed', 'healing.suppressed', 'healing.escalated',
+    ] as $action) {
+        $log = $app->skywriterService->auditLog($ctx, ['action' => $action, 'limit' => 5]);
+        ok((int) ($log['total'] ?? 0) >= 1, '#105 audit projection present: ' . $action);
+    }
+
+    // Cleanup.
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => 'skywriter-healing-clone-' . $tag]);
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->healingPoliciesForTenant($tenant->id), 'cascade deletion purges tenant healing policies');
+    same([], $app->skywriterRepo->healingActionsForTenant($tenant->id), 'cascade deletion purges healing actions');
+    $app->skywriterRepo->deletePlatformHealingPolicy($platformPolicyId);
+    $app->skywriterRepo->deleteStoragePool($poolId);
+    $app->skywriterRepo->deleteStorageCluster((string) $storageCluster['id']);
+    $app->skywriterRepo->deleteNetwork($networkId);
+    $app->skywriterRepo->deleteHost($hostId);
+    $app->skywriterRepo->deleteCluster($clusterId);
+    $app->skywriterRepo->deleteSite($siteId);
+});
+
 echo "\nSkywriter stage 1.5 single-site KVM MVP reference flow\n";
 
 test('Skywriter stage 1.5 reference control and host agent complete real-HTTP HTTPS site/host/VM lifecycle through unmodified core provider', function () use ($app, &$adminCtx, $tmp, $root): void {

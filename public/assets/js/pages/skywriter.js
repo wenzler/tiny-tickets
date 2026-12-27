@@ -50,6 +50,7 @@ function activeKeyForPath(path) {
   if (path.startsWith('/skywriter/operations')) return 'operations';
   if (path.startsWith('/skywriter/plans')) return 'plans';
   if (path.startsWith('/skywriter/usage')) return 'usage';
+  if (path.startsWith('/skywriter/healing')) return 'healing';
   if (path.startsWith('/skywriter/approvals')) return 'approvals';
   if (path.startsWith('/skywriter/audit-log')) return 'audit-log';
   return 'overview';
@@ -1293,6 +1294,230 @@ function downloadUsageFile(filename, content) {
   link.click();
   link.remove();
   try { window.URL.revokeObjectURL(url); } catch { /* jsdom/browser cleanup */ }
+}
+
+function healingWindowFromPayload(payload) {
+  const mode = String(payload.windowMode || 'immediate');
+  if (mode === 'immediate' && !payload.startAt && !payload.endAt && !payload.durationSeconds) return [];
+  const window = { mode, timezone: String(payload.timezone || 'UTC') };
+  if (payload.startAt) window.startAt = String(payload.startAt).trim();
+  if (payload.endAt) window.endAt = String(payload.endAt).trim();
+  if (payload.durationSeconds !== undefined && payload.durationSeconds !== null && String(payload.durationSeconds).trim() !== '') window.durationSeconds = Number(payload.durationSeconds);
+  return window;
+}
+
+function healingPolicyValues(policy) {
+  if (!policy) {
+    return {
+      enabled: true, scope: 'tenant', mode: 'observe', targetResourceTypes: ['virtual_machine'],
+      rules: [{ trigger: 'vm_crashed', action: 'auto_restart' }], maxAttempts: 3, cooldownSeconds: 300,
+      maxActionsPerWindow: 5, windowSeconds: 3600, maxResourcesPerAction: 5, windowMode: 'immediate', timezone: 'UTC',
+    };
+  }
+  const window = policy.maintenanceWindow && typeof policy.maintenanceWindow === 'object' ? policy.maintenanceWindow : {};
+  return {
+    name: policy.name || '', description: policy.description || '', enabled: policy.enabled !== false, scope: policy.scope || 'tenant', scopeId: policy.scopeId || '',
+    mode: policy.mode || 'observe', targetResourceTypes: Array.isArray(policy.targetResourceTypes) ? policy.targetResourceTypes : [],
+    rules: Array.isArray(policy.rules) ? policy.rules.map((rule) => ({ trigger: rule.trigger || '', action: rule.action || '' })) : [],
+    shadowMode: policy.shadowMode === true, dryRun: policy.dryRun === true,
+    maxAttempts: policy.maxAttempts ?? 3, cooldownSeconds: policy.cooldownSeconds ?? 300,
+    maxActionsPerWindow: policy.maxActionsPerWindow ?? 5, windowSeconds: policy.windowSeconds ?? 3600,
+    maxResourcesPerAction: policy.maxResourcesPerAction ?? 5,
+    windowMode: window.mode || 'immediate', startAt: window.startAt || '', endAt: window.endAt || '', timezone: window.timezone || 'UTC',
+    escalationTargetType: policy.escalationTargetType || '', escalationTargetId: policy.escalationTargetId || '', createIncident: policy.createIncident === true,
+  };
+}
+
+async function openHealingPolicyModal(policy = null, done = null) {
+  try {
+    const result = await openFormModal({
+      title: policy ? t('pages.skywriter.healing.editTitle') : t('pages.skywriter.healing.createTitle'),
+      formName: 'skywriter_healing_policy',
+      values: healingPolicyValues(policy),
+      submitLabel: policy ? t('pages.skywriter.healing.savePolicy') : t('pages.skywriter.healing.createPolicy'),
+      onSubmit: async (payload) => {
+        const body = {
+          name: payload.name, description: payload.description || '', enabled: Boolean(payload.enabled), scope: payload.scope, scopeId: payload.scopeId || '',
+          mode: payload.mode, targetResourceTypes: Array.isArray(payload.targetResourceTypes) ? payload.targetResourceTypes : [],
+          rules: Array.isArray(payload.rules) ? payload.rules.map((rule) => ({ trigger: rule.trigger, action: rule.action })) : [],
+          shadowMode: Boolean(payload.shadowMode), dryRun: Boolean(payload.dryRun),
+          maxAttempts: Number(payload.maxAttempts ?? 3), cooldownSeconds: Number(payload.cooldownSeconds ?? 300),
+          maxActionsPerWindow: Number(payload.maxActionsPerWindow ?? 5), windowSeconds: Number(payload.windowSeconds ?? 3600),
+          maxResourcesPerAction: Number(payload.maxResourcesPerAction ?? 5), maintenanceWindow: healingWindowFromPayload(payload),
+          escalationTargetType: payload.escalationTargetType || '', escalationTargetId: payload.escalationTargetId || '',
+          createIncident: Boolean(payload.createIncident),
+        };
+        return policy ? dataSource.updateSkywriterHealingPolicy(policy.id, body) : dataSource.createSkywriterHealingPolicy(body);
+      },
+    });
+    if (!result) return;
+    toast(t(policy ? 'pages.skywriter.healing.policyUpdated' : 'pages.skywriter.healing.policyCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.healing.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+function healingActionLinksHtml(action) {
+  const links = [];
+  if (action.planId) links.push(`<a href="#/skywriter/plans/${encodeURIComponent(action.planId)}">${escapeHtml(t('pages.skywriter.healing.planLink'))}</a>`);
+  if (action.operationId) links.push(`<a href="#/skywriter/operations/${encodeURIComponent(action.operationId)}">${escapeHtml(t('pages.skywriter.healing.operationLink'))}</a>`);
+  if (action.approvalId) links.push(`<span class="small">${escapeHtml(t('pages.skywriter.healing.approvalShort', { id: action.approvalId }))}</span>`);
+  if (action.incidentId) links.push(`<span class="small">${escapeHtml(t('pages.skywriter.healing.incidentShort', { id: action.incidentId }))}</span>`);
+  return links.join(' · ') || '-';
+}
+
+async function renderHealing(shell) {
+  const actionFilters = { status: '' };
+  const load = async () => {
+    const [policyResult, actionResult] = await Promise.allSettled([
+      dataSource.listSkywriterHealingPolicies({}),
+      dataSource.listSkywriterHealingActions({ limit: 100, ...(actionFilters.status ? { status: actionFilters.status } : {}) }),
+    ]);
+    if (policyResult.status === 'rejected') throw policyResult.reason;
+    const policyData = policyResult.value || {};
+    const policies = Array.isArray(policyData.items) ? policyData.items : [];
+    const actionData = actionResult.status === 'fulfilled' ? (actionResult.value || {}) : {};
+    const actions = Array.isArray(actionData.items) ? actionData.items : [];
+    const permissions = policyData.permissions || {};
+    const killSwitch = policyData.killSwitch || actionData.killSwitch || {};
+    const canManage = Boolean(permissions.canManage);
+    const canEvaluate = Boolean(permissions.canEvaluate);
+    const canKill = Boolean(permissions.canSetKillSwitch);
+    const options = policyData.options || {};
+    const statusOptions = Array.isArray(store.state.meta?.skywriterHealingActionStatuses) ? store.state.meta.skywriterHealingActionStatuses : [];
+    shell.setHeader({
+      title: t('pages.skywriter.healing.title'),
+      subtitle: t('pages.skywriter.healing.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canEvaluate ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-evaluate-healing><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.healing.evaluateNow'))}</button>` : ''}${canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-create-healing-policy><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.healing.createPolicy'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-healing-page>
+      <section class="tt-card mb-3" data-skywriter-healing-kill-switch>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.healing.killSwitchTitle'))}`, subtitleHtml: escapeHtml(t('pages.skywriter.healing.killSwitchSubtitle')) })}
+        <div class="tt-card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div>
+            ${killSwitch.enabled ? badge(t('pages.skywriter.healing.killSwitchEnabled'), 'danger', 'bi-shield-lock') : badge(t('pages.skywriter.healing.killSwitchDisabled'), 'secondary', 'bi-shield-check')}
+            ${killSwitch.reason ? `<span class="small text-body-secondary ms-2">${skywriterEscape(killSwitch.reason)}</span>` : ''}
+            ${killSwitch.updatedAt ? `<div class="small text-body-secondary mt-1">${escapeHtml(t('pages.skywriter.healing.killSwitchUpdated', { time: skywriterDate(killSwitch.updatedAt) }))}</div>` : ''}
+          </div>
+          ${canKill ? `<button type="button" class="btn btn-sm ${killSwitch.enabled ? 'btn-outline-secondary' : 'btn-outline-danger'}" data-skywriter-healing-kill-switch-toggle="${killSwitch.enabled ? 'off' : 'on'}">${escapeHtml(killSwitch.enabled ? t('pages.skywriter.healing.disableKillSwitch') : t('pages.skywriter.healing.enableKillSwitch'))}</button>` : ''}
+        </div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-healing-policies>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-heart-pulse me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.healing.policiesTitle'))} (${policies.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.healing.policiesSubtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-healing-policy-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.healing.createPolicy'))}</button>` : '' })}
+        <div class="tt-card-body">
+          ${policies.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-healing-policies-table>
+            <thead><tr>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colScope'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colMode'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colTargets'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colRules'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+            </tr></thead>
+            <tbody>${policies.map((policy) => `<tr data-skywriter-healing-policy-row="${skywriterEscape(policy.id)}">
+              <td><span class="fw-semibold">${skywriterEscape(policy.name || policy.id)}</span>${policy.description ? `<div class="small text-body-secondary">${skywriterEscape(policy.description)}</div>` : ''}</td>
+              <td>${skywriterEscape(policy.scopeLabel || policy.scope || '-')}${policy.scopeId ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(policy.scopeId)}</div>` : ''}</td>
+              <td>${skywriterEscape(policy.modeLabel || policy.mode || '-')}</td>
+              <td class="small">${skywriterEscape((policy.targetResourceTypes || []).join(', ') || '-')}</td>
+              <td class="small">${(Array.isArray(policy.rules) ? policy.rules : []).map((rule) => `${skywriterEscape(rule.triggerLabel || rule.trigger)} → ${skywriterEscape(rule.actionLabel || rule.action)}`).join('<br>') || '-'}</td>
+              <td>${policy.platformScoped ? badge(t('pages.skywriter.healing.platformScoped'), 'info') : ''} ${policy.enabled ? badge(t('pages.skywriter.enabled'), 'success') : badge(t('pages.skywriter.disabled'), 'secondary')} ${policy.paused ? badge(t('pages.skywriter.healing.paused'), 'warning') : ''} ${policy.shadowMode || policy.mode === 'shadow' ? badge(t('pages.skywriter.healing.shadowed'), 'secondary') : ''}</td>
+              <td class="text-end text-nowrap">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-healing-evaluate-policy="${skywriterEscape(policy.id)}">${escapeHtml(t('pages.skywriter.healing.evaluate'))}</button>
+                ${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-healing-policy="${skywriterEscape(policy.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button>` : ''}
+                ${canManage ? (policy.paused ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-resume-healing-policy="${skywriterEscape(policy.id)}">${escapeHtml(t('pages.skywriter.healing.resume'))}</button>` : `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-pause-healing-policy="${skywriterEscape(policy.id)}">${escapeHtml(t('pages.skywriter.healing.pause'))}</button>`) : ''}
+                ${canManage ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-healing-policy="${skywriterEscape(policy.id)}" data-skywriter-healing-policy-name="${skywriterEscape(policy.name || policy.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+              </td>
+            </tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-heart-pulse', contentHtml: escapeHtml(t('pages.skywriter.healing.noPolicies')), actionsHtml: canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-create-healing-policy-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.healing.createPolicy'))}</button>` : '' })}
+        </div>
+      </section>
+      <section class="tt-card tt-table-card" data-skywriter-healing-actions>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.healing.actionsTitle'))} (${actions.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.healing.actionsSubtitle')), actionsHtml: `<select class="form-select form-select-sm" data-skywriter-healing-action-status-filter aria-label="${skywriterEscape(t('pages.skywriter.healing.filterStatus'))}"><option value="">${escapeHtml(t('pages.skywriter.healing.allStatuses'))}</option>${statusOptions.map((row) => `<option value="${skywriterEscape(row.id)}"${actionFilters.status === row.id ? ' selected' : ''}>${skywriterEscape(row.label || row.id)}</option>`).join('')}</select>` })}
+        <div class="tt-card-body">
+          ${actions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-healing-actions-table>
+            <thead><tr>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colCreated'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colResource'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colPolicy'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colTrigger'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colAction'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.healing.colLinks'))}</th>
+            </tr></thead>
+            <tbody>${actions.map((action) => `<tr data-skywriter-healing-action-row="${skywriterEscape(action.id)}">
+              <td class="small text-body-secondary">${skywriterEscape(skywriterDate(action.createdAt))}</td>
+              <td><span class="fw-semibold">${skywriterEscape(action.resourceName || action.resourceId)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(action.resourceType)} / ${skywriterEscape(action.resourceId)}</div></td>
+              <td class="small">${skywriterEscape(action.policyName || action.policyId)}</td>
+              <td class="small">${skywriterEscape(action.triggerLabel || action.trigger)}</td>
+              <td class="small">${skywriterEscape(action.actionLabel || action.action)}</td>
+              <td>${skywriterStatusBadge(action.status, action.statusLabel || action.status)}${action.reason ? `<div class="small text-body-secondary">${skywriterEscape(action.reason)}</div>` : ''}</td>
+              <td class="small">${healingActionLinksHtml(action)}</td>
+            </tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-clock-history', contentHtml: escapeHtml(t('pages.skywriter.healing.noActions')) })}
+        </div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    const evaluate = async (button) => {
+      if (button) button.disabled = true;
+      try {
+        const result = await dataSource.evaluateSkywriterHealing({});
+        const summary = result?.summary || {};
+        toast(t('pages.skywriter.healing.evaluated', { executed: String(summary.executed ?? 0), suppressed: String(summary.suppressed ?? 0), escalated: String(summary.escalated ?? 0) }), { type: 'success', title: t('pages.skywriter.title') });
+        await load();
+      } catch (error) {
+        if (button) button.disabled = false;
+        toast(error?.message || t('pages.skywriter.healing.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    };
+    shell.actionsEl.querySelector('[data-skywriter-evaluate-healing]')?.addEventListener('click', (event) => evaluate(event.currentTarget));
+    shell.contentEl.querySelector('[data-skywriter-evaluate-healing]')?.addEventListener('click', (event) => evaluate(event.currentTarget));
+    shell.actionsEl.querySelector('[data-skywriter-create-healing-policy]')?.addEventListener('click', () => openHealingPolicyModal(null, reload));
+    shell.contentEl.querySelectorAll('[data-skywriter-create-healing-policy-card]').forEach((button) => button.addEventListener('click', () => openHealingPolicyModal(null, reload)));
+    shell.contentEl.querySelectorAll('[data-skywriter-healing-evaluate-policy]').forEach((button) => button.addEventListener('click', () => evaluate(button)));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-healing-policy]').forEach((button) => {
+      const policy = policies.find((row) => row.id === button.dataset.skywriterEditHealingPolicy);
+      if (policy) button.addEventListener('click', () => openHealingPolicyModal(policy, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-pause-healing-policy]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await dataSource.pauseSkywriterHealingPolicy(button.dataset.skywriterPauseHealingPolicy, { reason: 'Paused from Healing page' }); toast(t('pages.skywriter.healing.policyPaused'), { type: 'success', title: t('pages.skywriter.title') }); await load(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.healing.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    }));
+    shell.contentEl.querySelectorAll('[data-skywriter-resume-healing-policy]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await dataSource.resumeSkywriterHealingPolicy(button.dataset.skywriterResumeHealingPolicy, {}); toast(t('pages.skywriter.healing.policyResumed'), { type: 'success', title: t('pages.skywriter.title') }); await load(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.healing.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    }));
+    shell.contentEl.querySelectorAll('[data-skywriter-delete-healing-policy]').forEach((button) => button.addEventListener('click', async () => {
+      const ok = await confirmDialog({ title: t('pages.skywriter.healing.deleteTitle'), message: t('pages.skywriter.healing.deleteMessage', { name: button.dataset.skywriterHealingPolicyName || button.dataset.skywriterDeleteHealingPolicy }), confirmLabel: t('pages.skywriter.delete'), variant: 'danger' });
+      if (!ok) return;
+      button.disabled = true;
+      try { await dataSource.deleteSkywriterHealingPolicy(button.dataset.skywriterDeleteHealingPolicy); toast(t('pages.skywriter.healing.policyDeleted'), { type: 'success', title: t('pages.skywriter.title') }); await load(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.healing.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    }));
+    shell.contentEl.querySelector('[data-skywriter-healing-kill-switch-toggle]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const enabling = button.dataset.skywriterHealingKillSwitchToggle === 'on';
+      const ok = await confirmDialog({
+        title: t(enabling ? 'pages.skywriter.healing.enableKillSwitchTitle' : 'pages.skywriter.healing.disableKillSwitchTitle'),
+        message: t(enabling ? 'pages.skywriter.healing.enableKillSwitchMessage' : 'pages.skywriter.healing.disableKillSwitchMessage'),
+        confirmLabel: t(enabling ? 'pages.skywriter.healing.enableKillSwitch' : 'pages.skywriter.healing.disableKillSwitch'), variant: enabling ? 'danger' : 'primary',
+      });
+      if (!ok) return;
+      button.disabled = true;
+      try {
+        await dataSource.setSkywriterHealingKillSwitch({ enabled: enabling, reason: enabling ? 'Enabled from Healing page' : '' });
+        toast(t(enabling ? 'pages.skywriter.healing.killSwitchTurnedOn' : 'pages.skywriter.healing.killSwitchTurnedOff'), { type: 'success', title: t('pages.skywriter.title') });
+        await load();
+      } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.healing.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    });
+    shell.contentEl.querySelector('[data-skywriter-healing-action-status-filter]')?.addEventListener('change', async (event) => {
+      actionFilters.status = event.currentTarget.value || '';
+      await reload();
+    });
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.healing.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.healing.loadFailed')); }
 }
 
 async function renderUsage(shell) {
@@ -3102,6 +3327,7 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (path === '/skywriter/networks') await renderNetworks(shell);
     else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
     else if (path === '/skywriter/usage') await renderUsage(shell);
+    else if (path === '/skywriter/healing') await renderHealing(shell);
     else if (path === '/skywriter/approvals') await renderApprovals(shell);
     else if (path === '/skywriter/operations') await renderOperations(shell);
     else if (path === '/skywriter/plans') await renderPlans(shell);

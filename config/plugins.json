@@ -977,7 +977,18 @@
         "virtual_machine.migration_started",
         "virtual_machine.migrated",
         "virtual_machine.evacuated",
-        "virtual_machine.migration_failed"
+        "virtual_machine.migration_failed",
+        "healing.policy_created",
+        "healing.policy_updated",
+        "healing.policy_paused",
+        "healing.policy_resumed",
+        "healing.policy_deleted",
+        "healing.kill_switch_changed",
+        "healing.evaluated",
+        "healing.action_proposed",
+        "healing.action_executed",
+        "healing.suppressed",
+        "healing.escalated"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

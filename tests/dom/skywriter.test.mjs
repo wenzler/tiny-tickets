@@ -173,7 +173,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/healing', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
     assert.ok(paths.includes(expected), `module registers route ${expected}`);
   }
   assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
@@ -188,7 +188,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   const sidebar = document.createElement('nav');
   sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
   const labels = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.textContent.trim());
-  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Approvals', 'Audit log']);
+  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Healing', 'Approvals', 'Audit log']);
   assert.ok(sidebar.querySelector('[data-skywriter-nav="overview"].active'));
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="fleet"]').querySelector('.tt-tree-label').textContent.trim(), 'Fleet');
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="resources"]').querySelector('.tt-tree-label').textContent.trim(), 'Resources');
@@ -1749,4 +1749,110 @@ test('Skywriter host maintenance, VM migration and cluster rebalance UI submit v
   assert.equal(calls.evacuateVm[0].id, 'swvm_1');
   assert.equal(calls.evacuateVm[0].payload.mode, 'cold');
   assert.equal(calls.evacuateVm[0].payload.targetHostId, undefined);
+});
+
+test('Skywriter healing page renders policies/actions, kill switch, evaluate, policy modal and lifecycle actions', async () => {
+  const form = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_healing_policy.json', import.meta.url), 'utf8'));
+  const calls = { create: [], update: [], pause: [], resume: [], delete: [], evaluate: [], killSwitch: [], actions: [] };
+  let policy = {
+    id: 'swhp_1', name: 'Tenant VM healing', description: 'Restart crashed VMs.', scope: 'tenant', scopeLabel: 'Tenant', scopeId: '',
+    mode: 'automatic', modeLabel: 'Automatic', enabled: true, paused: false, platformScoped: false,
+    targetResourceTypes: ['virtual_machine'], targetResourceTypeLabels: ['Virtual machine'],
+    rules: [{ trigger: 'vm_crashed', action: 'auto_restart', triggerLabel: 'VM crashed', actionLabel: 'Auto-restart VM' }],
+    maxAttempts: 3, cooldownSeconds: 300, maxActionsPerWindow: 5, windowSeconds: 3600, maxResourcesPerAction: 5,
+    maintenanceWindow: { mode: 'immediate', timezone: 'UTC' }, shadowMode: false, dryRun: false,
+    escalationTargetType: '', escalationTargetId: '', createIncident: false,
+  };
+  let killSwitch = { enabled: false, reason: '', updatedAt: '' };
+  store.state.meta.skywriterHealingScopes = [{ id: 'tenant', label: 'Tenant' }, { id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }];
+  store.state.meta.skywriterHealingResourceTypes = [{ id: 'virtual_machine', label: 'Virtual machine' }, { id: 'host', label: 'KVM host' }];
+  store.state.meta.skywriterHealingTriggers = [{ id: 'vm_crashed', label: 'VM crashed' }, { id: 'host_offline', label: 'Host offline' }];
+  store.state.meta.skywriterHealingActions = [{ id: 'auto_restart', label: 'Auto-restart VM' }, { id: 'notify', label: 'Notify' }];
+  store.state.meta.skywriterHealingActionStatuses = [{ id: 'executed', label: 'Executed' }, { id: 'suppressed', label: 'Suppressed' }];
+  store.state.meta.skywriterHealingEscalationTargets = [{ id: 'user', label: 'User' }];
+  store.state.meta.skywriterSelfHealingModes = [{ id: 'observe', label: 'Observe' }, { id: 'automatic', label: 'Automatic' }, { id: 'shadow', label: 'Shadow' }];
+  store.state.meta.skywriterMaintenanceWindowModes = [{ id: 'immediate', label: 'Immediate' }, { id: 'scheduled', label: 'Scheduled' }, { id: 'blackout', label: 'Blackout' }];
+
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_healing_policy' ? form : siteForm),
+    listSkywriterHealingPolicies: async () => ({
+      items: [policy], total: 1, killSwitch,
+      permissions: { canManage: true, canEvaluate: true, canSetKillSwitch: true },
+      options: { scopes: store.state.meta.skywriterHealingScopes, modes: store.state.meta.skywriterSelfHealingModes },
+    }),
+    listSkywriterHealingActions: async (params) => {
+      calls.actions.push(params);
+      return {
+        items: [{
+          id: 'swhealact_1', policyId: 'swhp_1', policyName: 'Tenant VM healing', resourceType: 'virtual_machine', resourceId: 'swvm_1', resourceName: 'Web 01',
+          trigger: 'vm_crashed', triggerLabel: 'VM crashed', action: 'auto_restart', actionLabel: 'Auto-restart VM',
+          status: 'executed', statusLabel: 'Executed', reason: 'action_executed', operationId: 'swop_1', createdAt: '2026-12-27T10:00:00Z',
+        }], total: 1, killSwitch,
+      };
+    },
+    evaluateSkywriterHealing: async (payload) => { calls.evaluate.push(payload); return { summary: { executed: 1, suppressed: 0, escalated: 0 }, actions: [] }; },
+    createSkywriterHealingPolicy: async (payload) => { calls.create.push(payload); return { id: 'swhp_new', ...payload }; },
+    updateSkywriterHealingPolicy: async (id, payload) => { calls.update.push({ id, payload }); policy = { ...policy, ...payload }; return policy; },
+    pauseSkywriterHealingPolicy: async (id, payload) => { calls.pause.push({ id, payload }); policy = { ...policy, paused: true }; return policy; },
+    resumeSkywriterHealingPolicy: async (id) => { calls.resume.push(id); policy = { ...policy, paused: false }; return policy; },
+    deleteSkywriterHealingPolicy: async (id) => { calls.delete.push(id); return { id, deleted: true }; },
+    setSkywriterHealingKillSwitch: async (payload) => { calls.killSwitch.push(payload); killSwitch = { enabled: payload.enabled, reason: payload.reason, updatedAt: '2026-12-27T10:05:00Z' }; return { killSwitch }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/healing', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-healing-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="healing"].active') !== null, true);
+  assert.ok(page.querySelector('[data-skywriter-healing-policy-row="swhp_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-healing-action-row="swhealact_1"]'));
+  assert.match(page.querySelector('[data-skywriter-healing-kill-switch]').textContent, /Kill switch disabled/);
+  assert.match(page.querySelector('[data-skywriter-healing-action-row="swhealact_1"]').textContent, /Executed/);
+
+  document.querySelector('[data-skywriter-evaluate-healing]').click();
+  await waitFor(() => calls.evaluate.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-healing-page]'));
+  document.querySelector('[data-skywriter-healing-evaluate-policy="swhp_1"]').click();
+  await waitFor(() => calls.evaluate.length === 2);
+
+  // Create policy modal maps form fields to API payload.
+  document.querySelector('[data-skywriter-create-healing-policy]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="name"]').value = 'New VM policy';
+  modal.querySelector('select[name="scope"]').value = 'tenant';
+  modal.querySelector('select[name="mode"]').value = 'automatic';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.create.length === 1);
+  assert.equal(calls.create[0].name, 'New VM policy');
+  assert.equal(calls.create[0].scope, 'tenant');
+  assert.equal(calls.create[0].mode, 'automatic');
+  assert.deepEqual(calls.create[0].targetResourceTypes, ['virtual_machine']);
+  assert.deepEqual(calls.create[0].rules, [{ trigger: 'vm_crashed', action: 'auto_restart' }]);
+  assert.deepEqual(calls.create[0].maintenanceWindow, []);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Pause/resume/delete and kill switch controls.
+  await waitFor(() => document.querySelector('[data-skywriter-pause-healing-policy="swhp_1"]'));
+  document.querySelector('[data-skywriter-pause-healing-policy="swhp_1"]').click();
+  await waitFor(() => calls.pause.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-resume-healing-policy="swhp_1"]'));
+  document.querySelector('[data-skywriter-resume-healing-policy="swhp_1"]').click();
+  await waitFor(() => calls.resume.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-pause-healing-policy="swhp_1"]'));
+
+  document.querySelector('[data-skywriter-healing-kill-switch-toggle]').click();
+  let confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.killSwitch.length === 1);
+  assert.equal(calls.killSwitch[0].enabled, true);
+  await waitFor(() => document.querySelector('[data-skywriter-healing-page]').textContent.includes('Kill switch enabled'));
+
+  document.querySelector('[data-skywriter-healing-action-status-filter]').value = 'suppressed';
+  document.querySelector('[data-skywriter-healing-action-status-filter]').dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => calls.actions.some((row) => row.status === 'suppressed'));
+
+  document.querySelector('[data-skywriter-delete-healing-policy="swhp_1"]').click();
+  confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.delete.length === 1);
+  assert.equal(calls.delete[0], 'swhp_1');
 });

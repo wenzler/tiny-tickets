@@ -8,6 +8,8 @@ use TinyTickets\Dto\SkywriterClusterDTO;
 use TinyTickets\Dto\SkywriterConsoleSessionDTO;
 use TinyTickets\Dto\SkywriterControlPlaneDTO;
 use TinyTickets\Dto\SkywriterFabricProfileDTO;
+use TinyTickets\Dto\SkywriterHealingActionDTO;
+use TinyTickets\Dto\SkywriterHealingPolicyDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
@@ -84,6 +86,39 @@ interface SkywriterRepositoryInterface
     public function saveCluster(SkywriterClusterDTO $cluster): void;
 
     public function deleteCluster(string $id): void;
+
+    /** @return SkywriterHealingPolicyDTO[] */
+    public function healingPoliciesForTenant(string $tenantId): array;
+
+    public function findHealingPolicy(string $tenantId, string $id): ?SkywriterHealingPolicyDTO;
+
+    public function saveHealingPolicy(SkywriterHealingPolicyDTO $policy): void;
+
+    public function deleteHealingPolicy(string $tenantId, string $id): void;
+
+    /** @return SkywriterHealingPolicyDTO[] */
+    public function platformHealingPolicies(): array;
+
+    public function findPlatformHealingPolicy(string $id): ?SkywriterHealingPolicyDTO;
+
+    public function savePlatformHealingPolicy(SkywriterHealingPolicyDTO $policy): void;
+
+    public function deletePlatformHealingPolicy(string $id): void;
+
+    /** @return SkywriterHealingActionDTO[] newest first */
+    public function healingActionsForTenant(string $tenantId): array;
+
+    public function findHealingAction(string $tenantId, string $id): ?SkywriterHealingActionDTO;
+
+    public function saveHealingAction(SkywriterHealingActionDTO $action, int $maxStored = 500): void;
+
+    public function deleteHealingAction(string $tenantId, string $id): void;
+
+    /** @return array<string, mixed> */
+    public function healingKillSwitch(): array;
+
+    /** @param array<string, mixed> $state */
+    public function saveHealingKillSwitch(array $state): void;
 
     /** @return SkywriterKvmHostDTO[] */
     public function hosts(): array;

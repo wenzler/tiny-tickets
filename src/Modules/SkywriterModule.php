@@ -25,7 +25,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
@@ -202,6 +202,18 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->post('/api/skywriter/plans/{id}/cancel', fn (Request $r, array $p) => $controller->cancelPlan($r, $p));
         $router->post('/api/skywriter/plans/{id}/retry', fn (Request $r, array $p) => $controller->retryPlan($r, $p));
         $router->post('/api/skywriter/plans/{id}/rollback', fn (Request $r, array $p) => $controller->rollbackPlan($r, $p));
+        $router->get('/api/skywriter/healing/status', fn (Request $r) => $controller->healingStatus($r));
+        $router->post('/api/skywriter/healing/kill-switch', fn (Request $r) => $controller->healingKillSwitch($r));
+        $router->post('/api/skywriter/healing/evaluate', fn (Request $r) => $controller->evaluateHealing($r));
+        $router->get('/api/skywriter/healing-policies', fn (Request $r) => $controller->healingPolicies($r));
+        $router->post('/api/skywriter/healing-policies', fn (Request $r) => $controller->createHealingPolicy($r));
+        $router->get('/api/skywriter/healing-policies/{id}', fn (Request $r, array $p) => $controller->showHealingPolicy($r, $p));
+        $router->patch('/api/skywriter/healing-policies/{id}', fn (Request $r, array $p) => $controller->updateHealingPolicy($r, $p));
+        $router->delete('/api/skywriter/healing-policies/{id}', fn (Request $r, array $p) => $controller->deleteHealingPolicy($r, $p));
+        $router->post('/api/skywriter/healing-policies/{id}/pause', fn (Request $r, array $p) => $controller->pauseHealingPolicy($r, $p));
+        $router->post('/api/skywriter/healing-policies/{id}/resume', fn (Request $r, array $p) => $controller->resumeHealingPolicy($r, $p));
+        $router->get('/api/skywriter/healing-actions', fn (Request $r) => $controller->healingActions($r));
+        $router->get('/api/skywriter/healing-actions/{id}', fn (Request $r, array $p) => $controller->showHealingAction($r, $p));
         $router->get('/api/skywriter/observations', fn (Request $r, array $p = []) => $controller->observations($r));
         $router->get('/api/skywriter/observations/{id}', fn (Request $r, array $p) => $controller->showObservation($r, $p));
         $router->get('/api/skywriter/audit-log', fn (Request $r, array $p = []) => $controller->auditLog($r));
@@ -315,6 +327,12 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterMaintenanceWindowModes'] = $meta['skywriter']['maintenanceWindowModes'] ?? [];
         $meta['skywriterUpgradeStrategies'] = $meta['skywriter']['upgradeStrategies'] ?? [];
         $meta['skywriterSelfHealingModes'] = $meta['skywriter']['selfHealingModes'] ?? [];
+        $meta['skywriterHealingScopes'] = $meta['skywriter']['healingScopes'] ?? [];
+        $meta['skywriterHealingResourceTypes'] = $meta['skywriter']['healingResourceTypes'] ?? [];
+        $meta['skywriterHealingTriggers'] = $meta['skywriter']['healingTriggers'] ?? [];
+        $meta['skywriterHealingActions'] = $meta['skywriter']['healingActions'] ?? [];
+        $meta['skywriterHealingActionStatuses'] = $meta['skywriter']['healingActionStatuses'] ?? [];
+        $meta['skywriterHealingEscalationTargets'] = $meta['skywriter']['healingEscalationTargets'] ?? [];
         $meta['skywriterBackupStates'] = $meta['skywriter']['backupStates'] ?? [];
         $meta['skywriterReplicationStates'] = $meta['skywriter']['replicationStates'] ?? [];
         $meta['skywriterRecoveryStates'] = $meta['skywriter']['recoveryStates'] ?? [];

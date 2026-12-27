@@ -162,10 +162,10 @@ final class SkywriterPlanService
     }
 
     /** @return array<string, mixed> */
-    public function createPlan(AuthContextDTO $ctx, array $input): array
+    public function createPlan(AuthContextDTO $ctx, array $input, bool $skipAuthorization = false): array
     {
         $this->requireEnabled($ctx);
-        $this->assertCanPlan($ctx, 'create');
+        if (!$skipAuthorization) $this->assertCanPlan($ctx, 'create');
         $this->skywriter->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_PLANS);
         $dryRun = $this->boolInput($input['dryRun'] ?? false);
         $normalized = $this->validatePlanInput($ctx, $input);
