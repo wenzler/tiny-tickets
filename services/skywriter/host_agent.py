@@ -80,21 +80,42 @@ def xml_escape(value: str) -> str:
             .replace('"', '&quot;').replace("'", '&apos;'))
 
 
-def domain_xml(name: str, vcpus: int, memory_gib: int, disk_path: str, nic_count: int) -> str:
+def domain_xml(
+    name: str,
+    vcpus: int,
+    memory_gib: int,
+    disk_path: str,
+    nic_count: int,
+    *,
+    memory_mib: int | None = None,
+    kernel_path: str = '',
+    initrd_path: str = '',
+    cmdline: str = '',
+) -> str:
     if not SAFE_ID.match(name):
         raise ProviderError(422, 'validation_failed', 'Invalid libvirt domain name.')
     if vcpus < 1 or vcpus > 512:
         raise ProviderError(422, 'validation_failed', 'CPU cores must be between 1 and 512.')
-    if memory_gib < 1 or memory_gib > 1048576:
-        raise ProviderError(422, 'validation_failed', 'Memory must be between 1 and 1048576 GiB.')
+    effective_memory_mib = int(memory_mib) if memory_mib is not None else int(memory_gib) * 1024
+    if effective_memory_mib < 16 or effective_memory_mib > 1073741824:
+        raise ProviderError(422, 'validation_failed', 'Memory must be between 16 MiB and 1 TiB.')
     escaped_disk = xml_escape(disk_path)
     network = ("    <interface type='network'>\n      <source network='default'/>\n      <model type='virtio'/>\n    </interface>\n" if nic_count > 0 else '')
+    if kernel_path:
+        direct_boot = (
+            f"    <kernel>{xml_escape(kernel_path)}</kernel>\n"
+            + (f"    <initrd>{xml_escape(initrd_path)}</initrd>\n" if initrd_path else '')
+            + (f"    <cmdline>{xml_escape(cmdline)}</cmdline>\n" if cmdline else '')
+        )
+        os_block = "  <os>\n    <type arch='x86_64'>hvm</type>\n" + direct_boot + "  </os>\n"
+    else:
+        os_block = "  <os>\n    <type arch='x86_64'>hvm</type>\n    <boot dev='hd'/>\n  </os>\n"
     return (
         "<domain type='kvm'>\n"
         f"  <name>{xml_escape(name)}</name>\n"
-        f"  <memory unit='GiB'>{memory_gib}</memory>\n"
+        f"  <memory unit='MiB'>{effective_memory_mib}</memory>\n"
         f"  <vcpu placement='static'>{vcpus}</vcpu>\n"
-        "  <os>\n    <type arch='x86_64'>hvm</type>\n    <boot dev='hd'/>\n  </os>\n"
+        f"{os_block}"
         "  <features><acpi/><apic/></features>\n"
         "  <devices>\n"
         "    <disk type='file' device='disk'>\n"
@@ -195,11 +216,29 @@ class FakeBackend:
 class LibvirtBackend:
     name = 'libvirt'
 
-    def __init__(self, vm_dir: str, runner: CommandRunner | None = None, virsh_bin: str = 'virsh', qemu_img_bin: str = 'qemu-img'):
+    def __init__(
+        self,
+        vm_dir: str,
+        runner: CommandRunner | None = None,
+        virsh_bin: str = 'virsh',
+        qemu_img_bin: str = 'qemu-img',
+        *,
+        memory_mib: int | None = None,
+        kernel_path: str = '',
+        initrd_path: str = '',
+        cmdline: str = '',
+    ):
         self.vm_dir = Path(vm_dir)
         self.runner = runner or CommandRunner()
         self.virsh = virsh_bin
         self.qemu_img = qemu_img_bin
+        self.memory_mib = max(16, min(1048576, int(memory_mib))) if memory_mib else None
+        self.kernel_path = kernel_path.strip()
+        self.initrd_path = initrd_path.strip()
+        self.cmdline = cmdline.strip()
+        for label, path in [('kernel', self.kernel_path), ('initrd', self.initrd_path)]:
+            if path and not Path(path).is_file():
+                raise ProviderError(422, 'validation_failed', f'Configured lab {label} file does not exist.')
 
     def host_info(self) -> dict[str, Any]:
         memory_kib = 0
@@ -245,7 +284,13 @@ class LibvirtBackend:
         return str(path)
 
     def define(self, name: str, vcpus: int, memory_gib: int, disk_ref: str, nic_count: int) -> None:
-        xml = domain_xml(name, vcpus, memory_gib, disk_ref, nic_count)
+        xml = domain_xml(
+            name, vcpus, memory_gib, disk_ref, nic_count,
+            memory_mib=self.memory_mib,
+            kernel_path=self.kernel_path,
+            initrd_path=self.initrd_path,
+            cmdline=self.cmdline,
+        )
         self.vm_dir.mkdir(parents=True, exist_ok=True)
         fd, tmp_name = tempfile.mkstemp(prefix='.domain-', suffix='.xml', dir=str(self.vm_dir))
         try:
@@ -358,7 +403,8 @@ class HostAgentService:
         memory = max(1, min(1048576, int(input_data.get('memoryGiB') or 4)))
         disk_gib = max(1, min(1024, int(input_data.get('diskGiB') or 10)))
         nic_count = max(0, min(8, int(input_data.get('nicCount') or 0)))
-        facts: dict[str, Any] = {'domainName': name, 'backend': self.backend.name, 'vcpus': vcpus, 'memoryGiB': memory, 'diskGiB': disk_gib, 'nicCount': nic_count}
+        effective_mib = getattr(self.backend, 'memory_mib', None) or memory * 1024
+        facts: dict[str, Any] = {'domainName': name, 'backend': self.backend.name, 'vcpus': vcpus, 'memoryGiB': memory, 'memoryMiB': effective_mib, 'diskGiB': disk_gib, 'nicCount': nic_count}
         try:
             if op_type in {'virtual_machine.create', 'virtual_machine.define'}:
                 disk_ref = self.backend.ensure_disk(name, disk_gib)
@@ -500,6 +546,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--token-file', default=os.environ.get('SKYWRITER_HOST_AGENT_TOKEN_FILE', ''))
     parser.add_argument('--tls-cert', default=os.environ.get('SKYWRITER_HOST_AGENT_TLS_CERT', ''))
     parser.add_argument('--tls-key', default=os.environ.get('SKYWRITER_HOST_AGENT_TLS_KEY', ''))
+    parser.add_argument('--memory-mib', type=int, default=int(os.environ.get('SKYWRITER_LAB_MEMORY_MIB', '0')) or None, help='Optional lab override for domain memory in MiB (e.g. 64 for tiny busybox VMs).')
+    parser.add_argument('--kernel', default=os.environ.get('SKYWRITER_BOOT_KERNEL', ''), help='Optional lab direct-boot kernel image path.')
+    parser.add_argument('--initrd', default=os.environ.get('SKYWRITER_BOOT_INITRD', ''), help='Optional lab direct-boot initrd path.')
+    parser.add_argument('--cmdline', default=os.environ.get('SKYWRITER_BOOT_CMDLINE', ''), help='Optional lab direct-boot kernel command line.')
     parser.add_argument('--print-host-info', action='store_true')
     return parser
 
@@ -508,7 +558,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     os.makedirs(args.state_dir, exist_ok=True)
     if args.backend == 'libvirt':
-        backend: Any = LibvirtBackend(args.vm_dir)
+        backend: Any = LibvirtBackend(
+            args.vm_dir,
+            memory_mib=args.memory_mib,
+            kernel_path=args.kernel,
+            initrd_path=args.initrd,
+            cmdline=args.cmdline,
+        )
     else:
         backend = FakeBackend(os.path.join(args.state_dir, 'fake-host.json'))
     service = HostAgentService(backend, args.state_dir)

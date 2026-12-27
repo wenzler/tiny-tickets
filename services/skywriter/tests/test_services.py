@@ -131,6 +131,20 @@ class HostAgentTests(unittest.TestCase):
                 host_agent.domain_xml('bad name', 1, 1, '/tmp/x', 1)
             self.assertIn('&lt;', host_agent.xml_escape('<'))
 
+    def test_domain_xml_direct_kernel_and_memory_override(self):
+        xml = host_agent.domain_xml(
+            'sw-test', 1, 1, '/tmp/disk.qcow2', 1,
+            memory_mib=96, kernel_path='/tmp/vmlinuz', initrd_path='/tmp/initrd', cmdline='console=ttyS0 rdinit=/init panic=1',
+        )
+        self.assertIn("<memory unit='MiB'>96</memory>", xml)
+        self.assertIn('<kernel>/tmp/vmlinuz</kernel>', xml)
+        self.assertIn('<initrd>/tmp/initrd</initrd>', xml)
+        self.assertIn('<cmdline>console=ttyS0 rdinit=/init panic=1</cmdline>', xml)
+        self.assertNotIn("<boot dev='hd'/>", xml)
+        self.assertIn("<interface type='network'>", xml)
+        with self.assertRaises(ProviderError):
+            host_agent.domain_xml('sw-test', 1, 1, '/tmp/disk.qcow2', 0, memory_mib=8)
+
     def test_host_agent_http_api(self):
         with tempfile.TemporaryDirectory() as tmp:
             backend = host_agent.FakeBackend(os.path.join(tmp, 'fake.json'))

@@ -39,6 +39,8 @@ For the legacy Compose local-mock core profile see [`deploy/compose/skywriter/RE
 - Storage cluster/pool/network/template records are accepted as **metadata-only** operations in the MVP (they let core records/VM shells be created). They do not provision Ceph/RBD or OVN/OVS yet.
 - The fake backend (`SKYWRITER_BACKEND=fake`) simulates the same lifecycle for tests/demos without KVM; it is not real virtualization.
 
+**Optional tiny lab VM boot:** the reference host agent accepts lab-only direct kernel boot options `--memory-mib=96 --kernel=/path/vmlinuz --initrd=/path/initrd --cmdline='console=ttyS0,115200 rdinit=/init panic=1'` (or environment `SKYWRITER_LAB_MEMORY_MIB`, `SKYWRITER_BOOT_KERNEL`, `SKYWRITER_BOOT_INITRD`, `SKYWRITER_BOOT_CMDLINE`). This lets a tiny BusyBox initramfs boot with ~96 MiB actual QEMU memory for local MVP testing; core VM validation/form currently remains in whole GiB (minimum 1 GiB), so a lab override is an explicit host-agent setting rather than a core VM contract change. With a real BusyBox initramfs the VM boots directly from kernel+initrd in about a second and stays running without a guest OS disk.
+
 **Not in the MVP (deferred to later stage 2/full services):** console proxy/noVNC/SPICE, volume/snapshot/template/image real data-plane operations, Ceph/RBD, OVN/OVS, PXE/Redfish bootstrap, host OS reinstall (`host.reimage` returns an explicit not-implemented failure), live migration, HA/fencing, rolling upgrades, self-healing, DR, billing. The core UI still exposes these features and returns clear provider errors when an unsupported operation is requested.
 
 ### Prerequisites for a real single KVM host

@@ -13,7 +13,9 @@ never loaded into the dependency-free Tiny Tickets core runtime.
   discovery/enroll/provision/sync/retire and VM create/define/update/start/stop/
   restart/delete/simple clone. `--backend libvirt` uses safe argument-array
   `virsh`/`qemu-img` commands; `--backend fake` persists deterministic state for
-  tests/demo and is not real virtualization.
+  tests/demo and is not real virtualization. Optional lab boot flags
+  `--memory-mib`, `--kernel`, `--initrd` and `--cmdline` allow tiny direct-kernel
+  BusyBox initramfs VMs (e.g. 96 MiB) for local MVP testing.
 - `common.py`: shared JSON state, HTTP/HTTPS server/client, auth and error
   helpers.
 - `Dockerfile`: `control` and `agent` targets (non-root UID 65532, no
