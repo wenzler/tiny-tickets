@@ -29,7 +29,7 @@ final class PostgresDocumentStore implements StorageInterface, RecordStoreInterf
     public function __construct(private readonly string $dataDir, private readonly PostgresConnection $connection)
     {
         $this->pdo = $connection->pdo;
-        PostgresSchema::ensure($this->pdo, $connection->readOnly);
+        PostgresSchema::ensure($this->pdo, $connection->readOnly, $connection->autoMigrate());
     }
 
     public function connection(): PostgresConnection
@@ -82,6 +82,8 @@ final class PostgresDocumentStore implements StorageInterface, RecordStoreInterf
         $this->assertWritable();
         $this->assertFile($file);
         return $this->connection->transaction(function () use ($file, $mutator, $default): mixed {
+            $this->lockDocumentRow(null, $file);
+            $this->acquireDocumentLock('global:' . $file);
             $doc = $this->read($file, $default);
             $result = $mutator($doc);
             if ($file === 'secrets.json') {
@@ -119,6 +121,8 @@ final class PostgresDocumentStore implements StorageInterface, RecordStoreInterf
         $this->assertTenantId($tenantId);
         $this->assertFile($file);
         return $this->connection->transaction(function () use ($tenantId, $file, $mutator, $default): mixed {
+            $this->lockDocumentRow($tenantId, $file);
+            $this->acquireDocumentLock('tenant:' . $tenantId . ':' . $file);
             $doc = $this->readTenant($tenantId, $file, $default);
             $result = $mutator($doc);
             if ($file === 'counters.json') {
@@ -222,6 +226,7 @@ final class PostgresDocumentStore implements StorageInterface, RecordStoreInterf
             throw new RuntimeException('Invalid collection row save.');
         }
         $this->connection->transaction(function () use ($tenantId, $spec, $id, $row): void {
+            $this->acquireDocumentLock('tenant:' . $tenantId . ':collection:' . $spec['table']);
             $delete = $this->pdo->prepare('DELETE FROM ' . $spec['table'] . ' WHERE tenant_id = ? AND id = ?');
             $delete->execute([$tenantId, $id]);
             $seqStmt = $this->pdo->prepare('SELECT COALESCE(MAX(seq), -1) + 1 FROM ' . $spec['table'] . ' WHERE tenant_id = ?');
@@ -724,6 +729,43 @@ final class PostgresDocumentStore implements StorageInterface, RecordStoreInterf
                 $this->encode($item),
             ]);
         }
+    }
+
+    /**
+     * Lock an existing document row (SELECT ... FOR UPDATE) where applicable;
+     * advisory locks below also cover missing rows and whole collections.
+     */
+    private function lockDocumentRow(?string $tenantId, string $file): void
+    {
+        if ($tenantId === null) {
+            if ($file === 'secrets.json') {
+                $stmt = $this->pdo->prepare('SELECT 1 FROM app_settings WHERE name = ? FOR UPDATE');
+                $stmt->execute(['app']);
+                return;
+            }
+            if ($file === 'tenants.json') {
+                $stmt = $this->pdo->prepare('SELECT id FROM tenants ORDER BY id FOR UPDATE');
+                $stmt->execute();
+                return;
+            }
+            if (isset($this->specs()[$file]) || $file === 'counters.json' || $this->matchArchive($file) !== null) {
+                return;
+            }
+            $stmt = $this->pdo->prepare('SELECT 1 FROM global_documents WHERE scope = ? AND name = ? FOR UPDATE');
+            $stmt->execute(['global', $file]);
+            return;
+        }
+        if (isset($this->specs()[$file]) || $file === 'counters.json' || $this->matchArchive($file) !== null) {
+            return;
+        }
+        $stmt = $this->pdo->prepare('SELECT 1 FROM tenant_documents WHERE tenant_id = ? AND name = ? FOR UPDATE');
+        $stmt->execute([$tenantId, $file]);
+    }
+
+    private function acquireDocumentLock(string $key): void
+    {
+        $stmt = $this->pdo->prepare('SELECT pg_advisory_xact_lock(hashtext(?))');
+        $stmt->execute(['tt_doc:' . $key]);
     }
 
     private function stmt(string $sql): \PDOStatement

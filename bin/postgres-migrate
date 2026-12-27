@@ -1,0 +1,129 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * One-off PostgreSQL schema migration for HA control-plane and tenant
+ * databases. Run once per database before starting stateless web/worker nodes
+ * (set TINY_TICKETS_HA_AUTO_MIGRATE=0 so nodes do not race migrations).
+ *
+ * Usage:
+ *   php bin/postgres-migrate [--dsn=pgsql:host=...;dbname=...] [--user=...] [--password=...] [--dry-run] [--help]
+ *   TINY_TICKETS_CONTROL_POSTGRES_DSN=... php bin/postgres-migrate
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Sql\PostgresConnection;
+use TinyTickets\Data\Sql\PostgresSchema;
+use TinyTickets\Data\Sql\PostgresJobRepository;
+
+$usage = <<<TXT
+Usage: php bin/postgres-migrate [options]
+
+Applies the versioned PostgreSQL schema (current version %d) in one advisory-locked,
+idempotent admin run. Use once per PostgreSQL database (shared control plane and
+each PostgreSQL tenant volume) before starting HA web/worker nodes.
+
+Options:
+  --dsn=DSN            PostgreSQL PDO DSN (default: TINY_TICKETS_CONTROL_POSTGRES_DSN / config ha.postgres)
+  --host=HOST          Database host when no DSN is supplied (default: 127.0.0.1)
+  --port=PORT          Database port (default: 5432)
+  --dbname=NAME        Database name
+  --user=USER          Database user
+  --password=PASSWORD  Database password (prefer TINY_TICKETS_CONTROL_POSTGRES_PASSWORD)
+  --sslmode=MODE       SSL mode (default: prefer)
+  --dry-run            Print planned schema versions/statements without connecting
+  --json               Machine-readable output
+  --help, -h           Show this help
+TXT;
+$usage = sprintf($usage, PostgresSchema::VERSION);
+
+$options = [];
+foreach (array_slice($argv, 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo $usage . "\n";
+        exit(0);
+    }
+    if (preg_match('/^--([a-z0-9-]+)(?:=(.*))?$/', $arg, $m) === 1) {
+        $options[$m[1]] = $m[2] ?? true;
+        continue;
+    }
+    fwrite(STDERR, "Unknown option: {$arg}\n\n{$usage}\n");
+    exit(2);
+}
+$config = require $root . '/config/config.php';
+$ha = is_array($config['ha'] ?? null) ? $config['ha'] : [];
+$pg = is_array($ha['postgres'] ?? null) ? $ha['postgres'] : [];
+$pick = static function (array $keys) use ($options, $pg): string {
+    foreach ($keys as $key) {
+        if (isset($options[$key]) && is_string($options[$key]) && trim($options[$key]) !== '') {
+            return trim($options[$key]);
+        }
+    }
+    $map = [
+        'dsn' => 'dsn', 'host' => 'host', 'port' => 'port', 'dbname' => 'dbname',
+        'user' => 'user', 'password' => 'password', 'sslmode' => 'sslmode',
+    ];
+    foreach ($keys as $key) {
+        $value = $pg[$map[$key] ?? $key] ?? null;
+        if (is_string($value) && trim($value) !== '') {
+            return trim($value);
+        }
+        if (is_int($value)) {
+            return (string) $value;
+        }
+    }
+    return '';
+};
+$dryRun = isset($options['dry-run']);
+$json = isset($options['json']);
+if ($dryRun) {
+    $versions = array_keys(PostgresSchema::migrations());
+    $statements = PostgresSchema::migrationStatements();
+    $out = [
+        'ok' => true,
+        'dryRun' => true,
+        'schemaVersion' => PostgresSchema::VERSION,
+        'migrations' => PostgresSchema::migrations(),
+        'statementCount' => count($statements),
+        'jobStatements' => count(PostgresJobRepository::migrationStatements()),
+    ];
+    echo $json ? json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n" : "postgres-migrate: dry-run ok (schema v{$out['schemaVersion']}, migrations " . implode(',', $versions) . ", {$out['statementCount']} statements)\n";
+    exit(0);
+}
+$pgConfig = [
+    'postgres_dsn' => $pick(['dsn']),
+    'postgres_host' => $pick(['host']) ?: '127.0.0.1',
+    'postgres_port' => (int) ($pick(['port']) ?: 5432),
+    'postgres_dbname' => $pick(['dbname']),
+    'postgres_user' => $pick(['user']),
+    'postgres_password' => $pick(['password']),
+    'postgres_sslmode' => $pick(['sslmode']) ?: 'prefer',
+];
+try {
+    $connection = PostgresConnection::fromConfig($pgConfig, false, [
+        'autoMigrate' => false,
+        'connectAttempts' => 3,
+        'connectBackoffMs' => 200,
+    ]);
+    PostgresSchema::ensure($connection->pdo, false, true);
+    $out = [
+        'ok' => true,
+        'schemaVersion' => PostgresSchema::VERSION,
+        'migrations' => PostgresSchema::migrations(),
+        'applied' => true,
+    ];
+    echo $json ? json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n" : "postgres-migrate: schema v{$out['schemaVersion']} applied/verified.\n";
+    exit(0);
+} catch (\Throwable $e) {
+    $message = PostgresConnection::sanitizeMessage($e->getMessage());
+    if ($json) {
+        echo json_encode(['ok' => false, 'error' => $message], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    } else {
+        fwrite(STDERR, "postgres-migrate: {$message}\n");
+    }
+    exit(1);
+}

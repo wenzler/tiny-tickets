@@ -78,6 +78,21 @@ export function authSummaryHtml(overview, authConfig = null, authEvents = []) {
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.mfaPolicy'))}</dt><dd>${escapeHtml(t('pages.platform.mfaPolicyValue', { all: mfa.required ? t('pages.platform.enabled') : t('pages.platform.disabled'), privileged: mfa.requireForPrivileged ? t('pages.platform.enabled') : t('pages.platform.disabled') }))}</dd></div>
         </dl>
       </div>`;
+      const identity = authConfig.identityFederation && typeof authConfig.identityFederation === 'object' ? authConfig.identityFederation : {};
+      const idProviders = Array.isArray(identity.providers) ? identity.providers : [];
+      const providerRows = idProviders.map((provider) => `<div class="border rounded p-2 mt-2 small" data-identity-provider="${escapeHtml(provider.id || '')}">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(provider.label || provider.id || '')}</strong>${provider.enabled === false ? badge(t('ui.platformWidgets.disabled'), 'secondary', 'bi-slash-circle') : badge(t('ui.platformWidgets.enabled'), 'success', 'bi-check2-circle')}${renderChip({ contentHtml: `<span class="tt-mono">${escapeHtml(provider.id || '')}</span>` })}</div>
+        <div class="text-body-secondary"><span class="tt-mono">${escapeHtml(provider.issuer || '')}</span> - ${escapeHtml(t('pages.platform.federationCallingApp'))} <span class="tt-mono">${escapeHtml(provider.clientId || '')}</span></div>
+        <div class="text-body-secondary">${escapeHtml(t('pages.platform.identityFederationAudience'))} <span class="tt-mono">${escapeHtml(Array.isArray(provider.audience) ? provider.audience.join(', ') : '')}</span> - ${provider.hasClientSecret ? escapeHtml(t('pages.platform.identityFederationSecretStored')) : escapeHtml(t('pages.platform.identityFederationJwks'))}</div>
+        <div class="text-body-secondary">${escapeHtml(t('pages.platform.identityFederationAllowedScopes'))} <span class="tt-mono">${escapeHtml(Array.isArray(provider.allowedScopes) && provider.allowedScopes.length ? provider.allowedScopes.join(', ') : '-')}</span>${provider.peerInstallId ? ` - ${escapeHtml(t('pages.platform.identityFederationPeer'))} <span class="tt-mono">${escapeHtml(provider.peerInstallId)}</span>` : ''}</div>
+      </div>`).join('');
+      controls += `<div class="border-top mt-3 pt-3" data-identity-federation-summary>
+        <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
+          <div><strong><i class="bi bi-person-badge me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.identityFederationTitle'))}</strong> <span class="small text-body-secondary">${escapeHtml(t('pages.platform.identityFederationSubtitle'))}</span></div>
+          <div class="d-flex flex-wrap gap-2 align-items-center">${identity.enabled ? badge(t('pages.platform.identityFederationEnabled'), 'success', 'bi-shield-check') : badge(t('pages.platform.disabled'), 'secondary', 'bi-slash-circle')}<button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="configure-identity-federation"><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.identityFederationManage'))}</button></div>
+        </div>
+        ${providerRows || `<div class="small text-body-secondary">${escapeHtml(t('pages.platform.identityFederationNoProviders'))}</div>`}
+      </div>`;
       const rows = Array.isArray(authEvents) ? authEvents : [];
       controls += `<div class="border-top mt-3 pt-3" data-auth-events>
         <div class="small fw-semibold mb-2">${escapeHtml(t('pages.platform.authEventsTitle'))}</div>
@@ -103,6 +118,35 @@ export function authSummaryHtml(overview, authConfig = null, authEvents = []) {
     </dl>
     ${details}
     ${controls}`;
+}
+
+function standaloneDeploymentHtml(app) {
+  const deployment = app.standaloneDeployment;
+  if (!deployment || typeof deployment !== 'object') return '';
+  const statusBadge = deployment.status === 'ok'
+    ? badge(t('ui.platformWidgets.standaloneReady'), 'success', 'bi-check2-circle')
+    : deployment.status === 'action_required'
+      ? badge(t('ui.platformWidgets.standaloneActionRequired'), 'warning', 'bi-exclamation-triangle')
+      : badge(t('ui.platformWidgets.disabled'), 'secondary', 'bi-slash-circle');
+  const origin = deployment.origin ? escapeHtml(deployment.origin) : escapeHtml(t('ui.platformWidgets.standaloneSameOrigin'));
+  const origins = Array.isArray(deployment.allowedOrigins) ? deployment.allowedOrigins.join(', ') : '';
+  const redirects = Array.isArray(deployment.redirectUris) ? deployment.redirectUris.join(', ') : '';
+  return `<div class="mt-3 border-top pt-2 small" data-standalone-deployment="${escapeHtml(app.id)}" data-standalone-status="${escapeHtml(deployment.status || '')}">
+    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
+      <div><strong>${escapeHtml(t('ui.platformWidgets.standaloneDeploymentTitle'))}</strong> <span class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.standaloneDeploymentSubtitle'))}</span></div>
+      ${statusBadge}
+    </div>
+    <dl class="tt-info-list mb-0">
+      <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.standaloneMode'))}</dt><dd><span class="tt-mono">${escapeHtml(deployment.mode || 'bundled')}</span></dd></div>
+      <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.standaloneOrigin'))}</dt><dd class="tt-mono">${origin}</dd></div>
+      <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.standaloneEntry'))}</dt><dd class="tt-mono">${escapeHtml(deployment.entry || '')}</dd></div>
+      <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.standaloneAllowedOrigins'))}</dt><dd class="tt-mono">${escapeHtml(origins || '-')}</dd></div>
+      <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.standaloneRedirectUris'))}</dt><dd class="tt-mono">${escapeHtml(redirects || '-')}</dd></div>
+      <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.standaloneBootstrapUrl'))}</dt><dd class="tt-mono text-break">${escapeHtml(deployment.bootstrapUrl || '')}</dd></div>
+      <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.standaloneHealthUrl'))}</dt><dd class="tt-mono text-break">${escapeHtml(deployment.healthUrl || '')}</dd></div>
+      <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.standaloneCacheKey'))}</dt><dd class="tt-mono">${escapeHtml(deployment.cacheBusting || '')}</dd></div>
+    </dl>
+  </div>`;
 }
 
 function manifestHtml(app) {
@@ -291,6 +335,7 @@ export function appsCardsHtml(overview) {
         <div class="d-flex flex-wrap gap-1">${open}${toggle}</div>
       </div>
       ${manifestHtml(app)}
+      ${standaloneDeploymentHtml(app)}
       ${appGrantsHtml(app)}
       ${appCredentialsHtml(app, overview)}
       ${appProviderEndpointsHtml(app)}

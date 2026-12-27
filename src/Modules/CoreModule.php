@@ -39,7 +39,7 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $userTransformer = new UserTransformer($app->itsm);
         $tenantTransformer = new TenantTransformer();
         $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
-        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization, $app->tenantResolver, $app->store, $app->authSecurity, $app->oidc);
+        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization, $app->tenantResolver, $app->store, $app->authSecurity, $app->oidc, $app->standaloneAuth);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
         $providerOperations = $app->providerOperationController;
@@ -56,8 +56,20 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $router->delete('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));
 
         $router->get('/api/health', fn (Request $r, array $p = []) => Response::json([
-            'data' => ['status' => 'ok', 'app' => $app->itsm->appName(), 'version' => $app->itsm->appVersion(), 'time' => Dates::now(), 'storage' => $app->storageCapabilities->toArray()],
+            'data' => [
+                'status' => 'ok',
+                'app' => $app->itsm->appName(),
+                'version' => $app->itsm->appVersion(),
+                'time' => Dates::now(),
+                'storage' => $app->storageCapabilities->toArray(),
+                'ha' => $app->haRuntime->healthSummary(),
+            ],
         ]));
+        $router->get('/api/health/live', fn (Request $r, array $p = []) => Response::json(['data' => $app->haRuntime->liveness()]));
+        $router->get('/api/health/ready', function (Request $r, array $p = []) use ($app): Response {
+            $readiness = $app->haRuntime->readiness();
+            return Response::json(['data' => $readiness], !empty($readiness['ready']) ? 200 : 503);
+        });
         $router->get('/api/setup/status', fn (Request $r, array $p = []) => $setupController->status($r));
         $router->post('/api/setup/complete', fn (Request $r, array $p = []) => $setupController->complete($r));
         $router->get('/api/auth/session', fn (Request $r, array $p = []) => $authController->session($r));

@@ -31,6 +31,8 @@ final class PlatformService
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?RemoteProviderEndpointService $endpoints = null,
         private readonly ?FederationPeerService $peers = null,
+        private readonly ?StandaloneDeploymentService $standalone = null,
+        private readonly ?HaRuntimeService $ha = null,
     ) {
     }
 
@@ -53,10 +55,15 @@ final class PlatformService
         if (!$this->canAccessSetup($ctx) && $optionalEnabled !== []) {
             throw HttpException::forbidden('Administration is only available to master and tenant administrators.');
         }
+        $standaloneSummaries = $this->standalone?->overviewForTenant($tenantId) ?? [];
+        $standaloneByApp = [];
+        foreach ($standaloneSummaries as $summaryRow) {
+            $standaloneByApp[(string) ($summaryRow['appId'] ?? '')] = $summaryRow;
+        }
         $apps = [];
         foreach ($this->catalog->all() as $app) {
             $enabled = in_array($app['id'], $enabledOptional, true);
-            $apps[] = $this->appPayload($app, $enabled, (bool) $pluginList['canManage'], $tenantId);
+            $apps[] = $this->appPayload($app, $enabled, (bool) $pluginList['canManage'], $tenantId, $standaloneByApp[(string) $app['id']] ?? null);
         }
         $directory = $this->directories?->find($tenantId);
         $isDirectoryEnabled = $directory !== null && $directory->enabled;
@@ -94,6 +101,8 @@ final class PlatformService
             'tenant' => ['id' => $tenantId, 'name' => $ctx->tenant->name, 'slug' => $ctx->tenant->slug],
             'apps' => $apps,
             'enabledApps' => array_values(array_map(static fn (array $a): string => $a['id'], array_filter($apps, static fn (array $a): bool => $a['enabled']))),
+            'standaloneApps' => array_values($standaloneSummaries),
+            'ha' => $this->canAccessSetup($ctx) ? $this->ha?->status() : null,
             'auth' => $auth,
             'mainApp' => $this->mainApp($ctx),
             'grantAudit' => $canManageTenantAdmin ? ($this->grants?->auditEntries($tenantId, 30) ?? []) : [],
@@ -437,7 +446,7 @@ final class PlatformService
     }
 
     /** @param array<string, mixed> $app @return array<string, mixed> */
-    private function appPayload(array $app, bool $enabled, bool $canManage, string $tenantId): array
+    private function appPayload(array $app, bool $enabled, bool $canManage, string $tenantId, ?array $standaloneSummary = null): array
     {
         return [
             'id' => (string) $app['id'],
@@ -455,6 +464,8 @@ final class PlatformService
             'enabled' => $enabled,
             'canToggle' => $canManage && !(bool) ($app['alwaysEnabled'] ?? false),
             'manifest' => is_array($app['manifest'] ?? null) ? $app['manifest'] : [],
+            'frontend' => is_array($app['frontend'] ?? null) ? $app['frontend'] : [],
+            'standaloneDeployment' => $standaloneSummary,
             'grants' => $this->grants?->grantStateFor($tenantId, (string) $app['id']) ?? [],
             'credentials' => $this->credentials?->credentialsForTenant($tenantId, (string) $app['id']) ?? [],
             'providerEndpoints' => $this->endpoints?->endpointsForTenant($tenantId, (string) $app['id']) ?? [],

@@ -782,6 +782,16 @@ final class FederationPeerService
         return null;
     }
 
+    public function inboundPeerByInstallId(string $tenantId, string $installId): ?FederationPeerDTO
+    {
+        foreach ($this->rows($tenantId) as $peer) {
+            if ($peer->direction === 'inbound' && $peer->installId === $installId) {
+                return $peer;
+            }
+        }
+        return null;
+    }
+
     public function findOutboundPeerByInstallId(string $tenantId, string $installId): ?FederationPeerDTO
     {
         $fallback = null;

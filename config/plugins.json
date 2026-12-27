@@ -222,7 +222,23 @@
       },
       "frontend": {
         "mode": "bundled",
-        "mount": "/apps/tiny-tickets"
+        "mount": "/apps/tiny-tickets",
+        "standalone": {
+          "enabled": true,
+          "origin": "",
+          "allowedOrigins": [],
+          "redirectUris": [],
+          "cacheBusting": "content-hash",
+          "locales": [
+            "en",
+            "de",
+            "ru"
+          ],
+          "build": {
+            "command": "",
+            "outputDir": "dist"
+          }
+        }
       },
       "api": {
         "base": "/api/tickets",
@@ -317,7 +333,27 @@
       },
       "frontend": {
         "mode": "bundled",
-        "mount": "/apps/scope-crepe"
+        "mount": "/apps/scope-crepe",
+        "standalone": {
+          "enabled": true,
+          "origin": "https://scope-crepe.example",
+          "allowedOrigins": [
+            "https://scope-crepe.example"
+          ],
+          "redirectUris": [
+            "https://scope-crepe.example/auth/callback"
+          ],
+          "cacheBusting": "content-hash",
+          "locales": [
+            "en",
+            "de",
+            "ru"
+          ],
+          "build": {
+            "command": "",
+            "outputDir": "dist"
+          }
+        }
       },
       "api": {
         "base": "/api/projects",
@@ -404,7 +440,23 @@
       },
       "frontend": {
         "mode": "bundled",
-        "mount": "/apps/doc-drawer"
+        "mount": "/apps/doc-drawer",
+        "standalone": {
+          "enabled": true,
+          "origin": "",
+          "allowedOrigins": [],
+          "redirectUris": [],
+          "cacheBusting": "content-hash",
+          "locales": [
+            "en",
+            "de",
+            "ru"
+          ],
+          "build": {
+            "command": "",
+            "outputDir": "dist"
+          }
+        }
       },
       "api": {
         "base": "/api/drawer",
@@ -493,7 +545,23 @@
       },
       "frontend": {
         "mode": "bundled",
-        "mount": "/apps/work-plaza"
+        "mount": "/apps/work-plaza",
+        "standalone": {
+          "enabled": true,
+          "origin": "",
+          "allowedOrigins": [],
+          "redirectUris": [],
+          "cacheBusting": "content-hash",
+          "locales": [
+            "en",
+            "de",
+            "ru"
+          ],
+          "build": {
+            "command": "",
+            "outputDir": "dist"
+          }
+        }
       },
       "api": {
         "base": "/api/plaza",
@@ -603,7 +671,23 @@
       },
       "frontend": {
         "mode": "bundled",
-        "mount": "/apps/sale-sail"
+        "mount": "/apps/sale-sail",
+        "standalone": {
+          "enabled": true,
+          "origin": "",
+          "allowedOrigins": [],
+          "redirectUris": [],
+          "cacheBusting": "content-hash",
+          "locales": [
+            "en",
+            "de",
+            "ru"
+          ],
+          "build": {
+            "command": "",
+            "outputDir": "dist"
+          }
+        }
       },
       "api": {
         "base": "/api/sale-sail",
@@ -720,7 +804,23 @@
       },
       "frontend": {
         "mode": "bundled",
-        "mount": "/apps/skywriter"
+        "mount": "/apps/skywriter",
+        "standalone": {
+          "enabled": true,
+          "origin": "",
+          "allowedOrigins": [],
+          "redirectUris": [],
+          "cacheBusting": "content-hash",
+          "locales": [
+            "en",
+            "de",
+            "ru"
+          ],
+          "build": {
+            "command": "",
+            "outputDir": "dist"
+          }
+        }
       },
       "api": {
         "base": "/api/skywriter",
@@ -890,7 +990,23 @@
       },
       "frontend": {
         "mode": "bundled",
-        "mount": "/apps/governance"
+        "mount": "/apps/governance",
+        "standalone": {
+          "enabled": true,
+          "origin": "",
+          "allowedOrigins": [],
+          "redirectUris": [],
+          "cacheBusting": "content-hash",
+          "locales": [
+            "en",
+            "de",
+            "ru"
+          ],
+          "build": {
+            "command": "",
+            "outputDir": "dist"
+          }
+        }
       },
       "api": {
         "base": "/api/governance",

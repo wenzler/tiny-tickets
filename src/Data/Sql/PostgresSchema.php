@@ -37,40 +37,59 @@ final class PostgresSchema
         return array_merge(self::baseStatements(), self::collectionStatements(), PostgresJobRepository::migrationStatements());
     }
 
-    public static function ensure(PDO $pdo, bool $readOnly = false): void
+    public static function ensure(PDO $pdo, bool $readOnly = false, bool $runMigrations = true): void
     {
-        if ($readOnly) {
+        if ($readOnly || !$runMigrations) {
             self::assertReady($pdo);
             return;
         }
-        $pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
-        $applied = [];
-        foreach ($pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $applied[(int) $row['version']] = true;
+        // Serialize concurrent node startups with a PostgreSQL advisory lock;
+        // production deployments can additionally pre-apply migrations via the
+        // one-off bin/postgres-migrate admin process.
+        $locked = false;
+        try {
+            $pdo->exec("SELECT pg_advisory_lock(hashtext('tiny_tickets_schema_migrations'))");
+            $locked = true;
+        } catch (\Throwable) {
+            $locked = false;
         }
-        $batches = [
-            1 => self::baseStatements(),
-            2 => self::collectionStatements(),
-            3 => PostgresJobRepository::migrationStatements(),
-            4 => self::collectionStatements(),
-        ];
-        foreach ($batches as $version => $statements) {
-            if (isset($applied[$version])) {
-                continue;
+        try {
+            $pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+            $applied = [];
+            foreach ($pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $applied[(int) $row['version']] = true;
             }
-            $pdo->beginTransaction();
-            try {
-                foreach ($statements as $sql) {
-                    $pdo->exec($sql);
+            $batches = [
+                1 => self::baseStatements(),
+                2 => self::collectionStatements(),
+                3 => PostgresJobRepository::migrationStatements(),
+                4 => self::collectionStatements(),
+            ];
+            foreach ($batches as $version => $statements) {
+                if (isset($applied[$version])) {
+                    continue;
                 }
-                $stmt = $pdo->prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, NOW())');
-                $stmt->execute([$version, self::migrations()[$version]]);
-                $pdo->commit();
-            } catch (\Throwable $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
+                $pdo->beginTransaction();
+                try {
+                    foreach ($statements as $sql) {
+                        $pdo->exec($sql);
+                    }
+                    $stmt = $pdo->prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, NOW())');
+                    $stmt->execute([$version, self::migrations()[$version]]);
+                    $pdo->commit();
+                } catch (\Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $e;
                 }
-                throw $e;
+            }
+        } finally {
+            if ($locked) {
+                try {
+                    $pdo->exec("SELECT pg_advisory_unlock(hashtext('tiny_tickets_schema_migrations'))");
+                } catch (\Throwable) {
+                }
             }
         }
     }

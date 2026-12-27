@@ -20,6 +20,7 @@ use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\MetaService;
 use TinyTickets\Services\PluginCatalog;
 use TinyTickets\Services\SetupService;
+use TinyTickets\Services\StandaloneAuthService;
 use TinyTickets\Services\TenantService;
 use TinyTickets\Services\WorkspacePluginService;
 use TinyTickets\Support\Dates;
@@ -45,6 +46,7 @@ final class AuthController
         private readonly ?TenantStorageRouter $tenantStorage = null,
         private readonly ?AuthSecurityService $security = null,
         private readonly ?OidcService $oidc = null,
+        private readonly ?StandaloneAuthService $standaloneAuth = null,
     ) {
     }
 
@@ -314,6 +316,13 @@ final class AuthController
             throw new HttpException(500, 'server_error', 'OIDC service is not configured.');
         }
         $result = $this->oidc->callback($request->queryString('code') ?? '', $request->queryString('state') ?? '', $request->ip);
+        if (($result['flow'] ?? '') === 'standalone') {
+            if ($this->standaloneAuth === null) {
+                throw new HttpException(500, 'server_error', 'Standalone authentication is not configured.');
+            }
+            $standalone = $this->standaloneAuth->completeOidcLogin($result, $request->ip);
+            return new Response(302, ['Location' => $standalone['redirectUrl']], null);
+        }
         $ctx = $this->auth->establishSession($result['user'], $result['tenantId'], 'oidc', $result['user']->email, $request->ip);
         $this->security?->recordEvent($result['tenantId'], $result['user']->id, 'login', 'success', ['provider' => 'oidc'], $result['user']->email, $request->ip);
         $target = '/#' . ($result['returnTo'] !== '/' ? $result['returnTo'] : '/');

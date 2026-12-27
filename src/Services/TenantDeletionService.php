@@ -22,6 +22,7 @@ final class TenantDeletionService
         private readonly ?JobRepositoryInterface $jobs = null,
         private readonly ?ArchiveStorageProviderInterface $coldArchive = null,
         ?AppRuntimeRegistry $runtime = null,
+        private readonly ?\TinyTickets\Support\DrawerStorage $drawerStorage = null,
     ) {
         $this->runtime = $runtime ?? AppRuntimeRegistry::builtIn();
     }
@@ -44,6 +45,14 @@ final class TenantDeletionService
             if ($blobCount > 0) {
                 $removed['attachmentBlobs'] = $blobCount;
             }
+        }
+        $sharedAttachmentBlobs = $this->attachments->purgeTenant($tenantId);
+        if ($sharedAttachmentBlobs > 0) {
+            $removed['attachmentBlobs'] = ($removed['attachmentBlobs'] ?? 0) + $sharedAttachmentBlobs;
+        }
+        $sharedDrawerBlobs = $this->drawerStorage?->purgeTenant($tenantId) ?? 0;
+        if ($sharedDrawerBlobs > 0) {
+            $removed['drawerBlobs'] = ($removed['drawerBlobs'] ?? 0) + $sharedDrawerBlobs;
         }
 
         foreach ($this->runtime->deletionFiles() as $file) {

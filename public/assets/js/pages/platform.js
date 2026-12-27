@@ -192,6 +192,125 @@ export async function renderPlatformPage(navCtx) {
     }
   }
 
+  async function openIdentityFederationModal() {
+    const identity = authConfig?.identityFederation && typeof authConfig.identityFederation === 'object' ? authConfig.identityFederation : {};
+    const providers = Array.isArray(identity.providers) ? identity.providers.map((provider) => ({ ...provider })) : [];
+    const roleList = (store.state.meta?.roles || []).filter((role) => role?.id && !['core:master_administrator', 'core:platform_administrator', 'core:tenant_administrator'].includes(role.id));
+    if (!roleList.some((role) => role.id === 'app:tiny_tickets:service_requester')) {
+      roleList.push({ id: 'app:tiny_tickets:service_requester', label: 'Service requester' });
+    }
+    const roleOptions = (selected) => '<option value="">' + escapeHtml(t('pages.platform.selectRole')) + '</option>' + roleList.map((role) => `<option value="${escapeHtml(role.id)}"${role.id === selected ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('');
+    let counter = 0;
+    const providerHtml = (provider = {}) => {
+      counter += 1;
+      const id = String(provider.id || `provider_${counter}`);
+      const roleMappings = provider.roleMappings && typeof provider.roleMappings === 'object'
+        ? Object.entries(provider.roleMappings).map(([group, role]) => `${group}=${role}`).join('\n')
+        : '';
+      return `<div class="border rounded p-3 mb-3" data-idfed-provider="${escapeHtml(id)}">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+          <strong>${escapeHtml(t('pages.platform.identityFederationProviderLabel'))}</strong>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-idfed-remove>${escapeHtml(t('pages.platform.identityFederationRemove'))}</button>
+        </div>
+        <div class="row g-2">
+          <div class="col-md-4"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.fieldName'))}</label><input class="form-control form-control-sm" data-idfed-id value="${escapeHtml(provider.id || '')}" placeholder="shared-idp"></div>
+          <div class="col-md-4"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderLabel'))}</label><input class="form-control form-control-sm" data-idfed-label value="${escapeHtml(provider.label || '')}"></div>
+          <div class="col-md-4 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" data-idfed-enabled${provider.enabled === false ? '' : ' checked'}><label class="form-check-label small fw-semibold">${escapeHtml(t('ui.platformWidgets.enabled'))}</label></div></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderIssuer'))}</label><input class="form-control form-control-sm tt-mono" data-idfed-issuer value="${escapeHtml(provider.issuer || '')}" placeholder="https://idp.example.com/realms/main"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderClientId'))}</label><input class="form-control form-control-sm tt-mono" data-idfed-client-id value="${escapeHtml(provider.clientId || '')}"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderAudience'))}</label><input class="form-control form-control-sm tt-mono" data-idfed-audience value="${escapeHtml(Array.isArray(provider.audience) ? provider.audience.join(', ') : '')}"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderJwks'))}</label><input class="form-control form-control-sm tt-mono" data-idfed-jwks value="${escapeHtml(provider.jwksUri || '')}"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderSecret'))}</label><input class="form-control form-control-sm tt-mono" type="password" autocomplete="new-password" data-idfed-secret placeholder="${provider.hasClientSecret ? escapeHtml(t('pages.platform.identityFederationSecretStored')) : ''}"><div class="form-text">${escapeHtml(t('pages.platform.identityFederationProviderSecretHelp'))}</div></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderDomains'))}</label><input class="form-control form-control-sm" data-idfed-domains value="${escapeHtml(Array.isArray(provider.allowedDomains) ? provider.allowedDomains.join(', ') : '')}"></div>
+          <div class="col-md-4"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderDefaultRole'))}</label><select class="form-select form-select-sm" data-idfed-default-role>${roleOptions(provider.defaultRole || 'app:tiny_tickets:service_requester')}</select></div>
+          <div class="col-md-4"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderGroupClaim'))}</label><input class="form-control form-control-sm tt-mono" data-idfed-group-claim value="${escapeHtml(provider.groupClaim || 'groups')}"></div>
+          <div class="col-md-4"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderPeer'))}</label><input class="form-control form-control-sm tt-mono" data-idfed-peer value="${escapeHtml(provider.peerInstallId || '')}" placeholder="inst_..."></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderScopes'))}</label><input class="form-control form-control-sm tt-mono" data-idfed-scopes value="${escapeHtml(Array.isArray(provider.allowedScopes) ? provider.allowedScopes.join(', ') : '')}"></div>
+          <div class="col-md-2"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderMaxAge'))}</label><input class="form-control form-control-sm" type="number" min="30" max="3600" data-idfed-max-age value="${escapeHtml(String(provider.maxAssertionAgeSeconds ?? 300))}"></div>
+          <div class="col-md-4 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" data-idfed-auto-provision${provider.autoProvision === false ? '' : ' checked'}><label class="form-check-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderAutoProvision'))}</label></div></div>
+          <div class="col-12"><label class="form-label small fw-semibold">${escapeHtml(t('pages.platform.identityFederationProviderRoleMappings'))}</label><textarea class="form-control form-control-sm" rows="2" data-idfed-role-mappings>${escapeHtml(roleMappings)}</textarea></div>
+        </div>
+      </div>`;
+    };
+    const modal = openModal({
+      title: t('pages.platform.identityFederationModalTitle'),
+      size: 'modal-xl',
+      scrollable: true,
+      bodyHtml: `<div class="alert alert-danger small d-none" data-idfed-error role="alert"></div>
+        <p class="small text-body-secondary">${escapeHtml(t('pages.platform.identityFederationModalHelp'))}</p>
+        <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="idfed-enabled" data-idfed-global-enabled${identity.enabled ? ' checked' : ''}><label class="form-check-label fw-semibold" for="idfed-enabled">${escapeHtml(t('pages.platform.identityFederationAllow'))}</label></div>
+        <div id="idfed-providers">${providers.map((provider) => providerHtml(provider)).join('')}</div>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-idfed-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.identityFederationAddProvider'))}</button>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-idfed><i class="bi bi-save me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.identityFederationSave'))}</button>`,
+    });
+    const bindRemove = (scope) => {
+      scope.querySelectorAll('[data-idfed-remove]').forEach((button) => {
+        button.addEventListener('click', () => button.closest('[data-idfed-provider]')?.remove());
+      });
+    };
+    bindRemove(modal.el);
+    modal.el.querySelector('[data-idfed-add]').addEventListener('click', () => {
+      const host = modal.el.querySelector('#idfed-providers');
+      host.insertAdjacentHTML('beforeend', providerHtml());
+      bindRemove(host.lastElementChild);
+    });
+    modal.el.querySelector('[data-save-idfed]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const errorEl = modal.el.querySelector('[data-idfed-error]');
+      errorEl.classList.add('d-none');
+      const providerPayload = Array.from(modal.el.querySelectorAll('[data-idfed-provider]')).map((el) => {
+        const roleMappings = {};
+        String(el.querySelector('[data-idfed-role-mappings]').value || '').split(/\r?\n/).forEach((line) => {
+          const index = line.indexOf('=');
+          if (index > 0) {
+            const group = line.slice(0, index).trim();
+            const role = line.slice(index + 1).trim();
+            if (group && role) roleMappings[group] = role;
+          }
+        });
+        const split = (value) => String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
+        const provider = {
+          id: el.querySelector('[data-idfed-id]').value.trim(),
+          label: el.querySelector('[data-idfed-label]').value.trim(),
+          enabled: Boolean(el.querySelector('[data-idfed-enabled]').checked),
+          issuer: el.querySelector('[data-idfed-issuer]').value.trim(),
+          clientId: el.querySelector('[data-idfed-client-id]').value.trim(),
+          audience: split(el.querySelector('[data-idfed-audience]').value),
+          jwksUri: el.querySelector('[data-idfed-jwks]').value.trim(),
+          allowedDomains: split(el.querySelector('[data-idfed-domains]').value),
+          defaultRole: el.querySelector('[data-idfed-default-role]').value || 'app:tiny_tickets:service_requester',
+          groupClaim: el.querySelector('[data-idfed-group-claim]').value.trim() || 'groups',
+          peerInstallId: el.querySelector('[data-idfed-peer]').value.trim(),
+          allowedScopes: split(el.querySelector('[data-idfed-scopes]').value),
+          maxAssertionAgeSeconds: Number(el.querySelector('[data-idfed-max-age]').value || 300),
+          autoProvision: Boolean(el.querySelector('[data-idfed-auto-provision]').checked),
+          roleMappings,
+        };
+        const secret = el.querySelector('[data-idfed-secret]').value;
+        if (secret) provider.clientSecret = secret;
+        return provider;
+      });
+      button.disabled = true;
+      try {
+        await dataSource.saveTenantAuthConfig(overview.tenant.id, {
+          identityFederation: {
+            enabled: Boolean(modal.el.querySelector('[data-idfed-global-enabled]').checked),
+            providers: providerPayload,
+          },
+        });
+        modal.hide();
+        toast(t('pages.platform.identityFederationSavedToast'), { type: 'success', title: t('pages.platform.identityFederationSavedTitle') });
+        await reloadOverview();
+      } catch (error) {
+        const fields = error?.fields || {};
+        errorEl.textContent = Object.values(fields)[0] || error.message || t('pages.platform.identityFederationSaveFailed');
+        errorEl.classList.remove('d-none');
+        button.disabled = false;
+      }
+    });
+    modal.show();
+  }
+
   async function openRoleMappingsModal() {
     if (!canOperation('core_platform', 'manage_directory', overview, { capabilityFallback: ['core:admin.auth', 'core:admin.tenant'] })) return;
     let current = null;
@@ -710,6 +829,12 @@ export async function renderPlatformPage(navCtx) {
     }
     if (action === 'role-mappings') {
       await openRoleMappingsModal();
+      return;
+    }
+    if (action === 'configure-identity-federation') {
+      button.disabled = true;
+      await openIdentityFederationModal();
+      if (button.isConnected) button.disabled = false;
       return;
     }
     if (action === 'new-federation-peer') {

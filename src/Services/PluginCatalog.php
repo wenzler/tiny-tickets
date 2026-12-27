@@ -42,6 +42,12 @@ final class PluginCatalog
             if (isset($app['frontend']['url']) && !is_string($app['frontend']['url'])) {
                 unset($app['frontend']['url']);
             }
+            $app['frontend']['standalone'] = self::normalizeStandalone(
+                $app['frontend']['standalone'] ?? [],
+                (string) ($app['frontend']['mode'] ?? 'bundled'),
+                (string) $app['frontend']['mount'],
+                is_string($app['frontend']['url'] ?? null) ? $app['frontend']['url'] : ''
+            );
             $app['api'] = is_array($app['api'] ?? null) ? $app['api'] : [];
             $app['api']['base'] = trim((string) ($app['api']['base'] ?? ($app['apiPrefixes'][0] ?? ('/api/apps/' . str_replace('_', '-', (string) $app['id']))))) ?: ('/api/apps/' . str_replace('_', '-', (string) $app['id']));
             $app['api']['canonical'] = trim((string) ($app['api']['canonical'] ?? ('/api/apps/' . str_replace('_', '-', (string) $app['id'])))) ?: ('/api/apps/' . str_replace('_', '-', (string) $app['id']));
@@ -231,5 +237,193 @@ final class PluginCatalog
             }
         }
         return false;
+    }
+
+    /**
+     * Normalise the standalone deployment/auth contract declared under
+     * frontend.standalone. When origin is empty the deployment uses the
+     * recommended same-origin reverse-proxy path (frontend.mount).
+     *
+     * @param array<string, mixed>|mixed $raw
+     * @return array<string, mixed>
+     */
+    private static function normalizeStandalone(mixed $raw, string $mode, string $mount, string $frontendUrl): array
+    {
+        $raw = is_array($raw) ? $raw : [];
+        $mount = '/' . trim($mount, '/');
+        $origin = self::normalizeOrigin((string) ($raw['origin'] ?? ''));
+        $frontendOrigin = self::originFromUrl($frontendUrl);
+        if ($origin === '' && $frontendOrigin !== '') {
+            $origin = $frontendOrigin;
+        }
+        $allowedOrigins = [];
+        foreach (is_array($raw['allowedOrigins'] ?? null) ? $raw['allowedOrigins'] : [] as $candidate) {
+            $normalized = self::normalizeOrigin((string) $candidate);
+            if ($normalized !== '' && !in_array($normalized, $allowedOrigins, true)) {
+                $allowedOrigins[] = $normalized;
+            }
+        }
+        if ($origin !== '' && !in_array($origin, $allowedOrigins, true)) {
+            array_unshift($allowedOrigins, $origin);
+        }
+        $redirectUris = [];
+        foreach (is_array($raw['redirectUris'] ?? null) ? $raw['redirectUris'] : [] as $candidate) {
+            $normalized = self::normalizeAbsoluteHttpUrl((string) $candidate, true);
+            if ($normalized !== '' && !in_array($normalized, $redirectUris, true)) {
+                $redirectUris[] = $normalized;
+            }
+        }
+        if ($redirectUris === [] && $origin !== '') {
+            $redirectUris[] = rtrim($origin, '/') . '/auth/callback';
+        }
+        $entryRaw = trim((string) ($raw['entry'] ?? ''));
+        $entry = $entryRaw !== '' && self::normalizeAbsoluteHttpUrl($entryRaw, false) !== ''
+            ? self::normalizeAbsoluteHttpUrl($entryRaw, false)
+            : ($origin !== '' ? rtrim($origin, '/') . '/' : $mount . '/');
+        $assetRaw = trim((string) ($raw['assetBase'] ?? ''));
+        $assetBase = $assetRaw !== '' && self::normalizeAbsoluteHttpUrl($assetRaw, false) !== ''
+            ? rtrim(self::normalizeAbsoluteHttpUrl($assetRaw, false), '/')
+            : ($origin !== '' ? rtrim($origin, '/') . '/assets' : $mount . '/assets');
+        $apiBaseRaw = trim((string) ($raw['apiBase'] ?? '/api'));
+        $apiBase = str_starts_with($apiBaseRaw, '/') && !str_starts_with($apiBaseRaw, '//')
+            ? '/' . trim($apiBaseRaw, '/')
+            : (self::normalizeAbsoluteHttpUrl($apiBaseRaw, false) !== '' ? rtrim(self::normalizeAbsoluteHttpUrl($apiBaseRaw, false), '/') : '/api');
+        $cacheBusting = (string) ($raw['cacheBusting'] ?? 'content-hash');
+        if (!in_array($cacheBusting, ['content-hash', 'query', 'none'], true)) {
+            $cacheBusting = 'content-hash';
+        }
+        $locales = [];
+        foreach (is_array($raw['locales'] ?? null) ? $raw['locales'] : ['en', 'de', 'ru'] as $locale) {
+            $locale = strtolower(trim((string) $locale));
+            if ($locale !== '' && preg_match('/^[a-z]{2,8}(?:-[a-z0-9]{2,8})?$/', $locale) === 1 && !in_array($locale, $locales, true)) {
+                $locales[] = $locale;
+            }
+        }
+        if ($locales === []) {
+            $locales = ['en', 'de', 'ru'];
+        }
+        $authRaw = is_array($raw['auth'] ?? null) ? $raw['auth'] : [];
+        $auth = [
+            'flow' => 'oidc_pkce',
+            'codeChallengeMethod' => 'S256',
+            'delegatedTokenAudience' => trim((string) ($authRaw['delegatedTokenAudience'] ?? 'tiny_tickets')) ?: 'tiny_tickets',
+            'refresh' => array_key_exists('refresh', $authRaw) ? (bool) $authRaw['refresh'] : true,
+            'sessionless' => true,
+        ];
+        $cspRaw = is_array($raw['csp'] ?? null) ? $raw['csp'] : [];
+        $cspConnect = [];
+        foreach (is_array($cspRaw['connectSrc'] ?? null) ? $cspRaw['connectSrc'] : [] as $entryValue) {
+            $value = trim((string) $entryValue);
+            if ($value !== '' && strlen($value) <= 300 && !in_array($value, $cspConnect, true)) {
+                $cspConnect[] = $value;
+            }
+        }
+        $buildRaw = is_array($raw['build'] ?? null) ? $raw['build'] : [];
+        $outputDir = trim((string) ($buildRaw['outputDir'] ?? 'dist'));
+        if ($outputDir === '' || preg_match('#^[A-Za-z0-9._/-]{1,80}$#', $outputDir) !== 1 || str_contains($outputDir, '..')) {
+            $outputDir = 'dist';
+        }
+        return [
+            'enabled' => array_key_exists('enabled', $raw) ? (bool) $raw['enabled'] : true,
+            'mode' => $mode,
+            'origin' => $origin,
+            'allowedOrigins' => array_values($allowedOrigins),
+            'redirectUris' => array_values($redirectUris),
+            'entry' => $entry,
+            'assetBase' => $assetBase,
+            'apiBase' => $apiBase,
+            'cacheBusting' => $cacheBusting,
+            'locales' => array_values($locales),
+            'auth' => $auth,
+            'csp' => [
+                'connectSrc' => array_values($cspConnect),
+                'frameAncestors' => ["'none'"],
+                'scriptSrc' => ["'self'"],
+                'styleSrc' => ["'self'", "'unsafe-inline'"],
+                'baseUri' => ["'self'"],
+                'formAction' => ["'self'"],
+            ],
+            'build' => [
+                'command' => mb_substr(trim((string) ($buildRaw['command'] ?? '')), 0, 500),
+                'outputDir' => $outputDir,
+            ],
+        ];
+    }
+
+    private static function originFromUrl(string $url): string
+    {
+        $normalized = self::normalizeAbsoluteHttpUrl($url, false);
+        if ($normalized === '') {
+            return '';
+        }
+        $parts = parse_url($normalized);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+            return '';
+        }
+        $authority = strtolower((string) $parts['scheme']) . '://' . strtolower((string) $parts['host']);
+        if (isset($parts['port'])) {
+            $authority .= ':' . (int) $parts['port'];
+        }
+        return $authority;
+    }
+
+    private static function normalizeOrigin(string $origin): string
+    {
+        $origin = trim($origin);
+        if ($origin === '' || $origin === 'null') {
+            return '';
+        }
+        $normalized = self::normalizeAbsoluteHttpUrl($origin, false);
+        if ($normalized === '') {
+            return '';
+        }
+        $parts = parse_url($normalized);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+            return '';
+        }
+        if (isset($parts['path']) && $parts['path'] !== '' && $parts['path'] !== '/') {
+            return '';
+        }
+        if (isset($parts['query']) || isset($parts['fragment']) || isset($parts['user']) || isset($parts['pass'])) {
+            return '';
+        }
+        $origin = strtolower((string) $parts['scheme']) . '://' . strtolower((string) $parts['host']);
+        if (isset($parts['port'])) {
+            $origin .= ':' . (int) $parts['port'];
+        }
+        return $origin;
+    }
+
+    private static function normalizeAbsoluteHttpUrl(string $url, bool $allowQuery): string
+    {
+        $url = trim($url);
+        if ($url === '' || strlen($url) > 2048 || preg_match('/[\x00-\x20]/', $url) === 1) {
+            return '';
+        }
+        $parts = parse_url($url);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host']) || $parts['host'] === '') {
+            return '';
+        }
+        $scheme = strtolower((string) $parts['scheme']);
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return '';
+        }
+        if (isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
+            return '';
+        }
+        if (!$allowQuery && isset($parts['query'])) {
+            return '';
+        }
+        $host = strtolower((string) $parts['host']);
+        $localHttp = in_array($host, ['localhost', '127.0.0.1', '[::1]', '::1'], true)
+            || str_ends_with($host, '.test')
+            || str_ends_with($host, '.example');
+        if ($scheme === 'http' && !$localHttp) {
+            return '';
+        }
+        $port = isset($parts['port']) ? ':' . (int) $parts['port'] : '';
+        $path = isset($parts['path']) && $parts['path'] !== '' ? (string) $parts['path'] : '/';
+        $query = $allowQuery && isset($parts['query']) ? '?' . $parts['query'] : '';
+        return $scheme . '://' . $host . $port . $path . $query;
     }
 }

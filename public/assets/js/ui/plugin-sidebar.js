@@ -57,6 +57,7 @@ function pluginEntries(meta = store.state.meta) {
   for (const id of enabled) {
     const plugin = available[id];
     if (!plugin || plugin.enabled === false || id === 'tiny_tickets') continue;
+    if (plugin.frontend?.mode === 'remote' || plugin.standaloneDeployment?.mode === 'remote') continue;
     const entry = pluginEntryFromManifest(id, plugin);
     if (entry) entries.push(entry);
   }

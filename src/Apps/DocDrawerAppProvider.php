@@ -58,7 +58,7 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
     public function registerRepositories(App $app): void
     {
         $app->drawersRepo = new JsonDrawerRepository($app->store);
-        $app->drawerStorage = new DrawerStorage($app->store);
+        $app->drawerStorage = new DrawerStorage($app->store, $app->sharedBlobRoot ?? null);
         $app->appContracts->register('doc_drawer.references', new \TinyTickets\Services\DrawerReferenceAdapter($app->drawersRepo));
     }
 

@@ -26,6 +26,7 @@ final class TenantStorageService
         private readonly TenantStorageRouter $storage,
         private readonly UserRepositoryInterface $users,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?HaRuntimeService $ha = null,
     ) {
     }
 
@@ -48,6 +49,10 @@ final class TenantStorageService
         $existingConfig = $this->decryptExisting($existing);
         $existingBindings = $this->decryptExistingBindings($existing);
         $profile = TenantStorageProfile::normalize($input, $existingConfig, $existing->storage, $existingBindings);
+        $haBlock = $this->haStorageError($profile);
+        if ($haBlock !== null) {
+            return ['ok' => false, 'message' => $haBlock, 'driver' => $profile['driver']];
+        }
         try {
             $this->storage->probeProfile($tenantId, [
                 'driver' => $profile['driver'],
@@ -72,6 +77,10 @@ final class TenantStorageService
         $existingBindings = $this->decryptExistingBindings($existing);
         $profile = TenantStorageProfile::normalize($input, $existingConfig, $existing->storage, $existingBindings);
         $driver = $profile['driver'];
+        $haBlock = $this->haStorageError($profile);
+        if ($haBlock !== null) {
+            throw HttpException::validation(['storage' => $haBlock]);
+        }
         $previousFingerprint = $this->locationFingerprint($previousDriver, $existingConfig, $existingBindings);
         $nextFingerprint = $this->locationFingerprint($driver, $profile['config'], $profile['appBindings']);
         $locationChanged = $previousFingerprint !== $nextFingerprint;
@@ -134,6 +143,23 @@ final class TenantStorageService
         $this->tenants->save($updated);
         $this->storage->invalidate($tenantId);
         return $this->summary($ctx, $tenantId);
+    }
+
+    /** @param array<string, mixed> $profile */
+    private function haStorageError(array $profile): ?string
+    {
+        if ($this->ha === null || !$this->ha->enabled()) {
+            return null;
+        }
+        if (strtolower((string) ($profile['driver'] ?? 'json')) !== 'pgsql') {
+            return 'HA mode requires PostgreSQL tenant volumes; JSON/SQLite storage is single-node only.';
+        }
+        foreach (is_array($profile['appBindings'] ?? null) ? $profile['appBindings'] : [] as $binding) {
+            if (is_array($binding) && !empty($binding['recordOverride']) && strtolower((string) ($binding['driver'] ?? 'json')) !== 'pgsql') {
+                return 'HA mode requires PostgreSQL record volumes for app bindings; JSON/SQLite record overrides are single-node only.';
+            }
+        }
+        return null;
     }
 
     /** Effective physical volume identity used to detect backend/path changes. */

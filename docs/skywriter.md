@@ -415,7 +415,7 @@ Use Microsoft Writing Style Guide conventions for Skywriter menus, navigation, b
 - **External implementation:** production `skywriter-control`, site-cell, host-agent, bootstrap, console-gateway and usage/billing worker code, real libvirt/QEMU/KVM, Ceph/RBD/RGW, OVN/OVS, PXE/Redfish, vault/PKI integration and guest OS agents/desktop brokering remain in the separate Skywriter repositories/services; core ships contracts only.
 - **Production gates:** production enrollment/BMC/console/host control and secret resolution require **#13** (OIDC/MFA/session/auth audit) and **#69** (actorless provider credentials, remote mTLS/SSRF/allowlist/timeouts/audit) plus external provider security/fencing tests and operator-managed OpenBao/Vault/PKI; stage 1 does not bypass these gates.
 - **Billing/finance:** actual charging, rate-card administration UI, invoice/statement generation, tax/payment/ERP integration and payment credential handling are later stages; only disabled billing mode and documented planned contract shapes exist now.
-- **Optional/later app extensions:** external ILA lookup adapter beyond the host pointer property, richer host/thin-agent packaging alternatives, mounting/privilege review for production host-agent deployments, SAML/WebAuthn/stateless multi-frontend HTTP HA (#87–#90), and additional multi-cloud/backup integrations.
+- **Optional/later app extensions:** external ILA lookup adapter beyond the host pointer property, richer host/thin-agent packaging alternatives, mounting/privilege review for production host-agent deployments, SAML/WebAuthn, advanced multi-region/multi-master HA, and additional multi-cloud/backup integrations.
 
 ## 11. Risks and open decisions
 
@@ -424,7 +424,7 @@ Use Microsoft Writing Style Guide conventions for Skywriter menus, navigation, b
 - **Host-agent container privileges:** host runtime requires explicit host mounts/capabilities; provide a systemd/package alternative and document the container threat model. Never grant host-agent access to Tiny Tickets core data/secrets.
 - **ILA contract:** `ilaRef` is an external pointer property `{id, url?, label?, lastResolvedAt?}` implemented in #93 (validated pointer only, no credentials/inventory copies). If ILA exposes a lookup API, add an asynchronous optional adapter; core display/save remains resilient without ILA availability.
 - **Billing/tax/ERP:** stage 1 records usage only; later stages need finance/legal decisions on units, rounding, included quotas, currency/token conversion, tax and invoice numbering before enabling billing.
-- **Identity federation:** future enterprise installs may use OIDC/federated identity (#13/#89); stage 1 keeps Tiny Tickets as identity source and external Skywriter services as service consumers, not a second IdP.
+- **Identity federation:** enterprise installs can use OIDC/federated identity (#89 implemented); stage 1 keeps Tiny Tickets as identity source and external Skywriter services as service consumers, not a second IdP.
 
 
 ## 12. Stage 1 implementation log

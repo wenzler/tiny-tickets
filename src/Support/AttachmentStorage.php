@@ -6,15 +6,17 @@ use RuntimeException;
 use TinyTickets\Contracts\StorageInterface;
 
 /**
- * Binary attachment store. Blobs always live under the owning tenant's blob
- * directory (`tenantStore->tenantBlobDirectory($tenantId)/attachments`); there
- * is no shared/global attachment directory in the tenant-isolated architecture.
+ * Binary attachment store. Blobs live under the owning tenant's blob directory
+ * (`tenantStore->tenantBlobDirectory($tenantId)/attachments`) in single-node
+ * mode, or under the configured shared HA root
+ * (`sharedRoot/attachments/<tenant>/<app>`) when multi-node HA is enabled.
  */
 final class AttachmentStorage
 {
     public function __construct(
         private readonly string $dataDirectory,
         private readonly StorageInterface $tenantStore,
+        private readonly ?string $sharedRoot = null,
     ) {
     }
 
@@ -32,10 +34,44 @@ final class AttachmentStorage
 
     public function directory(string $tenantId, string $appId = 'tiny_tickets'): string
     {
+        if (is_string($this->sharedRoot) && trim($this->sharedRoot) !== '') {
+            return rtrim(trim($this->sharedRoot), '/') . '/attachments/' . $tenantId . '/' . $appId;
+        }
         if (!method_exists($this->tenantStore, 'tenantBlobDirectory')) {
             throw new RuntimeException('Tenant blob directory provider is not configured.');
         }
         return rtrim((string) $this->tenantStore->tenantBlobDirectory($tenantId, $appId), '/') . '/attachments';
+    }
+
+    /** Remove all shared attachment blobs for a tenant (cascade deletion). */
+    public function purgeTenant(string $tenantId): int
+    {
+        if (!is_string($this->sharedRoot) || trim($this->sharedRoot) === '') {
+            return 0;
+        }
+        $dir = rtrim(trim($this->sharedRoot), '/') . '/attachments/' . $tenantId;
+        if (!is_dir($dir)) {
+            return 0;
+        }
+        $count = 0;
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($iterator as $file) {
+            if ($file->isDir()) {
+                @rmdir($file->getPathname());
+            } elseif (@unlink($file->getPathname())) {
+                $count++;
+            }
+        }
+        @rmdir($dir);
+        return $count;
+    }
+
+    public function sharedRoot(): ?string
+    {
+        return is_string($this->sharedRoot) && trim($this->sharedRoot) !== '' ? rtrim(trim($this->sharedRoot), '/') : null;
     }
 
     public function write(string $id, string $bytes, string $tenantId, string $appId = 'tiny_tickets'): void

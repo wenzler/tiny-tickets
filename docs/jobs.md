@@ -12,6 +12,10 @@ Jobs use `JobDTO` fields: `id` (`job_...`), optional `tenantId` (null for global
 - **Idempotency:** an optional `idempotencyKey` is unique per tenant scope (or global scope for null tenant). Repeated enqueue returns the existing job with `created: false`.
 - **Secret redaction:** payload keys matching password/secret/token/api_key/authorization/cookie/credential/private_key (case-insensitive, recursive) are replaced with `[redacted]` before storage. Payloads over 64 KiB are rejected. Handler error messages are sanitised (credential-like `key=value` patterns redacted, single-line, max 500 chars) and the CLI never prints credentials.
 
+## Multi-node HA workers (#90)
+
+In HA mode, tenant PostgreSQL volumes and the shared PostgreSQL control plane hold jobs/outbox state rather than node-local files; `PostgresJobRepository` claims via `SELECT ... FOR UPDATE SKIP LOCKED` and tenant job documents are protected by transaction advisory locks. Multiple `bin/job-worker` nodes/processes use distinct `--worker` ids and safe atomic claims, lease expiry recovery, idempotency keys and handler-level idempotence so failover/reconnect cannot double-email or duplicate events. `/api/health/ready` checks shared control/PG storage and worker node roles; set `TINY_TICKETS_NODE_DRAINING=1` to stop new traffic before stopping a node. See [`ha-operations.md`](ha-operations.md).
+
 ## Worker leases, retries and dead-letter
 
 `JobRepositoryInterface::claim(workerId, limit, leaseSeconds, types, tenantId?)` atomically claims due `queued` jobs (`availableAt <= now`) and expired `leased` jobs (`leasedUntil <= now`), increments `attempts`, records `leasedBy`/`leasedUntil` (`now + leaseSeconds`) and returns the leased jobs. Expired leases that already reached `maxAttempts` are moved to `dead_letter` with `Lease expired after maximum attempts.`

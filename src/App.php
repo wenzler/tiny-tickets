@@ -311,6 +311,8 @@ final class App
     public StorageInterface $store;
     public TenantStorageRouter $platformStore;
     public StorageCapabilitiesDTO $storageCapabilities;
+    public ?string $sharedBlobRoot = null;
+    public \TinyTickets\Services\HaRuntimeService $haRuntime;
     public FormRegistry $forms;
     public ModuleRegistry $modules;
     public AppRuntimeRegistry $appRuntime;
@@ -324,6 +326,8 @@ final class App
     private Router $router;
     private array $config;
     private AppServiceRegistry $serviceRegistry;
+    /** @var array{origin:?string,cors:bool,preflight:bool}|null */
+    private ?array $httpOriginContext = null;
 
     public function services(): AppServiceRegistry
     {
@@ -376,6 +380,8 @@ final class App
         $this->scopedResources = new ScopedResourceRegistry();
         $this->scopedResourceService = new ScopedResourceService($this->authorization, $this->scopedResources);
         $this->forms = FormRegistry::fromDirectory($configDir . '/forms');
+        $haConfig = is_array($config['ha'] ?? null) ? $config['ha'] : [];
+        $this->sharedBlobRoot = self::resolveSharedBlobRoot($haConfig, $dataDir);
         $this->session = new Session($config['session'] ?? []);
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
         $runtimeProviders = [new CoreAppRuntimeProvider()];
@@ -404,25 +410,62 @@ final class App
                 $this->serviceRegistry->factory((string) $serviceId, $definition['factory'], is_array($definition['dependencies'] ?? null) ? array_values(array_map('strval', $definition['dependencies'])) : []);
             }
         }
-        // Local JSON control plane: tenants, identities, throttles and control jobs.
-        // Tenant business data is routed to each tenant's isolated storage volume.
+        // Control plane: local JSON by default; in HA mode a shared PostgreSQL
+        // control-plane store (tenants, secrets, throttles, platform jobs,
+        // control documents) is used behind PlatformControlClientInterface.
         $controlStore = new JsonFileStore($dataDir, $this->readOnly);
+        $controlConnection = null;
+        $controlClient = null;
+        $haEnabled = (bool) ($haConfig['enabled'] ?? false);
+        $controlPlaneMode = strtolower(trim((string) ($haConfig['control_plane'] ?? 'local')));
+        if ($haEnabled && $controlPlaneMode === 'postgres') {
+            try {
+                $pgConfig = is_array($haConfig['postgres'] ?? null) ? $haConfig['postgres'] : [];
+                $controlConnection = PostgresConnection::fromConfig(
+                    self::controlPostgresConfig($pgConfig),
+                    $this->readOnly,
+                    self::haPostgresOptions($haConfig)
+                );
+                $controlStore = new PostgresDocumentStore($dataDir, $controlConnection);
+                $controlClient = new PostgresPlatformControlClient($controlStore);
+            } catch (\Throwable) {
+                $controlConnection = null;
+                $controlClient = null;
+                $controlStore = new JsonFileStore($dataDir, $this->readOnly);
+            }
+        }
         $this->store = new TenantStorageRouter($dataDir, $controlStore, $config, $this->readOnly, $this->appRuntime);
         $this->platformStore = $this->store;
         $this->storageCapabilities = $this->store->capabilities();
+        $sessionStoreMode = strtolower(trim((string) ($haConfig['session_store'] ?? 'native')));
+        if ($haEnabled && in_array($sessionStoreMode, ['shared', 'database', 'postgres', 'db'], true)) {
+            $this->session->useSharedHandler(new \TinyTickets\Core\SharedSessionHandler(
+                $controlStore,
+                max(60, (int) ($config['session']['lifetime'] ?? 43200))
+            ));
+        }
 
         // --- Kernel repositories (identity, admin, mail, workflow primitives) ---
         $this->usersRepo = new JsonUserRepository($this->store);
         $this->attachmentsRepo = new JsonAttachmentRepository($this->store);
         $this->tenantQuotas = new TenantQuotaService($this->store, $this->itsm, $this->usersRepo, $this->attachmentsRepo, $this->authorization);
-        $this->attachmentStorage = new AttachmentStorage($this->store->directory(), $this->store);
+        $this->attachmentStorage = new AttachmentStorage($this->store->directory(), $this->store, $this->sharedBlobRoot);
         $this->attachmentAudit = new AttachmentAuditService($this->store, $this->authorization);
         $this->attachmentScanner = new AttachmentScannerService($this->itsm, is_array($config['attachment_scanner'] ?? null) ? $config['attachment_scanner'] : null);
         $this->attachmentMaintenance = new AttachmentMaintenanceService($this->attachmentsRepo, $this->attachmentStorage, $this->attachmentAudit);
         $this->archiveStore = new JsonArchiveStore($this->store);
-        $this->tenantsRepo = new JsonTenantRepository($this->store);
+        $this->tenantsRepo = $controlClient ?? new JsonTenantRepository($this->store);
         $this->tenantResolver = new TenantResolver($this->tenantsRepo);
         $this->platformControl = $this->tenantsRepo;
+        $controlProbe = isset($haConfig['control_probe']) && is_callable($haConfig['control_probe']) ? $haConfig['control_probe'] : null;
+        $this->haRuntime = new \TinyTickets\Services\HaRuntimeService(
+            $config,
+            $this->store,
+            $this->tenantsRepo,
+            $this->usersRepo,
+            $controlConnection,
+            $controlProbe
+        );
         $this->groupsRepo = new JsonGroupRepository($this->store);
         $this->tasksRepo = new JsonTaskRepository($this->store);
         $this->approvalsRepo = new JsonApprovalRepository($this->store);
@@ -512,7 +555,6 @@ final class App
             $appTokenTtl = 300;
         }
         $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl, $this->appCredentials, $this->authorization, $this->providerOperations, $this->federationPeers);
-        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants, $this->appCredentials, $this->usersRepo, $this->authorization, $this->providerEndpoints, $this->federationPeers);
         $this->appContexts = new AppContextService($this->store, $this->pluginCatalog, $this->workspacePlugins, $this->appGrants);
         $this->appProviders = new AppProviderRegistry();
         foreach ($this->providerOperations->providerIds() as $providerId) {
@@ -549,13 +591,30 @@ final class App
             ? $config['oidc_transport']
             : new StreamHttpTransport(10, 262144);
         $this->oidc = new OidcService($this->authSecurity, $this->usersRepo, $this->tenantsRepo, $oidcTransport, $this->baseUrl);
+        $this->standaloneDeployments = new \TinyTickets\Services\StandaloneDeploymentService(
+            $this->pluginCatalog,
+            $this->workspacePlugins,
+            $this->authSecurity,
+            $this->providerOperations,
+            $this->appGrants,
+            rtrim($this->baseUrl, '/'),
+            $this->itsm->get('federation', []) ?? [],
+            $appTokenTtl,
+            max(60, min(2592000, (int) ($config['standalone_refresh_ttl'] ?? 28800))),
+            max(30, min(600, (int) ($config['standalone_code_ttl'] ?? 120)))
+        );
+        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants, $this->appCredentials, $this->usersRepo, $this->authorization, $this->providerEndpoints, $this->federationPeers, $this->standaloneDeployments, $this->haRuntime);
         $this->scimService = new ScimService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->authSecurity, $this->tenantQuotas);
         $this->archiveService = new ArchiveService($this->store);
         $coldArchiveDir = trim((string) ($config['cold_archive_dir'] ?? ''));
         if ($coldArchiveDir === '') {
             $coldArchiveDir = dirname($dataDir) . '/' . basename($dataDir) . '-cold-archive';
         }
-        $this->coldArchiveProvider = new LocalColdArchiveProvider($coldArchiveDir, fn (string $tenantId): ?string => $this->store->tenantColdArchiveDirectory($tenantId));
+        if ($this->sharedBlobRoot !== null) {
+            $this->coldArchiveProvider = new LocalColdArchiveProvider($this->sharedBlobRoot . '/cold_archive');
+        } else {
+            $this->coldArchiveProvider = new LocalColdArchiveProvider($coldArchiveDir, fn (string $tenantId): ?string => $this->store->tenantColdArchiveDirectory($tenantId));
+        }
         $this->archiveHoldService = new ArchiveHoldService($this->store);
         $this->retentionService = new RetentionService($this->store, $this->archiveHoldService, $this->attachmentsRepo, $this->attachmentStorage, $this->attachmentAudit, $this->itsm);
         $this->archiveObjectProviders = new ArchiveObjectProviderRegistry();
@@ -628,14 +687,44 @@ final class App
             $this->tenantResolver,
             $this->authSecurity
         );
+        $this->standaloneAuth = new \TinyTickets\Services\StandaloneAuthService(
+            $this->store,
+            $this->usersRepo,
+            $this->tenantsRepo,
+            $this->appTokens,
+            $this->workspacePlugins,
+            $this->pluginCatalog,
+            $this->appGrants,
+            $this->standaloneDeployments,
+            $this->oidc,
+            $this->auth,
+            $this->authSecurity,
+            max(60, min(2592000, (int) ($config['standalone_refresh_ttl'] ?? 28800))),
+            max(30, min(600, (int) ($config['standalone_code_ttl'] ?? 120))),
+            $this->readOnly
+        );
+        $this->identityFederation = new \TinyTickets\Services\IdentityFederationService(
+            $this->store,
+            $this->authSecurity,
+            $this->oidc,
+            $this->usersRepo,
+            $this->tenantsRepo,
+            $this->appTokens,
+            $this->auth,
+            $this->appGrants,
+            $this->pluginCatalog,
+            $this->workspacePlugins,
+            $this->federationPeers,
+            $this->readOnly
+        );
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo, $this->authorization);
         $this->supportQueueService = new SupportQueueService($this->groupsRepo, $this->mailQueuesRepo, $this->usersRepo, $this->notificationSettingsService, $this->itsm);
         $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->appContracts->optional('tiny_tickets.references'), $this->notifications, $this->store, $this->authorization);
         $this->mailAgentSetupService = new MailAgentSetupService($this->mailQueuesRepo, $this->usersRepo, $this->itsm, $this->baseUrl, $this->authorization);
         $this->jobRepository = new JsonJobRepository($this->store);
-        $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider, $this->appRuntime);
+        $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider, $this->appRuntime, $this->drawerStorage ?? null);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization, $this->usersRepo);
-        $this->tenantStorageService = new TenantStorageService($this->tenantsRepo, $this->store, $this->usersRepo, $this->authorization);
+        $this->tenantStorageService = new TenantStorageService($this->tenantsRepo, $this->store, $this->usersRepo, $this->authorization, $this->haRuntime);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm, $this->authorization);
         $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->appContracts->optional('scope_crepe.references'), $this->appContracts->optional('doc_drawer.references'), $this->authorization, $this->tenantQuotas);
         $this->accessGrants = new AccessGrantService(
@@ -764,10 +853,18 @@ final class App
 
     public function handle(Request $request): Response
     {
+        $this->httpOriginContext = null;
         try {
             $pathTenant = $this->tenantResolver->pathTenant($request);
             if ($pathTenant !== null) {
                 $request = $request->withPath($pathTenant['path'], $pathTenant['slug']);
+            }
+            if ($this->haRuntime->enabled() && !in_array($request->path, ['/api/health', '/api/health/live', '/api/health/ready'], true)) {
+                $this->haRuntime->assertReady();
+            }
+            $this->httpOriginContext = $this->resolveHttpOrigin($request);
+            if (strtoupper($request->method) === 'OPTIONS') {
+                return $this->finalize($this->preflightResponse($request));
             }
             // Explicit realm split: platform control-plane routes are never reachable
             // under a tenant path realm or a tenant query parameter.
@@ -811,6 +908,10 @@ final class App
             $publicTokenPost = $request->method === 'POST'
                 && (preg_match('#^/api/feedback/[^/]+$#', $request->path) === 1
                     || $request->path === '/api/platform/app-tokens/client-credentials'
+                    || $request->path === '/api/auth/standalone/token'
+                    || $request->path === '/api/auth/standalone/refresh'
+                    || $request->path === '/api/auth/standalone/revoke'
+                    || $request->path === '/api/auth/identity/exchange'
                     || $request->path === '/api/auth/password/forgot'
                     || $request->path === '/api/auth/password/reset'
                     || $request->path === '/api/auth/invite/accept'
@@ -974,6 +1075,41 @@ final class App
         ], 202);
     }
 
+    /** @return array{origin:?string,cors:bool,preflight:bool} */
+    private function resolveHttpOrigin(Request $request): array
+    {
+        $origin = $this->standaloneDeployments->requestOrigin($request);
+        if ($origin === null) {
+            return ['origin' => null, 'cors' => false, 'preflight' => false];
+        }
+        if ($origin === 'invalid' || $origin === 'null') {
+            throw new HttpException(403, 'origin_not_allowed', 'The request origin is not allowed for this installation.', ['origin' => $origin]);
+        }
+        if ($this->standaloneDeployments->isSameOrigin($request)) {
+            return ['origin' => $origin, 'cors' => false, 'preflight' => false];
+        }
+        if (!$this->standaloneDeployments->isOriginAllowed($origin)) {
+            throw new HttpException(403, 'origin_not_allowed', 'The request origin is not allowed for this installation.', ['origin' => $origin]);
+        }
+        if (!$this->standaloneDeployments->isCrossOriginPathAllowed($request->path)) {
+            throw new HttpException(403, 'origin_not_allowed', 'Cross-origin browser requests are only allowed for standalone deployment and provider API endpoints.', ['origin' => $origin]);
+        }
+        $preflight = strtoupper($request->method) === 'OPTIONS';
+        return ['origin' => $origin, 'cors' => true, 'preflight' => $preflight];
+    }
+
+    private function preflightResponse(Request $request): Response
+    {
+        $context = $this->httpOriginContext;
+        if ($context === null || !$context['cors'] || $context['origin'] === null) {
+            throw new HttpException(403, 'origin_not_allowed', 'Cross-origin preflight requests require a registered standalone app origin.', []);
+        }
+        if (!$this->standaloneDeployments->isCrossOriginPathAllowed($request->path)) {
+            throw new HttpException(403, 'origin_not_allowed', 'Cross-origin browser requests are only allowed for standalone deployment and provider API endpoints.', ['origin' => $context['origin']]);
+        }
+        return Response::noContent();
+    }
+
     public function baseUrl(): string
     {
         return $this->baseUrl;
@@ -1020,6 +1156,8 @@ final class App
     {
         $allowed = [
             ['GET', '/api/health'],
+            ['GET', '/api/health/live'],
+            ['GET', '/api/health/ready'],
             ['GET', '/api/setup/status'],
             ['POST', '/api/setup/complete'],
             ['GET', '/api/auth/session'],
@@ -1035,6 +1173,19 @@ final class App
 
     private function finalize(Response $response): Response
     {
+        $origin = $this->httpOriginContext['origin'] ?? null;
+        $cors = (bool) ($this->httpOriginContext['cors'] ?? false);
+        if ($origin !== null && $origin !== '' && $cors) {
+            $response->withHeader('Access-Control-Allow-Origin', $origin);
+            $response->withHeader('Vary', 'Origin');
+            $response->withHeader('Access-Control-Expose-Headers', 'X-Correlation-Id, X-Provider-Api-Version, X-Tiny-Tickets-Provider-API, X-Idempotency-Key, Idempotent-Replayed, Retry-After');
+            $response->withHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            if (!empty($this->httpOriginContext['preflight'])) {
+                $response->withHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+                $response->withHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, X-CSRF-Token, X-Tiny-Tickets-App, X-Tiny-Tickets-Provider-API, X-Correlation-Id, X-Idempotency-Key, If-Match, X-Federation-Install-Id, X-Federation-Peer-Id');
+                $response->withHeader('Access-Control-Max-Age', '600');
+            }
+        }
         $response->withHeader('X-Content-Type-Options', 'nosniff');
         $response->withHeader('X-Frame-Options', 'DENY');
         $response->withHeader('Referrer-Policy', 'no-referrer');
@@ -1050,6 +1201,50 @@ final class App
             $response->withHeader('Strict-Transport-Security', 'max-age=' . $maxAge . '; includeSubDomains');
         }
         return $response;
+    }
+
+    /** @param array<string, mixed> $ha */
+    private static function resolveSharedBlobRoot(array $ha, string $dataDir): ?string
+    {
+        $raw = trim((string) ($ha['shared_blob_root'] ?? ''));
+        if ($raw === '' || strtolower(trim((string) ($ha['blob_store'] ?? 'local'))) === 'local') {
+            return null;
+        }
+        if (str_starts_with($raw, '/') || preg_match('#^[A-Za-z]:[\\\\/]#', $raw) === 1) {
+            return rtrim($raw, '/');
+        }
+        return rtrim($dataDir, '/') . '/' . ltrim($raw, '/');
+    }
+
+    /** @param array<string, mixed> $pg */
+    private static function controlPostgresConfig(array $pg): array
+    {
+        return [
+            'postgres_dsn' => trim((string) ($pg['dsn'] ?? '')),
+            'postgres_host' => trim((string) ($pg['host'] ?? '127.0.0.1')) ?: '127.0.0.1',
+            'postgres_port' => (int) ($pg['port'] ?? 5432),
+            'postgres_dbname' => trim((string) ($pg['dbname'] ?? 'tiny_tickets')),
+            'postgres_user' => trim((string) ($pg['user'] ?? '')),
+            'postgres_password' => (string) ($pg['password'] ?? ''),
+            'postgres_sslmode' => trim((string) ($pg['sslmode'] ?? 'prefer')) ?: 'prefer',
+        ];
+    }
+
+    /** @param array<string, mixed> $ha @return array<string, mixed> */
+    private static function haPostgresOptions(array $ha): array
+    {
+        $pg = is_array($ha['postgres'] ?? null) ? $ha['postgres'] : [];
+        return [
+            'isolationLevel' => (string) ($pg['isolation_level'] ?? 'serializable'),
+            'retryAttempts' => max(1, min(10, (int) ($pg['retry_attempts'] ?? 4))),
+            'retryBackoffMs' => max(0, min(5000, (int) ($pg['retry_backoff_ms'] ?? 100))),
+            'connectAttempts' => max(1, min(10, (int) ($pg['connect_attempts'] ?? 3))),
+            'connectBackoffMs' => max(0, min(5000, (int) ($pg['connect_backoff_ms'] ?? 200))),
+            'statementTimeoutMs' => max(0, min(600000, (int) ($pg['statement_timeout_ms'] ?? 30000))),
+            'lockTimeoutMs' => max(0, min(600000, (int) ($pg['lock_timeout_ms'] ?? 10000))),
+            'idleInTransactionTimeoutMs' => max(0, min(600000, (int) ($pg['idle_in_transaction_timeout_ms'] ?? 60000))),
+            'autoMigrate' => (bool) ($ha['auto_migrate'] ?? $pg['auto_migrate'] ?? false),
+        ];
     }
 
     private static function normalizeBasePath(string $basePath): string

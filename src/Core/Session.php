@@ -11,9 +11,23 @@ namespace TinyTickets\Core;
 final class Session
 {
     private bool $started = false;
+    private ?\SessionHandlerInterface $sharedHandler = null;
 
     public function __construct(private readonly array $config)
     {
+    }
+
+    /** Bind a shared session save handler (HA modes) before the session starts. */
+    public function useSharedHandler(\SessionHandlerInterface $handler): void
+    {
+        if (!$this->started) {
+            $this->sharedHandler = $handler;
+        }
+    }
+
+    public function usesSharedHandler(): bool
+    {
+        return $this->sharedHandler !== null;
     }
 
     public function start(Request $request): void
@@ -23,6 +37,9 @@ final class Session
             return;
         }
 
+        if ($this->sharedHandler !== null) {
+            session_set_save_handler($this->sharedHandler, true);
+        }
         session_name((string) ($this->config['name'] ?? 'tiny_tickets_sid'));
         session_set_cookie_params($this->cookieOptions($request));
         ini_set('session.use_strict_mode', '1');

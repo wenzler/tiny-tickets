@@ -8,8 +8,10 @@ use TinyTickets\Contracts\StorageInterface;
 /** Content-addressed blob store for Doc Drawer files and inline images. */
 final class DrawerStorage
 {
-    public function __construct(private readonly StorageInterface $store)
-    {
+    public function __construct(
+        private readonly StorageInterface $store,
+        private readonly ?string $sharedRoot = null,
+    ) {
     }
 
     public function write(string $tenantId, string $sha256, string $bytes): void
@@ -71,8 +73,31 @@ final class DrawerStorage
 
     private function directory(string $tenantId): string
     {
+        if (is_string($this->sharedRoot) && trim($this->sharedRoot) !== '') {
+            return rtrim(trim($this->sharedRoot), '/') . '/drawer_blobs/' . $tenantId;
+        }
         $base = method_exists($this->store, 'tenantBlobDirectory') ? $this->store->tenantBlobDirectory($tenantId, 'doc_drawer') : $this->store->tenantDirectory($tenantId);
         return rtrim($base, '/') . '/drawer_blobs';
+    }
+
+    /** Remove all shared drawer blobs for a tenant (cascade deletion). */
+    public function purgeTenant(string $tenantId): int
+    {
+        if (!is_string($this->sharedRoot) || trim($this->sharedRoot) === '') {
+            return 0;
+        }
+        $dir = rtrim(trim($this->sharedRoot), '/') . '/drawer_blobs/' . $tenantId;
+        if (!is_dir($dir)) {
+            return 0;
+        }
+        $count = 0;
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry !== '.' && $entry !== '..' && is_file($dir . '/' . $entry) && @unlink($dir . '/' . $entry)) {
+                $count++;
+            }
+        }
+        @rmdir($dir);
+        return $count;
     }
 
     private function ensureDirectory(string $dir): void

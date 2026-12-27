@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.26.9",
+  "modelVersion": "2026.12.27.2",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -4299,9 +4299,9 @@
     {
       "id": "standalone_remote_app_frontend",
       "label": "Standalone/remote app frontend deployment and auth contract",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "3.x standalone app frontend/backend deployments on their own origin serving only their app UI and consuming versioned Tiny Tickets/provider APIs without editing the in-shell frontend module registry. Configurable API base/origin, OIDC/IdP/trusted-token auth (not shared PHP session), CSP/CORS/CSRF rules, asset hosting/versioning, OpenAPI client support and deployment docs; bundled in-shell mode remains supported.",
+      "summary": "Implemented standalone/remote app frontend deployment and sessionless auth contract (#88): config/plugins.json frontend.mode (bundled|remote) and normalized frontend.standalone manifest metadata (origin, exact allowedOrigins, registered redirectUris, entry/assetBase, cacheBusting, locales, CSP/auth/build), remote-mode apps excluded from the in-shell rail/module registry, public tenant-aware bootstrap/health deployment contracts (tenant branding/OIDC readiness, provider API v1 + registry-derived provider operation descriptors, no duplicate endpoint map or secrets). Sessionless OIDC authorization-code + PKCE S256 login mediated by tenant IdP (start -> /api/auth/oidc/callback without PHP session -> registered redirect with one-time hashed ttsac_ code -> /api/auth/standalone/token) issues short-lived delegated ttapp_ tokens plus rotating hashed ttsrt_ refresh tokens (refresh/revoke endpoints, replay/expiry/rotation errors, live user/app/grant checks); standalone_auth_codes.json/standalone_auth_refresh.json are hashed, bounded, excluded from exports/clones and purged on deletion, read-only rejects token writes and audit events contain no raw tokens. Exact normalized origin allowlist/CORS/preflight with no wildcard or credentialed cross-origin access, origin checks rejecting unregistered origins and cross-origin cookie-session API calls (403 origin_not_allowed), CSP guidance, same-origin reverse-proxy docs and lightweight metadata-driven client public/assets/js/standalone/client.js + configurable core/http.js (PKCE exchange, auto refresh/retry, provider calls, pagination, idempotency/preconditions, upload/download, errors). OpenAPI x-tiny-tickets-standalone, Admin app deployment metadata, PHP simulated-origin/OIDC tests and DOM client/rail/deployment tests; bundled mode remains unchanged.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4313,17 +4313,43 @@
       ],
       "sourcePaths": [
         "src/Services/PluginCatalog.php",
-        "src/Services/AppContextService.php",
+        "src/Services/StandaloneDeploymentService.php",
+        "src/Services/StandaloneAuthService.php",
+        "src/Controllers/StandaloneController.php",
+        "src/Modules/StandaloneModule.php",
+        "src/Controllers/AuthController.php",
+        "src/Services/OidcService.php",
         "src/Services/AppTokenService.php",
-        "public/assets/js/app.js",
+        "src/Services/PlatformService.php",
+        "src/App.php",
+        "config/plugins.json",
+        "config/config.php",
+        "public/assets/js/core/http.js",
+        "public/assets/js/standalone/client.js",
         "public/assets/js/modules/index.js",
-        "public/assets/js/core/http.js"
+        "public/assets/js/ui/platform-widgets.js",
+        "public/assets/js/ui/plugin-sidebar.js",
+        "public/assets/js/data/data-source.js",
+        "public/assets/js/i18n/locales/en.js",
+        "public/assets/js/i18n/locales/de.js",
+        "public/assets/js/i18n/locales/ru.js",
+        "bin/openapi.php",
+        "tests/run.php",
+        "tests/dom/standalone.test.mjs"
       ],
       "docs": [
+        "docs/standalone-apps.md",
         "docs/platform-shell.md",
         "docs/api-contract.md",
+        "docs/auth-hardening.md",
         "docs/design-vision.md",
-        "docs/authorization-layering.md"
+        "docs/authorization-layering.md",
+        "docs/security.md",
+        "docs/storage.md",
+        "docs/tenant-transfer.md",
+        "docs/install.md",
+        "docs/testing.md",
+        "docs/feature-overview.md"
       ],
       "issues": [
         "#88"
@@ -4335,9 +4361,9 @@
     {
       "id": "cross_install_identity_federation",
       "label": "Identity federation for cross-install users (OIDC/SAML/token exchange; LDAP baseline)",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "directory_identity",
-      "summary": "3.x user identity federation across installations/apps: shared IdP/OIDC (and SAML where required) with claim/tenant mapping and JIT rules, audience/scope-bound short-lived user-delegated cross-install tokens/trusted exchange, revocation/audit/lifecycle, and explicit documentation that LDAP/AD is a per-install credential baseline rather than SSO. Service/actorless principals remain non-user and cannot impersonate.",
+      "summary": "Implemented trusted OIDC/IdP user identity federation (#89): tenant auth_config.json identityFederation provider registry (issuer/clientId/audience, write-only encrypted HS256 client secret or JWKS URI, allowed email domains, configurable subject/email/name/groups claim mapping, non-admin defaultRole/roleMappings, optional allowedScopes ceiling, maxAssertionAgeSeconds and optional connected-installation peerInstallId binding), public sanitized discovery at /api/auth/identity/providers, and sessionless POST /api/auth/identity/exchange accepting only a signed trusted IdP assertion (HS256/RS256, issuer/audience/azp/expiry/freshness, single-use replay hash in identity_federation_replay.json, no bearer/app-token chaining). Maps/JIT-provisions tenant users (authSource oidc, no password, non-admin roles) and issues short-lived audienced/scope-bound delegated ttapp_ tokens through AppTokenService while enforcing current tenant grants/scopes, app/provider enablement, optional peer trust/scope ceilings and acting-user role/ownership/field policies. Service/actorless principals cannot impersonate users. Provider secrets are encrypted/write-only and excluded from API/audit/exports; export/clone disables federation and clears secrets; read-only rejects exchange; audit records identity assertion exchange + app token exchange without raw assertion/token/secret; LDAP/AD documented as per-install baseline (not SSO), SAML/WebAuthn deferred; Administration -> Authentication provider management UI/i18n and PHP mocked HS256/RS256/JWKS/peer tests + DOM coverage.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4348,19 +4374,37 @@
         "admin_governance"
       ],
       "sourcePaths": [
-        "src/Services/AuthService.php",
-        "src/Services/OidcService.php",
+        "src/Services/IdentityFederationService.php",
         "src/Services/AuthSecurityService.php",
+        "src/Services/OidcService.php",
         "src/Services/AppTokenService.php",
-        "src/Services/AppCredentialService.php",
-        "src/Auth/*"
+        "src/Services/FederationPeerService.php",
+        "src/Services/AppGrantService.php",
+        "src/Controllers/IdentityFederationController.php",
+        "src/Modules/IdentityFederationModule.php",
+        "src/App.php",
+        "config/plugins.json",
+        "public/assets/js/ui/platform-widgets.js",
+        "public/assets/js/pages/platform.js",
+        "public/assets/js/data/data-source.js",
+        "public/assets/js/i18n/locales/en.js",
+        "public/assets/js/i18n/locales/de.js",
+        "public/assets/js/i18n/locales/ru.js",
+        "tests/run.php",
+        "tests/dom/standalone.test.mjs"
       ],
       "docs": [
+        "docs/identity-federation.md",
         "docs/auth-hardening.md",
-        "docs/roles-and-directory.md",
-        "docs/scim.md",
         "docs/platform-shell.md",
-        "docs/authorization-layering.md"
+        "docs/api-contract.md",
+        "docs/design-vision.md",
+        "docs/authorization-layering.md",
+        "docs/security.md",
+        "docs/storage.md",
+        "docs/tenant-transfer.md",
+        "docs/testing.md",
+        "docs/feature-overview.md"
       ],
       "issues": [
         "#89"
@@ -4372,9 +4416,9 @@
     {
       "id": "stateless_multi_node_ha",
       "label": "Stateless multi-node Tiny Tickets and PostgreSQL HA topology",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "3.x HA/scale-out for one logical installation: active-active stateless web/API nodes over one shared PostgreSQL primary with hot standby/failover proxy/fencing and stale-tolerant read replicas only. Requires shared control plane, sessions/secrets/rate limits, object storage for blobs/cold archives, shared jobs/events, and concurrency-safe document/collection/counter writes with row locking/optimistic concurrency/serializable retry/idempotency. Single-host JSON/SQLite remain single-node profiles.",
+      "summary": "Implemented active-active stateless multi-node Tiny Tickets and PostgreSQL HA topology contract (#90): shared PostgreSQL control plane behind PlatformControlClientInterface (tenants, secrets/users, login throttles, tenant rate limits, platform jobs/control docs in shared tables), shared session handler over the control store, shared blob root/object-gateway adapter for attachments/Doc Drawer/cold archives, shared app secret via control plane, and explicit HA readiness/liveness endpoints (/api/health/live, /api/health/ready) plus ha_not_ready request gating. HA readiness rejects local JSON/SQLite tenant volumes, record-override JSON/SQLite app bindings, local JSON control plane, native sessions and node-local blobs with clear checks; draining nodes fail readiness while staying live. PostgreSQL hardening adds bounded connect retry/backoff, statement/lock/idle transaction timeouts, configurable isolation (serializable in HA), serialization/deadlock transient retry with exponential backoff, advisory transaction locks for document/collection mutations and one-off bin/postgres-migrate admin process with advisory schema-migration lock. Documents active-active web/worker nodes over one writable PostgreSQL primary + managed standby/fencing, PgBouncer/cluster endpoint, stale-tolerant read replicas only, shared blobs/jobs/outbox and app-secret rotation/failover/drain/backup runbooks. Single-node JSON/SQLite/PG/native-session deployments remain compatible; multi-master writes, active-active cross-region DBs and federated separate-DB HA remain out of scope.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4385,20 +4429,36 @@
         "admin_governance"
       ],
       "sourcePaths": [
-        "src/App.php",
-        "src/Data/Tenant/TenantStorageRouter.php",
-        "src/Data/Sql/PostgresDocumentStore.php",
-        "src/Data/Sql/PostgresConnection.php",
-        "src/Data/Sql/PostgresJobRepository.php",
+        "src/Services/HaRuntimeService.php",
+        "src/Core/SharedSessionHandler.php",
         "src/Core/Session.php",
-        "src/Services/LoginThrottle.php"
+        "src/Support/AttachmentStorage.php",
+        "src/Support/DrawerStorage.php",
+        "src/Services/LocalColdArchiveProvider.php",
+        "src/Services/TenantStorageService.php",
+        "src/Data/Sql/PostgresPlatformControlClient.php",
+        "src/Data/Sql/PostgresConnection.php",
+        "src/Data/Sql/PostgresDocumentStore.php",
+        "src/Data/Sql/PostgresSchema.php",
+        "src/Data/Tenant/TenantStorageRouter.php",
+        "src/App.php",
+        "src/Modules/CoreModule.php",
+        "config/config.php",
+        "bin/postgres-migrate",
+        "tests/run.php"
       ],
       "docs": [
+        "docs/ha-operations.md",
         "docs/storage.md",
         "docs/jobs.md",
         "docs/platform-shell.md",
         "docs/design-vision.md",
-        "docs/authorization-layering.md"
+        "docs/authorization-layering.md",
+        "docs/security.md",
+        "docs/install.md",
+        "docs/testing.md",
+        "docs/api-contract.md",
+        "docs/feature-overview.md"
       ],
       "issues": [
         "#90"
@@ -4696,7 +4756,7 @@
       "label": "Enterprise security and operations readiness",
       "status": "implemented",
       "componentId": "directory_identity",
-      "summary": "Enterprise authentication/authorization/operations readiness is implemented through #78 (OIDC PKCE SSO/mockable IdP, password reset/invite via outbox, TOTP MFA, session controls and auth audit), #79 (SCIM 2.0 provisioning/deprovisioning with scoped tokens and tenant quotas/rate limits), #80 (attachment scanner hook, attachment audit, safe orphan cleanup and retention/anonymisation CLI) and #81 (data-driven field-level permissions/redaction, bounded delegated administration with admin_area scopes and HTTP/session hardening including CSP/security headers and configurable cookie flags). Governance retention/legal-hold/privacy/audit tooling remains implemented; SAML, WebAuthn and stateless multi-frontend rollout remain future work.",
+      "summary": "Enterprise authentication/authorization/operations readiness is implemented through #78 (OIDC PKCE SSO/mockable IdP, password reset/invite via outbox, TOTP MFA, session controls and auth audit), #79 (SCIM 2.0 provisioning/deprovisioning with scoped tokens and tenant quotas/rate limits), #80 (attachment scanner hook, attachment audit, safe orphan cleanup and retention/anonymisation CLI) and #81 (data-driven field-level permissions/redaction, bounded delegated administration with admin_area scopes and HTTP/session hardening including CSP/security headers and configurable cookie flags). Governance retention/legal-hold/privacy/audit tooling remains implemented; SAML and WebAuthn remain future work; stateless multi-node HA is implemented in DEC-078 (#90).",
       "roles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -6376,7 +6436,7 @@
     {
       "id": "gap_install_to_install_app_federation",
       "title": "No explicit install-to-install app federation/peer registry or versioned provider API v1",
-      "description": "Implemented explicit connected-installation peer registry, versioned provider API v1 contract/handshake/idempotency/preconditions, encrypted peer credentials with bootstrap/rotation/revocation, cross-install external references with cached projections and owner remapping, and scoped central Tiny Tickets incident read/search/link operations for remote installations. Remaining 3.x items are standalone remote frontends (#88), user identity federation/SSO (#89) and multi-node HA (#90); external plugin marketplace and shared DB/repository access remain out of scope.",
+      "description": "Implemented explicit connected-installation peer registry, versioned provider API v1 contract/handshake/idempotency/preconditions, encrypted peer credentials with bootstrap/rotation/revocation, cross-install external references with cached projections and owner remapping, and scoped central Tiny Tickets incident read/search/link operations for remote installations. Standalone remote frontends (#88), trusted identity federation (#89) and multi-node PostgreSQL HA (#90) are now also implemented; external plugin marketplace and shared DB/repository access remain out of scope.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -6396,8 +6456,8 @@
     },
     {
       "id": "gap_standalone_remote_app_frontend",
-      "title": "Remote/standalone app frontends have manifest metadata but no deployment/auth contract",
-      "description": "Manifest frontend.mode accepts remote, but frontend modules are statically bundled into the in-shell app and there is no standalone asset hosting/API-base configuration, independent OIDC/IdP auth flow, CSP/CORS/CSRF contract or versioned client/deployment story. Tracked as 3.x milestone 12 #88.",
+      "title": "Standalone/remote app deployment and sessionless auth contract implemented",
+      "description": "Implemented manifest frontend.mode/standalone normalization, public tenant-aware bootstrap/health deployment contracts, sessionless tenant OIDC authorization-code + PKCE login with hashed one-time codes and rotating refresh tokens exchanged for delegated provider tokens, exact-origin CORS/origin/CSP/CSRF policy, remote-app rail exclusion, metadata-driven standalone client, OpenAPI metadata, admin deployment metadata, docs and simulated PHP/DOM tests. Cross-install user identity federation (#89) and stateless multi-node PostgreSQL HA (#90) are implemented in DEC-077/DEC-078.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -6408,15 +6468,15 @@
         "platform_core"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#88"
       ]
     },
     {
       "id": "gap_cross_install_identity_federation",
-      "title": "No cross-install user identity federation beyond per-install login/API tokens",
-      "description": "Local/LDAP/OIDC/SCIM per-install identity exists and LDAP/AD shares credentials, but there is no shared IdP SSO/trusted user token exchange between installations and no documented federated tenant/user lifecycle. Tracked as 3.x milestone 12 #89.",
+      "title": "Trusted OIDC/IdP user identity federation and delegated token exchange implemented",
+      "description": "Implemented tenant-scoped trusted OIDC/IdP provider registry (HS256 secret encrypted write-only or JWKS), public provider discovery, sessionless signed-assertion exchange with issuer/audience/azp/expiry/freshness and replay protection, no token chaining, JIT/mapped tenant users with non-admin role mappings, delegated app tokens constrained by grants/scopes/actor policies/optional peer ceilings and audit/lifecycle controls. LDAP remains a per-install baseline, not SSO; SAML/WebAuthn remain future work. Stateless multi-node PostgreSQL HA (#90) is implemented in DEC-078.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -6428,15 +6488,15 @@
         "platform_core"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#89"
       ]
     },
     {
       "id": "gap_stateless_multi_node_ha",
-      "title": "Single installation still has node-local state and non-safe shared-write concurrency for multi-node HA",
-      "description": "PostgreSQL transactions/job SKIP LOCKED exist, but platform control plane/sessions/app secret/rate limits/local blobs/cold archives/local jobs and JSON/SQLite volumes are node-local; document/collection/counter mutations need row locking/optimistic concurrency/serializable retry and idempotency across web nodes, plus documented hot-standby/failover/fencing topology. Tracked as 3.x milestone 13 #90.",
+      "title": "Stateless multi-node HA and shared PostgreSQL runtime topology implemented",
+      "description": "Implemented shared PostgreSQL control plane behind PlatformControlClientInterface, shared session handler, shared rate limits/throttles/jobs/outbox, shared blob root/object-gateway storage for attachments/Doc Drawer/cold archives, HA readiness/liveness endpoints and ha_not_ready gating, readiness/storage validation rejecting node-local JSON/SQLite/native-session/local-blob configurations, PostgreSQL connect/serialization retry, timeouts, advisory document locks and one-off postgres-migrate admin process, plus HA topology/failover/fencing/drain/rotation/backup runbooks and multi-node simulation tests. Single-node deployments remain compatible; multi-master writes and active-active cross-region DBs remain out of scope.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -6447,7 +6507,7 @@
         "platform_core"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#90"
       ]
@@ -6641,7 +6701,7 @@
     {
       "id": "gap_enterprise_security",
       "title": "Enterprise IAM and operations hardening gaps",
-      "description": "Implemented #78 (OIDC SSO, reset/invite, MFA/sessions/auth audit), #79 (SCIM 2.0 provisioning/deprovisioning, tenant quotas/rate limits), #80 (attachment scanner hook, audit, orphan cleanup, retention/anonymisation CLI) and #81 (field-level permissions, delegated administration admin_area scopes and HTTP/session hardening). Remaining: SAML, WebAuthn and stateless multi-frontend rollout.",
+      "description": "Implemented #78 (OIDC SSO, reset/invite, MFA/sessions/auth audit), #79 (SCIM 2.0 provisioning/deprovisioning, tenant quotas/rate limits), #80 (attachment scanner hook, audit, orphan cleanup, retention/anonymisation CLI) and #81 (field-level permissions, delegated administration admin_area scopes and HTTP/session hardening). Remaining: SAML and WebAuthn; stateless multi-node HA is implemented in DEC-078 (#90).",
       "affectedRoles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -8810,7 +8870,7 @@
         "people_manager_team_lead"
       ],
       "consequences": [
-        "Product model tracks 3.x federation/frontend/identity/HA as planned capabilities/gaps with issues #87-#90 and design boundaries",
+        "Product model tracks 3.x federation/frontend/identity/HA capabilities/gaps with issues #87-#90 and design boundaries; all four are now implemented (DEC-075..DEC-078)",
         "Milestone 12 groups app federation, standalone app frontend and identity federation; Milestone 13 isolates stateless multi-node/PostgreSQL HA topology",
         "Legacy pre-namespacing role names remain retired (no runtime aliases); stale docs claiming canonicalisation were corrected and the design-vision/authorization guides stay linked to AGENTS.md",
         "No runtime behavior/storage change is implied by roadmap capture itself; implementation starts under the respective 3.x issues"
@@ -9249,7 +9309,102 @@
         "Two installations can explicitly register trust, negotiate provider API v1, rotate/revoke credentials and call scoped operations with predictable stable errors and audit metadata",
         "Remote Scope Crepe installations can search/read/link/unlink central Tiny Tickets incidents through minimal non-PII provider operations with peer-bound actorless scopes, idempotency and cached external references",
         "Peer configuration, encrypted credentials and gateway idempotency receipts stay tenant-local, are excluded from exports and purged on deletion; external references transfer in full bundles with remapped local owner IDs",
-        "Provider API v1 version mismatch/disabled peer/unreachable/clock skew/missing grant or scope/revoked credentials are covered by simulated tests; #88 remote frontends, #89 identity federation/SSO and #90 HA remain separate future issues"
+        "Provider API v1 version mismatch/disabled peer/unreachable/clock skew/missing grant or scope/revoked credentials are covered by simulated tests; #88 remote frontends, #89 identity federation/SSO and #90 HA are implemented in follow-up decisions DEC-076..DEC-078"
+      ]
+    },
+    {
+      "id": "DEC-076",
+      "title": "Implement standalone/remote app frontend deployment and sessionless auth contract (#88)",
+      "status": "accepted",
+      "date": "2026-12-27",
+      "context": "Milestone 11 delivered provider operations, delegated app tokens, grants/scopes and remote HTTP clients, while config/plugins.json already accepted frontend.mode: bundled|remote. However remote mode had no deployment contract, standalone app serving/auth path, sessionless OIDC/PKCE exchange, origin/CORS/CSP policy, metadata-driven client or lifecycle tests; in-shell apps remained statically bundled and all browser auth relied on the Tiny Tickets PHP session.",
+      "decision": "Extend PluginCatalog frontend normalization with a standalone deployment/auth contract (origin/allowedOrigins/redirectUris/entry/assetBase/cacheBusting/locales/CSP/auth/build); keep bundled in-shell mode unchanged and filter remote-mode apps out of the shell rail/navigation/registry. Add StandaloneDeploymentService public tenant-aware bootstrap/health endpoints with tenant branding/OIDC readiness, provider API v1 metadata and registry-derived provider operation descriptors, exact-origin CORS/preflight/origin checks with no wildcard or credentialed cross-origin access and cross-origin limited to standalone/provider/app-token routes. Add sessionless OIDC authorization-code + PKCE S256 standalone flow: /api/auth/standalone/start, existing /api/auth/oidc/callback flow=standalone without session establishment, one-time hashed ttsac_ app codes, /api/auth/standalone/token exchanging via AppTokenService for delegated ttapp_ tokens plus rotating hashed ttsrt_ refresh tokens, refresh/revoke endpoints, bounded tenant code/refresh documents excluded from exports/clones and purged on deletion, read-only rejection and audit without raw tokens/codes/secrets. Add lightweight metadata-driven public/assets/js/standalone/client.js and configurable HttpClient bearer/refresh/credentials support, Admin deployment metadata/UI, OpenAPI x-tiny-tickets-standalone metadata and thorough docs/PHP/DOM tests including simulated standalone origin/client.",
+      "rationale": "A manifest-owned standalone contract avoids a second endpoint map and arbitrary iframe/global remote app directory while letting apps run on their own origin/reverse-proxy path without sessions crossing origins. Reusing tenant OIDC, AppTokenService audience/scope grants and provider API v1 keeps one authorization model; hashed one-time codes/rotating refresh tokens provide sessionless login and revocation without storing tokens in URLs/logs; exact origin allowlists and narrow CORS surface tighten browser security while bundled apps remain untouched.",
+      "alternatives": [
+        "Embed arbitrary remote iframes or merge remote apps into the global Tiny Tickets navigation/module registry",
+        "Cross-origin CORS with wildcard origins or credentialed session cookies for all APIs",
+        "Create a second hand-written provider endpoint map in the standalone client",
+        "Store plaintext codes/refresh tokens or export standalone auth runtime material",
+        "Require the Tiny Tickets PHP session cookie across app origins"
+      ],
+      "components": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Apps such as Scope Crepe can run on their own origin or same-origin reverse proxy using provider API v1 with sessionless OIDC/PKCE delegated tokens while bundled in-shell deployments keep working",
+        "Origin/CORS/CSRF/CSP rules, token refresh/revocation/expiry, disabled apps, missing grants/scopes and read-only behavior have stable errors and audit-safe lifecycle handling",
+        "Standalone auth runtime docs are tenant-scoped operational records, excluded from exports/clones and purged on deletion; #89 identity federation and #90 HA are implemented as separate follow-up decisions",
+        "Remote apps stay out of the global shell/nav; no marketplace/untrusted package loader or arbitrary iframe hosting is introduced"
+      ]
+    },
+    {
+      "id": "DEC-077",
+      "title": "Implement trusted OIDC/IdP identity federation for cross-install users (#89)",
+      "status": "accepted",
+      "date": "2026-12-27",
+      "context": "Per-install local/LDAP/OIDC/SCIM identity and #88 standalone OIDC PKCE login existed, but separate installations/apps lacked a provider-neutral sessionless user identity federation path: apps authenticated by a shared IdP could not exchange a signed user assertion for scoped delegated tokens, trusted provider/audience registries were unavailable, and LDAP was at risk of being mistaken for SSO.",
+      "decision": "Extend tenant auth_config.json with identityFederation trusted provider/client entries (issuer, clientId/audience, write-only AES-256-GCM encrypted HS256 clientSecret and/or jwksUri, allowedDomains, configurable claimMapping, non-admin defaultRole/roleMappings, optional allowedScopes, maxAssertionAgeSeconds, optional connected-installation peerInstallId) with validation/sanitization/encryption/export-clone disable+strip and Administration -> Authentication management UI. Add public GET /api/auth/identity/providers and sessionless POST /api/auth/identity/exchange that verifies HS256/RS256 assertions (issuer/audience/azp/exp/nbf/iat/freshness), enforces single-use replay hashing in tenant identity_federation_replay.json, rejects Authorization-bearing token chaining, maps/JIT-provisions active tenant person users with non-admin roles, and issues short-lived delegated ttapp_ tokens via AppTokenService with current grant/scope/app/actor checks plus optional peer binding/scope ceilings. Keep LDAP as documented per-install baseline, defer SAML/WebAuthn, audit identity exchange/actor metadata without assertions/tokens/secrets, reject read-only writes and purge/disable lifecycle records.",
+      "rationale": "Signed OIDC assertions from configured shared IdPs are the provider-neutral way for another installation/app to delegate a user without sharing PHP sessions or passwords. Reusing AppTokenService, grants/scopes, actor policies and optional #87 peer trust keeps one authorization model; non-admin JIT/role mapping, replay protection, no token chaining and encrypted/write-only secrets prevent escalation/impersonation while preserving existing local/LDAP/OIDC/SCIM behavior.",
+      "alternatives": [
+        "Share PHP sessions/SQL session tables or local user passwords across installations",
+        "Trust any issuer/audience or accept unsigned/userinfo assertions",
+        "Let existing ttapp_/user API tokens chain through identity exchange or let service/actorless principals map to users",
+        "Store provider secrets plaintext or export them in tenant bundles / audit assertions or tokens",
+        "Claim LDAP/AD alone provides cross-install SSO"
+      ],
+      "components": [
+        "directory_identity",
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Users authenticated by a configured shared OIDC IdP can obtain audience/scope-bound delegated tokens at another installation/app while still bound by tenant grants and their own role/ownership policies",
+        "Trusted provider configuration has validation, encrypted write-only secrets, discovery, replay protection, audit and export/clone/read-only lifecycle boundaries; LDAP remains clearly per-install",
+        "Existing standalone PKCE login (#88) and local/LDAP/OIDC/SCIM flows remain compatible; #90 stateless multi-node HA is implemented in DEC-078",
+        "SAML/WebAuthn/enterprise IGA remain explicit out-of-scope future work rather than claimed support"
+      ]
+    },
+    {
+      "id": "DEC-078",
+      "title": "Implement stateless multi-node Tiny Tickets and PostgreSQL HA runtime topology (#90)",
+      "status": "accepted",
+      "date": "2026-12-27",
+      "context": "Per-tenant PostgreSQL volumes, transactions, partitions and SKIP LOCKED job leases existed, but one installation still relied on node-local JSON control data, PHP file sessions, local blobs/cold archives and whole-document PG mutations without cross-node locking/serializable retry; HA readiness, failover topology and migration runbooks were undocumented.",
+      "decision": "Add explicit HA configuration and HaRuntimeService with liveness/readiness checks and ha_not_ready request gating; expose /api/health/live and /api/health/ready and include ha summary in /api/health. In HA mode wire PostgresPlatformControlClient/PostgresDocumentStore as the shared control plane behind PlatformControlClientInterface, SharedSessionHandler over the shared control store, shared blob root support in AttachmentStorage/DrawerStorage/LocalColdArchiveProvider, shared rate-limit/throttle/job state through shared storage, and reject local JSON/SQLite tenant volumes, record-override local bindings, native sessions and local blobs in readiness/TenantStorageService configuration. Harden PostgreSQL with connect retry/backoff, statement/lock/idle timeouts, configurable isolation and serialization/deadlock retry, advisory xact document/collection locks in PostgresDocumentStore, advisory schema migration lock and one-off bin/postgres-migrate admin process. Document active-active web/worker tier over one writable PostgreSQL primary with managed hot standby/fencing, proxy cluster endpoint, read replicas only for stale-tolerant reads, shared blobs, drain/rotation/failover/backup/schema runbooks and explicit non-goals; test shared sessions/throttles/rate limits/jobs/blobs, readiness rejection/ready/draining, health routes, route gating, retry and migration CLI via simulated multi-node/shared-store tests.",
+      "rationale": "Moving all coordination and mutable state to shared PostgreSQL/shared blob storage removes node-local divergence without changing single-node defaults or adding a dependency-heavy framework. Explicit readiness rejects unsafe JSON/SQLite/native-session combinations, while bounded retry/timeouts/advisory locks/serializable transactions and leased idempotent jobs protect concurrent writes and failover reconnect behavior. Documented fencing and one-off migrations avoid split-brain and concurrent startup races.",
+      "alternatives": [
+        "Run multiple nodes against local JSON/SQLite or local blobs and rely on sticky sessions",
+        "Allow multi-master PostgreSQL writes or active-active cross-region DBs",
+        "Run schema migrations concurrently from every node startup without advisory locking",
+        "Add a new service framework/microservice split or swap storage formats at runtime",
+        "Claim that federated separate-database installations provide HA for one logical installation"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "consequences": [
+        "Multiple stateless web/worker nodes can share control data, sessions, throttles, rate limits, jobs/outbox, PostgreSQL tenant volumes, blobs and app secret without node-local state divergence or double-claims",
+        "HA readiness clearly refuses node-local JSON/SQLite/native-session/local-blob configurations; draining nodes stop receiving traffic; health/readiness endpoints expose checks without secrets",
+        "PostgreSQL writes are serialized/retried with bounded timeouts and advisory locks; one-off migration/admin and failover/fencing/rotation/backup runbooks are explicit",
+        "Single-node JSON/SQLite/PostgreSQL deployments stay compatible; multi-master/active-active cross-region DBs and federated separate-DB HA remain out of scope"
       ]
     }
   ]

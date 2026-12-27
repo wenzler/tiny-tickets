@@ -28,7 +28,7 @@ use TinyTickets\Support\TenantStorageProfile;
  */
 final class TenantStorageRouter implements StorageInterface, RecordStoreInterface
 {
-    private readonly JsonFileStore $controlStore;
+    private readonly StorageInterface $controlStore;
     private readonly AppRuntimeRegistry $runtime;
     /** @var array<string, StorageInterface> */
     private array $tenantStores = [];
@@ -36,7 +36,7 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
     /** @param array<string, mixed> $config */
     public function __construct(
         private readonly string $dataDir,
-        JsonFileStore $controlStore,
+        StorageInterface $controlStore,
         private readonly array $config,
         private readonly bool $readOnly = false,
         ?AppRuntimeRegistry $runtime = null,
@@ -45,7 +45,7 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         $this->runtime = $runtime ?? AppRuntimeRegistry::builtIn();
     }
 
-    public function controlStore(): JsonFileStore
+    public function controlStore(): StorageInterface
     {
         return $this->controlStore;
     }

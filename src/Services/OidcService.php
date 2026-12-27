@@ -33,8 +33,11 @@ final class OidcService
     ) {
     }
 
-    /** @return array{authorizeUrl:string,state:string} */
-    public function start(TenantDTO $tenant, string $returnTo = '', string $ip = ''): array
+    /**
+     * @param array<string, mixed> $options optional standalone app flow metadata
+     * @return array{authorizeUrl:string,state:string}
+     */
+    public function start(TenantDTO $tenant, string $returnTo = '', string $ip = '', array $options = []): array
     {
         $config = $this->security->oidcConfig($tenant->id);
         if (empty($config['enabled']) || $config['clientSecret'] === '' || trim($config['clientId']) === '' || trim($config['issuer']) === '') {
@@ -50,7 +53,7 @@ final class OidcService
             : rtrim($this->baseUrl, '/') . '/api/auth/oidc/callback';
         $returnTo = $this->safeReturnTo($returnTo);
         $expires = time() + 600;
-        $this->security->storeOidcState($state, [
+        $stateRecord = [
             'tenantId' => $tenant->id,
             'nonce' => $nonce,
             'codeVerifier' => $verifier,
@@ -58,8 +61,18 @@ final class OidcService
             'returnTo' => $returnTo,
             'createdAt' => Dates::now(),
             'expiresTs' => $expires,
-        ]);
-        $this->security->recordEvent($tenant->id, null, 'oidc_start', 'success', ['returnTo' => $returnTo], null, $ip);
+        ];
+        foreach (['flow', 'appId', 'providerApp', 'appRedirectUri', 'appState', 'codeChallenge', 'appScopes'] as $optionKey) {
+            if (array_key_exists($optionKey, $options)) {
+                $stateRecord[$optionKey] = $options[$optionKey];
+            }
+        }
+        $this->security->storeOidcState($state, $stateRecord);
+        $this->security->recordEvent($tenant->id, null, 'oidc_start', 'success', ['returnTo' => $returnTo] + (
+            in_array((string) ($options['flow'] ?? ''), ['standalone'], true)
+                ? ['flow' => 'standalone', 'appId' => (string) ($options['appId'] ?? '')]
+                : []
+        ), null, $ip);
         $query = http_build_query([
             'response_type' => 'code',
             'client_id' => (string) $config['clientId'],
@@ -196,7 +209,119 @@ final class OidcService
             }
         }
         $this->security->recordEvent($tenantId, $user->id, 'oidc_login', 'success', ['provider' => 'oidc'], $email, $ip);
-        return ['user' => $user, 'tenantId' => $tenantId, 'returnTo' => $this->safeReturnTo((string) ($stored['returnTo'] ?? ''))];
+        $result = ['user' => $user, 'tenantId' => $tenantId, 'returnTo' => $this->safeReturnTo((string) ($stored['returnTo'] ?? ''))];
+        foreach (['flow', 'appId', 'providerApp', 'appRedirectUri', 'appState', 'codeChallenge', 'appScopes'] as $optionKey) {
+            if (array_key_exists($optionKey, $stored)) {
+                $result[$optionKey] = $stored[$optionKey];
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Verify a user identity assertion (OIDC ID token / signed JWT) from a
+     * configured trusted external identity provider/client. Used by
+     * IdentityFederationService for sessionless cross-install token exchange.
+     *
+     * @param array<string, mixed> $config provider config with issuer/clientId/audience/clientSecret/jwksUri
+     * @return array<string, mixed> verified claims
+     */
+    public function verifyFederatedAssertion(string $jwt, array $config): array
+    {
+        $jwt = trim($jwt);
+        $parts = explode('.', $jwt);
+        if (count($parts) !== 3) {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion is malformed.', ['reason' => 'malformed']);
+        }
+        [$encodedHeader, $encodedPayload, $encodedSignature] = $parts;
+        $header = json_decode(self::base64UrlDecode($encodedHeader), true);
+        $claims = json_decode(self::base64UrlDecode($encodedPayload), true);
+        if (!is_array($header) || !is_array($claims)) {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion is malformed.', ['reason' => 'malformed']);
+        }
+        $alg = (string) ($header['alg'] ?? '');
+        $signature = self::base64UrlDecode($encodedSignature);
+        $signed = $encodedHeader . '.' . $encodedPayload;
+        if ($alg === 'HS256') {
+            $secret = (string) ($config['clientSecret'] ?? '');
+            if ($secret === '') {
+                throw new HttpException(401, 'identity_assertion_invalid', 'The trusted identity provider has no client secret for HS256 verification.', ['reason' => 'signature_invalid']);
+            }
+            $expected = hash_hmac('sha256', $signed, $secret, true);
+            if (!hash_equals($expected, $signature)) {
+                throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion signature is invalid.', ['reason' => 'signature_invalid']);
+            }
+        } elseif ($alg === 'RS256') {
+            $jwksUri = trim((string) ($config['jwksUri'] ?? ''));
+            if ($jwksUri === '') {
+                throw new HttpException(401, 'identity_assertion_invalid', 'The trusted identity provider has no JWKS URL for RS256 verification.', ['reason' => 'jwks_missing']);
+            }
+            try {
+                $keys = $this->jwks($jwksUri);
+            } catch (HttpException $e) {
+                throw new HttpException(401, 'identity_assertion_invalid', 'The identity provider signing keys could not be loaded.', ['reason' => 'jwks_unavailable']);
+            }
+            $kid = isset($header['kid']) && is_string($header['kid']) ? $header['kid'] : null;
+            $valid = false;
+            foreach ($keys as $key) {
+                if (!is_array($key) || ($key['kty'] ?? '') !== 'RSA' || !is_string($key['n'] ?? null) || !is_string($key['e'] ?? null)) {
+                    continue;
+                }
+                if ($kid !== null && isset($key['kid']) && (string) $key['kid'] !== $kid) {
+                    continue;
+                }
+                $pem = self::jwkToPem((string) $key['n'], (string) $key['e']);
+                if ($pem !== null && openssl_verify($signed, $signature, $pem, OPENSSL_ALGO_SHA256) === 1) {
+                    $valid = true;
+                    break;
+                }
+            }
+            if (!$valid) {
+                throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion signature is invalid.', ['reason' => 'signature_invalid']);
+            }
+        } else {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion signing algorithm is not supported.', ['reason' => 'unsupported_algorithm']);
+        }
+        $expectedIssuer = rtrim(trim((string) ($config['issuer'] ?? '')), '/');
+        $actualIssuer = rtrim(trim((string) ($claims['iss'] ?? '')), '/');
+        if ($expectedIssuer === '' || $actualIssuer === '' || !hash_equals(strtolower($expectedIssuer), strtolower($actualIssuer))) {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion issuer is invalid.', ['reason' => 'issuer_mismatch']);
+        }
+        $clientId = trim((string) ($config['clientId'] ?? ''));
+        $expectedAudiences = [];
+        foreach (is_array($config['audience'] ?? null) ? $config['audience'] : [] as $aud) {
+            if (is_string($aud) && trim($aud) !== '') {
+                $expectedAudiences[] = trim($aud);
+            }
+        }
+        if ($expectedAudiences === [] && $clientId !== '') {
+            $expectedAudiences = [$clientId];
+        }
+        $aud = $claims['aud'] ?? null;
+        $actualAudiences = is_array($aud) ? array_values(array_map('strval', $aud)) : (is_string($aud) ? [$aud] : []);
+        if ($expectedAudiences === [] || array_intersect($actualAudiences, $expectedAudiences) === []) {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion audience is invalid.', ['reason' => 'audience_mismatch']);
+        }
+        if (isset($claims['azp']) && is_string($claims['azp']) && $clientId !== '' && !hash_equals($clientId, $claims['azp'])) {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion authorized party is invalid.', ['reason' => 'azp_mismatch']);
+        }
+        $now = time();
+        if (!isset($claims['exp']) || !is_numeric($claims['exp']) || (int) $claims['exp'] < $now - 30) {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion has expired.', ['reason' => 'expired']);
+        }
+        if (isset($claims['nbf']) && (!is_numeric($claims['nbf']) || (int) $claims['nbf'] > $now + 60)) {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion is not valid yet.', ['reason' => 'not_yet_valid']);
+        }
+        if (isset($claims['iat']) && (!is_numeric($claims['iat']) || (int) $claims['iat'] > $now + 120)) {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion issue time is invalid.', ['reason' => 'iat_future']);
+        }
+        if (!is_string($claims['sub'] ?? null) || trim((string) $claims['sub']) === '') {
+            throw new HttpException(401, 'identity_assertion_invalid', 'The federated identity assertion has no subject.', ['reason' => 'missing_subject']);
+        }
+        if (($claims['email_verified'] ?? true) === false) {
+            throw new HttpException(403, 'identity_email_unverified', 'Your email address must be verified by the identity provider.');
+        }
+        return $claims;
     }
 
     /** @return array{authorizationEndpoint:string,tokenEndpoint:string,jwksUri:string} */

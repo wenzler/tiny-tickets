@@ -16,6 +16,8 @@ final class RoutePolicyCatalog
 {
     private const PUBLIC_ROUTES = [
         'GET /api/health',
+        'GET /api/health/live',
+        'GET /api/health/ready',
         'GET /api/setup/status',
         'POST /api/setup/complete',
         'GET /api/auth/session',
@@ -27,6 +29,14 @@ final class RoutePolicyCatalog
         'POST /api/auth/mfa/verify',
         'GET /api/auth/oidc/start',
         'GET /api/auth/oidc/callback',
+        'GET /api/standalone/apps/{appId}/bootstrap',
+        'GET /api/standalone/apps/{appId}/health',
+        'GET /api/auth/standalone/start',
+        'POST /api/auth/standalone/token',
+        'POST /api/auth/standalone/refresh',
+        'POST /api/auth/standalone/revoke',
+        'GET /api/auth/identity/providers',
+        'POST /api/auth/identity/exchange',
         'GET /api/meta/forms/{name}',
         'POST /api/platform/app-tokens/client-credentials',
     ];
@@ -178,7 +188,10 @@ final class RoutePolicyCatalog
         if (str_starts_with($path, '/api/attachments')) {
             return null;
         }
-        if ($path === '/api/health' || str_starts_with($path, '/api/meta/')) {
+        if (str_starts_with($path, '/api/health') || str_starts_with($path, '/api/meta/')) {
+            return null;
+        }
+        if (str_starts_with($path, '/api/standalone/') || str_starts_with($path, '/api/auth/standalone/') || str_starts_with($path, '/api/auth/identity/')) {
             return null;
         }
         if (str_starts_with($path, '/api/public/knowledge-feedback/')) {

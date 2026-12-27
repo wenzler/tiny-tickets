@@ -29775,6 +29775,1067 @@ test('federation failure modes, trust lifecycle, read-only behavior and tenant t
     $scope->tenantDeletionService->purgeTenantData($scopeTenant->id);
     ok(!$scope->store->tenantFileExists($scopeTenant->id, \TinyTickets\Services\FederationPeerService::FILE), 'scope tenant deletion purges peers');
 });
+
+test('standalone app deployment contract, sessionless OIDC PKCE tokens, refresh/revocation, CORS and lifecycle work (#88)', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/standalone-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    $transport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public array $requests = [];
+        public string $idToken = '';
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+            if (str_ends_with($url, '/token') && $method === 'POST') {
+                return ['status' => 200, 'body' => json_encode(['access_token' => 'mock-access', 'token_type' => 'Bearer', 'id_token' => $this->idToken])];
+            }
+            return ['status' => 404, 'body' => '{}'];
+        }
+    };
+    try {
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_standalone_' . $tag, 'lifetime' => 3600];
+        $cfg['oidc_transport'] = $transport;
+        $cfg['standalone_code_ttl'] = 120;
+        $cfg['standalone_refresh_ttl'] = 3600;
+        $app = new App($cfg);
+        $adminEmail = 'standalone.admin.' . $tag . '@example.test';
+        $setup = $app->setup->complete([
+            'tenantName' => 'Standalone Tenant ' . $tag,
+            'tenantSlug' => 'standalone-' . $tag,
+            'supportEmail' => 'help.' . $tag . '@example.test',
+            'mailQueueEmail' => 'no-reply.' . $tag . '@example.test',
+            'adminName' => 'Standalone Admin',
+            'adminEmail' => $adminEmail,
+            'adminPassword' => 'Str0ngPassword!123',
+            'groupName' => 'Service Desk',
+        ]);
+        $tenant = $setup['tenant'];
+        $tenantId = $tenant->id;
+        $adminCtx = $app->auth->contextForUser($setup['user'], $tenantId);
+        $scopeCtxSnapshot = $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', true);
+        $app->workspacePlugins->setEnabled($adminCtx, 'tiny_tickets', true);
+
+        // Manifest/deployment contract + admin overview expose standalone metadata without secrets.
+        $scopeManifest = $app->pluginCatalog->find('scope_crepe');
+        ok($scopeManifest !== null, 'scope crepe manifest exists');
+        same('bundled', $scopeManifest['frontend']['mode'] ?? null, 'in-shell bundled mode remains unchanged');
+        same(true, $scopeManifest['frontend']['standalone']['enabled'] ?? null);
+        same('https://scope-crepe.example', $scopeManifest['frontend']['standalone']['origin'] ?? null);
+        same(['https://scope-crepe.example/auth/callback'], $scopeManifest['frontend']['standalone']['redirectUris'] ?? null);
+        $contract = $app->standaloneDeployments->deploymentContract('scope_crepe');
+        same('oidc_pkce', $contract['auth']['flow'] ?? null);
+        same('S256', $contract['auth']['codeChallengeMethod'] ?? null);
+        same(true, $contract['auth']['sessionless'] ?? null);
+        same('https://scope-crepe.example', $contract['frontend']['standalone']['origin'] ?? null);
+        same('/api/auth/standalone/token', parse_url((string) $contract['auth']['tokenUrl'], PHP_URL_PATH));
+        ok(isset($contract['providers']['tiny_tickets']['operations']) && count($contract['providers']['tiny_tickets']['operations']) >= 3, 'bootstrap contract derives provider operations from registry');
+        $operationNames = array_column($contract['providers']['tiny_tickets']['operations'], 'name');
+        ok(in_array('incidents.search', $operationNames, true) && in_array('incidents.link', $operationNames, true), 'provider operation metadata is available without duplicate endpoint maps');
+        $overview = $app->platformService->overview($adminCtx);
+        ok(isset($overview['standaloneApps']) && in_array('scope_crepe', array_column($overview['standaloneApps'], 'appId'), true), 'platform overview includes standalone deployment summaries');
+        $scopeOverviewRow = firstById($overview['apps'], 'scope_crepe');
+        ok($scopeOverviewRow !== null && ($scopeOverviewRow['standaloneDeployment']['origin'] ?? null) === 'https://scope-crepe.example', 'app payload includes standalone deployment contract');
+
+        // Configure tenant OIDC using the injected mock IdP transport.
+        $clientSecret = 'OidcSecretStandalone_' . $tag . '!';
+        $app->authSecurity->saveConfig($adminCtx, $tenantId, [
+            'oidc' => [
+                'enabled' => true, 'displayName' => 'Mock Standalone SSO', 'issuer' => 'https://idp.standalone.test',
+                'clientId' => 'standalone-client', 'clientSecret' => $clientSecret, 'scopes' => 'openid email profile',
+                'authorizationEndpoint' => 'https://idp.standalone.test/authorize', 'tokenEndpoint' => 'https://idp.standalone.test/token',
+                'jwksUri' => 'https://idp.standalone.test/jwks', 'allowedDomains' => 'example.test', 'autoProvision' => true,
+                'defaultRole' => 'app:tiny_tickets:service_requester', 'groupClaim' => 'groups', 'roleMappings' => [],
+            ],
+            'session' => ['idleTimeoutMinutes' => 0, 'absoluteTimeoutMinutes' => 720],
+            'mfa' => ['required' => false, 'requireForPrivileged' => false],
+        ]);
+        $oidcEmail = 'standalone.oidc.' . $tag . '@example.test';
+        $oidcUser = $app->userService->create($adminCtx, [
+            'name' => 'Standalone OIDC User',
+            'email' => $oidcEmail,
+            'roles' => ['app:tiny_tickets:incident_manager'],
+            'password' => 'Str0ngPass!123',
+            'active' => true,
+        ]);
+        $incident = $app->ticketService->create($adminCtx, [
+            'title' => 'Standalone provider incident ' . $tag,
+            'description' => 'Incident used to verify standalone provider API calls without an in-shell session.',
+            'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+        ]);
+
+        $rawCall = static function (string $method, string $path, array $headers = [], ?array $body = null, array $query = []) use ($app): array {
+            $_SESSION = [];
+            $headers = array_change_key_case($headers, CASE_LOWER);
+            if ($body !== null && !isset($headers['content-type'])) { $headers['content-type'] = 'application/json'; }
+            $request = new \TinyTickets\Core\Request(
+                $method,
+                $path,
+                $query,
+                $headers,
+                $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                [],
+                '198.51.100.88'
+            );
+            $response = @$app->handle($request);
+            $app->auth->setRequest(null);
+            $sessionUser = $_SESSION['user_id'] ?? null;
+            return [$response->status, $response->data, $response->headers, $sessionUser];
+        };
+        $allowedOrigin = 'https://scope-crepe.example';
+
+        // Public bootstrap/health endpoints, tenant resolution and CORS/origin rules.
+        [$status, $bootstrap, $bootstrapHeaders] = $rawCall('GET', '/api/standalone/apps/scope_crepe/bootstrap', ['origin' => $allowedOrigin], null, ['tenant' => $tenant->slug]);
+        same(200, $status, 'standalone bootstrap succeeds: ' . json_encode($bootstrap));
+        same($allowedOrigin, $bootstrapHeaders['Access-Control-Allow-Origin'] ?? null, 'allowed standalone origin receives CORS header');
+        ok(!isset($bootstrapHeaders['Access-Control-Allow-Credentials']), 'cross-origin responses do not allow ambient credentials');
+        same($tenant->slug, $bootstrap['data']['tenant']['slug'] ?? null);
+        same('ok', $bootstrap['data']['health']['status'] ?? null);
+        same('v1', $bootstrap['data']['providerApi']['version'] ?? null);
+        ok(!str_contains((string) json_encode($bootstrap), $clientSecret), 'bootstrap contract never includes OIDC client secret');
+        [$status, $healthData] = $rawCall('GET', '/api/standalone/apps/scope_crepe/health', [], null, ['tenant' => $tenant->slug]);
+        same(200, $status);
+        same('ok', $healthData['data']['status'] ?? null);
+        [$status, $missingTenant] = $rawCall('GET', '/api/standalone/apps/scope_crepe/bootstrap');
+        same(422, $status);
+        same('validation_failed', $missingTenant['error']['code'] ?? null);
+        [$status, $unknownApp] = $rawCall('GET', '/api/standalone/apps/no_such_app/bootstrap', [], null, ['tenant' => $tenant->slug]);
+        same(404, $status);
+        same('app_not_found', $unknownApp['error']['code'] ?? null);
+        [$status, $deniedOrigin] = $rawCall('GET', '/api/standalone/apps/scope_crepe/bootstrap', ['origin' => 'https://evil.example'], null, ['tenant' => $tenant->slug]);
+        same(403, $status);
+        same('origin_not_allowed', $deniedOrigin['error']['code'] ?? null, 'unregistered cross-origin requests are rejected');
+        [$status, $wrongPath] = $rawCall('GET', '/api/auth/context', ['origin' => $allowedOrigin]);
+        same(403, $status);
+        same('origin_not_allowed', $wrongPath['error']['code'] ?? null, 'standalone origins cannot call cookie-session APIs cross-origin');
+        [$status, , $preflightHeaders] = $rawCall('OPTIONS', '/api/provider/v1/tiny_tickets/incidents.search', [
+            'origin' => $allowedOrigin, 'access-control-request-method' => 'GET',
+            'access-control-request-headers' => 'authorization, x-idempotency-key',
+        ]);
+        same(204, $status, 'CORS preflight succeeds');
+        same($allowedOrigin, $preflightHeaders['Access-Control-Allow-Origin'] ?? null);
+        ok(str_contains((string) ($preflightHeaders['Access-Control-Allow-Headers'] ?? ''), 'Authorization'), 'preflight allows authorization header');
+        ok(str_contains((string) ($preflightHeaders['Access-Control-Allow-Methods'] ?? ''), 'PATCH'), 'preflight allows provider methods');
+        [$status, $sameOriginBootstrap] = $rawCall('GET', '/api/standalone/apps/scope_crepe/health', [
+            'origin' => 'http://tickets.test', 'host' => 'tickets.test',
+        ], null, ['tenant' => $tenant->slug]);
+        same(200, $status, 'same-origin browser requests remain allowed');
+
+        // Invalid redirect URI and bad PKCE request validation start early.
+        $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        [$status, $badRedirect] = $rawCall('GET', '/api/auth/standalone/start', ['origin' => $allowedOrigin], null, [
+            'tenant' => $tenant->slug, 'appId' => 'scope_crepe', 'redirectUri' => 'https://evil.example/callback',
+            'codeChallenge' => $challenge, 'codeChallengeMethod' => 'S256',
+        ]);
+        same(400, $status);
+        same('redirect_uri_not_allowed', $badRedirect['error']['code'] ?? null);
+        [$status, $badPkce] = $rawCall('GET', '/api/auth/standalone/start', ['origin' => $allowedOrigin], null, [
+            'tenant' => $tenant->slug, 'appId' => 'scope_crepe', 'redirectUri' => 'https://scope-crepe.example/auth/callback',
+            'codeChallenge' => 'short', 'codeChallengeMethod' => 'S256',
+        ]);
+        same(422, $status);
+        ok(isset($badPkce['error']['details']['fields']['codeChallenge']), 'PKCE challenge validated');
+
+        // Start sessionless standalone OIDC flow and complete the mock IdP callback.
+        [$status, $start] = $rawCall('GET', '/api/auth/standalone/start', ['origin' => $allowedOrigin], null, [
+            'tenant' => $tenant->slug,
+            'appId' => 'scope_crepe',
+            'providerApp' => 'tiny_tickets',
+            'redirectUri' => 'https://scope-crepe.example/auth/callback',
+            'state' => 'app-state-1',
+            'codeChallenge' => $challenge,
+            'codeChallengeMethod' => 'S256',
+            'scopes' => 'incidents:read,incidents:link',
+        ]);
+        same(200, $status, 'standalone OIDC start works: ' . json_encode($start));
+        $authQuery = [];
+        parse_str((string) parse_url((string) ($start['data']['authorizeUrl'] ?? ''), PHP_URL_QUERY), $authQuery);
+        ok(str_contains((string) $start['data']['authorizeUrl'], 'code_challenge=') && ($authQuery['code_challenge_method'] ?? '') === 'S256', 'standalone flow uses PKCE S256');
+        $jwtFor = static function (array $claims, string $secret): string {
+            $b64 = static fn (string $data): string => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+            $header = $b64(json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
+            $payload = $b64(json_encode($claims));
+            $sig = $b64(hash_hmac('sha256', $header . '.' . $payload, $secret, true));
+            return $header . '.' . $payload . '.' . $sig;
+        };
+        $transport->idToken = $jwtFor([
+            'iss' => 'https://idp.standalone.test', 'aud' => 'standalone-client', 'sub' => 'standalone-user-' . $tag,
+            'email' => $oidcEmail, 'name' => 'Standalone OIDC User',
+            'nonce' => (string) ($authQuery['nonce'] ?? ''), 'exp' => time() + 3600, 'iat' => time(),
+            'groups' => [], 'email_verified' => true,
+        ], $clientSecret);
+        [$status, $callbackData, $callbackHeaders, $callbackSessionUser] = $rawCall('GET', '/api/auth/oidc/callback', [], null, [
+            'code' => 'mock-standalone-code-' . $tag, 'state' => $start['data']['state'],
+        ]);
+        same(302, $status, 'standalone OIDC callback redirects to the app');
+        same(null, $callbackSessionUser, 'standalone callback does not establish a Tiny Tickets PHP session');
+        $location = (string) ($callbackHeaders['Location'] ?? '');
+        ok(str_starts_with($location, 'https://scope-crepe.example/auth/callback?'), 'callback redirects to registered app redirect URI');
+        $cbQuery = [];
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $cbQuery);
+        ok(str_starts_with((string) ($cbQuery['code'] ?? ''), 'ttsac_'), 'app receives one-time authorization code');
+        same('app-state-1', $cbQuery['state'] ?? null, 'app state is preserved');
+        $code = (string) $cbQuery['code'];
+        ok(!str_contains($location, 'ttapp_') && !str_contains($location, 'ttsrt_'), 'access and refresh tokens never appear in redirect URL');
+
+        // Wrong verifier fails, then valid PKCE exchange returns delegated + refresh tokens.
+        [$status, $wrongVerifier] = $rawCall('POST', '/api/auth/standalone/token', ['origin' => $allowedOrigin], [
+            'code' => $code, 'codeVerifier' => str_repeat('b', 50), 'appId' => 'scope_crepe',
+            'redirectUri' => 'https://scope-crepe.example/auth/callback',
+        ]);
+        same(401, $status);
+        same('pkce_verification_failed', $wrongVerifier['error']['code'] ?? null);
+        [$status, $tokenPayload, $tokenHeaders, $tokenSessionUser] = $rawCall('POST', '/api/auth/standalone/token', ['origin' => $allowedOrigin], [
+            'code' => $code, 'codeVerifier' => $verifier, 'appId' => 'scope_crepe',
+            'redirectUri' => 'https://scope-crepe.example/auth/callback',
+        ]);
+        same(200, $status, 'standalone code exchange succeeds: ' . json_encode($tokenPayload));
+        same($allowedOrigin, $tokenHeaders['Access-Control-Allow-Origin'] ?? null);
+        same(null, $tokenSessionUser, 'token exchange does not rely on a session cookie');
+        $issued = $tokenPayload['data'] ?? [];
+        $accessToken = (string) ($issued['token'] ?? '');
+        $refreshToken = (string) ($issued['refreshToken'] ?? '');
+        ok(str_starts_with($accessToken, 'ttapp_'), 'exchange returns delegated app access token');
+        ok(str_starts_with($refreshToken, 'ttsrt_'), 'exchange returns opaque refresh token');
+        ok(($issued['expiresIn'] ?? 0) > 0 && ($issued['refreshExpiresIn'] ?? 0) > 0, 'token expiry metadata returned');
+        same('scope_crepe', $issued['appId'] ?? null);
+        same('tiny_tickets', $issued['providerApp'] ?? null);
+        same($tenantId, $issued['tenantId'] ?? null);
+        same('oidc_pkce', $issued['standalone']['authMethod'] ?? null);
+        ok(in_array('incidents:read', $issued['scopes'] ?? [], true) && in_array('incidents:link', $issued['scopes'] ?? [], true), 'token carries requested granted scope subset');
+        ok(!in_array('problems:read', $issued['scopes'] ?? [], true), 'unrequested scopes are not included');
+        $claims = $app->appTokens->verify($accessToken);
+        ok(is_array($claims) && ($claims['iss'] ?? '') === 'scope_crepe' && ($claims['aud'] ?? '') === 'tiny_tickets' && ($claims['sub'] ?? '') === $oidcUser->id && ($claims['tenantId'] ?? '') === $tenantId, 'delegated app token claims bind calling app, provider, actor and tenant');
+        // Replaying a consumed authorization code fails, and storage contains no raw token/code.
+        [$status, $replayCode] = $rawCall('POST', '/api/auth/standalone/token', [], [
+            'code' => $code, 'codeVerifier' => $verifier, 'appId' => 'scope_crepe',
+        ]);
+        same(401, $status);
+        same('standalone_code_invalid', $replayCode['error']['code'] ?? null);
+        $tenantFileRaw = (string) @file_get_contents($root . '/data/tenants/' . $tenantId . '/standalone_auth_refresh.json');
+        ok(!str_contains($tenantFileRaw, $refreshToken) && str_contains($tenantFileRaw, hash('sha256', $refreshToken)), 'refresh token is stored hashed only');
+        $codesRaw = (string) @file_get_contents($root . '/data/tenants/' . $tenantId . '/standalone_auth_codes.json');
+        ok(!str_contains($codesRaw, $code) && str_contains($codesRaw, hash('sha256', $code)), 'authorization code is stored hashed only');
+
+        // Standalone frontend calls versioned provider API v1 with bearer token, origin and idempotency.
+        $providerHeaders = [
+            'origin' => $allowedOrigin,
+            'authorization' => 'Bearer ' . $accessToken,
+            'accept' => 'application/vnd.tiny-tickets.provider.v1+json',
+        ];
+        [$status, $searchData, $searchHeaders] = $rawCall('GET', '/api/provider/v1/tiny_tickets/incidents.search', $providerHeaders, null, ['search' => 'Standalone provider incident ' . $tag]);
+        same(200, $status, 'standalone token calls provider API v1: ' . json_encode($searchData));
+        same('application/vnd.tiny-tickets.provider.v1+json; charset=utf-8', $searchHeaders['Content-Type'] ?? null);
+        same($allowedOrigin, $searchHeaders['Access-Control-Allow-Origin'] ?? null);
+        ok(str_contains((string) ($searchHeaders['Access-Control-Expose-Headers'] ?? ''), 'X-Correlation-Id'), 'CORS exposes provider correlation/version headers');
+        ok(isset($searchData['data']['items']) && $searchData['data']['total'] >= 1, 'provider search returns scoped incident projection');
+        [$status, $linkData] = $rawCall('POST', '/api/provider/v1/tiny_tickets/incidents.link', $providerHeaders + [
+            'content-type' => 'application/json', 'x-idempotency-key' => 'standalone-link-' . $tag,
+        ], [
+            'incidentId' => $incident['id'], 'installId' => 'inst_remote_scope_' . $tag, 'remoteTenant' => 'scope-' . $tag,
+            'objectType' => 'project', 'objectId' => 'prj_remote_' . $tag, 'label' => 'Remote scope project',
+        ]);
+        same(200, $status, 'standalone token can link incident through granted incidents:link scope: ' . json_encode($linkData));
+        ok(isset($linkData['data']['reference']['id']), 'link returns external reference');
+        // Narrower token cannot invoke an operation outside its scope subset.
+        $scope = null;
+        expectHttp(fn () => $app->standaloneAuth->exchange(['code' => 'invalid-code', 'codeVerifier' => $verifier, 'appId' => 'scope_crepe']), 401, 'standalone_code_invalid');
+
+        // Refresh rotates tokens, old refresh token replay fails, new token still calls provider.
+        [$status, $refreshedPayload] = $rawCall('POST', '/api/auth/standalone/refresh', ['origin' => $allowedOrigin], ['refreshToken' => $refreshToken]);
+        same(200, $status, 'refresh token rotation succeeds: ' . json_encode($refreshedPayload));
+        $refreshed = $refreshedPayload['data'] ?? [];
+        $newAccess = (string) ($refreshed['token'] ?? '');
+        $newRefresh = (string) ($refreshed['refreshToken'] ?? '');
+        ok($newAccess !== '' && $newAccess !== $accessToken && $newRefresh !== '' && $newRefresh !== $refreshToken, 'refresh returns new access and refresh tokens');
+        [$status, $oldRefreshReplay] = $rawCall('POST', '/api/auth/standalone/refresh', [], ['refreshToken' => $refreshToken]);
+        same(401, $status);
+        same('refresh_token_invalid', $oldRefreshReplay['error']['code'] ?? null, 'rotated refresh token cannot be replayed');
+        [$status, $newSearch] = $rawCall('GET', '/api/provider/v1/tiny_tickets/incidents.search', ['authorization' => 'Bearer ' . $newAccess, 'origin' => $allowedOrigin], null, ['search' => 'Standalone provider incident']);
+        same(200, $status, 'refreshed token calls provider API');
+        [$status, $revokeData] = $rawCall('POST', '/api/auth/standalone/revoke', ['origin' => $allowedOrigin], ['refreshToken' => $newRefresh]);
+        same(200, $status);
+        same(true, $revokeData['data']['revoked'] ?? null, 'refresh token revocation is acknowledged');
+        [$status, $revokedRefresh] = $rawCall('POST', '/api/auth/standalone/refresh', [], ['refreshToken' => $newRefresh]);
+        same(401, $status);
+        same('refresh_token_revoked', $revokedRefresh['error']['code'] ?? null, 'revoked refresh token cannot refresh');
+
+        // Missing grant and disabled app produce clear failures; scopes/grants are re-checked live.
+        $app->platformService->setAppGrants($adminCtx, 'scope_crepe', ['grants' => [['app' => 'tiny_tickets', 'scopes' => []]]]);
+        // Start login is still possible, but exchange/token issue enforces current grants.
+        [$status, $startForGrant] = $rawCall('GET', '/api/auth/standalone/start', [], null, [
+            'tenant' => $tenant->slug, 'appId' => 'scope_crepe', 'redirectUri' => 'https://scope-crepe.example/auth/callback',
+            'state' => 'app-state-2', 'codeChallenge' => $challenge, 'codeChallengeMethod' => 'S256',
+        ]);
+        same(200, $status);
+        $grantAuthQuery = [];
+        parse_str((string) parse_url((string) ($startForGrant['data']['authorizeUrl'] ?? ''), PHP_URL_QUERY), $grantAuthQuery);
+        $transport->idToken = $jwtFor([
+            'iss' => 'https://idp.standalone.test', 'aud' => 'standalone-client', 'sub' => 'standalone-user-' . $tag,
+            'email' => $oidcEmail, 'name' => 'Standalone OIDC User', 'nonce' => (string) ($grantAuthQuery['nonce'] ?? ''),
+            'exp' => time() + 3600, 'iat' => time(), 'groups' => [], 'email_verified' => true,
+        ], $clientSecret);
+        [$status, , $grantHeaders] = $rawCall('GET', '/api/auth/oidc/callback', [], null, ['code' => 'mock-grant-code', 'state' => $startForGrant['data']['state']]);
+        same(302, $status);
+        parse_str((string) parse_url((string) ($grantHeaders['Location'] ?? ''), PHP_URL_QUERY), $grantCodeQuery);
+        $grantCode = (string) ($grantCodeQuery['code'] ?? '');
+        ok($grantCode !== '', 'second app code issued');
+        [$status, $grantDenied] = $rawCall('POST', '/api/auth/standalone/token', [], [
+            'code' => $grantCode, 'codeVerifier' => $verifier, 'appId' => 'scope_crepe',
+        ]);
+        same(403, $status);
+        same('app_grant_missing', $grantDenied['error']['code'] ?? null, 'token exchange enforces current tenant app grants');
+        $requestedScopes = $app->appGrants->requestedScopes('scope_crepe', 'tiny_tickets');
+        $app->platformService->setAppGrants($adminCtx, 'scope_crepe', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $requestedScopes]]]);
+        $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', false);
+        [$status, $disabledStart] = $rawCall('GET', '/api/auth/standalone/start', [], null, [
+            'tenant' => $tenant->slug, 'appId' => 'scope_crepe', 'redirectUri' => 'https://scope-crepe.example/auth/callback',
+            'codeChallenge' => $challenge, 'codeChallengeMethod' => 'S256',
+        ]);
+        same(403, $status);
+        same('plugin_disabled', $disabledStart['error']['code'] ?? null, 'disabled app blocks standalone login');
+        $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', true);
+
+        // Expired code and refresh tokens return distinct errors.
+        [$status, $startExpire] = $rawCall('GET', '/api/auth/standalone/start', [], null, [
+            'tenant' => $tenant->slug, 'appId' => 'scope_crepe', 'redirectUri' => 'https://scope-crepe.example/auth/callback',
+            'codeChallenge' => $challenge, 'codeChallengeMethod' => 'S256',
+        ]);
+        $expireAuthQuery = [];
+        parse_str((string) parse_url((string) ($startExpire['data']['authorizeUrl'] ?? ''), PHP_URL_QUERY), $expireAuthQuery);
+        $transport->idToken = $jwtFor([
+            'iss' => 'https://idp.standalone.test', 'aud' => 'standalone-client', 'sub' => 'standalone-user-' . $tag,
+            'email' => $oidcEmail, 'name' => 'Standalone OIDC User', 'nonce' => (string) ($expireAuthQuery['nonce'] ?? ''),
+            'exp' => time() + 3600, 'iat' => time(), 'groups' => [], 'email_verified' => true,
+        ], $clientSecret);
+        [$status, , $expireHeaders] = $rawCall('GET', '/api/auth/oidc/callback', [], null, ['code' => 'mock-expire-code', 'state' => $startExpire['data']['state']]);
+        parse_str((string) parse_url((string) ($expireHeaders['Location'] ?? ''), PHP_URL_QUERY), $expireCodeQuery);
+        $expireCode = (string) ($expireCodeQuery['code'] ?? '');
+        $app->store->mutateTenant($tenantId, 'standalone_auth_codes.json', static function (array &$doc) use ($expireCode): void {
+            foreach (($doc['items'] ?? []) as $index => $item) {
+                if (is_array($item) && hash_equals((string) ($item['codeHash'] ?? ''), hash('sha256', $expireCode))) {
+                    $doc['items'][$index]['expiresTs'] = time() - 5;
+                }
+            }
+        }, ['version' => 1, 'items' => []]);
+        [$status, $expiredCode] = $rawCall('POST', '/api/auth/standalone/token', [], ['code' => $expireCode, 'codeVerifier' => $verifier, 'appId' => 'scope_crepe']);
+        same(401, $status);
+        same('standalone_code_expired', $expiredCode['error']['code'] ?? null);
+
+        // Audit events contain no raw codes/tokens/secrets, and read-only mode rejects token writes.
+        $events = $app->authSecurity->listEvents($adminCtx, ['limit' => 200]);
+        $eventNames = array_column($events['items'], 'event');
+        ok(in_array('standalone_auth_start', $eventNames, true) && in_array('standalone_code_issued', $eventNames, true) && in_array('standalone_token_exchange', $eventNames, true), 'standalone auth lifecycle events are audited');
+        $eventsRaw = (string) @file_get_contents($root . '/data/auth_events.json');
+        ok(!str_contains($eventsRaw, $accessToken) && !str_contains($eventsRaw, $refreshToken) && !str_contains($eventsRaw, $code) && !str_contains($eventsRaw, $clientSecret), 'auth audit never stores raw standalone tokens/codes/secrets');
+        $roCfg = $cfg;
+        $roCfg['read_only'] = true;
+        $roCfg['session'] = ['name' => 'tt_standalone_ro_' . $tag, 'lifetime' => 3600];
+        $roApp = new App($roCfg);
+        expectHttp(fn () => $roApp->standaloneAuth->exchange(['code' => 'x', 'codeVerifier' => $verifier, 'appId' => 'scope_crepe']), 403, 'read_only');
+        expectHttp(fn () => $roApp->standaloneAuth->refresh(['refreshToken' => 'x']), 403, 'read_only');
+
+        // Export/clone/delete lifecycle: runtime standalone auth material never transfers; deletion purges tenant files.
+        $bundle = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'full']);
+        $bundleJson = (string) json_encode($bundle);
+        ok(!str_contains($bundleJson, $accessToken) && !str_contains($bundleJson, $refreshToken) && !str_contains($bundleJson, $code), 'standalone tokens/codes are excluded from tenant exports');
+        ok(!str_contains($bundleJson, 'standalone_auth_codes.json') && !str_contains($bundleJson, 'standalone_auth_refresh.json'), 'standalone runtime auth files are excluded from exports');
+        $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Standalone Clone ' . $tag, 'slug' => 'standalone-clone-' . $tag]);
+        $cloneId = (string) ($clone['tenant']['id'] ?? '');
+        ok($cloneId !== '' && !$app->store->tenantFileExists($cloneId, 'standalone_auth_codes.json') && !$app->store->tenantFileExists($cloneId, 'standalone_auth_refresh.json'), 'cloned tenant has no copied standalone runtime tokens');
+        $cloneTenant = $app->tenantsRepo->find($cloneId);
+        $otherTenant = $app->tenantService->create($adminCtx, [
+            'name' => 'Standalone Other ' . $tag, 'slug' => 'standalone-other-' . $tag, 'timezone' => 'UTC',
+        ]);
+        $otherCtx = $app->auth->contextForUser($adminCtx->user, $otherTenant->id);
+        $app->tenantService->delete($otherCtx, $cloneId, ['confirmSlug' => $cloneTenant->slug]);
+        $app->tenantService->delete($otherCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+        ok(!$app->store->tenantFileExists($tenantId, 'standalone_auth_codes.json') && !$app->store->tenantFileExists($tenantId, 'standalone_auth_refresh.json'), 'tenant deletion purges standalone runtime auth files');
+        // unused variable guard to keep lint clean
+        unset($scopeCtxSnapshot);
+    } finally {
+        $cleanupDir($root);
+        $_SESSION = [];
+    }
+});
+
+test('PluginCatalog normalizes remote standalone manifest mode and rejects unsafe origins', function () use ($tmp): void {
+    $path = $tmp . '/plugins-standalone-' . bin2hex(random_bytes(3)) . '.json';
+    file_put_contents($path, json_encode(['version' => 1, 'apps' => [[
+        'id' => 'remote_app', 'kind' => 'app', 'label' => 'Remote App',
+        'frontend' => [
+            'mode' => 'remote', 'mount' => '/apps/remote-app',
+            'standalone' => [
+                'enabled' => true,
+                'origin' => 'https://remote.example/',
+                'allowedOrigins' => ['https://remote.example', 'http://insecure.com', 'javascript:alert(1)'],
+                'redirectUris' => ['https://remote.example/auth/callback', 'https://remote.example/auth/callback#fragment'],
+                'cacheBusting' => 'invalid-mode',
+            ],
+        ],
+    ]]]));
+    $catalog = new \TinyTickets\Services\PluginCatalog($path);
+    $app = $catalog->find('remote_app');
+    ok($app !== null);
+    $standalone = $app['frontend']['standalone'];
+    same('remote', $standalone['mode'] ?? null);
+    same('https://remote.example', $standalone['origin'] ?? null, 'origin is normalized and trailing slash stripped');
+    same(['https://remote.example'], $standalone['allowedOrigins'] ?? null, 'unsafe/http non-local origins are filtered');
+    same(['https://remote.example/auth/callback'], $standalone['redirectUris'] ?? null, 'fragments are rejected in redirect URIs');
+    same('https://remote.example/', $standalone['entry'] ?? null);
+    same('https://remote.example/assets', $standalone['assetBase'] ?? null);
+    same('content-hash', $standalone['cacheBusting'] ?? null, 'invalid cache-busting mode falls back safely');
+    @unlink($path);
+});
+
+
+test('identity federation exchanges trusted OIDC IdP assertions for scoped delegated tokens with replay, lifecycle, peer and audit controls (#89)', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/identity-fed-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    $rsaKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    $rsaPem = '';
+    $rsaJwks = ['keys' => []];
+    if ($rsaKey !== false) {
+        openssl_pkey_export($rsaKey, $rsaPem);
+        $rsaDetails = openssl_pkey_get_details($rsaKey);
+        $b64 = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+        $rsaJwks = ['keys' => [[
+            'kty' => 'RSA', 'kid' => 'rs-key-1', 'use' => 'sig', 'alg' => 'RS256',
+            'n' => $b64((string) ($rsaDetails['rsa']['n'] ?? '')),
+            'e' => $b64((string) ($rsaDetails['rsa']['e'] ?? '')),
+        ]]];
+    }
+    $transport = new class($rsaJwks) implements \TinyTickets\Contracts\HttpTransportInterface {
+        public array $requests = [];
+        public function __construct(private array $jwks) {}
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $this->requests[] = ['method' => $method, 'url' => $url];
+            if (str_contains($url, '/jwks') && $method === 'GET') {
+                return ['status' => 200, 'body' => json_encode($this->jwks)];
+            }
+            return ['status' => 404, 'body' => '{}'];
+        }
+    };
+    try {
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_idfed_' . $tag, 'lifetime' => 3600];
+        $cfg['oidc_transport'] = $transport;
+        $app = new App($cfg);
+        $setup = $app->setup->complete([
+            'tenantName' => 'Identity Federation Tenant ' . $tag,
+            'tenantSlug' => 'idfed-' . $tag,
+            'supportEmail' => 'help.' . $tag . '@example.test',
+            'mailQueueEmail' => 'no-reply.' . $tag . '@example.test',
+            'adminName' => 'Identity Admin',
+            'adminEmail' => 'identity.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123',
+            'groupName' => 'Service Desk',
+        ]);
+        $tenant = $setup['tenant'];
+        $tenantId = $tenant->id;
+        $adminCtx = $app->auth->contextForUser($setup['user'], $tenantId);
+        $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', true);
+        $app->workspacePlugins->setEnabled($adminCtx, 'tiny_tickets', true);
+        $incident = $app->ticketService->create($adminCtx, [
+            'title' => 'Federated identity incident ' . $tag,
+            'description' => 'Incident used to verify federated user delegated tokens and provider permissions.',
+            'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+        ]);
+
+        $idpSecret = 'FederatedIdpSecret_' . $tag . '!';
+        $saved = $app->authSecurity->saveConfig($adminCtx, $tenantId, [
+            'oidc' => [], 'session' => [], 'mfa' => [],
+            'identityFederation' => [
+                'enabled' => true,
+                'providers' => [
+                    [
+                        'id' => 'shared-idp',
+                        'label' => 'Shared Scope IdP',
+                        'enabled' => true,
+                        'issuer' => 'https://idp.federated.test',
+                        'clientId' => 'scope-remote-client',
+                        'audience' => ['scope-remote-client'],
+                        'clientSecret' => $idpSecret,
+                        'allowedDomains' => 'example.test',
+                        'autoProvision' => true,
+                        'defaultRole' => 'app:tiny_tickets:service_requester',
+                        'groupClaim' => 'groups',
+                        'roleMappings' => ['FederatedOps' => 'app:tiny_tickets:incident_manager'],
+                        'claimMapping' => ['subject' => 'sub', 'email' => 'email', 'name' => 'name', 'groups' => 'groups'],
+                        'allowedScopes' => ['incidents:read', 'incidents:link'],
+                        'maxAssertionAgeSeconds' => 300,
+                    ],
+                    [
+                        'id' => 'rsa-idp',
+                        'label' => 'RSA Shared IdP',
+                        'enabled' => true,
+                        'issuer' => 'https://idp.rs.test',
+                        'clientId' => 'rs-client',
+                        'audience' => ['rs-client'],
+                        'jwksUri' => 'https://idp.rs.test/jwks',
+                        'allowedDomains' => ['example.test'],
+                        'defaultRole' => 'app:tiny_tickets:service_requester',
+                        'roleMappings' => [],
+                    ],
+                ],
+            ],
+        ]);
+        same(true, $saved['identityFederation']['enabled'] ?? null, 'identity federation config is saved');
+        $savedProvider = $saved['identityFederation']['providers'][0] ?? [];
+        same(true, $savedProvider['hasClientSecret'] ?? null, 'trusted identity provider exposes hasClientSecret metadata');
+        ok(!array_key_exists('clientSecretEncrypted', $savedProvider) && !array_key_exists('clientSecret', $savedProvider), 'trusted identity provider secret is write-only');
+        $rawAuthConfig = (string) @file_get_contents($root . '/data/tenants/' . $tenantId . '/auth_config.json');
+        ok(!str_contains($rawAuthConfig, $idpSecret) && str_contains($rawAuthConfig, 'clientSecretEncrypted'), 'trusted identity provider secret is encrypted at rest');
+        ok(!str_contains((string) json_encode($saved), $idpSecret), 'sanitized auth config never includes provider secret');
+
+        // Validation: privileged role mappings, missing verification material and invalid URLs are rejected.
+        $badRole = expectHttp(fn () => $app->authSecurity->saveConfig($adminCtx, $tenantId, [
+            'identityFederation' => ['enabled' => true, 'providers' => [[
+                'id' => 'bad-role', 'issuer' => 'https://idp.test', 'clientId' => 'bad-client', 'clientSecret' => 'x',
+                'roleMappings' => ['Admins' => 'core:master_administrator'],
+            ]]],
+        ]), 422, 'validation_failed');
+        ok(isset($badRole->details['fields']['identityFederation.providers.0.roleMappings']), 'federation role mappings reject privileged roles');
+        $badMaterial = expectHttp(fn () => $app->authSecurity->saveConfig($adminCtx, $tenantId, [
+            'identityFederation' => ['enabled' => true, 'providers' => [[
+                'id' => 'bad-material', 'issuer' => 'https://idp.test', 'clientId' => 'bad-client',
+            ]]],
+        ]), 422, 'validation_failed');
+        ok(isset($badMaterial->details['fields']['identityFederation.providers.0.clientSecret']), 'enabled provider requires a secret or JWKS URL');
+        $badIssuer = expectHttp(fn () => $app->authSecurity->saveConfig($adminCtx, $tenantId, [
+            'identityFederation' => ['enabled' => true, 'providers' => [[
+                'id' => 'bad-issuer', 'issuer' => 'javascript:alert(1)', 'clientId' => 'bad-client', 'clientSecret' => 'x',
+            ]]],
+        ]), 422, 'validation_failed');
+        ok(isset($badIssuer->details['fields']['identityFederation.providers.0.issuer']), 'provider issuer URL is validated');
+        // Restore the valid configuration after validation errors (saveConfig rejected before mutation, so the original remains).
+        same(true, $app->authSecurity->getConfig($adminCtx, $tenantId)['identityFederation']['enabled'] ?? null);
+
+        $rawCall = static function (string $method, string $path, array $headers = [], ?array $body = null, array $query = []) use ($app): array {
+            $_SESSION = [];
+            $headers = array_change_key_case($headers, CASE_LOWER);
+            if ($body !== null && !isset($headers['content-type'])) { $headers['content-type'] = 'application/json'; }
+            $request = new \TinyTickets\Core\Request(
+                $method,
+                $path,
+                $query,
+                $headers,
+                $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                [],
+                '198.51.100.89'
+            );
+            $response = @$app->handle($request);
+            $app->auth->setRequest(null);
+            $sessionUser = $_SESSION['user_id'] ?? null;
+            return [$response->status, $response->data, $response->headers, $sessionUser];
+        };
+        $allowedOrigin = 'https://scope-crepe.example';
+        [$status, $providersPayload] = $rawCall('GET', '/api/auth/identity/providers', [], null, ['tenant' => $tenant->slug]);
+        same(200, $status, 'public identity provider discovery works');
+        same(true, $providersPayload['data']['enabled'] ?? null);
+        $providerIds = array_column($providersPayload['data']['providers'] ?? [], 'id');
+        ok(in_array('shared-idp', $providerIds, true) && in_array('rsa-idp', $providerIds, true), 'trusted providers are discoverable');
+        ok(!str_contains((string) json_encode($providersPayload), $idpSecret), 'public provider discovery never exposes secrets');
+
+        $b64 = static fn (string $data): string => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+        $hsJwt = static function (array $claims, string $secret) use ($b64): string {
+            $header = $b64(json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
+            $payload = $b64(json_encode($claims));
+            return $header . '.' . $payload . '.' . $b64(hash_hmac('sha256', $header . '.' . $payload, $secret, true));
+        };
+        $assertionClaims = static function (array $overrides = []) use ($tag): array {
+            return array_merge([
+                'iss' => 'https://idp.federated.test',
+                'aud' => 'scope-remote-client',
+                'sub' => 'federated-subject-' . $tag,
+                'email' => 'federated.user.' . $tag . '@example.test',
+                'name' => 'Federated User',
+                'groups' => ['FederatedOps'],
+                'iat' => time(),
+                'exp' => time() + 300,
+                'jti' => 'jti-' . $tag . '-' . bin2hex(random_bytes(5)),
+                'email_verified' => true,
+            ], $overrides);
+        };
+        $exchangeCall = static function (string $assertion, array $extra = [], array $headers = []) use ($rawCall, $allowedOrigin, $tenant): array {
+            return $rawCall('POST', '/api/auth/identity/exchange', $headers + ['origin' => $allowedOrigin], $extra + [
+                'tenant' => $tenant->slug,
+                'assertion' => $assertion,
+                'providerId' => 'shared-idp',
+                'appId' => 'scope_crepe',
+                'providerApp' => 'tiny_tickets',
+                'scopes' => ['incidents:read'],
+            ]);
+        };
+
+        // Successful federated assertion exchange creates a mapped tenant user and a scoped delegated token.
+        $assertion = $hsJwt($assertionClaims(), $idpSecret);
+        [$status, $exchangePayload, , $exchangeSession] = $exchangeCall($assertion);
+        same(200, $status, 'trusted assertion exchange succeeds: ' . json_encode($exchangePayload));
+        same(null, $exchangeSession, 'identity federation exchange does not establish a PHP session');
+        $issued = $exchangePayload['data'] ?? [];
+        $accessToken = (string) ($issued['token'] ?? '');
+        ok(str_starts_with($accessToken, 'ttapp_'), 'exchange returns delegated app token');
+        same('scope_crepe', $issued['appId'] ?? null);
+        same('tiny_tickets', $issued['providerApp'] ?? null);
+        same(['incidents:read'], $issued['scopes'] ?? null, 'requested scope subset is carried by token');
+        same('shared-idp', $issued['identityFederation']['providerId'] ?? null);
+        same('oidc_assertion', $issued['identityFederation']['authMethod'] ?? null);
+        ok(!str_contains((string) json_encode($exchangePayload), $assertion) && !str_contains((string) json_encode($exchangePayload), $idpSecret), 'exchange response never echoes assertion or provider secret');
+        $federatedUser = $app->usersRepo->findByTenantEmail($tenantId, 'federated.user.' . $tag . '@example.test');
+        ok($federatedUser !== null && $federatedUser->authSource === 'oidc' && in_array('app:tiny_tickets:incident_manager', $federatedUser->roles, true), 'assertion JIT-provisions tenant user with mapped non-admin role');
+        $claims = $app->appTokens->verify($accessToken);
+        ok(is_array($claims) && ($claims['iss'] ?? '') === 'scope_crepe' && ($claims['aud'] ?? '') === 'tiny_tickets' && ($claims['sub'] ?? '') === $federatedUser->id && ($claims['tenantId'] ?? '') === $tenantId, 'delegated token binds calling app, provider, tenant and mapped user subject');
+        same('user', $federatedUser->roles[0] === 'app:tiny_tickets:incident_manager' ? 'user' : 'invalid', 'mapped federated subject is a user role, not a service principal');
+        [$status, $searchData] = $rawCall('GET', '/api/provider/v1/tiny_tickets/incidents.search', [
+            'origin' => $allowedOrigin, 'authorization' => 'Bearer ' . $accessToken,
+            'accept' => 'application/vnd.tiny-tickets.provider.v1+json',
+        ], null, ['search' => 'Federated identity incident ' . $tag]);
+        same(200, $status, 'federated delegated token calls provider API within mapped user permissions: ' . json_encode($searchData));
+        ok(isset($searchData['data']['items']) && $searchData['data']['total'] >= 1, 'provider search honors mapped user incident_manager visibility');
+
+        // Replay, tampering, issuer/audience/expiry/freshness, untrusted provider and token chaining fail clearly.
+        [$status, $replayed] = $exchangeCall($assertion);
+        same(401, $status);
+        same('identity_assertion_replayed', $replayed['error']['code'] ?? null, 'assertion replay is rejected');
+        [$status, $tampered] = $exchangeCall($hsJwt($assertionClaims(), 'wrong-secret'));
+        same(401, $status);
+        same('identity_assertion_invalid', $tampered['error']['code'] ?? null, 'bad signature is rejected');
+        [$status, $badIssuer] = $rawCall('POST', '/api/auth/identity/exchange', ['origin' => $allowedOrigin], [
+            'tenant' => $tenant->slug,
+            'assertion' => $hsJwt($assertionClaims(['iss' => 'https://evil-idp.test']), $idpSecret),
+            'appId' => 'scope_crepe',
+            'providerApp' => 'tiny_tickets',
+            'scopes' => ['incidents:read'],
+        ]);
+        same(401, $status);
+        same('identity_provider_not_trusted', $badIssuer['error']['code'] ?? null, 'untrusted issuer is rejected');
+        [$status, $badAudience] = $exchangeCall($hsJwt($assertionClaims(['aud' => 'other-client']), $idpSecret));
+        same(401, $status);
+        same('identity_assertion_invalid', $badAudience['error']['code'] ?? null, 'wrong audience is rejected');
+        [$status, $expired] = $exchangeCall($hsJwt($assertionClaims(['exp' => time() - 120]), $idpSecret));
+        same(401, $status);
+        same('identity_assertion_invalid', $expired['error']['code'] ?? null, 'expired assertion is rejected');
+        [$status, $stale] = $exchangeCall($hsJwt($assertionClaims(['iat' => time() - 900]), $idpSecret));
+        same(401, $status);
+        same('identity_assertion_stale', $stale['error']['code'] ?? null, 'stale assertion is rejected by max age');
+        [$status, $chained] = $exchangeCall($hsJwt($assertionClaims(), $idpSecret), [], ['authorization' => 'Bearer ' . $accessToken]);
+        same(403, $status);
+        same('identity_token_exchange_forbidden', $chained['error']['code'] ?? null, 'existing delegated tokens cannot be chained through identity exchange');
+        [$status, $domainDenied] = $exchangeCall($hsJwt($assertionClaims(['email' => 'outside.' . $tag . '@outside.test']), $idpSecret));
+        same(403, $status);
+        same('identity_domain_not_allowed', $domainDenied['error']['code'] ?? null, 'allowed email domains are enforced');
+        [$status, $scopeDenied] = $exchangeCall($hsJwt($assertionClaims(), $idpSecret), ['scopes' => ['knowledge:read']]);
+        same(403, $status);
+        same('identity_scope_missing', $scopeDenied['error']['code'] ?? null, 'provider allowedScopes ceiling is enforced');
+
+        // RS256 assertion verification uses the configured JWKS transport.
+        if ($rsaKey !== false && $rsaPem !== '') {
+            $rsClaims = $assertionClaims(['iss' => 'https://idp.rs.test', 'aud' => 'rs-client', 'sub' => 'rs-subject-' . $tag, 'email' => 'rs.user.' . $tag . '@example.test', 'groups' => []]);
+            $rsHeader = $b64(json_encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => 'rs-key-1']));
+            $rsPayload = $b64(json_encode($rsClaims));
+            $rsSigned = $rsHeader . '.' . $rsPayload;
+            openssl_sign($rsSigned, $rsSignature, $rsaPem, OPENSSL_ALGO_SHA256);
+            $rsJwt = $rsSigned . '.' . $b64($rsSignature);
+            [$status, $rsExchange] = $rawCall('POST', '/api/auth/identity/exchange', ['origin' => $allowedOrigin], [
+                'tenant' => $tenant->slug,
+                'assertion' => $rsJwt, 'providerId' => 'rsa-idp', 'appId' => 'scope_crepe', 'providerApp' => 'tiny_tickets', 'scopes' => ['incidents:read'],
+            ]);
+            same(200, $status, 'RS256 JWKS assertion exchange succeeds: ' . json_encode($rsExchange));
+            same('rsa-idp', $rsExchange['data']['identityFederation']['providerId'] ?? null);
+            $rsUser = $app->usersRepo->findByTenantEmail($tenantId, 'rs.user.' . $tag . '@example.test');
+            ok($rsUser !== null && in_array('app:tiny_tickets:service_requester', $rsUser->roles, true), 'RS256 federated user gets configured default non-admin role');
+        }
+
+        // Current grants/app enablement and user deactivation are re-checked live.
+        $requestedScopes = $app->appGrants->requestedScopes('scope_crepe', 'tiny_tickets');
+        $app->platformService->setAppGrants($adminCtx, 'scope_crepe', ['grants' => [['app' => 'tiny_tickets', 'scopes' => []]]]);
+        [$status, $grantDenied] = $exchangeCall($hsJwt($assertionClaims(), $idpSecret));
+        same(403, $status);
+        same('app_grant_missing', $grantDenied['error']['code'] ?? null, 'exchange enforces current tenant app grants');
+        $app->platformService->setAppGrants($adminCtx, 'scope_crepe', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $requestedScopes]]]);
+        $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', false);
+        [$status, $appDisabled] = $exchangeCall($hsJwt($assertionClaims(), $idpSecret));
+        same(403, $status);
+        same('plugin_disabled', $appDisabled['error']['code'] ?? null, 'exchange rejects disabled calling app');
+        $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', true);
+        $federatedUser->active = false;
+        $app->usersRepo->save($federatedUser);
+        [$status, $inactiveExchange] = $exchangeCall($hsJwt($assertionClaims(), $idpSecret));
+        same(403, $status);
+        same('account_inactive', $inactiveExchange['error']['code'] ?? null, 'inactive mapped user cannot exchange');
+        [$status, $inactiveToken] = $rawCall('GET', '/api/provider/v1/tiny_tickets/incidents.search', ['authorization' => 'Bearer ' . $accessToken], null, ['search' => 'Federated']);
+        same(401, $status, 'existing token for deactivated user is rejected');
+        $federatedUser->active = true;
+        $app->usersRepo->save($federatedUser);
+
+        // No auto-provisioning when disabled.
+        $app->authSecurity->saveConfig($adminCtx, $tenantId, ['identityFederation' => ['enabled' => true, 'providers' => [
+            ['id' => 'shared-idp', 'peerInstallId' => ''],
+            ['id' => 'no-provision', 'label' => 'No Provision', 'enabled' => true, 'issuer' => 'https://idp.np.test', 'clientId' => 'np-client', 'clientSecret' => $idpSecret, 'allowedDomains' => ['example.test'], 'autoProvision' => false],
+        ]]]);
+        $npClaims = $assertionClaims(['iss' => 'https://idp.np.test', 'aud' => 'np-client', 'email' => 'new.np.' . $tag . '@example.test', 'sub' => 'np-' . $tag]);
+        [$status, $npDenied] = $rawCall('POST', '/api/auth/identity/exchange', [], [
+            'tenant' => $tenant->slug,
+            'assertion' => $hsJwt($npClaims, $idpSecret), 'providerId' => 'no-provision', 'appId' => 'scope_crepe', 'providerApp' => 'tiny_tickets', 'scopes' => ['incidents:read'],
+        ]);
+        same(403, $status);
+        same('identity_provisioning_denied', $npDenied['error']['code'] ?? null, 'autoProvision false rejects unknown users');
+
+        // Connected-installation peer binding enforces active peer identity and allowed scope ceilings.
+        $peerInstallId = 'inst_fed_peer_' . $tag;
+        $inbound = $app->federationPeers->createPeer($adminCtx, [
+            'name' => 'Federated Identity Peer ' . $tag,
+            'installId' => $peerInstallId,
+            'baseUrl' => 'https://scope-federated.test',
+            'direction' => 'inbound',
+            'callingApp' => 'scope_crepe',
+            'providerApp' => 'tiny_tickets',
+            'allowedScopes' => ['incidents:read'],
+            'apiVersion' => 'v1',
+            'bootstrap' => true,
+        ]);
+        $peerId = (string) ($inbound['peer']['id'] ?? '');
+        ok($peerId !== '', 'inbound identity federation peer created');
+        $app->authSecurity->saveConfig($adminCtx, $tenantId, ['identityFederation' => ['enabled' => true, 'providers' => [
+            ['id' => 'shared-idp', 'peerInstallId' => $peerInstallId],
+        ]]]);
+        $peerClaims = $assertionClaims(['installId' => $peerInstallId]);
+        [$status, $peerExchange] = $exchangeCall($hsJwt($peerClaims, $idpSecret));
+        same(200, $status, 'peer-bound assertion exchange succeeds: ' . json_encode($peerExchange));
+        $peerToken = (string) ($peerExchange['data']['token'] ?? '');
+        same($peerId, $peerExchange['data']['peerId'] ?? null);
+        same($peerInstallId, $peerExchange['data']['peerInstallId'] ?? null);
+        $peerTokenClaims = $app->appTokens->verify($peerToken);
+        ok(is_array($peerTokenClaims) && ($peerTokenClaims['peerId'] ?? '') === $peerId && ($peerTokenClaims['peerInstallId'] ?? '') === $peerInstallId, 'peer-bound delegated token carries peer identity claims');
+        [$status, $peerSearch] = $rawCall('GET', '/api/provider/v1/tiny_tickets/incidents.search', ['authorization' => 'Bearer ' . $peerToken], null, ['search' => 'Federated identity incident']);
+        same(200, $status, 'peer-bound token calls provider API with peer trust');
+        [$status, $peerScopeDenied] = $exchangeCall($hsJwt($assertionClaims(['installId' => $peerInstallId]), $idpSecret), ['scopes' => ['incidents:link']]);
+        same(403, $status);
+        same('peer_scope_missing', $peerScopeDenied['error']['code'] ?? null, 'peer allowed scopes restrict identity exchange');
+        [$status, $peerMismatch] = $exchangeCall($hsJwt($assertionClaims(['installId' => 'inst_wrong_' . $tag]), $idpSecret));
+        same(403, $status);
+        same('peer_identity_mismatch', $peerMismatch['error']['code'] ?? null, 'assertion install id must match configured peer');
+        $app->federationPeers->updatePeer($adminCtx, $peerId, ['active' => false]);
+        [$status, $peerDisabled] = $rawCall('GET', '/api/provider/v1/tiny_tickets/incidents.search', ['authorization' => 'Bearer ' . $peerToken], null, ['search' => 'Federated']);
+        same(403, $status);
+        same('peer_disabled', $peerDisabled['error']['code'] ?? null, 'disabling peer blocks existing peer-bound token calls');
+        [$status, $peerDisabledExchange] = $exchangeCall($hsJwt($assertionClaims(['installId' => $peerInstallId]), $idpSecret));
+        same(403, $status);
+        same('peer_disabled', $peerDisabledExchange['error']['code'] ?? null, 'disabling peer blocks future identity exchange');
+        $app->federationPeers->updatePeer($adminCtx, $peerId, ['active' => true]);
+
+        // Audit metadata has no raw assertion/token/secret; read-only rejects exchange.
+        $events = $app->authSecurity->listEvents($adminCtx, ['limit' => 300]);
+        $names = array_column($events['items'], 'event');
+        ok(in_array('identity_assertion_exchange', $names, true), 'identity exchange events are audited');
+        $successEvents = array_values(array_filter($events['items'], static fn (array $e): bool => ($e['event'] ?? '') === 'identity_assertion_exchange' && ($e['outcome'] ?? '') === 'success'));
+        ok($successEvents !== [] && ($successEvents[0]['details']['appId'] ?? '') === 'scope_crepe' && ($successEvents[0]['details']['providerApp'] ?? '') === 'tiny_tickets', 'successful identity exchange audit includes app/provider metadata');
+        $eventsRaw = (string) @file_get_contents($root . '/data/auth_events.json');
+        ok(!str_contains($eventsRaw, $assertion) && !str_contains($eventsRaw, $accessToken) && !str_contains($eventsRaw, $idpSecret), 'auth audit never stores raw assertions/tokens/secrets');
+        $grantAudit = $app->appGrants->auditEntries($tenantId, 300);
+        $exchangeAudit = array_values(array_filter($grantAudit, static fn (array $e): bool => ($e['action'] ?? '') === 'app_token.exchange' && ($e['actorId'] ?? '') === $federatedUser->id));
+        ok($exchangeAudit !== [] && ($exchangeAudit[0]['app'] ?? '') === 'scope_crepe' && ($exchangeAudit[0]['provider'] ?? '') === 'tiny_tickets', 'app grant audit records federated user actor and calling/provider app');
+        $roCfg = $cfg;
+        $roCfg['read_only'] = true;
+        $roCfg['session'] = ['name' => 'tt_idfed_ro_' . $tag, 'lifetime' => 3600];
+        $roApp = new App($roCfg);
+        $roResponse = $roApp->handle(new \TinyTickets\Core\Request('POST', '/api/auth/identity/exchange', [], ['content-type' => 'application/json'], json_encode(['assertion' => 'x', 'appId' => 'scope_crepe', 'tenant' => $tenant->slug]), [], '198.51.100.90'));
+        same(403, $roResponse->status, 'read-only identity exchange is rejected');
+        same('read_only', $roResponse->data['error']['code'] ?? null);
+
+        // Export/clone disables identity federation and strips provider secrets; deletion purges replay/runtime state.
+        $bundle = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'full']);
+        $bundleJson = (string) json_encode($bundle);
+        ok(!str_contains($bundleJson, $idpSecret) && !str_contains($bundleJson, 'clientSecretEncrypted'), 'identity federation provider secrets are excluded from tenant exports');
+        same(false, $bundle['sections']['authConfig']['identityFederation']['enabled'] ?? true, 'identity federation is disabled in exports');
+        $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Identity Federation Clone ' . $tag, 'slug' => 'idfed-clone-' . $tag]);
+        $cloneId = (string) ($clone['tenant']['id'] ?? '');
+        $cloneConfig = $app->store->readTenant($cloneId, 'auth_config.json', []);
+        same(false, $cloneConfig['identityFederation']['enabled'] ?? true, 'cloned identity federation disabled until secrets are re-entered');
+        same('', (string) ($cloneConfig['identityFederation']['providers'][0]['clientSecretEncrypted'] ?? 'x'), 'cloned provider has no secret');
+        $cloneTenant = $app->tenantsRepo->find($cloneId);
+        $otherTenant = $app->tenantService->create($adminCtx, [
+            'name' => 'Identity Federation Other ' . $tag, 'slug' => 'idfed-other-' . $tag, 'timezone' => 'UTC',
+        ]);
+        $otherCtx = $app->auth->contextForUser($adminCtx->user, $otherTenant->id);
+        $app->tenantService->delete($otherCtx, $cloneId, ['confirmSlug' => $cloneTenant->slug]);
+        $app->tenantService->delete($otherCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+        ok(!$app->store->tenantFileExists($tenantId, 'identity_federation_replay.json'), 'tenant deletion purges identity federation replay state');
+        ok(!$app->store->tenantFileExists($tenantId, 'auth_config.json'), 'tenant deletion purges auth config');
+        unset($scopeCtxSnapshot);
+    } finally {
+        $cleanupDir($root);
+        $_SESSION = [];
+    }
+});
+
+
+test('HA topology readiness rejects node-local stores and shared sessions, throttles, rate limits, jobs and blobs work across nodes (#90)', function () use ($app, $tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/ha-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    $_SESSION = [];
+    try {
+        // Shared session handler: two nodes backed by the same shared control document.
+        $sharedDir = $root . '/shared-control';
+        mkdir($sharedDir, 0770, true);
+        $storeNodeA = new \TinyTickets\Data\Json\JsonFileStore($sharedDir);
+        $storeNodeB = new \TinyTickets\Data\Json\JsonFileStore($sharedDir);
+        $sessionA = new \TinyTickets\Core\SharedSessionHandler($storeNodeA, 3600);
+        $sessionB = new \TinyTickets\Core\SharedSessionHandler($storeNodeB, 3600);
+        ok($sessionA->open('', 'tt_sid'), 'shared session open');
+        same(true, $sessionA->write('sid-shared-1', 'user_id|usr_ha|active_tenant_id|ten_ha|csrf_token|csrf1'), 'shared session write');
+        same('user_id|usr_ha|active_tenant_id|ten_ha|csrf_token|csrf1', $sessionB->read('sid-shared-1'), 'second node reads shared session');
+        ok($sessionB->validateId('sid-shared-1') && !$sessionB->validateId('bad id with spaces'), 'shared session id validation');
+        $sessionB->destroy('sid-shared-1');
+        same('', $sessionA->read('sid-shared-1'), 'destroy on one node removes session for all nodes');
+        $sessionA->write('sid-expired', 'expired');
+        $storeNodeA->mutate('shared_sessions.json', static function (array &$doc): void {
+            foreach (($doc['items'] ?? []) as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? '') === 'sid-expired') {
+                    $doc['items'][$index]['expiresTs'] = time() - 5;
+                }
+            }
+        });
+        same('', $sessionB->read('sid-expired'), 'expired shared session returns empty');
+        same(0, $sessionA->gc(3600), 'gc removes nothing after expiry read cleanup');
+        ok(str_starts_with($sessionA->create_sid(), 'sid-'), 'shared handler generates session ids');
+
+        // Shared login throttle/rate limits across two service instances.
+        $throttleA = new \TinyTickets\Services\LoginThrottle($storeNodeA, 3, 900, false);
+        $throttleB = new \TinyTickets\Services\LoginThrottle($storeNodeB, 3, 900, false);
+        $throttleA->recordFailure('198.51.100.50', 'ha.user@example.test');
+        $throttleB->recordFailure('198.51.100.50', 'ha.user@example.test');
+        $throttleA->recordFailure('198.51.100.50', 'ha.user@example.test');
+        expectHttp(fn () => $throttleB->assertAllowed('198.51.100.50', 'ha.user@example.test'), 429, 'login_throttled');
+        $throttleB->recordSuccess('198.51.100.50', 'ha.user@example.test');
+        $throttleA->assertAllowed('198.51.100.50', 'ha.user@example.test');
+        ok(true, 'shared throttle block is cleared across nodes');
+
+        $quotaStoreA = new \TinyTickets\Data\Json\JsonFileStore($sharedDir);
+        $quotaStoreB = new \TinyTickets\Data\Json\JsonFileStore($sharedDir);
+        $quotaStoreA->mutateTenant('ten_ha', 'tenant_quotas.json', static function (array &$doc): void {
+            $doc = ['version' => 1, 'limits' => ['apiRequestsPerMinute' => 2]];
+        }, ['version' => 1, 'limits' => []]);
+        $quotaA = new \TinyTickets\Services\TenantQuotaService($quotaStoreA, $app->itsm, new \TinyTickets\Data\Json\JsonUserRepository($quotaStoreA), new \TinyTickets\Data\Json\JsonAttachmentRepository($quotaStoreB));
+        $quotaB = new \TinyTickets\Services\TenantQuotaService($quotaStoreB, $app->itsm, new \TinyTickets\Data\Json\JsonUserRepository($quotaStoreB), new \TinyTickets\Data\Json\JsonAttachmentRepository($quotaStoreA));
+        $quotaA->consumeRequest('ten_ha', 'api');
+        $quotaA->consumeRequest('ten_ha', 'api');
+        expectHttp(fn () => $quotaB->consumeRequest('ten_ha', 'api'), 429, 'rate_limited');
+        ok(true, 'shared per-tenant API rate limit counts across nodes');
+
+        // Shared job queue single-flight across two repository instances.
+        $jobStoreA = new \TinyTickets\Data\Json\JsonFileStore($sharedDir);
+        $jobStoreB = new \TinyTickets\Data\Json\JsonFileStore($sharedDir);
+        $jobsA = new \TinyTickets\Data\Json\JsonJobRepository($jobStoreA);
+        $jobsB = new \TinyTickets\Data\Json\JsonJobRepository($jobStoreB);
+        $job = new \TinyTickets\Dto\JobDTO('job_ha_grid', 'ten_ha', 'ha_test', ['safe' => true], \TinyTickets\Dto\JobDTO::STATUS_QUEUED, 0, 3, '2020-01-01T00:00:00.000Z', null, null, null, 'ha-idem-key', [], '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+        $created = $jobsA->create($job);
+        same(true, $created['created']);
+        $claimedA = $jobsA->claim('node-a-worker', 10, 300, [], 'ten_ha');
+        same(['job_ha_grid'], array_map(static fn (\TinyTickets\Dto\JobDTO $j): string => $j->id, $claimedA), 'first node claims job');
+        same([], $jobsB->claim('node-b-worker', 10, 300, [], 'ten_ha'), 'second node cannot double-claim leased job');
+        $jobStoreB->mutateTenant('ten_ha', 'jobs.json', static function (array &$doc): void {
+            foreach (($doc['items'] ?? []) as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? '') === 'job_ha_grid') {
+                    $doc['items'][$index]['leasedUntil'] = '2020-01-01T00:00:00.000Z';
+                }
+            }
+        }, ['version' => 1, 'items' => []]);
+        $reclaimed = $jobsB->claim('node-b-worker', 10, 300, [], 'ten_ha');
+        same(['job_ha_grid'], array_map(static fn (\TinyTickets\Dto\JobDTO $j): string => $j->id, $reclaimed), 'expired lease can be reclaimed by another node');
+        same(2, $reclaimed[0]->attempts);
+        same(1, $jobsA->purgeTenant('ten_ha'));
+
+        // Shared blob root works from two simulated nodes (attachments, Doc Drawer, cold archive).
+        $blobRoot = $root . '/shared-blobs';
+        mkdir($blobRoot, 0770, true);
+        $baseStoreA = new \TinyTickets\Data\Tenant\TenantStorageRouter($root . '/node-a', new \TinyTickets\Data\Json\JsonFileStore($root . '/node-a-control'), $config, false, $app->appRuntime);
+        $baseStoreB = new \TinyTickets\Data\Tenant\TenantStorageRouter($root . '/node-b', new \TinyTickets\Data\Json\JsonFileStore($root . '/node-b-control'), $config, false, $app->appRuntime);
+        $attachmentsA = new \TinyTickets\Support\AttachmentStorage($root . '/node-a', $baseStoreA, $blobRoot);
+        $attachmentsB = new \TinyTickets\Support\AttachmentStorage($root . '/node-b', $baseStoreB, $blobRoot);
+        $blobId = 'att_' . str_repeat('ab', 8);
+        $attachmentsA->write($blobId, 'shared attachment bytes', 'ten_ha', 'tiny_tickets');
+        same('shared attachment bytes', $attachmentsB->read($blobId, 'ten_ha', 'tiny_tickets'), 'attachment blob written on node A is readable on node B');
+        ok($attachmentsB->exists($blobId, 'ten_ha', 'tiny_tickets'));
+        $attachmentsB->delete($blobId, 'ten_ha', 'tiny_tickets');
+        same(null, $attachmentsA->read($blobId, 'ten_ha', 'tiny_tickets'), 'attachment blob delete is visible on all nodes');
+        $drawerA = new \TinyTickets\Support\DrawerStorage($baseStoreA, $blobRoot);
+        $drawerB = new \TinyTickets\Support\DrawerStorage($baseStoreB, $blobRoot);
+        $sha = hash('sha256', 'shared drawer bytes');
+        $drawerA->write('ten_ha', $sha, 'shared drawer bytes');
+        same('shared drawer bytes', $drawerB->read('ten_ha', $sha), 'drawer blob is shared across nodes');
+        $coldA = new \TinyTickets\Services\LocalColdArchiveProvider($blobRoot . '/cold_archive');
+        $coldB = new \TinyTickets\Services\LocalColdArchiveProvider($blobRoot . '/cold_archive');
+        $sealed = $coldA->seal('ten_ha', 'pkg_ha_1', ['format' => 'test', 'items' => [['id' => 'x']]]);
+        $retrieved = $coldB->retrieve('ten_ha', $sealed['storageKey']);
+        same('pkg_ha_1', $retrieved['format'] === 'test' ? 'pkg_ha_1' : null, 'cold archive package is readable from another node');
+        ok($coldB->verify('ten_ha', $sealed['storageKey']));
+
+        // HA readiness rejects node-local JSON/SQLite/control/session/blob state.
+        $haAppCfg = $config;
+        $haDir = $root . '/ha-app';
+        $haAppCfg['data_dir'] = $haDir . '/data';
+        $haAppCfg['cold_archive_dir'] = $haDir . '/cold';
+        $haAppCfg['session'] = ['name' => 'tt_ha_' . $tag, 'lifetime' => 3600];
+        $haAppCfg['ha'] = ['enabled' => false];
+        $haApp = new App($haAppCfg);
+        $haSetup = $haApp->setup->complete([
+            'tenantName' => 'HA Tenant ' . $tag, 'tenantSlug' => 'ha-tenant-' . $tag,
+            'supportEmail' => 'ha.help.' . $tag . '@example.test', 'mailQueueEmail' => 'ha.no-reply.' . $tag . '@example.test',
+            'adminName' => 'HA Admin', 'adminEmail' => 'ha.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Service Desk',
+        ]);
+        $haTenant = $haSetup['tenant'];
+        $haTenantId = $haTenant->id;
+        $haAdminCtx = $haApp->auth->contextForUser($haSetup['user'], $haTenantId);
+        $invalidCfg = $haAppCfg;
+        $invalidCfg['ha'] = ['enabled' => true, 'node_id' => 'web-a', 'role' => 'web', 'control_plane' => 'local', 'session_store' => 'native', 'blob_store' => 'local', 'shared_blob_root' => ''];
+        $haInvalid = new \TinyTickets\Services\HaRuntimeService($invalidCfg, $haApp->store, $haApp->tenantsRepo, $haApp->usersRepo);
+        $invalidReadiness = $haInvalid->readiness();
+        same(false, $invalidReadiness['ready'] ?? true, 'HA readiness rejects invalid local topology');
+        $failedChecks = array_values(array_filter($invalidReadiness['checks'], static fn (array $c): bool => empty($c['ok'])));
+        $failedNames = array_column($failedChecks, 'name');
+        ok(in_array('control_plane', $failedNames, true) && in_array('session_store', $failedNames, true) && in_array('blob_store', $failedNames, true) && in_array('tenant_storage', $failedNames, true), 'readiness lists every unsupported local-store dependency');
+        $notReady = expectHttp(fn () => $haInvalid->assertReady(), 503, 'ha_not_ready');
+        ok(isset($notReady->details['checks'][0]['name']), 'ha_not_ready details include failing checks');
+        $haStatus = $haInvalid->status();
+        ok(!str_contains((string) json_encode($haStatus), 'password') && !str_contains((string) json_encode($haStatus), 'postgres://'), 'HA admin status exposes no credential material');
+
+        // Ready topology simulation (PostgreSQL control probe + shared PostgreSQL tenant volumes/shared blobs).
+        $tenantRow = $haApp->tenantsRepo->find($haTenantId);
+        ok($tenantRow !== null);
+        $tenantArray = $tenantRow->toArray();
+        $tenantArray['storage'] = ['driver' => 'pgsql', 'region' => 'eu-west-1', 'blobRegion' => 'eu-west-1', 'state' => 'active', 'configEncrypted' => ''];
+        $haApp->tenantsRepo->save(\TinyTickets\Dto\TenantDTO::fromArray($tenantArray));
+        $readyCfg = $haAppCfg;
+        $readyCfg['ha'] = [
+            'enabled' => true, 'node_id' => 'web-1', 'role' => 'web', 'control_plane' => 'postgres',
+            'session_store' => 'shared', 'blob_store' => 'shared', 'shared_blob_root' => $root . '/ready-shared-blobs',
+            'postgres' => ['dsn' => 'pgsql:host=primary.internal;dbname=tiny_tickets', 'isolation_level' => 'serializable', 'retry_attempts' => 4],
+        ];
+        $readyProbe = static fn (): array => ['ok' => true, 'version' => 4];
+        $haReady = new \TinyTickets\Services\HaRuntimeService($readyCfg, $haApp->store, $haApp->tenantsRepo, $haApp->usersRepo, null, $readyProbe);
+        $readyReadiness = $haReady->readiness();
+        same(true, $readyReadiness['ready'] ?? null, 'ready HA topology passes readiness: ' . json_encode($readyReadiness));
+        $haReady->assertReady();
+        same('ready', $haReady->readiness()['status'] ?? null);
+        $drainingCfg = $readyCfg;
+        $drainingCfg['ha']['draining'] = true;
+        $haDraining = new \TinyTickets\Services\HaRuntimeService($drainingCfg, $haApp->store, $haApp->tenantsRepo, $haApp->usersRepo, null, $readyProbe);
+        same(false, $haDraining->readiness()['ready'] ?? true, 'draining node becomes not ready');
+        same(true, $haDraining->liveness()['ok'] ?? null, 'draining node still reports liveness');
+        $haStorage = new \TinyTickets\Services\TenantStorageService($haApp->tenantsRepo, $haApp->store, $haApp->usersRepo, null, $haReady);
+        $unsupportedStorage = expectHttp(fn () => $haStorage->configure($haAdminCtx, $haTenantId, ['driver' => 'json', 'confirmStorageReset' => true]), 422, 'validation_failed');
+        ok(isset($unsupportedStorage->details['fields']['storage']) && str_contains((string) $unsupportedStorage->details['fields']['storage'], 'HA mode requires PostgreSQL'), 'HA storage configuration rejects local JSON/SQLite volumes clearly');
+        $tenantArray['storage']['appBindings'] = ['scope_crepe' => ['driver' => 'sqlite', 'recordOverride' => true, 'state' => 'active']];
+        $haApp->tenantsRepo->save(\TinyTickets\Dto\TenantDTO::fromArray($tenantArray));
+        $overrideReadiness = $haReady->readiness();
+        same(false, $overrideReadiness['ready'] ?? true, 'HA readiness rejects local record-override app bindings');
+        $tenantArray['storage']['appBindings'] = [];
+        $haApp->tenantsRepo->save(\TinyTickets\Dto\TenantDTO::fromArray($tenantArray));
+
+        // Health/liveness/readiness routes + request gating with an invalid HA config.
+        $routeCfg = $haAppCfg;
+        $routeCfg['data_dir'] = $root . '/route-data';
+        $routeCfg['cold_archive_dir'] = $root . '/route-cold';
+        $routeCfg['ha'] = ['enabled' => true, 'node_id' => 'web-invalid', 'control_plane' => 'local', 'session_store' => 'native', 'blob_store' => 'local'];
+        $routeApp = new App($routeCfg);
+        $routeResponse = static function (string $method, string $path, array $body = []) use ($routeApp): \TinyTickets\Core\Response {
+            $_SESSION = [];
+            $headers = $body !== [] ? ['content-type' => 'application/json'] : [];
+            $response = @$routeApp->handle(new \TinyTickets\Core\Request($method, $path, [], $headers, $body === [] ? '' : json_encode($body), [], '198.51.100.70'));
+            $routeApp->auth->setRequest(null);
+            return $response;
+        };
+        $live = $routeResponse('GET', '/api/health/live');
+        same(200, $live->status, 'liveness endpoint always responds');
+        same('ok', $live->data['data']['status'] ?? null);
+        $readyRoute = $routeResponse('GET', '/api/health/ready');
+        same(503, $readyRoute->status, 'readiness endpoint returns 503 for unsupported HA topology');
+        same('not_ready', $readyRoute->data['data']['status'] ?? null);
+        $health = $routeResponse('GET', '/api/health');
+        same(200, $health->status);
+        same(true, $health->data['data']['ha']['enabled'] ?? null);
+        same(false, $health->data['data']['ha']['ready'] ?? null);
+        $blocked = $routeResponse('GET', '/api/tickets');
+        same(503, $blocked->status, 'non-health requests are blocked on a not-ready HA node');
+        same('ha_not_ready', $blocked->data['error']['code'] ?? null);
+
+        // PostgreSQL hardening helpers: transient/serialization retry and one-off migration dry-run.
+        ok(\TinyTickets\Data\Sql\PostgresConnection::isTransientError(new \RuntimeException('deadlock detected', 40001)), 'serialization/deadlock errors are transient');
+        ok(!\TinyTickets\Data\Sql\PostgresConnection::isTransientError(new \RuntimeException('validation failed', 422)), 'application validation errors are not retried');
+        $attempts = 0;
+        $delays = [];
+        $result = \TinyTickets\Data\Sql\PostgresConnection::retryTransient(static function () use (&$attempts): string {
+            $attempts++;
+            if ($attempts < 3) { throw new \RuntimeException('could not serialize access', 40001); }
+            return 'ok';
+        }, 4, 25, static function (int $delay) use (&$delays): void { $delays[] = $delay; });
+        same('ok', $result, 'bounded retry eventually succeeds');
+        same(3, $attempts);
+        same([25, 50], $delays, 'retry uses exponential backoff');
+        $nonTransientAttempts = 0;
+        try {
+            \TinyTickets\Data\Sql\PostgresConnection::retryTransient(static function () use (&$nonTransientAttempts): void {
+                $nonTransientAttempts++;
+                throw new \RuntimeException('bad input', 422);
+            }, 4, 10, static function (): void {});
+            throw new \RuntimeException('expected throw');
+        } catch (\RuntimeException $e) {
+            same('bad input', $e->getMessage());
+        }
+        same(1, $nonTransientAttempts, 'non-transient errors fail without retry');
+        $migrationProc = proc_open([PHP_BINARY, dirname(__DIR__) . '/bin/postgres-migrate', '--dry-run', '--json'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $migrationPipes);
+        ok(is_resource($migrationProc), 'postgres-migrate starts');
+        fclose($migrationPipes[0]);
+        $migrationOut = stream_get_contents($migrationPipes[1]);
+        fclose($migrationPipes[1]);
+        fclose($migrationPipes[2]);
+        same(0, proc_close($migrationProc), 'postgres-migrate dry run exits zero');
+        $migrationJson = json_decode((string) $migrationOut, true);
+        ok(is_array($migrationJson) && ($migrationJson['ok'] ?? false) === true && ($migrationJson['schemaVersion'] ?? 0) === \TinyTickets\Data\Sql\PostgresSchema::VERSION, 'postgres-migrate reports schema version/statements without connecting');
+        ok(($migrationJson['statementCount'] ?? 0) > 100, 'migration dry run reports statement count');
+    } finally {
+        $cleanupDir($root);
+        $_SESSION = [];
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

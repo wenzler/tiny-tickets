@@ -61,6 +61,9 @@ export function appEnabled(appId, meta) {
   if (!appId) return true;
   const available = meta?.workspacePlugins?.available || {};
   const app = available[appId];
+  // Remote/standalone apps run on their own origin and are intentionally not
+  // merged into the in-shell navigation/module registry.
+  if (app && (app.frontend?.mode === 'remote' || app.standaloneDeployment?.mode === 'remote')) return false;
   if (app && typeof app.enabled === 'boolean') return app.enabled;
   if (!app && appId === 'tiny_tickets') return true;
   const enabled = Array.isArray(meta?.workspacePlugins?.enabled) ? meta.workspacePlugins.enabled : null;

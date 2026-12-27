@@ -80,6 +80,10 @@ final class AuthSecurityService
                 'required' => false,
                 'requireForPrivileged' => false,
             ],
+            'identityFederation' => [
+                'enabled' => false,
+                'providers' => [],
+            ],
         ];
     }
 
@@ -101,6 +105,23 @@ final class AuthSecurityService
         return $oidc;
     }
 
+    /** @return array{enabled:bool,providers:array<int,array<string,mixed>>} */
+    public function identityFederationConfig(string $tenantId): array
+    {
+        $config = $this->rawConfig($tenantId)['identityFederation'];
+        $providers = [];
+        foreach (($config['providers'] ?? []) as $provider) {
+            if (!is_array($provider)) {
+                continue;
+            }
+            $encrypted = (string) ($provider['clientSecretEncrypted'] ?? '');
+            $provider['clientSecret'] = $encrypted !== '' ? Crypto::decrypt($encrypted, $this->users->appSecret()) : '';
+            unset($provider['clientSecretEncrypted']);
+            $providers[] = $provider;
+        }
+        return ['enabled' => (bool) ($config['enabled'] ?? false), 'providers' => $providers];
+    }
+
     /** @return array<string, mixed> */
     public function publicOidc(string $tenantId): array
     {
@@ -117,6 +138,16 @@ final class AuthSecurityService
         $config = $this->rawConfig($tenantId);
         $config['oidc']['hasClientSecret'] = $config['oidc']['clientSecretEncrypted'] !== '';
         unset($config['oidc']['clientSecretEncrypted']);
+        $providers = [];
+        foreach (($config['identityFederation']['providers'] ?? []) as $provider) {
+            if (!is_array($provider)) {
+                continue;
+            }
+            $provider['hasClientSecret'] = (string) ($provider['clientSecretEncrypted'] ?? '') !== '';
+            unset($provider['clientSecretEncrypted']);
+            $providers[] = $provider;
+        }
+        $config['identityFederation']['providers'] = $providers;
         return $config;
     }
 
@@ -258,10 +289,15 @@ final class AuthSecurityService
         $mfa = $existing['mfa'];
         $mfa['required'] = array_key_exists('required', $mfaIn) ? Input::bool($mfaIn['required'], false) : (bool) $mfa['required'];
         $mfa['requireForPrivileged'] = array_key_exists('requireForPrivileged', $mfaIn) ? Input::bool($mfaIn['requireForPrivileged'], false) : (bool) $mfa['requireForPrivileged'];
+        $identityFederation = $existing['identityFederation'];
+        if (array_key_exists('identityFederation', $input)) {
+            $idFedIn = is_array($input['identityFederation']) ? $input['identityFederation'] : [];
+            $identityFederation = $this->normalizeIdentityFederationInput($idFedIn, $identityFederation, $errors);
+        }
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
-        $config = ['version' => 1, 'oidc' => $oidc, 'session' => $session, 'mfa' => $mfa];
+        $config = ['version' => 1, 'oidc' => $oidc, 'session' => $session, 'mfa' => $mfa, 'identityFederation' => $identityFederation];
         $this->store->mutateTenant($tenantId, self::CONFIG_FILE, static function (array &$doc) use ($config): void {
             $doc = $config;
         }, $this->defaults());
@@ -944,6 +980,18 @@ final class AuthSecurityService
         $config = $this->sanitizedConfig($tenantId);
         $config['oidc']['enabled'] = false;
         unset($config['oidc']['hasClientSecret'], $config['oidc']['clientSecretEncrypted']);
+        $config['identityFederation'] = is_array($config['identityFederation'] ?? null) ? $config['identityFederation'] : ['enabled' => false, 'providers' => []];
+        $config['identityFederation']['enabled'] = false;
+        $providers = [];
+        foreach (($config['identityFederation']['providers'] ?? []) as $provider) {
+            if (!is_array($provider)) {
+                continue;
+            }
+            unset($provider['clientSecretEncrypted'], $provider['hasClientSecret']);
+            $provider['enabled'] = false;
+            $providers[] = $provider;
+        }
+        $config['identityFederation']['providers'] = $providers;
         return $config;
     }
 
@@ -1002,6 +1050,43 @@ final class AuthSecurityService
         $raw['oidc']['clientSecretEncrypted'] = '';
         if (trim((string) ($oidc['clientId'] ?? '')) !== '' || trim((string) ($oidc['issuer'] ?? '')) !== '') {
             $warnings[] = 'OIDC client secrets are not exported; re-enter the client secret and enable single sign-on after import/clone.';
+        }
+        $idFed = is_array($config['identityFederation'] ?? null) ? $config['identityFederation'] : [];
+        $raw['identityFederation'] = ['enabled' => false, 'providers' => []];
+        if (is_array($idFed['providers'] ?? null)) {
+            $providers = [];
+            foreach ($idFed['providers'] as $provider) {
+                if (!is_array($provider)) {
+                    continue;
+                }
+                $id = trim((string) ($provider['id'] ?? ''));
+                if ($id === '') {
+                    continue;
+                }
+                $providers[] = [
+                    'id' => $id,
+                    'label' => trim((string) ($provider['label'] ?? $id)),
+                    'enabled' => false,
+                    'issuer' => trim((string) ($provider['issuer'] ?? '')),
+                    'clientId' => trim((string) ($provider['clientId'] ?? '')),
+                    'audience' => is_array($provider['audience'] ?? null) ? array_values(array_map('strval', $provider['audience'])) : [],
+                    'clientSecretEncrypted' => '',
+                    'jwksUri' => trim((string) ($provider['jwksUri'] ?? '')),
+                    'allowedDomains' => is_array($provider['allowedDomains'] ?? null) ? array_values(array_map('strval', $provider['allowedDomains'])) : [],
+                    'autoProvision' => Input::bool($provider['autoProvision'] ?? true, true),
+                    'defaultRole' => in_array(Roles::canonical(trim((string) ($provider['defaultRole'] ?? Roles::SERVICE_REQUESTER))), $this->assignableRoles(), true) ? Roles::canonical(trim((string) ($provider['defaultRole'] ?? Roles::SERVICE_REQUESTER))) : Roles::SERVICE_REQUESTER,
+                    'groupClaim' => trim((string) ($provider['groupClaim'] ?? 'groups')) ?: 'groups',
+                    'roleMappings' => is_array($provider['roleMappings'] ?? null) ? $provider['roleMappings'] : [],
+                    'claimMapping' => is_array($provider['claimMapping'] ?? null) ? $provider['claimMapping'] : ['subject' => 'sub', 'email' => 'email', 'name' => 'name', 'groups' => 'groups'],
+                    'peerInstallId' => trim((string) ($provider['peerInstallId'] ?? '')),
+                    'allowedScopes' => is_array($provider['allowedScopes'] ?? null) ? array_values(array_map('strval', $provider['allowedScopes'])) : [],
+                    'maxAssertionAgeSeconds' => max(30, min(3600, (int) ($provider['maxAssertionAgeSeconds'] ?? 300))),
+                ];
+            }
+            $raw['identityFederation']['providers'] = $providers;
+            if ($providers !== []) {
+                $warnings[] = 'Trusted identity provider client secrets are not exported; re-enter secrets and enable identity federation after import/clone.';
+            }
         }
         $this->store->mutateTenant($tenantId, self::CONFIG_FILE, static function (array &$doc) use ($raw): void {
             $doc = $raw;
@@ -1071,15 +1156,243 @@ final class AuthSecurityService
     private function normalizeStoredConfig(array $doc): array
     {
         $defaults = $this->defaults();
+        $idFedRaw = is_array($doc['identityFederation'] ?? null) ? $doc['identityFederation'] : [];
+        $idFedProviders = [];
+        foreach (is_array($idFedRaw['providers'] ?? null) ? $idFedRaw['providers'] : [] as $provider) {
+            if (!is_array($provider)) {
+                continue;
+            }
+            $provider = array_merge([
+                'id' => '', 'label' => '', 'enabled' => true, 'issuer' => '', 'clientId' => '',
+                'audience' => [], 'clientSecretEncrypted' => '', 'jwksUri' => '', 'allowedDomains' => [],
+                'autoProvision' => true, 'defaultRole' => Roles::SERVICE_REQUESTER, 'groupClaim' => 'groups',
+                'roleMappings' => [], 'claimMapping' => ['subject' => 'sub', 'email' => 'email', 'name' => 'name', 'groups' => 'groups'],
+                'peerInstallId' => '', 'allowedScopes' => [], 'maxAssertionAgeSeconds' => 300,
+            ], $provider);
+            foreach (['audience', 'allowedDomains', 'allowedScopes'] as $listKey) {
+                $provider[$listKey] = is_array($provider[$listKey] ?? null) ? array_values($provider[$listKey]) : [];
+            }
+            $provider['roleMappings'] = is_array($provider['roleMappings'] ?? null) ? $provider['roleMappings'] : [];
+            $provider['claimMapping'] = is_array($provider['claimMapping'] ?? null)
+                ? array_merge(['subject' => 'sub', 'email' => 'email', 'name' => 'name', 'groups' => 'groups'], $provider['claimMapping'])
+                : ['subject' => 'sub', 'email' => 'email', 'name' => 'name', 'groups' => 'groups'];
+            $idFedProviders[] = $provider;
+        }
         $config = [
             'version' => 1,
             'oidc' => array_merge($defaults['oidc'], is_array($doc['oidc'] ?? null) ? $doc['oidc'] : []),
             'session' => array_merge($defaults['session'], is_array($doc['session'] ?? null) ? $doc['session'] : []),
             'mfa' => array_merge($defaults['mfa'], is_array($doc['mfa'] ?? null) ? $doc['mfa'] : []),
+            'identityFederation' => [
+                'enabled' => (bool) ($idFedRaw['enabled'] ?? false),
+                'providers' => $idFedProviders,
+            ],
         ];
         $config['oidc']['roleMappings'] = is_array($config['oidc']['roleMappings'] ?? null) ? $config['oidc']['roleMappings'] : [];
         $config['oidc']['allowedDomains'] = is_array($config['oidc']['allowedDomains'] ?? null) ? array_values($config['oidc']['allowedDomains']) : [];
         return $config;
+    }
+
+    /**
+     * Validate and normalize identityFederation config input.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $existing
+     * @param array<string, string> $errors
+     * @return array<string, mixed>
+     */
+    private function normalizeIdentityFederationInput(array $input, array $existing, array &$errors): array
+    {
+        $enabled = array_key_exists('enabled', $input) ? Input::bool($input['enabled'], false) : (bool) ($existing['enabled'] ?? false);
+        $rawProviders = array_key_exists('providers', $input) ? $input['providers'] : ($existing['providers'] ?? []);
+        if (!is_array($rawProviders)) {
+            $errors['identityFederation.providers'] = 'Trusted identity providers must be a list.';
+            $rawProviders = [];
+        }
+        $existingById = [];
+        foreach (($existing['providers'] ?? []) as $existingProvider) {
+            if (is_array($existingProvider) && is_string($existingProvider['id'] ?? null)) {
+                $existingById[(string) $existingProvider['id']] = $existingProvider;
+            }
+        }
+        $providers = [];
+        $seen = [];
+        if (count($rawProviders) > 20) {
+            $errors['identityFederation.providers'] = 'Configure at most 20 trusted identity providers.';
+            $rawProviders = array_slice($rawProviders, 0, 20);
+        }
+        foreach (array_values($rawProviders) as $index => $raw) {
+            if (!is_array($raw)) {
+                $errors['identityFederation.providers'] = 'Each trusted identity provider must be an object.';
+                continue;
+            }
+            $id = trim((string) ($raw['id'] ?? ''));
+            if ($id === '' || preg_match('/^[a-z0-9][a-z0-9_-]{1,63}$/', $id) !== 1) {
+                $errors['identityFederation.providers.' . $index . '.id'] = 'Use a provider id of 2-64 lowercase letters, numbers, hyphens or underscores.';
+            } elseif (isset($seen[$id])) {
+                $errors['identityFederation.providers.' . $index . '.id'] = 'Provider ids must be unique.';
+            }
+            $seen[$id] = true;
+            $prev = $existingById[$id] ?? [];
+            $providerEnabled = array_key_exists('enabled', $raw) ? Input::bool($raw['enabled'], true) : (bool) ($prev['enabled'] ?? true);
+            $label = trim((string) ($raw['label'] ?? $prev['label'] ?? $id));
+            if (mb_strlen($label) > 80) {
+                $errors['identityFederation.providers.' . $index . '.label'] = 'Label must be 80 characters or fewer.';
+                $label = mb_substr($label, 0, 80);
+            }
+            $issuer = trim((string) ($raw['issuer'] ?? $prev['issuer'] ?? ''));
+            if ($issuer !== '' && !$this->validHttpUrl($issuer)) {
+                $errors['identityFederation.providers.' . $index . '.issuer'] = 'Enter a valid issuer URL (HTTP is allowed only for local mock endpoints).';
+            }
+            $clientId = trim((string) ($raw['clientId'] ?? $prev['clientId'] ?? ''));
+            if (mb_strlen($clientId) > 300) {
+                $errors['identityFederation.providers.' . $index . '.clientId'] = 'Client ID must be 300 characters or fewer.';
+            }
+            $audienceRaw = $raw['audience'] ?? $prev['audience'] ?? [];
+            if (is_string($audienceRaw)) {
+                $audienceRaw = preg_split('/[\s,;]+/', $audienceRaw) ?: [];
+            }
+            $audience = [];
+            if (is_array($audienceRaw)) {
+                foreach ($audienceRaw as $aud) {
+                    if (!is_string($aud)) {
+                        continue;
+                    }
+                    $aud = trim($aud);
+                    if ($aud !== '' && strlen($aud) <= 300 && !in_array($aud, $audience, true)) {
+                        $audience[] = $aud;
+                    }
+                }
+            }
+            if ($audience === [] && $clientId !== '') {
+                $audience = [$clientId];
+            }
+            $jwksUri = trim((string) ($raw['jwksUri'] ?? $prev['jwksUri'] ?? ''));
+            if ($jwksUri !== '' && !$this->validHttpUrl($jwksUri)) {
+                $errors['identityFederation.providers.' . $index . '.jwksUri'] = 'Enter a valid JWKS URL.';
+            }
+            $secretEncrypted = (string) ($prev['clientSecretEncrypted'] ?? '');
+            if (array_key_exists('clientSecret', $raw) && is_string($raw['clientSecret']) && $raw['clientSecret'] !== '') {
+                $secretEncrypted = Crypto::encrypt($raw['clientSecret'], $this->users->appSecret());
+            }
+            if (!empty($raw['clearClientSecret'])) {
+                $secretEncrypted = '';
+            }
+            if ($providerEnabled && $secretEncrypted === '' && $jwksUri === '') {
+                $errors['identityFederation.providers.' . $index . '.clientSecret'] = 'Enter a client secret (HS256) or a JWKS URL (RS256) for an enabled identity provider.';
+            }
+            $domainsRaw = $raw['allowedDomains'] ?? $prev['allowedDomains'] ?? [];
+            if (is_string($domainsRaw)) {
+                $domainsRaw = preg_split('/[\s,;]+/', $domainsRaw) ?: [];
+            }
+            $domains = [];
+            if (is_array($domainsRaw)) {
+                foreach ($domainsRaw as $domain) {
+                    if (!is_string($domain)) {
+                        continue;
+                    }
+                    $domain = strtolower(trim($domain, " \t\n\r\0\x0B@."));
+                    if ($domain === '') {
+                        continue;
+                    }
+                    if (preg_match('/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/', $domain) !== 1 || !str_contains($domain, '.')) {
+                        $errors['identityFederation.providers.' . $index . '.allowedDomains'] = 'Enter comma-separated email domains such as example.com.';
+                        continue;
+                    }
+                    if (!in_array($domain, $domains, true)) {
+                        $domains[] = $domain;
+                    }
+                }
+            }
+            $defaultRole = Roles::canonical(trim((string) ($raw['defaultRole'] ?? $prev['defaultRole'] ?? Roles::SERVICE_REQUESTER)));
+            if (!in_array($defaultRole, $this->assignableRoles(), true)) {
+                $errors['identityFederation.providers.' . $index . '.defaultRole'] = 'Select a valid non-administrative default role.';
+                $defaultRole = Roles::SERVICE_REQUESTER;
+            }
+            $groupClaim = trim((string) ($raw['groupClaim'] ?? $prev['groupClaim'] ?? 'groups'));
+            if ($groupClaim === '' || preg_match('/^[A-Za-z0-9_.:-]{1,80}$/', $groupClaim) !== 1) {
+                $groupClaim = 'groups';
+                $errors['identityFederation.providers.' . $index . '.groupClaim'] = 'Enter a valid claim name for group membership.';
+            }
+            $mappingSource = $raw['roleMappings'] ?? $prev['roleMappings'] ?? [];
+            $mappings = [];
+            if (is_array($mappingSource)) {
+                foreach ($mappingSource as $group => $role) {
+                    if ((!is_string($group) && !is_int($group)) || !is_string($role)) {
+                        continue;
+                    }
+                    $group = trim((string) $group);
+                    $role = Roles::canonical(trim($role));
+                    if ($group === '' || $role === '') {
+                        continue;
+                    }
+                    if (!in_array($role, $this->assignableRoles(), true)) {
+                        $errors['identityFederation.providers.' . $index . '.roleMappings'] = 'Role mappings may only grant non-administrative roles.';
+                        continue;
+                    }
+                    $mappings[$group] = $role;
+                }
+            }
+            $claimSource = $raw['claimMapping'] ?? $prev['claimMapping'] ?? [];
+            $claimMapping = [];
+            foreach (['subject' => 'sub', 'email' => 'email', 'name' => 'name', 'groups' => $groupClaim] as $key => $default) {
+                $value = is_array($claimSource) ? trim((string) ($claimSource[$key] ?? $default)) : $default;
+                if ($value === '' || preg_match('/^[A-Za-z0-9_.:-]{1,80}$/', $value) !== 1) {
+                    $errors['identityFederation.providers.' . $index . '.claimMapping.' . $key] = 'Enter a valid claim name.';
+                    $value = $default;
+                }
+                $claimMapping[$key] = $value;
+            }
+            $peerInstallId = trim((string) ($raw['peerInstallId'] ?? $prev['peerInstallId'] ?? ''));
+            if ($peerInstallId !== '' && preg_match('/^[A-Za-z0-9_.:-]{1,120}$/', $peerInstallId) !== 1) {
+                $errors['identityFederation.providers.' . $index . '.peerInstallId'] = 'Enter a valid installation id or leave blank.';
+                $peerInstallId = '';
+            }
+            $allowedScopesSource = $raw['allowedScopes'] ?? $prev['allowedScopes'] ?? [];
+            if (is_string($allowedScopesSource)) {
+                $allowedScopesSource = array_values(array_filter(array_map('trim', explode(',', $allowedScopesSource)), static fn (string $s): bool => $s !== ''));
+            }
+            $allowedScopes = [];
+            if (is_array($allowedScopesSource)) {
+                foreach ($allowedScopesSource as $scope) {
+                    if (!is_string($scope) || trim($scope) === '' || strlen(trim($scope)) > 120) {
+                        continue;
+                    }
+                    $scope = trim($scope);
+                    if (!in_array($scope, $allowedScopes, true)) {
+                        $allowedScopes[] = $scope;
+                    }
+                }
+            }
+            $maxAge = array_key_exists('maxAssertionAgeSeconds', $raw) ? (int) $raw['maxAssertionAgeSeconds'] : (int) ($prev['maxAssertionAgeSeconds'] ?? 300);
+            if ($maxAge < 30 || $maxAge > 3600) {
+                $errors['identityFederation.providers.' . $index . '.maxAssertionAgeSeconds'] = 'Assertion max age must be between 30 and 3600 seconds.';
+                $maxAge = 300;
+            }
+            if ($providerEnabled && ($issuer === '' || $clientId === '')) {
+                $errors['identityFederation.providers.' . $index . '.issuer'] = 'Enter both issuer and client ID for an enabled identity provider.';
+            }
+            $providers[] = [
+                'id' => $id,
+                'label' => $label !== '' ? $label : $id,
+                'enabled' => $providerEnabled,
+                'issuer' => $issuer,
+                'clientId' => $clientId,
+                'audience' => $audience,
+                'clientSecretEncrypted' => $secretEncrypted,
+                'jwksUri' => $jwksUri,
+                'allowedDomains' => $domains,
+                'autoProvision' => array_key_exists('autoProvision', $raw) ? Input::bool($raw['autoProvision'], true) : (bool) ($prev['autoProvision'] ?? true),
+                'defaultRole' => $defaultRole,
+                'groupClaim' => $groupClaim,
+                'roleMappings' => $mappings,
+                'claimMapping' => $claimMapping,
+                'peerInstallId' => $peerInstallId,
+                'allowedScopes' => $allowedScopes,
+                'maxAssertionAgeSeconds' => $maxAge,
+            ];
+        }
+        return ['enabled' => $enabled, 'providers' => $providers];
     }
 
     /** @return string[] */

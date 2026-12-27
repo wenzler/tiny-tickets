@@ -74,6 +74,10 @@ return [
     // Short-lived delegated app token lifetime (seconds, 1-3600) used when a
     // standalone app consumes another app's granted HTTP API on behalf of a user.
     'app_token_ttl' => (int) $str('TINY_TICKETS_APP_TOKEN_TTL', '300'),
+    // Standalone app OIDC/PKCE flow: one-time app authorization-code TTL and
+    // rotating refresh-token lifetime (seconds). Access tokens keep app_token_ttl.
+    'standalone_code_ttl' => max(30, min(600, (int) $str('TINY_TICKETS_STANDALONE_CODE_TTL', '120'))),
+    'standalone_refresh_ttl' => max(60, min(2592000, (int) $str('TINY_TICKETS_STANDALONE_REFRESH_TTL', '28800'))),
     // SSRF guard override for outbound webhook URLs. Keep false in production;
     // set true only for trusted internal test receivers on an isolated network.
     'webhook_allow_private_hosts' => $bool('TINY_TICKETS_WEBHOOK_ALLOW_PRIVATE_HOSTS', false),
@@ -88,6 +92,42 @@ return [
         // Enable HSTS only after HTTPS termination is verified for every route.
         'hsts' => $bool('TINY_TICKETS_HSTS', $bool('TINY_TICKETS_SECURITY_HSTS', false)),
         'hsts_max_age' => max(0, (int) $str('TINY_TICKETS_HSTS_MAX_AGE', '31536000')),
+    ],
+    // Active-active multi-node HA mode (#90). Disabled by default for the
+    // dependency-free single-node JSON/SQLite deployment. When enabled,
+    // readiness requires a shared PostgreSQL control plane, shared PostgreSQL
+    // tenant volumes, shared session state, a shared blob root/object-gateway
+    // mount and the same application secret across every node.
+    'ha' => [
+        'enabled' => $bool('TINY_TICKETS_HA_ENABLED', false),
+        'node_id' => $str('TINY_TICKETS_NODE_ID', ''),
+        'role' => $str('TINY_TICKETS_NODE_ROLE', 'web'),
+        'draining' => $bool('TINY_TICKETS_NODE_DRAINING', false),
+        'control_plane' => $str('TINY_TICKETS_CONTROL_PLANE', 'local'),
+        'session_store' => $str('TINY_TICKETS_SESSION_STORE', 'native'),
+        'blob_store' => $str('TINY_TICKETS_BLOB_STORE', 'local'),
+        'shared_blob_root' => $str('TINY_TICKETS_SHARED_BLOB_ROOT', ''),
+        // Run bin/postgres-migrate once per database before starting nodes and
+        // keep auto_migrate disabled in production HA deployments.
+        'auto_migrate' => $bool('TINY_TICKETS_HA_AUTO_MIGRATE', false),
+        'read_replica_dsn' => $str('TINY_TICKETS_READ_REPLICA_DSN', ''),
+        'postgres' => [
+            'dsn' => $str('TINY_TICKETS_CONTROL_POSTGRES_DSN', ''),
+            'host' => $str('TINY_TICKETS_CONTROL_POSTGRES_HOST', '127.0.0.1'),
+            'port' => (int) $str('TINY_TICKETS_CONTROL_POSTGRES_PORT', '5432'),
+            'dbname' => $str('TINY_TICKETS_CONTROL_POSTGRES_DB', 'tiny_tickets'),
+            'user' => $str('TINY_TICKETS_CONTROL_POSTGRES_USER', ''),
+            'password' => $str('TINY_TICKETS_CONTROL_POSTGRES_PASSWORD', ''),
+            'sslmode' => $str('TINY_TICKETS_CONTROL_POSTGRES_SSLMODE', 'prefer'),
+            'isolation_level' => $str('TINY_TICKETS_POSTGRES_ISOLATION', 'serializable'),
+            'retry_attempts' => (int) $str('TINY_TICKETS_POSTGRES_RETRY_ATTEMPTS', '4'),
+            'retry_backoff_ms' => (int) $str('TINY_TICKETS_POSTGRES_RETRY_BACKOFF_MS', '100'),
+            'connect_attempts' => (int) $str('TINY_TICKETS_POSTGRES_CONNECT_ATTEMPTS', '3'),
+            'connect_backoff_ms' => (int) $str('TINY_TICKETS_POSTGRES_CONNECT_BACKOFF_MS', '200'),
+            'statement_timeout_ms' => (int) $str('TINY_TICKETS_POSTGRES_STATEMENT_TIMEOUT_MS', '30000'),
+            'lock_timeout_ms' => (int) $str('TINY_TICKETS_POSTGRES_LOCK_TIMEOUT_MS', '10000'),
+            'idle_in_transaction_timeout_ms' => (int) $str('TINY_TICKETS_POSTGRES_IDLE_TX_TIMEOUT_MS', '60000'),
+        ],
     ],
     'auth' => [
         // HTTP Basic authentication verified against the user's configured

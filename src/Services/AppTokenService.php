@@ -47,7 +47,7 @@ final class AppTokenService
      * @param array<string, mixed> $input `{appId, providerApp, scopes?: string[]}`
      * @return array<string, mixed>
      */
-    public function issue(AuthContextDTO $ctx, array $input): array
+    public function issue(AuthContextDTO $ctx, array $input, array $peerBinding = []): array
     {
         if ($ctx->isActorless() || $ctx->isAppToken() || ($this->authorization !== null && !$this->authorization->can($ctx, 'core_app_token', 'exchange', ['id' => 'exchange']))) {
             throw HttpException::forbidden('App tokens cannot be exchanged for another app token.', 'app_token_exchange_forbidden');
@@ -77,6 +77,19 @@ final class AppTokenService
             throw HttpException::forbidden($label . ' is disabled for this tenant.', 'plugin_disabled');
         }
         $effective = $this->grants->effectiveScopes($ctx->tenant->id, $appId, $providerAppId);
+        $requestedGrantScopes = $this->grants->requestedScopes($appId, $providerAppId);
+        if ($effective === [] && $requestedGrantScopes !== []) {
+            $requestedForError = $input['scopes'] ?? null;
+            $requestedForError = is_array($requestedForError) && $requestedForError !== []
+                ? array_values(array_map('strval', $requestedForError))
+                : $requestedGrantScopes;
+            $label = (string) ($this->catalog->find($appId)['brand'] ?? $appId);
+            throw new HttpException(403, 'app_grant_missing', sprintf(
+                '%s is not granted any %s scopes for this tenant.',
+                $label,
+                $this->grants->providerLabel($providerAppId)
+            ), ['app' => $appId, 'provider' => $providerAppId, 'missingScopes' => $requestedForError]);
+        }
         $requestedScopes = $input['scopes'] ?? null;
         if ($requestedScopes !== null) {
             if (!is_array($requestedScopes)) {
@@ -131,9 +144,18 @@ final class AppTokenService
                 $claims['userTokenId'] = $ctx->tokenId;
             }
         }
+        $peerId = trim((string) ($peerBinding['peerId'] ?? ''));
+        $peerInstallId = trim((string) ($peerBinding['peerInstallId'] ?? ''));
+        if ($peerId !== '' || $peerInstallId !== '') {
+            if ($peerId === '' || $peerInstallId === '') {
+                throw new HttpException(500, 'server_error', 'A peer binding requires both peer id and installation id.');
+            }
+            $claims['peerId'] = $peerId;
+            $claims['peerInstallId'] = $peerInstallId;
+        }
         $payloadB64 = self::base64UrlEncode(json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         $signature = self::base64UrlEncode(hash_hmac('sha256', $payloadB64, $this->signingKey(), true));
-        return [
+        $response = [
             'token' => self::PREFIX . $payloadB64 . '.' . $signature,
             'tokenType' => 'Bearer',
             'appId' => $appId,
@@ -146,6 +168,11 @@ final class AppTokenService
             'expiresIn' => $this->ttlSeconds,
             'jti' => $jti,
         ];
+        if ($peerId !== '' && $peerInstallId !== '') {
+            $response['peerId'] = $peerId;
+            $response['peerInstallId'] = $peerInstallId;
+        }
+        return $response;
     }
 
     /**

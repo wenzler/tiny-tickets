@@ -84,6 +84,8 @@ Serve Tiny Tickets only over HTTPS at the web server/reverse proxy. API response
 - **HSTS:** `Strict-Transport-Security` is off by default. After HTTPS termination is verified for every tenant path and subdomain, set `TINY_TICKETS_HSTS=1` (alias `TINY_TICKETS_SECURITY_HSTS=1`); optionally tune `TINY_TICKETS_HSTS_MAX_AGE` (seconds, default 31536000).
 - **Session cookie flags:** Secure is detected from HTTPS/`X-Forwarded-Proto`; if the proxy does not forward the original scheme, set `TINY_TICKETS_SESSION_SECURE=1`. `TINY_TICKETS_SESSION_SAMESITE` accepts `Lax` (default), `Strict` or `None` (`None` forces Secure); `TINY_TICKETS_SESSION_NAME` overrides the cookie name.
 - **Reverse proxy hygiene:** forward only trusted scheme/host information, terminate TLS with modern protocols, and restrict direct access to the PHP/data directories. See [`authorization-hardening.md`](authorization-hardening.md).
+- **HA / multi-node operations:** HA deployment uses one shared PostgreSQL primary/standby, shared control plane/session/rate-limit/job state, shared blob root and the same app secret across nodes; run `php bin/postgres-migrate` once per database and see [`ha-operations.md`](ha-operations.md) for env variables, readiness checks, failover/fencing, drain, rotation and backup runbooks.
+- **Standalone/remote apps:** serve a standalone app on the same origin reverse-proxy path first (route `/apps/<app>/` to its own static/backend server), or configure exact `frontend.standalone.allowedOrigins`/`redirectUris` in `config/plugins.json` for cross-origin deployments. Cross-origin access is exact-allowlist CORS without credentials and limited to standalone/provider API routes; provide an app CSP with explicit `connect-src`. See [`standalone-apps.md`](standalone-apps.md).
 
 ## Runtime configuration overrides
 
@@ -141,7 +143,9 @@ Runtime settings live in `config/config.php` and can be overridden with environm
 | --- | --- | --- |
 | `TINY_TICKETS_DATA_DIR` | `<project>/data` | Directory for all JSON data, locks and logs. Relative paths resolve against the installation root so CLI and web share the same tree. |
 | `TINY_TICKETS_URL` | auto-detected | Public base URL used to build links in emails, including any subdirectory prefix (for example `https://tickets.example.org/tickets`). |
-| `TINY_TICKETS_APP_TOKEN_TTL` | `300` | Lifetime in seconds (1-3600) of short-lived delegated cross-app tokens issued by `POST /api/platform/app-tokens/exchange`. |
+| `TINY_TICKETS_APP_TOKEN_TTL` | `300` | Lifetime in seconds (1-3600) of short-lived delegated cross-app tokens issued by `POST /api/platform/app-tokens/exchange` and standalone token exchange/refresh. |
+| `TINY_TICKETS_STANDALONE_CODE_TTL` | `120` | Lifetime in seconds (30-600) of one-time standalone app OIDC authorization codes. |
+| `TINY_TICKETS_STANDALONE_REFRESH_TTL` | `28800` | Lifetime in seconds (60-2592000) of rotating standalone refresh tokens. |
 | `TINY_TICKETS_BASE_PATH` | auto-detected | URL path prefix when installed in a subdirectory (for example `/tickets`). Detected from `SCRIPT_NAME`; set explicitly if routing is rewritten unusually. |
 | `TINY_TICKETS_DEBUG` | `false` | When true, HTTP 500 responses include exception class, message, file and line in `error.details`. |
 | `TINY_TICKETS_AUTH_BASIC` | `true` | Enable HTTP Basic / Apache Basic authentication verified against the user's configured backend (local password hash or LDAP bind). Set to `0` to disable it. |
@@ -152,6 +156,7 @@ Runtime settings live in `config/config.php` and can be overridden with environm
 | `TINY_TICKETS_SESSION_NAME` | `tiny_tickets_sid` | Session cookie name. |
 | `TINY_TICKETS_SESSION_SAMESITE` | `Lax` | `Lax`, `Strict` or `None`; `None` forces `Secure`; invalid values fall back to `Lax`. |
 | `TINY_TICKETS_SESSION_SECURE` | auto | Empty uses detected HTTPS (`X-Forwarded-Proto` aware); `1`/`0` force Secure for explicit proxy setups. HttpOnly is always on. |
+| `TINY_TICKETS_HA_ENABLED` and HA variables | `false` | Opt-in stateless multi-node HA mode: `CONTROL_PLANE=postgres`, `SESSION_STORE=shared`, `BLOB_STORE=shared`, `SHARED_BLOB_ROOT`, node id/role/draining, control PostgreSQL DSN/retry/timeouts and `HA_AUTO_MIGRATE=0` (see [`ha-operations.md`](ha-operations.md) for the full table and runbooks). |
 
 
 SMTP/IMAP credentials, SASL/TLS settings, retries and filter plugins live in the separate mail agent configuration ([`docs/mail-agent.md`](mail-agent.md)); core only stores tenant mail queues and the outbox.
