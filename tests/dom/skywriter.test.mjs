@@ -2465,3 +2465,140 @@ test('Skywriter alerts page hides mutation controls for read-only viewers', asyn
   assert.equal(page.querySelector('[data-skywriter-suppress-alert]'), null);
   assert.equal(page.querySelector('[data-skywriter-resolve-alert]'), null);
 });
+
+test('Skywriter alerts page shows capacity health, rules and alert lifecycle, and overview projects health summary', async () => {
+  const ruleForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_alert_rule.json', import.meta.url), 'utf8'));
+  const calls = { create: [], update: [], remove: [], ack: [], resolve: [], suppress: [], evaluate: [], scan: [] };
+  let rule = {
+    id: 'swar_1', name: 'Host not ready', description: 'Critical host health', scope: 'platform', scopeLabel: 'Platform', scopeId: '', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    metric: 'host_not_ready', metricLabel: 'Host not ready', comparator: 'gte', comparatorLabel: 'Greater than or equal', threshold: 1, durationSeconds: 0,
+    severity: 'critical', severityLabel: 'Critical', enabled: true, suppressDuringMaintenance: true, createIncident: true, createTask: true,
+    notificationRoles: ['app:skywriter:tenant_operator'],
+    access: { read: true, create: true, update: true, delete: true, manage: true },
+  };
+  let alert = {
+    id: 'swal_1', ruleId: 'swar_1', ruleName: 'Host not ready', scope: 'platform', scopeLabel: 'Platform', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    resourceType: 'host', resourceId: 'swh_1', resourceName: 'KVM host 1', metric: 'host_not_ready', metricLabel: 'Host not ready',
+    value: 1, threshold: 1, comparator: 'gte', comparatorLabel: 'Greater than or equal', severity: 'critical', severityLabel: 'Critical',
+    status: 'open', statusLabel: 'Open', summary: 'KVM host 1: Host not ready 1 >= 1', details: {}, firstSeen: '2026-12-27T10:00:00Z', lastSeen: '2026-12-27T10:05:00Z',
+    openedAt: '2026-12-27T10:00:00Z', acknowledgedAt: '', acknowledgedBy: '', resolvedAt: '', resolutionReason: '', suppressedUntil: '', suppressionReason: '',
+    incidentId: 'tkt_inc_1', taskId: 'tsk_1', planId: 'swplan_1', ciId: 'ast_ci_1', serviceId: 'svc_demo', access: { read: true, acknowledge: true, resolve: true, suppress: true },
+  };
+  let secondAlert = {
+    ...alert, id: 'swal_2', ruleId: 'swar_2', ruleName: 'VM failed', resourceType: 'virtual_machine', resourceId: 'swvm_1', resourceName: 'Web 01',
+    severity: 'warning', severityLabel: 'Warning', status: 'acknowledged', statusLabel: 'Acknowledged', summary: 'Web 01: VM failed 1 >= 1', incidentId: '', taskId: '', planId: '',
+    access: { read: true, acknowledge: false, resolve: true, suppress: true },
+  };
+  const health = {
+    status: 'critical',
+    summary: { alerts: { open: 1, acknowledged: 1, suppressed: 0, pending: 0, resolved: 0, criticalOpen: 1, total: 2 }, warningsCount: 2, openCriticalAlerts: 1, failedBackups: 0, replicationBreaches: 1, expiringRestorePoints: 1, expiredRestorePoints: 0 },
+    alerts: { open: 1, acknowledged: 1, suppressed: 0, pending: 0, resolved: 0, criticalOpen: 1, total: 2 },
+    warnings: ['Quota Obs vCPU Quota is exceeded.', 'Replication policy Obs replication exceeds its RPO.'],
+    quotas: [{ id: 'swquo_1', name: 'Obs vCPU Quota', resourceType: 'vcpu', limitValue: 1, currentUsage: 2, remaining: 0, usagePercent: 200, nearLimit: false, exceeded: true, siteId: 'sws_1' }],
+    storagePools: [{ id: 'swsp_1', name: 'Obs Pool', capacityGiB: 10, allocatedGiB: 9, usagePercent: 90, nearLimit: true, exceeded: false, status: 'active' }],
+    hosts: [{ id: 'swh_1', name: 'KVM host 1', siteId: 'sws_1', state: 'available', cpuCores: 4, memoryGiB: 16, allocatedVcpus: 4, allocatedMemoryGiB: 12, cpuPercent: 100, memoryPercent: 75, nearLimit: true }],
+    replication: [{ id: 'swrpl_1', name: 'Obs replication', status: 'lagging', rpoSeconds: 600, lastLagSeconds: 1200, rpoBreached: true, lastSyncAt: '' }],
+    permissions: { canEvaluate: true, canScan: true, canCreate: true, canManage: true, canAcknowledge: true, canResolve: true, canSuppress: true },
+  };
+  store.state.meta.skywriterAlertScopes = [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'tenant', label: 'Tenant' }, { id: 'project', label: 'Project' }];
+  store.state.meta.skywriterAlertComparators = [{ id: 'gt', label: 'Greater than' }, { id: 'gte', label: 'Greater than or equal' }, { id: 'lt', label: 'Less than' }];
+  store.state.meta.skywriterAlertMetrics = [{ id: 'host_not_ready', label: 'Host not ready' }, { id: 'vm_failed', label: 'Virtual machine failed' }];
+  store.state.meta.skywriterAlertStatuses = [{ id: 'open', label: 'Open' }, { id: 'acknowledged', label: 'Acknowledged' }, { id: 'resolved', label: 'Resolved' }, { id: 'suppressed', label: 'Suppressed' }];
+  store.state.meta.skywriterAlertSeverities = [{ id: 'info', label: 'Info' }, { id: 'warning', label: 'Warning' }, { id: 'critical', label: 'Critical' }];
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }];
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_alert_rule' ? ruleForm : siteForm),
+    listSkywriterAlertRules: async () => ({ items: [rule], total: 1, permissions: { canCreate: true, canManage: true, canEvaluate: true, canScan: true }, options: {} }),
+    listSkywriterAlerts: async (params) => {
+      calls.filter = params;
+      const items = [alert, secondAlert].map((row) => ({ ...row }));
+      const filtered = items.filter((row) => (!params?.status || row.status === params.status) && (!params?.severity || row.severity === params.severity));
+      return { items: filtered, total: filtered.length, permissions: { canAcknowledge: true, canResolve: true, canSuppress: true }, options: {} };
+    },
+    getSkywriterHealth: async () => health,
+    evaluateSkywriterHealth: async (payload) => { calls.evaluate.push(payload); return { opened: 1, updated: 2, resolved: 0, health }; },
+    scanSkywriterHealth: async (payload) => { calls.scan.push(payload); return { queued: true, job: { id: 'job_1', type: 'skywriter_health_scan', status: 'queued' } }; },
+    createSkywriterAlertRule: async (payload) => { calls.create.push(payload); rule = { ...rule, ...payload, id: 'swar_new' }; return rule; },
+    updateSkywriterAlertRule: async (id, payload) => { calls.update.push({ id, payload }); rule = { ...rule, ...payload }; return rule; },
+    deleteSkywriterAlertRule: async (id) => { calls.remove.push(id); return { id, deleted: true }; },
+    acknowledgeSkywriterAlert: async (id, payload) => { calls.ack.push({ id, payload }); alert = { ...alert, status: 'acknowledged', statusLabel: 'Acknowledged' }; return alert; },
+    resolveSkywriterAlert: async (id, payload) => { calls.resolve.push({ id, payload }); alert = { ...alert, status: 'resolved', statusLabel: 'Resolved', resolutionReason: payload.reason }; return alert; },
+    suppressSkywriterAlert: async (id, payload) => { calls.suppress.push({ id, payload }); alert = { ...alert, status: 'suppressed', statusLabel: 'Suppressed', suppressedUntil: '2026-12-27T12:00:00Z' }; return alert; },
+    getSkywriterOverview: async () => baseOverview({ observability: { status: 'critical', summary: { warningsCount: 1 }, alerts: { open: 2, acknowledged: 1, suppressed: 0, criticalOpen: 1 }, warnings: ['Quota Obs vCPU Quota is exceeded.'] } }),
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/alerts', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-alerts-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="alerts"].active') !== null, true);
+  assert.ok(page.querySelector('[data-skywriter-capacity-health]'));
+  assert.match(page.querySelector('[data-skywriter-capacity-health]').textContent, /Quota Obs vCPU Quota is exceeded/);
+  assert.ok(page.querySelector('[data-skywriter-health-quota-row="swquo_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-health-pool-row="swsp_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-health-host-row="swh_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-alert-row="swal_1"]'));
+  assert.match(page.querySelector('[data-skywriter-alert-row="swal_1"]').textContent, /Incident tkt_inc_1/);
+  assert.match(page.querySelector('[data-skywriter-alert-row="swal_1"]').textContent, /CI ast_ci_1/);
+  assert.ok(page.querySelector('[data-skywriter-alert-rule-row="swar_1"]'));
+
+  // Alert lifecycle actions.
+  document.querySelector('[data-skywriter-ack-alert="swal_1"]').click();
+  await waitFor(() => calls.ack.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-alert-row="swal_1"]').dataset.skywriterAlertStatus === 'acknowledged');
+  await waitFor(() => document.querySelector('[data-skywriter-suppress-alert="swal_1"]'));
+  document.querySelector('[data-skywriter-suppress-alert="swal_1"]').click();
+  await waitFor(() => calls.suppress.length === 1);
+  assert.equal(calls.suppress[0].payload.durationSeconds, 3600);
+  await waitFor(() => document.querySelector('[data-skywriter-alert-row="swal_1"]').dataset.skywriterAlertStatus === 'suppressed');
+  await waitFor(() => document.querySelector('[data-skywriter-resolve-alert="swal_1"]'));
+  document.querySelector('[data-skywriter-resolve-alert="swal_1"]').click();
+  await waitFor(() => calls.resolve.length === 1);
+  assert.equal(calls.resolve[0].payload.reason, 'Resolved from Alerts page');
+
+  // Evaluate, scan and filters.
+  document.querySelector('[data-skywriter-evaluate-health]').click();
+  await waitFor(() => calls.evaluate.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-scan-health]'));
+  document.querySelector('[data-skywriter-scan-health]').click();
+  await waitFor(() => calls.scan.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-alert-filter-form]'));
+  const filterForm = document.querySelector('[data-skywriter-alert-filter-form]');
+  filterForm.querySelector('select[name="status"]').value = 'acknowledged';
+  filterForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.filter?.status === 'acknowledged');
+
+  // Create alert rule modal maps payload.
+  document.querySelector('[data-skywriter-create-alert-rule]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="name"]').value = 'VM failed rule';
+  modal.querySelector('select[name="scope"]').value = 'tenant';
+  modal.querySelector('select[name="metric"]').value = 'vm_failed';
+  modal.querySelector('select[name="severity"]').value = 'warning';
+  modal.querySelector('select[name="comparator"]').value = 'gte';
+  modal.querySelector('input[name="threshold"]').value = '1';
+  modal.querySelector('input[name="durationSeconds"]').value = '30';
+  modal.querySelector('input[name="notificationRoles"]').value = 'app:skywriter:tenant_operator, app:skywriter:viewer';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.create.length === 1);
+  assert.equal(calls.create[0].name, 'VM failed rule');
+  assert.equal(calls.create[0].metric, 'vm_failed');
+  assert.equal(calls.create[0].threshold, 1);
+  assert.equal(calls.create[0].durationSeconds, 30);
+  assert.deepEqual(calls.create[0].notificationRoles, ['app:skywriter:tenant_operator', 'app:skywriter:viewer']);
+  assert.equal(calls.create[0].suppressDuringMaintenance, true);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Delete rule with confirm.
+  await waitFor(() => document.querySelector('[data-skywriter-delete-alert-rule="swar_new"]'));
+  document.querySelector('[data-skywriter-delete-alert-rule="swar_new"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.remove.length === 1);
+  assert.equal(calls.remove[0], 'swar_new');
+
+  // Overview health/alert card uses overview observability summary.
+  await renderSkywriterPage({ path: '/skywriter', query: {}, isCurrent: () => true });
+  const overview = await waitFor(() => document.querySelector('[data-skywriter-overview]'));
+  assert.ok(overview.querySelector('[data-skywriter-overview-observability]'));
+  assert.match(overview.querySelector('[data-skywriter-overview-observability]').textContent, /Quota Obs vCPU Quota is exceeded/);
+});
