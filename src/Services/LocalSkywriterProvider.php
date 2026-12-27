@@ -61,9 +61,10 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
                 'virtual_machine.attach_volume', 'virtual_machine.detach_volume',
                 'virtual_machine.attach_network', 'virtual_machine.detach_network', 'virtual_machine.console',
                 'template.create', 'template.update', 'template.convert', 'template.delete', 'template.clone',
+                'backup.create', 'replication.sync', 'restore.verify', 'restore.drill', 'restore.apply', 'site.failover', 'site.failback',
                 'operation.sync',
             ],
-            'resourceTypes' => ['site', 'site_cell', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool', 'console_session'],
+            'resourceTypes' => ['site', 'site_cell', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool', 'console_session', 'restore_point', 'recovery_plan'],
             'supportsSecrets' => false,
             'billingEnabled' => false,
         ];
@@ -180,7 +181,6 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $desiredGeneration = max(1, (int) ($request['desiredGeneration'] ?? 1));
         $input = is_array($request['input'] ?? null) ? $request['input'] : [];
         $simulate = strtolower(trim((string) ($input['simulate'] ?? '')));
-        $simulateFailure = in_array($simulate, ['fail', 'failure', 'offline', 'stale_epoch', 'stale_generation', 'precheck_fail', 'capacity_shortage', 'rollback_fail'], true);
         $simulateTimeout = in_array($simulate, ['timeout', 'running'], true);
         $simulateHealthFail = $simulate === 'health_fail';
         $simulationError = match ($simulate) {
@@ -189,9 +189,22 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'stale_generation' => ['code' => 'stale_generation', 'message' => 'Simulated stale desired generation rejection.'],
             'precheck_fail' => ['code' => 'migration_precheck_failed', 'message' => 'Simulated migration precheck failure.'],
             'capacity_shortage' => ['code' => 'host_capacity_exceeded', 'message' => 'Simulated target host capacity shortage.'],
+            'rollback_fail' => ['code' => 'upgrade_rollback_failed', 'message' => 'Simulated host upgrade rollback failure.'],
+            'restore_corrupt' => ['code' => 'restore_point_corrupt', 'message' => 'Simulated corrupt restore-point checksum.'],
+            'restore_missing' => ['code' => 'restore_point_missing', 'message' => 'Simulated missing restore point.'],
+            'drill_fail' => ['code' => 'restore_drill_failed', 'message' => 'Simulated recovery drill failure.'],
+            'failover_fencing_reject' => ['code' => 'fencing_rejected', 'message' => 'Simulated failover fencing rejection.'],
+            'replica_lag' => ['code' => 'replication_lag_exceeded', 'message' => 'Simulated replication lag.'],
             'fail', 'failure' => ['code' => 'provider_operation_failed', 'message' => 'Simulated provider failure.'],
             default => null,
         };
+        if (in_array($simulate, ['restore_corrupt', 'restore_missing'], true) && $type === 'backup.create') {
+            $simulationError = null;
+        }
+        if ($simulate === 'replica_lag' && $type === 'replication.sync') {
+            $simulationError = null;
+        }
+        $simulateFailure = $simulationError !== null;
         $hostStates = ['discovered', 'quarantined', 'enrolled', 'available', 'assigned', 'ready', 'maintenance', 'retired'];
         $requestedHostState = strtolower(trim((string) ($input['desiredState'] ?? '')));
         $deleteTypes = ['storage.cluster.delete', 'storage.pool.delete', 'storage.volume.delete', 'storage.snapshot.delete', 'network.delete', 'network.subnet.delete', 'network.acl.delete', 'virtual_machine.delete', 'template.delete'];
@@ -219,6 +232,11 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             $type === 'host.provision', $type === 'host.reimage', $type === 'host.upgrade' => $simulateHealthFail ? 'maintenance' : 'ready',
             $type === 'host.rollback' => 'ready',
             $type === 'cluster.rebalance' => 'ready',
+            $type === 'backup.create' => $simulate === 'restore_missing' ? 'failed' : 'succeeded',
+            $type === 'replication.sync' => $simulate === 'replica_lag' ? 'lagging' : 'in_sync',
+            in_array($type, ['restore.verify', 'restore.drill', 'restore.apply'], true) => 'succeeded',
+            $type === 'site.failover' => 'failed_over',
+            $type === 'site.failback' => 'ready',
             default => 'ready',
         };
         $status = $simulateTimeout ? 'running' : ($simulateFailure ? 'failed' : 'succeeded');
@@ -284,6 +302,71 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             $observedFacts['health'] = $simulateHealthFail ? 'degraded' : ($simulateFailure ? 'failed' : 'healthy');
             $observedFacts['version'] = $simulateHealthFail ? 'degraded' : 'upgraded';
         }
+        $restorePointResult = null;
+        $replicationResult = null;
+        $recoveryResult = null;
+        if ($type === 'backup.create') {
+            $retentionDays = max(1, min(3650, (int) ($input['retentionDays'] ?? 14)));
+            $baseChecksum = hash('sha256', SkywriterProviderContract::canonicalJson([
+                'siteId' => $siteId, 'policyId' => trim((string) ($input['backupPolicyId'] ?? '')),
+                'resourceTypes' => is_array($input['resourceTypes'] ?? null) ? $input['resourceTypes'] : [],
+                'desiredGeneration' => $desiredGeneration,
+            ]));
+            $missing = $simulate === 'restore_missing';
+            $corrupt = $simulate === 'restore_corrupt';
+            $checksum = $missing ? '' : ($corrupt ? hash('sha256', 'corrupt:' . $baseChecksum) : $baseChecksum);
+            $externalId = $missing ? '' : 'swrp_provider_' . substr(hash('sha256', $siteId . '|' . (string) ($input['backupPolicyId'] ?? '') . '|' . $desiredGeneration), 0, 16);
+            $verificationStatus = $missing ? 'missing' : ($corrupt ? 'corrupt' : 'unverified');
+            $pointStatus = $missing ? 'failed' : ($corrupt ? 'failed' : 'succeeded');
+            $restorePointResult = [
+                'externalId' => $externalId, 'manifestChecksum' => $checksum,
+                'sizeBytes' => $missing ? 0 : 1048576 + (int) (hexdec(substr($baseChecksum, 0, 6)) % 8388608),
+                'manifest' => ['resourceTypes' => is_array($input['resourceTypes'] ?? null) ? $input['resourceTypes'] : [], 'siteId' => $siteId, 'policyId' => trim((string) ($input['backupPolicyId'] ?? ''))],
+                'status' => $pointStatus, 'verificationStatus' => $verificationStatus,
+                'generatedAt' => $now, 'expiresAt' => Dates::addSeconds($now, $retentionDays * 86400),
+                'immutable' => (bool) ($input['immutable'] ?? true), 'offsite' => (bool) ($input['offsite'] ?? false),
+                'missing' => $missing, 'corrupt' => $corrupt,
+                'error' => $missing ? 'Provider reported the restore point metadata as missing.' : ($corrupt ? 'Restore point checksum verification failed.' : ''),
+            ];
+            $observedFacts['restorePoint'] = $restorePointResult;
+        }
+        if ($type === 'replication.sync') {
+            $rpo = max(1, (int) ($input['rpoSeconds'] ?? 900));
+            $lagging = $simulate === 'replica_lag';
+            $lagSeconds = $lagging ? max(60, $rpo * 2) : max(0, (int) ($input['lastLagSeconds'] ?? 0));
+            $replicationResult = [
+                'sourceSiteId' => trim((string) ($input['sourceSiteId'] ?? $siteId)),
+                'targetSiteIds' => is_array($input['targetSiteIds'] ?? null) ? array_values($input['targetSiteIds']) : [],
+                'mode' => trim((string) ($input['mode'] ?? 'async')),
+                'rpoSeconds' => $rpo, 'lagSeconds' => $lagSeconds,
+                'status' => $lagging ? 'lagging' : 'in_sync',
+                'resourceTypes' => is_array($input['resourceTypes'] ?? null) ? $input['resourceTypes'] : [],
+                'syncedAt' => $now,
+            ];
+            $observedFacts['replication'] = $replicationResult;
+        }
+        if (in_array($type, ['restore.verify', 'restore.drill', 'restore.apply', 'site.failover', 'site.failback'], true)) {
+            $checks = in_array($type, ['restore.drill', 'restore.apply', 'site.failover', 'site.failback'], true)
+                ? ['checksum', 'manifest', 'boot', 'network', 'dependencies']
+                : ['checksum', 'manifest'];
+            $recoveryResult = [
+                'kind' => match ($type) {
+                    'restore.verify' => 'verify', 'restore.drill' => 'drill', 'restore.apply' => 'restore',
+                    'site.failover' => 'failover', 'site.failback' => 'failback', default => 'drill',
+                },
+                'restorePointId' => trim((string) ($input['restorePointId'] ?? '')),
+                'sourceSiteId' => trim((string) ($input['sourceSiteId'] ?? $siteId)),
+                'targetSiteId' => trim((string) ($input['targetSiteId'] ?? '')),
+                'checks' => $simulateFailure ? ['checksum'] : $checks,
+                'checksPassed' => !$simulateFailure,
+                'observedRpoSeconds' => max(0, (int) ($input['observedRpoSeconds'] ?? 0)),
+                'observedRtoSeconds' => max(0, (int) ($input['observedRtoSeconds'] ?? 0)),
+                'verifiedAt' => $simulateFailure ? '' : $now,
+                'fencedSiteId' => $type === 'site.failover' ? trim((string) ($input['sourceSiteId'] ?? $siteId)) : ($type === 'site.failback' ? trim((string) ($input['sourceSiteId'] ?? $siteId)) : ''),
+                'status' => $simulateFailure ? 'failed' : 'succeeded',
+            ];
+            $observedFacts['recovery'] = $recoveryResult;
+        }
         $observedGeneration = ($simulateFailure || $simulateTimeout) ? max(0, $desiredGeneration - 1) : $desiredGeneration;
         $observed = [
             'resourceType' => $resourceType,
@@ -333,6 +416,9 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             $result['gatewayUrl'] = trim((string) ($input['gatewayUrl'] ?? ''));
             $result['protocol'] = trim((string) ($input['protocol'] ?? 'vnc'));
         }
+        if ($restorePointResult !== null) $result['restorePoint'] = $restorePointResult;
+        if ($replicationResult !== null) $result['replication'] = $replicationResult;
+        if ($recoveryResult !== null) $result['recovery'] = $recoveryResult;
         if (in_array($type, ['storage.volume.create', 'storage.volume.clone', 'storage.volume.update', 'storage.snapshot.create'], true)) {
             $state = 'available';
             $observed['state'] = $state;

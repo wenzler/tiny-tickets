@@ -18,6 +18,10 @@ use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterBackupPolicyDTO;
+use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
+use TinyTickets\Dto\SkywriterRestorePointDTO;
+use TinyTickets\Dto\SkywriterRecoveryPlanDTO;
 use TinyTickets\Dto\SkywriterRolloutDTO;
 use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
@@ -36,6 +40,7 @@ use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterSiteCellService;
+use TinyTickets\Services\SkywriterRecoveryService;
 use TinyTickets\Services\SkywriterUpgradeService;
 use TinyTickets\Settings\AppSettingsDefinition;
 use TinyTickets\Support\StreamHttpTransport;
@@ -79,6 +84,11 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_healing_policies.json',
             'skywriter_healing_actions.json',
             'skywriter_rollouts.json',
+            'skywriter_backup_policies.json',
+            'skywriter_replication_policies.json',
+            'skywriter_restore_points.json',
+            'skywriter_recovery_plans.json',
+            'skywriter_recovery_runs.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -155,6 +165,29 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'rollout.rolled_back' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'rolledBackCount', 'failedCount']],
             'rollout.rollback_failed' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'rolledBackCount', 'error', 'failureReason']],
             'rollout.deleted' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId']],
+            'backup_policy.created' => ['skywriter_backup_policy', 'policyId', 'policyName', ['scope', 'scopeId', 'siteId', 'active', 'schedule', 'retentionDays', 'destinationProvider']],
+            'backup_policy.updated' => ['skywriter_backup_policy', 'policyId', 'policyName', ['scope', 'scopeId', 'siteId', 'active', 'schedule', 'retentionDays', 'destinationProvider']],
+            'backup_policy.deleted' => ['skywriter_backup_policy', 'policyId', 'policyName', ['scope', 'scopeId', 'siteId']],
+            'replication_policy.created' => ['skywriter_replication_policy', 'replicationPolicyId', 'policyName', ['scope', 'scopeId', 'sourceSiteId', 'targetSiteIds', 'mode', 'rpoSeconds', 'status', 'active']],
+            'replication_policy.updated' => ['skywriter_replication_policy', 'replicationPolicyId', 'policyName', ['scope', 'scopeId', 'sourceSiteId', 'targetSiteIds', 'mode', 'rpoSeconds', 'status', 'active']],
+            'replication_policy.deleted' => ['skywriter_replication_policy', 'replicationPolicyId', 'policyName', ['scope', 'scopeId', 'sourceSiteId', 'status']],
+            'replication_policy.synced' => ['skywriter_replication_policy', 'replicationPolicyId', 'policyName', ['status', 'mode', 'rpoSeconds', 'lastLagSeconds', 'active']],
+            'restore_point.created' => ['skywriter_restore_point', 'restorePointId', 'backupPolicyId', ['siteId', 'status', 'verificationStatus', 'manifestChecksum', 'scope']],
+            'restore_point.verified' => ['skywriter_restore_point', 'restorePointId', 'backupPolicyId', ['siteId', 'status', 'verificationStatus', 'manifestChecksum', 'scope']],
+            'restore_point.failed' => ['skywriter_restore_point', 'restorePointId', 'backupPolicyId', ['siteId', 'status', 'verificationStatus', 'manifestChecksum', 'scope', 'error']],
+            'recovery_plan.created' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['scope', 'scopeId', 'planType', 'sourceSiteId', 'targetSiteId', 'status', 'restorePointId']],
+            'recovery_plan.updated' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['scope', 'scopeId', 'planType', 'sourceSiteId', 'targetSiteId', 'status', 'restorePointId']],
+            'recovery_plan.deleted' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['scope', 'planType', 'sourceSiteId', 'targetSiteId']],
+            'recovery.run_requested' => ['skywriter_recovery_run', 'runId', 'recoveryPlanId', ['kind', 'status', 'planId', 'approvalId', 'operationId', 'restorePointId']],
+            'recovery.run_approved' => ['skywriter_recovery_run', 'runId', 'recoveryPlanId', ['kind', 'status', 'planId', 'approvalId', 'operationId', 'restorePointId']],
+            'recovery.run_completed' => ['skywriter_recovery_run', 'runId', 'recoveryPlanId', ['kind', 'status', 'planId', 'approvalId', 'operationId', 'restorePointId']],
+            'recovery.run_failed' => ['skywriter_recovery_run', 'runId', 'recoveryPlanId', ['kind', 'status', 'planId', 'approvalId', 'operationId', 'restorePointId', 'error']],
+            'recovery.drill_completed' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['runId', 'status', 'rpoSeconds', 'rtoSeconds', 'observedRpoSeconds', 'observedRtoSeconds', 'checks']],
+            'recovery.drill_failed' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['runId', 'status', 'rpoSeconds', 'rtoSeconds', 'observedRpoSeconds', 'observedRtoSeconds', 'checks', 'error']],
+            'recovery.failover_completed' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['runId', 'kind', 'status', 'planId', 'approvalId']],
+            'recovery.failback_completed' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['runId', 'kind', 'status', 'planId', 'approvalId']],
+            'recovery.restore_completed' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['runId', 'kind', 'status', 'planId', 'approvalId']],
+            'recovery.fencing_applied' => ['skywriter_site', 'siteId', 'siteId', ['fenced', 'fencingEpoch', 'fencingReason']],
             'virtual_machine.migration_started' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState']],
             'virtual_machine.migrated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
             'virtual_machine.evacuated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
@@ -265,7 +298,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -410,6 +443,17 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->domainEvents,
             $app->readOnly,
             $app->userNotificationService ?? null
+        );
+        $app->skywriterRecoveryService = new SkywriterRecoveryService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->readOnly,
+            $app->userNotificationService ?? null,
+            static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null
         );
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
@@ -646,6 +690,61 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveHealingPolicy(SkywriterHealingPolicyDTO::fromArray($row));
                 },
+            ),
+            'skywriterBackupPolicies' => new AppTransferSection(
+                name: 'skywriterBackupPolicies', phase: 'transactions', fullOnly: true, idPrefix: 'swbp', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterBackupPolicyDTO $row): array => $row->toArray(), $app->skywriterRepo->backupPoliciesForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    if (($raw['scope'] ?? '') === 'project') $raw['scopeId'] = $raw['scopeId'] !== '' ? ($ctx->maps['project'][$raw['scopeId']] ?? '') : '';
+                    $raw['secretRefId'] = is_string($raw['secretRefId'] ?? null) && $raw['secretRefId'] !== '' ? ($ctx->plannedIds['skywriterSecretRefs'][$raw['secretRefId']] ?? '') : '';
+                    $raw['lastRestorePointId'] = ''; $raw['lastRunAt'] = ''; $raw['lastRunStatus'] = ''; $raw['nextRunAt'] = '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveBackupPolicy(SkywriterBackupPolicyDTO::fromArray($row)); },
+            ),
+            'skywriterReplicationPolicies' => new AppTransferSection(
+                name: 'skywriterReplicationPolicies', phase: 'transactions', fullOnly: true, idPrefix: 'swrpl', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterReplicationPolicyDTO $row): array => $row->toArray(), $app->skywriterRepo->replicationPoliciesForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    if (($raw['scope'] ?? '') === 'project') $raw['scopeId'] = $raw['scopeId'] !== '' ? ($ctx->maps['project'][$raw['scopeId']] ?? '') : '';
+                    $raw['status'] = 'pending'; $raw['lastSyncAt'] = ''; $raw['nextSyncAt'] = ''; $raw['lastLagSeconds'] = 0; $raw['lastRunStatus'] = '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveReplicationPolicy(SkywriterReplicationPolicyDTO::fromArray($row)); },
+            ),
+            'skywriterRestorePoints' => new AppTransferSection(
+                name: 'skywriterRestorePoints', phase: 'transactions', fullOnly: true, idPrefix: 'swrp', setTenantId: true, dependsOn: ['skywriterBackupPolicies'],
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterRestorePointDTO $row): array => $row->toArray(), $app->skywriterRepo->restorePointsForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    if (($raw['scope'] ?? '') === 'project') $raw['scopeId'] = $raw['scopeId'] !== '' ? ($ctx->maps['project'][$raw['scopeId']] ?? '') : '';
+                    $oldPolicy = is_string($raw['backupPolicyId'] ?? null) ? $raw['backupPolicyId'] : '';
+                    $raw['backupPolicyId'] = $oldPolicy !== '' ? ($ctx->plannedIds['skywriterBackupPolicies'][$oldPolicy] ?? '') : '';
+                    $raw['externalId'] = ''; $raw['operationId'] = ''; $raw['verificationStatus'] = 'unverified'; $raw['verifiedAt'] = '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveRestorePoint(SkywriterRestorePointDTO::fromArray($row)); },
+            ),
+            'skywriterRecoveryPlans' => new AppTransferSection(
+                name: 'skywriterRecoveryPlans', phase: 'transactions', fullOnly: true, idPrefix: 'swrcp', setTenantId: true, dependsOn: ['skywriterRestorePoints', 'skywriterBackupPolicies', 'skywriterReplicationPolicies'],
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterRecoveryPlanDTO $row): array => $row->toArray(), $app->skywriterRepo->recoveryPlansForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    if (($raw['scope'] ?? '') === 'project') $raw['scopeId'] = $raw['scopeId'] !== '' ? ($ctx->maps['project'][$raw['scopeId']] ?? '') : '';
+                    foreach (['backupPolicyId' => 'skywriterBackupPolicies', 'replicationPolicyId' => 'skywriterReplicationPolicies', 'restorePointId' => 'skywriterRestorePoints'] as $field => $section) {
+                        $old = is_string($raw[$field] ?? null) ? $raw[$field] : '';
+                        $raw[$field] = $old !== '' ? ($ctx->plannedIds[$section][$old] ?? '') : '';
+                    }
+                    $raw['status'] = 'planned'; $raw['lastDrillRunId'] = ''; $raw['lastDrillAt'] = ''; $raw['lastDrillStatus'] = '';
+                    $raw['lastRunId'] = ''; $raw['lastRunAt'] = ''; $raw['lastRunStatus'] = ''; $raw['currentRunId'] = ''; $raw['planId'] = ''; $raw['approvalId'] = '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveRecoveryPlan(SkywriterRecoveryPlanDTO::fromArray($row)); },
             ),
             'skywriterOperations' => new AppTransferSection(
                 name: 'skywriterOperations',

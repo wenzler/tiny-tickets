@@ -173,7 +173,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/upgrades', '/skywriter/upgrades/:id', '/skywriter/healing', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/backups', '/skywriter/recovery', '/skywriter/upgrades', '/skywriter/upgrades/:id', '/skywriter/healing', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
     assert.ok(paths.includes(expected), `module registers route ${expected}`);
   }
   assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
@@ -188,7 +188,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   const sidebar = document.createElement('nav');
   sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
   const labels = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.textContent.trim());
-  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Upgrades', 'Healing', 'Approvals', 'Audit log']);
+  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Backups', 'Recovery', 'Upgrades', 'Healing', 'Approvals', 'Audit log']);
   assert.ok(sidebar.querySelector('[data-skywriter-nav="overview"].active'));
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="fleet"]').querySelector('.tt-tree-label').textContent.trim(), 'Fleet');
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="resources"]').querySelector('.tt-tree-label').textContent.trim(), 'Resources');
@@ -2033,4 +2033,218 @@ test('Skywriter rollout detail shows preflight, batches, hosts and binds approve
   confirm.querySelector('[data-confirm]').click();
   await waitFor(() => calls.abort.length === 1);
   assert.equal(calls.abort[0].id, 'swro_detail');
+});
+
+test('Skywriter backups page renders policies, replication, restore points and handles run/sync/verify/create/delete actions', async () => {
+  const backupForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_backup_policy.json', import.meta.url), 'utf8'));
+  const calls = { create: [], update: [], remove: [], run: [], sync: [], verify: [], deleteReplication: [], deletePoint: [] };
+  let backupPolicy = {
+    id: 'swbp_1', name: 'Daily tenant backup', scope: 'tenant', scopeLabel: 'Tenant', scopeId: '', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    resourceTypes: ['virtual_machines', 'volumes'], resourceTypeLabels: ['Virtual machines', 'Volumes'], schedule: 'daily', scheduleLabel: 'Daily', retentionDays: 14,
+    destinationProvider: 'local_mock', destinationProviderLabel: 'Local mock', destinationRef: 'bucket/demo', secretRefId: 'swsec_1', encryptionKeyRef: 'key-ref',
+    immutable: true, offsite: true, active: true, lastRunAt: '2026-12-27T09:00:00Z', lastRunStatus: 'succeeded', lastRestorePointId: 'swrp_1',
+    access: { read: true, create: true, update: true, delete: true, backup: true },
+  };
+  let replicationPolicy = {
+    id: 'swrpl_1', name: 'Primary to secondary', scope: 'tenant', scopeLabel: 'Tenant', scopeId: '', sourceSiteId: 'sws_1', sourceSiteName: 'Frankfurt DC 1',
+    targetSiteIds: ['sws_2'], targetSiteNames: ['Leeds DC 2'], resourceTypes: ['virtual_machines'], mode: 'async', modeLabel: 'Asynchronous',
+    direction: 'one_way', directionLabel: 'One way', rpoSeconds: 900, batchSize: 10, maxConcurrent: 2, active: true,
+    status: 'in_sync', statusLabel: 'In sync', lastSyncAt: '2026-12-27T09:05:00Z', lastLagSeconds: 0, lastRunStatus: 'succeeded',
+    access: { read: true, create: true, update: true, delete: true, sync: true },
+  };
+  let restorePoint = {
+    id: 'swrp_1', backupPolicyId: 'swbp_1', backupPolicyName: 'Daily tenant backup', scope: 'tenant', scopeId: '', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    provider: 'local', externalId: 'swrp_provider_1', manifestChecksum: 'a'.repeat(64), sizeBytes: 2048, manifest: { siteId: 'sws_1' },
+    status: 'succeeded', statusLabel: 'Succeeded', verificationStatus: 'unverified', verificationStatusLabel: 'Unverified', verifiedAt: '',
+    generatedAt: '2026-12-27T09:00:00Z', expiresAt: '2027-01-10T09:00:00Z', immutable: true, offsite: true, secretRefId: 'swsec_1', operationId: 'swop_1', error: '',
+    expired: false, access: { read: true, verify: true, delete: true },
+  };
+  store.state.meta.skywriterBackupPolicyScopes = [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'tenant', label: 'Tenant' }, { id: 'project', label: 'Project' }];
+  store.state.meta.skywriterBackupSchedules = [{ id: 'hourly', label: 'Hourly' }, { id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }];
+  store.state.meta.skywriterBackupDestinations = [{ id: 'local_mock', label: 'Local mock' }, { id: 'object_store', label: 'Object store' }];
+  store.state.meta.skywriterBackupResourceTypes = [{ id: 'virtual_machines', label: 'Virtual machines' }, { id: 'volumes', label: 'Volumes' }];
+  store.state.meta.skywriterReplicationModes = [{ id: 'async', label: 'Asynchronous' }, { id: 'snapshot', label: 'Snapshot replication' }];
+  store.state.meta.skywriterReplicationDirections = [{ id: 'one_way', label: 'One way' }];
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }, { id: 'sws_2', name: 'Leeds DC 2' }];
+  store.state.meta.skywriterSecretRefs = [{ id: 'swsec_1', name: 'Backup key' }];
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_backup_policy' ? backupForm : siteForm),
+    listSkywriterBackupPolicies: async () => ({ items: [backupPolicy], total: 1, permissions: { canCreate: true, canManage: true, canBackup: true }, options: {} }),
+    listSkywriterReplicationPolicies: async () => ({ items: [replicationPolicy], total: 1, permissions: { canCreate: true, canManage: true, canSync: true }, options: {} }),
+    listSkywriterRestorePoints: async () => ({ items: [restorePoint], total: 1, permissions: { canVerify: true }, options: {} }),
+    createSkywriterBackupPolicy: async (payload) => { calls.create.push(payload); backupPolicy = { ...backupPolicy, ...payload, id: 'swbp_2' }; return backupPolicy; },
+    updateSkywriterBackupPolicy: async (id, payload) => { calls.update.push({ id, payload }); backupPolicy = { ...backupPolicy, ...payload }; return backupPolicy; },
+    deleteSkywriterBackupPolicy: async (id) => { calls.remove.push(id); return { id, deleted: true }; },
+    runSkywriterBackupPolicy: async (id, payload) => {
+      calls.run.push({ id, payload });
+      restorePoint = { ...restorePoint, id: 'swrp_2', verificationStatus: 'unverified', verificationStatusLabel: 'Unverified' };
+      return { policy: { ...backupPolicy, lastRunStatus: 'succeeded', lastRestorePointId: 'swrp_2' }, run: { id: 'swrr_1', kind: 'backup', status: 'succeeded' }, restorePoint };
+    },
+    syncSkywriterReplicationPolicy: async (id, payload) => { calls.sync.push({ id, payload }); replicationPolicy = { ...replicationPolicy, status: 'in_sync', lastLagSeconds: 0 }; return { policy: replicationPolicy, run: { id: 'swrr_2', kind: 'replication', status: 'succeeded' } }; },
+    verifySkywriterRestorePoint: async (id, payload) => { calls.verify.push({ id, payload }); restorePoint = { ...restorePoint, verificationStatus: 'verified', verificationStatusLabel: 'Verified', verifiedAt: '2026-12-27T10:00:00Z' }; return { restorePoint, run: { id: 'swrr_3', kind: 'verify', status: 'succeeded' } }; },
+    deleteSkywriterReplicationPolicy: async (id) => { calls.deleteReplication.push(id); return { id, deleted: true }; },
+    deleteSkywriterRestorePoint: async (id) => { calls.deletePoint.push(id); return { id, deleted: true }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/backups', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-backups-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="backups"].active') !== null, true);
+  assert.ok(page.querySelector('[data-skywriter-backup-policy-row="swbp_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-replication-policy-row="swrpl_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-restore-point-row="swrp_1"]'));
+  assert.match(page.querySelector('[data-skywriter-backup-policy-row="swbp_1"]').textContent, /Daily tenant backup/);
+  assert.match(page.querySelector('[data-skywriter-restore-point-row="swrp_1"]').textContent, /Unverified/);
+
+  // Create backup policy modal.
+  document.querySelector('[data-skywriter-create-backup-policy]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="name"]').value = 'Weekly backup';
+  modal.querySelector('select[name="scope"]').value = 'tenant';
+  modal.querySelector('select[name="siteId"]').value = 'sws_1';
+  modal.querySelector('select[name="schedule"]').value = 'weekly';
+  modal.querySelector('input[name="retentionDays"]').value = '30';
+  modal.querySelector('select[name="destinationProvider"]').value = 'local_mock';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.create.length === 1);
+  assert.equal(calls.create[0].name, 'Weekly backup');
+  assert.equal(calls.create[0].scope, 'tenant');
+  assert.equal(calls.create[0].siteId, 'sws_1');
+  assert.equal(calls.create[0].schedule, 'weekly');
+  assert.equal(calls.create[0].retentionDays, 30);
+  assert.deepEqual(calls.create[0].resourceTypes, ['virtual_machines', 'volumes']);
+  assert.equal(calls.create[0].immutable, true);
+  assert.equal(calls.create[0].offsite, false);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Run backup, verify restore point, sync replication.
+  await waitFor(() => document.querySelector('[data-skywriter-run-backup-policy="swbp_2"]'));
+  document.querySelector('[data-skywriter-run-backup-policy="swbp_2"]').click();
+  await waitFor(() => calls.run.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-sync-replication-policy="swrpl_1"]'));
+  document.querySelector('[data-skywriter-sync-replication-policy="swrpl_1"]').click();
+  await waitFor(() => calls.sync.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-verify-restore-point="swrp_2"]'));
+  document.querySelector('[data-skywriter-verify-restore-point="swrp_2"]').click();
+  await waitFor(() => calls.verify.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-restore-point-row="swrp_2"]').textContent.includes('Verified'));
+
+  // Delete backup policy with confirm.
+  document.querySelector('[data-skywriter-delete-backup-policy="swbp_2"]').click();
+  let confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.remove.length === 1);
+  assert.equal(calls.remove[0], 'swbp_2');
+});
+
+test('Skywriter recovery page renders plans/runs, creates plans and binds drill/approve/failover/failback/execute actions', async () => {
+  const planForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_recovery_plan.json', import.meta.url), 'utf8'));
+  const calls = { create: [], update: [], remove: [], drill: [], approve: [], failover: [], failback: [], execute: [] };
+  let plan = {
+    id: 'swrcp_1', name: 'Site failover plan', scope: 'site', scopeLabel: 'Site', scopeId: 'sws_1', planType: 'site_failover', planTypeLabel: 'Site failover',
+    sourceSiteId: 'sws_1', sourceSiteName: 'Frankfurt DC 1', targetSiteId: 'sws_2', targetSiteName: 'Leeds DC 2',
+    restorePointId: 'swrp_1', backupPolicyId: 'swbp_1', backupPolicyName: 'Daily tenant backup', replicationPolicyId: '',
+    objectiveRpoSeconds: 900, objectiveRtoSeconds: 3600, preconditions: ['Verified restore point'], checks: [],
+    status: 'ready', statusLabel: 'Ready', lastDrillRunId: 'swrr_3', lastDrillAt: '2026-12-27T10:00:00Z', lastDrillStatus: 'succeeded',
+    lastRunId: '', lastRunAt: '', lastRunStatus: '', currentRunId: '', planId: '', approvalId: '',
+    restorePoint: { id: 'swrp_1', status: 'succeeded', verificationStatus: 'verified', verificationStatusLabel: 'Verified', expiresAt: '2027-01-10T09:00:00Z', manifestChecksum: 'a'.repeat(64) },
+    access: { read: true, create: true, update: true, delete: true, manage: true, drill: true, failover: true, failback: true, execute: true, approve: false },
+  };
+  let systemPlan = {
+    ...plan, id: 'swrcp_2', name: 'Tenant restore plan', scope: 'tenant', scopeLabel: 'Tenant', scopeId: '', planType: 'system_restore', planTypeLabel: 'Restore tenant resources',
+    targetSiteId: '', targetSiteName: '', status: 'planned', statusLabel: 'Planned', lastDrillStatus: '',
+  };
+  store.state.meta.skywriterBackupPolicyScopes = [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'tenant', label: 'Tenant' }, { id: 'project', label: 'Project' }];
+  store.state.meta.skywriterRecoveryPlanTypes = [{ id: 'site_failover', label: 'Site failover' }, { id: 'site_failback', label: 'Site failback' }, { id: 'system_restore', label: 'Restore tenant resources' }];
+  store.state.meta.skywriterRecoveryRunStates = [{ id: 'succeeded', label: 'Succeeded' }, { id: 'failed', label: 'Failed' }, { id: 'awaiting_approval', label: 'Awaiting approval' }];
+  store.state.meta.skywriterRecoveryRunKinds = [{ id: 'drill', label: 'Recovery drill' }, { id: 'failover', label: 'Site failover' }];
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }, { id: 'sws_2', name: 'Leeds DC 2' }];
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_recovery_plan' ? planForm : siteForm),
+    listSkywriterRecoveryPlans: async () => {
+      const items = [plan, systemPlan].map((row) => ({ ...row }));
+      if (plan.lastRunStatus === 'awaiting_approval') items[0].access = { ...items[0].access, approve: true };
+      return { items, total: items.length, permissions: { canCreate: true, canManage: true, canDrill: true, canFailover: true, canFailback: true, canExecute: true, canApprove: plan.lastRunStatus === 'awaiting_approval' }, options: {} };
+    },
+    listSkywriterRecoveryRuns: async () => ({
+      items: [{ id: 'swrr_3', recoveryPlanId: 'swrcp_1', recoveryPlanName: 'Site failover plan', restorePointId: 'swrp_1', kind: 'drill', kindLabel: 'Recovery drill', status: 'succeeded', statusLabel: 'Succeeded', objectiveRpoSeconds: 900, objectiveRtoSeconds: 3600, observedRpoSeconds: 0, observedRtoSeconds: 30, checks: ['checksum', 'manifest'], summary: 'Drill completed', planId: 'swplan_1', createdAt: '2026-12-27T10:00:00Z' }],
+      total: 1, options: {},
+    }),
+    createSkywriterRecoveryPlan: async (payload) => { calls.create.push(payload); const created = { ...systemPlan, ...payload, id: 'swrcp_new', preconditions: payload.preconditions, checks: payload.checks }; return created; },
+    deleteSkywriterRecoveryPlan: async (id) => { calls.remove.push(id); return { id, deleted: true }; },
+    drillSkywriterRecoveryPlan: async (id, payload) => { calls.drill.push({ id, payload }); return { plan, run: { id: 'swrr_4', kind: 'drill', status: 'succeeded' } }; },
+    failoverSkywriterRecoveryPlan: async (id, payload) => {
+      calls.failover.push({ id, payload });
+      plan = { ...plan, lastRunStatus: 'awaiting_approval', lastRunId: 'swrr_5', status: 'ready' };
+      return { plan, run: { id: 'swrr_5', kind: 'failover', status: 'awaiting_approval' } };
+    },
+    approveSkywriterRecoveryPlan: async (id, payload) => {
+      calls.approve.push({ id, payload });
+      plan = { ...plan, status: 'failed_over', statusLabel: 'Failed over', lastRunStatus: 'succeeded', lastRunId: 'swrr_5' };
+      return { plan, run: { id: 'swrr_5', kind: 'failover', status: 'succeeded' } };
+    },
+    failbackSkywriterRecoveryPlan: async (id, payload) => {
+      calls.failback.push({ id, payload });
+      plan = { ...plan, status: 'ready', statusLabel: 'Ready', lastRunStatus: 'succeeded', lastRunId: 'swrr_6' };
+      return { plan, run: { id: 'swrr_6', kind: 'failback', status: 'succeeded' } };
+    },
+    executeSkywriterRecoveryPlan: async (id, payload) => { calls.execute.push({ id, payload }); systemPlan = { ...systemPlan, lastRunStatus: 'awaiting_approval' }; return { plan: systemPlan, run: { id: 'swrr_7', kind: 'restore', status: 'awaiting_approval' } }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/recovery', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-recovery-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="recovery"].active') !== null, true);
+  assert.ok(page.querySelector('[data-skywriter-recovery-plan-row="swrcp_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-recovery-plan-row="swrcp_2"]'));
+  assert.ok(page.querySelector('[data-skywriter-recovery-run-row="swrr_3"]'));
+  assert.match(page.querySelector('[data-skywriter-recovery-plan-row="swrcp_1"]').textContent, /Site failover/);
+  assert.match(page.querySelector('[data-skywriter-recovery-run-row="swrr_3"]').textContent, /Drill completed/);
+
+  // Create recovery plan modal maps preconditions/checks lines.
+  document.querySelector('[data-skywriter-create-recovery-plan]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="name"]').value = 'New restore plan';
+  modal.querySelector('select[name="scope"]').value = 'tenant';
+  modal.querySelector('select[name="planType"]').value = 'system_restore';
+  modal.querySelector('input[name="restorePointId"]').value = 'swrp_1';
+  modal.querySelector('textarea[name="preconditions"]').value = 'Verified restore point\nQuiesced workload';
+  modal.querySelector('textarea[name="checks"]').value = 'Checksum\nManifest';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.create.length === 1);
+  assert.equal(calls.create[0].name, 'New restore plan');
+  assert.equal(calls.create[0].planType, 'system_restore');
+  assert.deepEqual(calls.create[0].preconditions, ['Verified restore point', 'Quiesced workload']);
+  assert.deepEqual(calls.create[0].checks, ['Checksum', 'Manifest']);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Drill, failover (awaiting approval), approve, failback, execute restore.
+  await waitFor(() => document.querySelector('[data-skywriter-drill-recovery-plan="swrcp_1"]'));
+  document.querySelector('[data-skywriter-drill-recovery-plan="swrcp_1"]').click();
+  await waitFor(() => calls.drill.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-failover-recovery-plan="swrcp_1"]'));
+  document.querySelector('[data-skywriter-failover-recovery-plan="swrcp_1"]').click();
+  let confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.failover.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-approve-recovery-plan="swrcp_1"]'));
+  document.querySelector('[data-skywriter-approve-recovery-plan="swrcp_1"]').click();
+  await waitFor(() => calls.approve.length === 1);
+  assert.equal(calls.approve[0].payload.action, 'approve');
+  await waitFor(() => document.querySelector('[data-skywriter-failback-recovery-plan="swrcp_1"]'));
+  document.querySelector('[data-skywriter-failback-recovery-plan="swrcp_1"]').click();
+  confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.failback.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-delete-recovery-plan="swrcp_2"]'));
+  document.querySelector('[data-skywriter-delete-recovery-plan="swrcp_2"]').click();
+  confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.remove.length === 1);
+  assert.equal(calls.remove[0], 'swrcp_2');
+  await waitFor(() => document.querySelector('[data-skywriter-execute-recovery-plan="swrcp_2"]'));
+  document.querySelector('[data-skywriter-execute-recovery-plan="swrcp_2"]').click();
+  confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.execute.length === 1);
 });

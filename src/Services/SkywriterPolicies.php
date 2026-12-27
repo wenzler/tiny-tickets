@@ -64,11 +64,15 @@ final class SkywriterPolicies
     public const HEALING_POLICY_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'pause', 'resume', 'evaluate', 'kill_switch'];
     public const HEALING_ACTION_OPERATIONS = ['read'];
     public const ROLLOUT_OPERATIONS = ['read', 'create', 'update', 'manage', 'pause', 'resume', 'abort', 'rollback', 'approve', 'delete'];
+    public const BACKUP_POLICY_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'backup'];
+    public const REPLICATION_POLICY_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'sync'];
+    public const RESTORE_POINT_OPERATIONS = ['read', 'verify', 'delete'];
+    public const RECOVERY_PLAN_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'drill', 'failover', 'failback', 'execute', 'approve'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
     public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'];
-    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
     {
@@ -468,6 +472,53 @@ final class SkywriterPolicies
             self::ROLE_APPROVER => ['read', 'approve'],
             self::ROLE_VIEWER => ['read'],
         ];
+        $backupPolicyGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::BACKUP_POLICY_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::BACKUP_POLICY_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'backup'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'backup'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $replicationPolicyGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::REPLICATION_POLICY_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::REPLICATION_POLICY_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'sync'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'sync'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $restorePointGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::RESTORE_POINT_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::RESTORE_POINT_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read', 'verify'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'verify'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $recoveryPlanGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::RECOVERY_PLAN_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::RECOVERY_PLAN_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'drill', 'execute'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'drill', 'failover', 'failback', 'execute'],
+            self::ROLE_APPROVER => ['read', 'approve'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $recoveryRunGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read'],
+            self::ROLE_PLATFORM_OPERATOR => ['read'],
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $recoveryScopeConstraint = static function ($ctx, $obj, $operation = null): bool {
+            if (!$ctx instanceof AuthContextDTO) return false;
+            if (!$ctx->tokenAllows('app:skywriter:recovery.manage') || !$ctx->can('app:skywriter:recovery.manage')) return false;
+            $scope = (string) ($obj['scope'] ?? 'tenant');
+            if (in_array($scope, ['platform', 'site'], true)) return self::fleetMutable($ctx);
+            return true;
+        };
         $healingScopeConstraint = static function ($ctx, $obj, $operation = null): bool {
             if (!$ctx instanceof AuthContextDTO) return false;
             if (!$ctx->tokenAllows('app:skywriter:healing.manage') || !$ctx->can('app:skywriter:healing.manage')) return false;
@@ -964,6 +1015,84 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => $rolloutGrants,
             ],
+            'skywriter_backup_policy' => [
+                'label' => 'Skywriter backup policy',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'update' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'delete' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'manage' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'backup' => ['permission' => 'app:skywriter:recovery.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['create', 'update', 'delete', 'manage', 'backup'], 'check' => $recoveryScopeConstraint],
+                ],
+                'roleGrants' => $backupPolicyGrants,
+            ],
+            'skywriter_replication_policy' => [
+                'label' => 'Skywriter replication policy',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'update' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'delete' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'manage' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'sync' => ['permission' => 'app:skywriter:recovery.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['create', 'update', 'delete', 'manage', 'sync'], 'check' => $recoveryScopeConstraint],
+                ],
+                'roleGrants' => $replicationPolicyGrants,
+            ],
+            'skywriter_restore_point' => [
+                'label' => 'Skywriter restore point',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'verify' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'delete' => ['permission' => 'app:skywriter:recovery.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['verify', 'delete'], 'check' => $recoveryScopeConstraint],
+                ],
+                'roleGrants' => $restorePointGrants,
+            ],
+            'skywriter_recovery_plan' => [
+                'label' => 'Skywriter recovery plan',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'update' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'delete' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'manage' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'drill' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'failover' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'failback' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'execute' => ['permission' => 'app:skywriter:recovery.manage'],
+                    'approve' => ['permission' => 'app:skywriter:approve'],
+                ],
+                'constraints' => [
+                    ['operations' => ['create', 'update', 'delete', 'manage', 'drill', 'failover', 'failback', 'execute'], 'check' => $recoveryScopeConstraint],
+                ],
+                'roleGrants' => $recoveryPlanGrants,
+            ],
+            'skywriter_recovery_run' => [
+                'label' => 'Skywriter recovery run',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                ],
+                'roleGrants' => $recoveryRunGrants,
+            ],
             'skywriter_healing_policy' => [
                 'label' => 'Skywriter healing policy',
                 'allowMasterOverride' => true,
@@ -1101,6 +1230,7 @@ final class SkywriterPolicies
                     'manage_control_plane' => ['permission' => 'app:skywriter:site.manage'],
                     'manage_healing' => ['permission' => 'app:skywriter:healing.manage'],
                     'manage_rollouts' => ['permission' => 'app:skywriter:host.manage'],
+                    'manage_recovery' => ['permission' => 'app:skywriter:recovery.manage'],
                     'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],
                     'approve' => ['permission' => 'app:skywriter:approve'],
                     'view_audit' => ['permission' => 'app:skywriter:view'],
@@ -1108,9 +1238,9 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => [
                     self::ROLE_PLATFORM_ADMIN => self::WORKSPACE_OPERATIONS,
-                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'provider_health'],
-                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'provider_health'],
-                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'provider_health'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'provider_health'],
+                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'provider_health'],
+                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'provider_health'],
                     self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],
                     self::ROLE_VIEWER => ['read', 'view_audit', 'provider_health'],
                 ],

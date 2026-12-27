@@ -25,7 +25,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService, $app->skywriterRecoveryService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
@@ -70,6 +70,34 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->post('/api/skywriter/hosts/{id}/fence', fn (Request $r, array $p) => $controller->fenceHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/unfence', fn (Request $r, array $p) => $controller->unfenceHost($r, $p));
         $router->post('/api/skywriter/clusters/{id}/rebalance', fn (Request $r, array $p) => $controller->rebalanceCluster($r, $p));
+        $router->get('/api/skywriter/backup-policies', fn (Request $r) => $controller->backupPolicies($r));
+        $router->post('/api/skywriter/backup-policies', fn (Request $r) => $controller->createBackupPolicy($r));
+        $router->get('/api/skywriter/backup-policies/{id}', fn (Request $r, array $p) => $controller->showBackupPolicy($r, $p));
+        $router->patch('/api/skywriter/backup-policies/{id}', fn (Request $r, array $p) => $controller->updateBackupPolicy($r, $p));
+        $router->delete('/api/skywriter/backup-policies/{id}', fn (Request $r, array $p) => $controller->deleteBackupPolicy($r, $p));
+        $router->post('/api/skywriter/backup-policies/{id}/backup', fn (Request $r, array $p) => $controller->runBackupPolicy($r, $p));
+        $router->get('/api/skywriter/replication-policies', fn (Request $r) => $controller->replicationPolicies($r));
+        $router->post('/api/skywriter/replication-policies', fn (Request $r) => $controller->createReplicationPolicy($r));
+        $router->get('/api/skywriter/replication-policies/{id}', fn (Request $r, array $p) => $controller->showReplicationPolicy($r, $p));
+        $router->patch('/api/skywriter/replication-policies/{id}', fn (Request $r, array $p) => $controller->updateReplicationPolicy($r, $p));
+        $router->delete('/api/skywriter/replication-policies/{id}', fn (Request $r, array $p) => $controller->deleteReplicationPolicy($r, $p));
+        $router->post('/api/skywriter/replication-policies/{id}/sync', fn (Request $r, array $p) => $controller->syncReplicationPolicy($r, $p));
+        $router->get('/api/skywriter/restore-points', fn (Request $r) => $controller->restorePoints($r));
+        $router->get('/api/skywriter/restore-points/{id}', fn (Request $r, array $p) => $controller->showRestorePoint($r, $p));
+        $router->delete('/api/skywriter/restore-points/{id}', fn (Request $r, array $p) => $controller->deleteRestorePoint($r, $p));
+        $router->post('/api/skywriter/restore-points/{id}/verify', fn (Request $r, array $p) => $controller->verifyRestorePoint($r, $p));
+        $router->get('/api/skywriter/recovery-plans', fn (Request $r) => $controller->recoveryPlans($r));
+        $router->post('/api/skywriter/recovery-plans', fn (Request $r) => $controller->createRecoveryPlan($r));
+        $router->get('/api/skywriter/recovery-plans/{id}', fn (Request $r, array $p) => $controller->showRecoveryPlan($r, $p));
+        $router->patch('/api/skywriter/recovery-plans/{id}', fn (Request $r, array $p) => $controller->updateRecoveryPlan($r, $p));
+        $router->delete('/api/skywriter/recovery-plans/{id}', fn (Request $r, array $p) => $controller->deleteRecoveryPlan($r, $p));
+        $router->post('/api/skywriter/recovery-plans/{id}/drill', fn (Request $r, array $p) => $controller->drillRecoveryPlan($r, $p));
+        $router->post('/api/skywriter/recovery-plans/{id}/failover', fn (Request $r, array $p) => $controller->failoverRecoveryPlan($r, $p));
+        $router->post('/api/skywriter/recovery-plans/{id}/failback', fn (Request $r, array $p) => $controller->failbackRecoveryPlan($r, $p));
+        $router->post('/api/skywriter/recovery-plans/{id}/execute', fn (Request $r, array $p) => $controller->executeRecoveryPlan($r, $p));
+        $router->post('/api/skywriter/recovery-plans/{id}/approve', fn (Request $r, array $p) => $controller->approveRecoveryPlan($r, $p));
+        $router->get('/api/skywriter/recovery-runs', fn (Request $r) => $controller->recoveryRuns($r));
+        $router->get('/api/skywriter/recovery-runs/{id}', fn (Request $r, array $p) => $controller->showRecoveryRun($r, $p));
         $router->get('/api/skywriter/rollouts', fn (Request $r) => $controller->rollouts($r));
         $router->get('/api/skywriter/rollouts/{id}', fn (Request $r, array $p) => $controller->showRollout($r, $p));
         $router->post('/api/skywriter/rollouts/{id}/pause', fn (Request $r, array $p) => $controller->pauseRollout($r, $p));
@@ -349,6 +377,17 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterRolloutOrderings'] = $meta['skywriter']['rolloutOrderings'] ?? [];
         $meta['skywriterRolloutStatuses'] = $meta['skywriter']['rolloutStatuses'] ?? [];
         $meta['skywriterRolloutLimits'] = $meta['skywriter']['rollouts'] ?? [];
+        $meta['skywriterBackupPolicyScopes'] = $meta['skywriter']['backupPolicyScopes'] ?? [];
+        $meta['skywriterBackupSchedules'] = $meta['skywriter']['backupSchedules'] ?? [];
+        $meta['skywriterBackupDestinations'] = $meta['skywriter']['backupDestinations'] ?? [];
+        $meta['skywriterBackupResourceTypes'] = $meta['skywriter']['backupResourceTypes'] ?? [];
+        $meta['skywriterReplicationModes'] = $meta['skywriter']['replicationModes'] ?? [];
+        $meta['skywriterReplicationDirections'] = $meta['skywriter']['replicationDirections'] ?? [];
+        $meta['skywriterRestorePointVerificationStates'] = $meta['skywriter']['restorePointVerificationStates'] ?? [];
+        $meta['skywriterRecoveryPlanTypes'] = $meta['skywriter']['recoveryPlanTypes'] ?? [];
+        $meta['skywriterRecoveryRunStates'] = $meta['skywriter']['recoveryRunStates'] ?? [];
+        $meta['skywriterRecoveryRunKinds'] = $meta['skywriter']['recoveryRunKinds'] ?? [];
+        $meta['skywriterRecoveryLimits'] = $meta['skywriter']['recovery'] ?? [];
         $meta['skywriterBackupStates'] = $meta['skywriter']['backupStates'] ?? [];
         $meta['skywriterReplicationStates'] = $meta['skywriter']['replicationStates'] ?? [];
         $meta['skywriterRecoveryStates'] = $meta['skywriter']['recoveryStates'] ?? [];

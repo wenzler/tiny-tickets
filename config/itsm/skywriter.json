@@ -414,6 +414,11 @@
         "id": "host.rollback",
         "label": "Roll back host upgrade",
         "resourceType": "host"
+      },
+      {
+        "id": "restore.apply",
+        "label": "Apply restore",
+        "resourceType": "site"
       }
     ],
     "operationStatuses": [
@@ -1827,6 +1832,11 @@
         "label": "Roll back host upgrade",
         "operationType": "host.rollback",
         "resourceType": "host"
+      },
+      {
+        "id": "restore_apply",
+        "label": "Apply restore",
+        "operationType": "restore.apply"
       }
     ],
     "siteCellStates": [
@@ -2076,6 +2086,14 @@
       {
         "id": "replacement",
         "label": "Host replacement"
+      },
+      {
+        "id": "dr_failover",
+        "label": "Disaster-recovery failover"
+      },
+      {
+        "id": "dr_failback",
+        "label": "Disaster-recovery failback"
       }
     ],
     "controlPlane": {
@@ -2682,6 +2700,222 @@
         "id": "hosts",
         "label": "Selected hosts"
       }
-    ]
+    ],
+    "backupPolicyScopes": [
+      {
+        "id": "platform",
+        "label": "Platform"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      },
+      {
+        "id": "project",
+        "label": "Project"
+      }
+    ],
+    "backupSchedules": [
+      {
+        "id": "hourly",
+        "label": "Hourly"
+      },
+      {
+        "id": "daily",
+        "label": "Daily"
+      },
+      {
+        "id": "weekly",
+        "label": "Weekly"
+      },
+      {
+        "id": "monthly",
+        "label": "Monthly"
+      }
+    ],
+    "backupDestinations": [
+      {
+        "id": "local_mock",
+        "label": "Local mock"
+      },
+      {
+        "id": "s3_compatible",
+        "label": "S3-compatible object store"
+      },
+      {
+        "id": "object_store",
+        "label": "Object store"
+      },
+      {
+        "id": "tape",
+        "label": "Tape archive"
+      },
+      {
+        "id": "offsite",
+        "label": "Offsite archive"
+      }
+    ],
+    "backupResourceTypes": [
+      {
+        "id": "virtual_machines",
+        "label": "Virtual machines"
+      },
+      {
+        "id": "volumes",
+        "label": "Volumes"
+      },
+      {
+        "id": "templates",
+        "label": "Templates"
+      },
+      {
+        "id": "isos",
+        "label": "ISO media"
+      },
+      {
+        "id": "storage",
+        "label": "Storage definitions"
+      },
+      {
+        "id": "networks",
+        "label": "Network definitions"
+      },
+      {
+        "id": "configurations",
+        "label": "Host configurations"
+      }
+    ],
+    "replicationModes": [
+      {
+        "id": "async",
+        "label": "Asynchronous"
+      },
+      {
+        "id": "snapshot",
+        "label": "Snapshot replication"
+      }
+    ],
+    "replicationDirections": [
+      {
+        "id": "one_way",
+        "label": "One way (source to target)"
+      }
+    ],
+    "restorePointVerificationStates": [
+      {
+        "id": "unverified",
+        "label": "Unverified"
+      },
+      {
+        "id": "verified",
+        "label": "Verified"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      },
+      {
+        "id": "corrupt",
+        "label": "Corrupt"
+      },
+      {
+        "id": "missing",
+        "label": "Missing"
+      },
+      {
+        "id": "expired",
+        "label": "Expired"
+      }
+    ],
+    "recoveryPlanTypes": [
+      {
+        "id": "site_failover",
+        "label": "Site failover"
+      },
+      {
+        "id": "site_failback",
+        "label": "Site failback"
+      },
+      {
+        "id": "system_restore",
+        "label": "Restore tenant resources"
+      }
+    ],
+    "recoveryRunStates": [
+      {
+        "id": "pending",
+        "label": "Pending"
+      },
+      {
+        "id": "awaiting_approval",
+        "label": "Awaiting approval"
+      },
+      {
+        "id": "running",
+        "label": "Running"
+      },
+      {
+        "id": "succeeded",
+        "label": "Succeeded"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      },
+      {
+        "id": "partial",
+        "label": "Partial"
+      },
+      {
+        "id": "blocked",
+        "label": "Blocked"
+      }
+    ],
+    "recoveryRunKinds": [
+      {
+        "id": "backup",
+        "label": "Backup"
+      },
+      {
+        "id": "replication",
+        "label": "Replication sync"
+      },
+      {
+        "id": "verify",
+        "label": "Verify restore point"
+      },
+      {
+        "id": "drill",
+        "label": "Recovery drill"
+      },
+      {
+        "id": "failover",
+        "label": "Site failover"
+      },
+      {
+        "id": "failback",
+        "label": "Site failback"
+      },
+      {
+        "id": "restore",
+        "label": "Restore apply"
+      }
+    ],
+    "recovery": {
+      "maxPoliciesPerTenant": 50,
+      "maxPlatformPolicies": 100,
+      "maxRestorePointsPerTenant": 200,
+      "maxPlatformRestorePoints": 500,
+      "maxRecoveryPlansPerTenant": 50,
+      "maxRunsStored": 500,
+      "maxRetentionDays": 3650,
+      "maxRpoSeconds": 604800,
+      "maxRtoSeconds": 604800,
+      "maxReplicationTargets": 8
+    }
   }
 }

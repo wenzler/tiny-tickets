@@ -358,7 +358,17 @@ final class RoutePolicyCatalog
                 $candidates = ['drawer'];
             }
         } elseif (str_starts_with($path, '/api/skywriter')) {
-            if (str_starts_with($path, '/api/skywriter/rollouts') || str_contains($path, '/rollouts')) {
+            if (str_starts_with($path, '/api/skywriter/backup-policies')) {
+                $candidates = ['skywriter_backup_policy'];
+            } elseif (str_starts_with($path, '/api/skywriter/replication-policies')) {
+                $candidates = ['skywriter_replication_policy'];
+            } elseif (str_starts_with($path, '/api/skywriter/restore-points')) {
+                $candidates = ['skywriter_restore_point'];
+            } elseif (str_starts_with($path, '/api/skywriter/recovery-plans')) {
+                $candidates = ['skywriter_recovery_plan'];
+            } elseif (str_starts_with($path, '/api/skywriter/recovery-runs')) {
+                $candidates = ['skywriter_recovery_run'];
+            } elseif (str_starts_with($path, '/api/skywriter/rollouts') || str_contains($path, '/rollouts')) {
                 $candidates = ['skywriter_rollout'];
             } elseif (str_starts_with($path, '/api/skywriter/healing-actions')) {
                 $candidates = ['skywriter_healing_action'];
@@ -871,6 +881,34 @@ final class RoutePolicyCatalog
             'DELETE /api/skywriter/secret-refs/{id}' => ['deactivate'],
             'GET /api/skywriter/usage' => ['read'],
             'GET /api/skywriter/usage/{id}' => ['read'],
+            'GET /api/skywriter/backup-policies' => ['read'],
+            'POST /api/skywriter/backup-policies' => ['create'],
+            'GET /api/skywriter/backup-policies/{id}' => ['read'],
+            'PATCH /api/skywriter/backup-policies/{id}' => ['update'],
+            'DELETE /api/skywriter/backup-policies/{id}' => ['delete'],
+            'POST /api/skywriter/backup-policies/{id}/backup' => ['backup'],
+            'GET /api/skywriter/replication-policies' => ['read'],
+            'POST /api/skywriter/replication-policies' => ['create'],
+            'GET /api/skywriter/replication-policies/{id}' => ['read'],
+            'PATCH /api/skywriter/replication-policies/{id}' => ['update'],
+            'DELETE /api/skywriter/replication-policies/{id}' => ['delete'],
+            'POST /api/skywriter/replication-policies/{id}/sync' => ['sync'],
+            'GET /api/skywriter/restore-points' => ['read'],
+            'GET /api/skywriter/restore-points/{id}' => ['read'],
+            'DELETE /api/skywriter/restore-points/{id}' => ['delete'],
+            'POST /api/skywriter/restore-points/{id}/verify' => ['verify'],
+            'GET /api/skywriter/recovery-plans' => ['read'],
+            'POST /api/skywriter/recovery-plans' => ['create'],
+            'GET /api/skywriter/recovery-plans/{id}' => ['read'],
+            'PATCH /api/skywriter/recovery-plans/{id}' => ['update'],
+            'DELETE /api/skywriter/recovery-plans/{id}' => ['delete'],
+            'POST /api/skywriter/recovery-plans/{id}/drill' => ['drill'],
+            'POST /api/skywriter/recovery-plans/{id}/failover' => ['failover'],
+            'POST /api/skywriter/recovery-plans/{id}/failback' => ['failback'],
+            'POST /api/skywriter/recovery-plans/{id}/execute' => ['execute'],
+            'POST /api/skywriter/recovery-plans/{id}/approve' => ['approve'],
+            'GET /api/skywriter/recovery-runs' => ['read'],
+            'GET /api/skywriter/recovery-runs/{id}' => ['read'],
             'GET /api/skywriter/rollouts' => ['read'],
             'GET /api/skywriter/rollouts/{id}' => ['read'],
             'POST /api/skywriter/rollouts/{id}/pause' => ['pause'],

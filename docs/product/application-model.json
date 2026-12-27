@@ -2075,7 +2075,8 @@
         "durable multi-step plans with DAG validation, side-effect-free dry-run preview, shared approval parents, plan leases/epochs, deterministic step operations/idempotency keys, durable job resume/timeouts, fenced callbacks, retries, pause/resume/cancel, compensation/rollback, typed plan events/audit/notifications and Plans UI/forms/i18n (#101)",
         "host maintenance windows/drain/evacuate/resume/replace, VM live/cold migrate/evacuate, cluster rebalance, capacity/anti-affinity/window/policy/approval/feature gates, stale hostEpoch callback rejection, CMDB CI placement/provenance sync, host maintenance/VM migration UI/forms and offline bin/migrate-skywriter-host-maintenance (#104)",
         "policy-bounded self-healing policies/actions, deterministic drift/failure reconciliation, dedupe/cooldown/window/blast-radius/maintenance/shadow/kill-switch controls, typed auto-restart/recreate/evacuate/escalation/approval paths, bounded action history, Healing UI/forms and scoped export/delete (#105)",
-        "rolling upgrades/image-config rollout plans with preflight compatibility/window/capacity validation, canary/rolling/manual-batch/concurrency-capped durable plans, drain integration, health gates/failure thresholds, approvals, pause/resume/abort/rollback and Upgrades UI/forms (#106)"
+        "rolling upgrades/image-config rollout plans with preflight compatibility/window/capacity validation, canary/rolling/manual-batch/concurrency-capped durable plans, drain integration, health gates/failure thresholds, approvals, pause/resume/abort/rollback and Upgrades UI/forms (#106)",
+        "scoped backup/one-way replication/recovery policies, restore-point verification, bounded recovery runs, non-destructive drills, shared-approval restore/failover/failback with site fencing and Backups/Recovery UI/forms (#107)"
       ],
       "doesNotOwn": [
         "external Skywriter control-plane/site-cell/host-agent/bootstrap/console implementation (#92-#99)",
@@ -2253,6 +2254,36 @@
           "contractVersion": "1",
           "source": "src/Dto/SkywriterRolloutDTO.php",
           "storage": "tenant app document skywriter_rollouts.json"
+        },
+        {
+          "name": "SkywriterBackupPolicyDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterBackupPolicyDTO.php",
+          "storage": "platform skywriter_fleet.json or tenant skywriter_backup_policies.json"
+        },
+        {
+          "name": "SkywriterReplicationPolicyDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterReplicationPolicyDTO.php",
+          "storage": "platform skywriter_fleet.json or tenant skywriter_replication_policies.json"
+        },
+        {
+          "name": "SkywriterRestorePointDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterRestorePointDTO.php",
+          "storage": "platform skywriter_fleet.json or tenant skywriter_restore_points.json"
+        },
+        {
+          "name": "SkywriterRecoveryPlanDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterRecoveryPlanDTO.php",
+          "storage": "platform skywriter_fleet.json or tenant skywriter_recovery_plans.json"
+        },
+        {
+          "name": "SkywriterRecoveryRunDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterRecoveryRunDTO.php",
+          "storage": "tenant app document skywriter_recovery_runs.json"
         }
       ],
       "interfaces": [
@@ -5295,7 +5326,7 @@
       "label": "Skywriter stage 2/M2 resilience, multi-site operations, DR and production hardening",
       "status": "partial",
       "componentId": "skywriter",
-      "summary": "Stage 2/M2 contract in GitHub milestone 14 (#100-#119, DEC-079/DEC-081/DEC-082/DEC-083/DEC-084/DEC-085/DEC-086/DEC-087; #100, #101, #102, #103, #104, #105 and #106 implemented, remaining #107-#119 planned/not implemented): single evolving provider contract/capability handshake and M2 vocabularies (no v1/v2 compatibility fallback before explicit end-user release; persisted format changes use offline migrations; implemented in #100), durable multi-step plans/compensation/dry-run previews and orchestration (implemented in #101), site cells/signed desired snapshots/offline autonomy/multi-site relay topology (implemented in #102), control-plane HA/leader epochs/fencing/failover readiness metadata/settings/readiness/callbacks/leases/site-host fencing/runbook (implemented in #103), host maintenance/drain/evacuate/live-cold migration/rebalance/host replacement/fencing (implemented in #104), policy-bounded self-healing/drift reconciliation (implemented in #105), rolling upgrades/image-config rollouts (implemented in #106), cross-site backup/replication/DR plans/restore validation, observability/stale-site alerting/capacity health/incident projection, production enrollment/PKI/rotation security gates, data-driven metered billing/showback/invoice-draft contracts (disabled by default), optional async ILA/host packaging/backup adapter contracts, CMDB correlation/provenance and CI lifecycle sync (#118), curated guest image/template catalog with per-VM cloud-init seed provisioning and optional local/CI image helper (#119), and integrated mock verification/demo/docs closure. Core stays dependency-free; external Skywriter OCI services remain separate over scoped HTTP/mTLS/token APIs; no multi-master/active-active cross-region DB claims.",
+      "summary": "Stage 2/M2 contract in GitHub milestone 14 (#100-#119, DEC-079/DEC-081/DEC-082/DEC-083/DEC-084/DEC-085/DEC-086/DEC-087/DEC-088; #100, #101, #102, #103, #104, #105, #106 and #107 implemented, remaining #108-#119 planned/not implemented): single evolving provider contract/capability handshake and M2 vocabularies (no v1/v2 compatibility fallback before explicit end-user release; persisted format changes use offline migrations; implemented in #100), durable multi-step plans/compensation/dry-run previews and orchestration (implemented in #101), site cells/signed desired snapshots/offline autonomy/multi-site relay topology (implemented in #102), control-plane HA/leader epochs/fencing/failover readiness metadata/settings/readiness/callbacks/leases/site-host fencing/runbook (implemented in #103), host maintenance/drain/evacuate/live-cold migration/rebalance/host replacement/fencing (implemented in #104), policy-bounded self-healing/drift reconciliation (implemented in #105), rolling upgrades/image-config rollouts (implemented in #106), cross-site backup/one-way replication/DR plans/restore validation (implemented in #107), observability/stale-site alerting/capacity health/incident projection, production enrollment/PKI/rotation security gates, data-driven metered billing/showback/invoice-draft contracts (disabled by default), optional async ILA/host packaging/backup adapter contracts, CMDB correlation/provenance and CI lifecycle sync (#118), curated guest image/template catalog with per-VM cloud-init seed provisioning and optional local/CI image helper (#119), and integrated mock verification/demo/docs closure. Core stays dependency-free; external Skywriter OCI services remain separate over scoped HTTP/mTLS/token APIs; no multi-master/active-active cross-region DB claims.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5328,7 +5359,16 @@
         "src/Dto/SkywriterRolloutDTO.php",
         "src/Services/SkywriterUpgradeService.php",
         "config/forms/skywriter_image_rollout.json",
-        "config/forms/skywriter_config_rollout.json"
+        "config/forms/skywriter_config_rollout.json",
+        "src/Dto/SkywriterBackupPolicyDTO.php",
+        "src/Dto/SkywriterReplicationPolicyDTO.php",
+        "src/Dto/SkywriterRestorePointDTO.php",
+        "src/Dto/SkywriterRecoveryPlanDTO.php",
+        "src/Dto/SkywriterRecoveryRunDTO.php",
+        "src/Services/SkywriterRecoveryService.php",
+        "config/forms/skywriter_backup_policy.json",
+        "config/forms/skywriter_replication_policy.json",
+        "config/forms/skywriter_recovery_plan.json"
       ],
       "issues": [
         "#77",
@@ -9885,7 +9925,39 @@
       "consequences": [
         "Operators can create/preview and execute canary/rolling/manual-batch host image/config rollouts with preflight compatibility/window/capacity checks, deterministic batching, optional drain migration, health gates and failure thresholds",
         "Approvals (rollout flag, batch gate and shared plan gate), pause/resume/abort/rollback, explicit rollback failure, hostEpoch/leader-epoch fencing, tenant isolation/read-only and operational export/delete boundaries are enforced with safe audit/events",
-        "Local mock scenarios and PHP/DOM tests cover success/failure/health pause/rollback success-failure/incompatible image-config-agent/window refusal, while external host-agent/OS/package/image upgrade execution, core self-upgrade, zero-downtime guarantees and multi-site/DR cutover remain out of scope; #107-#119 remain planned"
+        "Local mock scenarios and PHP/DOM tests cover success/failure/health pause/rollback success-failure/incompatible image-config-agent/window refusal, while external host-agent/OS/package/image upgrade execution, core self-upgrade, zero-downtime guarantees and multi-site/DR cutover remain out of scope; #107 backup/replication/DR implemented in DEC-088 / #108-#119 remain planned"
+      ]
+    },
+    {
+      "id": "DEC-088",
+      "title": "Implement Skywriter backup, one-way replication and disaster-recovery plans (#107)",
+      "status": "accepted",
+      "date": "2026-12-27",
+      "context": "Stage 2 slice #107 required a policy-bounded core contract for backup, cross-site replication and disaster recovery with restore-point verification, non-destructive drills, approved failover/failback/restore and fencing, while external services own actual backup transport, object/WORM storage, replication, restore and traffic cutover.",
+      "decision": "Add SkywriterBackupPolicyDTO, SkywriterReplicationPolicyDTO, SkywriterRestorePointDTO, SkywriterRecoveryPlanDTO and SkywriterRecoveryRunDTO with platform/site records in skywriter_fleet.json and tenant/project records in tenant documents (operational runs excluded from exports and purged on deletion). Add data-driven scopes/schedules/destinations/resource-types/replication modes+one-way direction/verification states/recovery types/run kinds+states/limits, restore.apply/restore_apply operation/step kinds and dr_failover/dr_failback fencing reasons. Implement SkywriterRecoveryService CRUD/actions for backup policies, one-way replication policies, restore points, recovery plans and bounded runs: metadata/secret-reference validation and secret-field/PEM rejection, checksum/expiry/verification preflight, non-destructive verify/drill runs, shared site_recovery approvals for actual restore/failover/failback, explicit failed/partial outcomes, failover/ failback site fencing with epoch increments, and safe recovery.*/site.fenced audit/events. Add app:skywriter:recovery.manage and recovery policy objects/routes/forms/Backups+Recovery UI/i18n/OpenAPI/docs/tests; extend local mock with replica_lag/restore_corrupt/restore_missing/drill_fail/failover_fencing_reject simulations and safe observed facts.",
+      "rationale": "A metadata-first recovery contract over existing durable plans/approval/fencing primitives gives operators auditable backup/replication policy validation, restore-point safety checks and explicit high-risk failover/failback/restore gates without embedding backup storage, replication transport, restore execution or traffic cutover in dependency-free core.",
+      "alternatives": [
+        "Implement actual backup transport/object/WORM storage/replication/restore/cutover in core",
+        "Allow unsafe failover/restore without explicit verification, approval or fencing",
+        "Store secret values, backup payloads or raw logs in policy/run records or exports",
+        "Add multi-master bidirectional replication or external workflow/cloud SDK dependencies"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Operators can declare scoped backup/one-way replication policies, run metadata-only backups/verification/drills, inspect restore points/RPO-RTO/lag, and execute shared-approved restore/failover/failback with explicit failed/partial states and site fencing",
+        "Tenant-scoped policies/restore metadata export/clone with reference remapping while platform/site records and operational runs stay out of bundles; read-only/tenant isolation/secret-free API/audit/events and cascade deletion are enforced",
+        "Local mock/PHP/DOM tests cover corrupt/missing/expired restore points, replica lag, drill failure, approval/fencing/failure transitions, export/clone/delete and UI; #108-#119 remain planned and actual external backup/replication/restore/cutover execution remains out of scope"
       ]
     }
   ]

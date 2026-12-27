@@ -50,6 +50,8 @@ function activeKeyForPath(path) {
   if (path.startsWith('/skywriter/operations')) return 'operations';
   if (path.startsWith('/skywriter/plans')) return 'plans';
   if (path.startsWith('/skywriter/usage')) return 'usage';
+  if (path.startsWith('/skywriter/backups')) return 'backups';
+  if (path.startsWith('/skywriter/recovery')) return 'recovery';
   if (path.startsWith('/skywriter/upgrades')) return 'upgrades';
   if (path.startsWith('/skywriter/healing')) return 'healing';
   if (path.startsWith('/skywriter/approvals')) return 'approvals';
@@ -3779,6 +3781,529 @@ async function renderRolloutDetail(shell, rolloutId) {
   try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); }
 }
 
+function recoveryDomainLabel(prefix, value, fallback = '') {
+  const translated = value ? tOptional(`domain.skywriter.${prefix}.${value}`) : null;
+  return translated ?? (fallback || skywriterStateLabel(value));
+}
+
+function recoveryLines(value) {
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
+  return String(value || '').split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean);
+}
+
+function backupPolicyModalValues(policy = null) {
+  if (!policy) {
+    return {
+      name: '', description: '', scope: 'tenant', scopeId: '', siteId: '',
+      resourceTypes: ['virtual_machines', 'volumes'], schedule: 'daily', retentionDays: 14,
+      destinationProvider: 'local_mock', destinationRef: '', secretRefId: '', encryptionKeyRef: '',
+      immutable: true, offsite: false, active: true,
+    };
+  }
+  return {
+    name: policy.name || '', description: policy.description || '', scope: policy.scope || 'tenant',
+    scopeId: policy.scopeId || '', siteId: policy.siteId || '',
+    resourceTypes: Array.isArray(policy.resourceTypes) ? policy.resourceTypes : [],
+    schedule: policy.schedule || 'daily', retentionDays: policy.retentionDays ?? 14,
+    destinationProvider: policy.destinationProvider || 'local_mock', destinationRef: policy.destinationRef || '',
+    secretRefId: policy.secretRefId || '', encryptionKeyRef: policy.encryptionKeyRef || '',
+    immutable: policy.immutable !== false, offsite: policy.offsite === true, active: policy.active !== false,
+  };
+}
+
+async function openBackupPolicyModal(policy = null, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t(policy ? 'pages.skywriter.backups.editBackupPolicy' : 'pages.skywriter.backups.createBackupPolicy'),
+      formName: 'skywriter_backup_policy',
+      values: backupPolicyModalValues(policy),
+      submitLabel: t('pages.skywriter.backups.saveBackupPolicy'),
+      onSubmit: async (payload) => {
+        const body = {
+          name: String(payload.name || '').trim(), description: String(payload.description || '').trim(),
+          scope: payload.scope || 'tenant', scopeId: String(payload.scopeId || '').trim(), siteId: payload.siteId || '',
+          resourceTypes: Array.isArray(payload.resourceTypes) ? payload.resourceTypes : [],
+          schedule: payload.schedule || 'daily', retentionDays: Number(payload.retentionDays ?? 14),
+          destinationProvider: payload.destinationProvider || 'local_mock', destinationRef: String(payload.destinationRef || '').trim(),
+          secretRefId: payload.secretRefId || '', encryptionKeyRef: String(payload.encryptionKeyRef || '').trim(),
+          immutable: Boolean(payload.immutable), offsite: Boolean(payload.offsite), active: Boolean(payload.active),
+        };
+        return policy ? dataSource.updateSkywriterBackupPolicy(policy.id, body) : dataSource.createSkywriterBackupPolicy(body);
+      },
+    });
+    if (!result) return;
+    toast(t(policy ? 'pages.skywriter.backups.backupPolicyUpdated' : 'pages.skywriter.backups.backupPolicyCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.backups.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+function replicationPolicyModalValues(policy = null) {
+  if (!policy) {
+    return {
+      name: '', description: '', scope: 'tenant', scopeId: '', sourceSiteId: '', targetSiteIds: [],
+      resourceTypes: ['virtual_machines', 'volumes'], mode: 'async', direction: 'one_way',
+      rpoSeconds: 900, batchSize: 10, maxConcurrent: 2, active: true,
+    };
+  }
+  return {
+    name: policy.name || '', description: policy.description || '', scope: policy.scope || 'tenant',
+    scopeId: policy.scopeId || '', sourceSiteId: policy.sourceSiteId || '',
+    targetSiteIds: Array.isArray(policy.targetSiteIds) ? policy.targetSiteIds : [],
+    resourceTypes: Array.isArray(policy.resourceTypes) ? policy.resourceTypes : [],
+    mode: policy.mode || 'async', direction: policy.direction || 'one_way', rpoSeconds: policy.rpoSeconds ?? 900,
+    batchSize: policy.batchSize ?? 10, maxConcurrent: policy.maxConcurrent ?? 2, active: policy.active !== false,
+  };
+}
+
+async function openReplicationPolicyModal(policy = null, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t(policy ? 'pages.skywriter.backups.editReplicationPolicy' : 'pages.skywriter.backups.createReplicationPolicy'),
+      formName: 'skywriter_replication_policy',
+      values: replicationPolicyModalValues(policy),
+      submitLabel: t('pages.skywriter.backups.saveReplicationPolicy'),
+      onSubmit: async (payload) => {
+        const body = {
+          name: String(payload.name || '').trim(), description: String(payload.description || '').trim(),
+          scope: payload.scope || 'tenant', scopeId: String(payload.scopeId || '').trim(),
+          sourceSiteId: payload.sourceSiteId || '', targetSiteIds: Array.isArray(payload.targetSiteIds) ? payload.targetSiteIds : [],
+          resourceTypes: Array.isArray(payload.resourceTypes) ? payload.resourceTypes : [],
+          mode: payload.mode || 'async', direction: payload.direction || 'one_way',
+          rpoSeconds: Number(payload.rpoSeconds ?? 900), batchSize: Number(payload.batchSize ?? 10),
+          maxConcurrent: Number(payload.maxConcurrent ?? 2), active: Boolean(payload.active),
+        };
+        return policy ? dataSource.updateSkywriterReplicationPolicy(policy.id, body) : dataSource.createSkywriterReplicationPolicy(body);
+      },
+    });
+    if (!result) return;
+    toast(t(policy ? 'pages.skywriter.backups.replicationPolicyUpdated' : 'pages.skywriter.backups.replicationPolicyCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.backups.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+function recoveryActionToast(result, successKey, failureKey) {
+  const run = result?.run || {};
+  const failed = ['failed', 'partial', 'blocked'].includes(String(run.status || ''));
+  if (failed) {
+    toast(run.error || t(failureKey), { type: 'danger', title: t('pages.skywriter.title') });
+    return false;
+  }
+  if (String(run.status || '') === 'awaiting_approval') {
+    toast(t('pages.skywriter.recovery.awaitingApproval'), { type: 'info', title: t('pages.skywriter.title') });
+    return true;
+  }
+  toast(t(successKey), { type: 'success', title: t('pages.skywriter.title') });
+  return true;
+}
+
+async function renderBackups(shell) {
+  const load = async () => {
+    const [backupResult, replicationResult, pointResult] = await Promise.allSettled([
+      dataSource.listSkywriterBackupPolicies({}),
+      dataSource.listSkywriterReplicationPolicies({}),
+      dataSource.listSkywriterRestorePoints({}),
+    ]);
+    if (backupResult.status === 'rejected') throw backupResult.reason;
+    const backupData = backupResult.value || {};
+    const policies = Array.isArray(backupData.items) ? backupData.items : [];
+    const replicationData = replicationResult.status === 'fulfilled' ? (replicationResult.value || {}) : {};
+    const replicationPolicies = Array.isArray(replicationData.items) ? replicationData.items : [];
+    const pointData = pointResult.status === 'fulfilled' ? (pointResult.value || {}) : {};
+    const restorePoints = Array.isArray(pointData.items) ? pointData.items : [];
+    const backupPerms = backupData.permissions || {};
+    const replicationPerms = replicationData.permissions || {};
+    const pointPerms = pointData.permissions || {};
+    const canManageBackup = Boolean(backupPerms.canManage);
+    const canBackup = Boolean(backupPerms.canBackup || backupPerms.canManage);
+    const canManageReplication = Boolean(replicationPerms.canManage);
+    const canSync = Boolean(replicationPerms.canSync || replicationPerms.canManage);
+    const canVerify = Boolean(pointPerms.canVerify);
+    shell.setHeader({
+      title: t('pages.skywriter.backups.title'),
+      subtitle: t('pages.skywriter.backups.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canManageBackup ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-backup-policy><i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.backups.createBackupPolicy'))}</button>` : ''}${canManageReplication ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-create-replication-policy><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.backups.createReplicationPolicy'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-backups-page>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-backup-policies>
+        ${renderCardHead({
+          titleHtml: `<i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.backups.backupPoliciesTitle'))} (${policies.length})`,
+          subtitleHtml: escapeHtml(t('pages.skywriter.backups.backupPoliciesSubtitle')),
+          actionsHtml: canManageBackup ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-backup-policy-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.backups.createBackupPolicy'))}</button>` : '',
+        })}
+        <div class="tt-card-body">${policies.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-backup-policies-table>
+          <thead><tr>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colScope'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colSchedule'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colDestination'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+            <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+          </tr></thead>
+          <tbody>${policies.map((policy) => {
+            const access = policy.access || {};
+            const canEdit = access.update === true || canManageBackup;
+            const canDelete = access.delete === true || canManageBackup;
+            const canRun = access.backup === true || canBackup;
+            return `<tr data-skywriter-backup-policy-row="${skywriterEscape(policy.id)}">
+              <td><span class="fw-semibold">${skywriterEscape(policy.name)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(policy.id)}</div>${policy.description ? `<div class="small text-body-secondary">${skywriterEscape(policy.description)}</div>` : ''}</td>
+              <td>${skywriterEscape(tOptional(`domain.skywriter.backupPolicyScope.${policy.scope}`) ?? policy.scopeLabel ?? policy.scope)}${policy.siteName ? `<div class="small text-body-secondary">${skywriterEscape(policy.siteName)}</div>` : ''}</td>
+              <td>${skywriterEscape(tOptional(`domain.skywriter.backupSchedule.${policy.schedule}`) ?? policy.scheduleLabel ?? policy.schedule)}<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.backups.retentionValue', { days: String(policy.retentionDays ?? 0) }))}</div></td>
+              <td>${skywriterEscape(tOptional(`domain.skywriter.backupDestination.${policy.destinationProvider}`) ?? policy.destinationProviderLabel ?? policy.destinationProvider)}${policy.destinationRef ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(policy.destinationRef)}</div>` : ''}<div>${policy.immutable ? badge(t('pages.skywriter.backups.immutable'), 'info') : ''} ${policy.offsite ? badge(t('pages.skywriter.backups.offsite'), 'secondary') : ''}</div></td>
+              <td>${policy.active ? badge(t('pages.skywriter.enabled'), 'success') : badge(t('pages.skywriter.backups.paused'), 'secondary')}${policy.lastRunStatus ? `<div class="small">${badge(policy.lastRunStatus, skywriterStatusTone(policy.lastRunStatus))}</div>` : ''}<div class="small text-body-secondary">${skywriterEscape(skywriterDate(policy.lastRunAt))}</div></td>
+              <td class="text-end text-nowrap">
+                ${canRun ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-run-backup-policy="${skywriterEscape(policy.id)}">${escapeHtml(t('pages.skywriter.backups.runBackup'))}</button>` : ''}
+                ${canEdit ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-edit-backup-policy="${skywriterEscape(policy.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button>` : ''}
+                ${canDelete ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-backup-policy="${skywriterEscape(policy.id)}" data-skywriter-policy-name="${skywriterEscape(policy.name || policy.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>` : renderEmptyState({ icon: 'bi-cloud-arrow-up', contentHtml: escapeHtml(t('pages.skywriter.backups.noBackupPolicies')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-replication-policies>
+        ${renderCardHead({
+          titleHtml: `<i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.backups.replicationPoliciesTitle'))} (${replicationPolicies.length})`,
+          subtitleHtml: escapeHtml(t('pages.skywriter.backups.replicationPoliciesSubtitle')),
+          actionsHtml: canManageReplication ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-replication-policy-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.backups.createReplicationPolicy'))}</button>` : '',
+        })}
+        <div class="tt-card-body">${replicationPolicies.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-replication-policies-table>
+          <thead><tr>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colSites'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colMode'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colRpoLAG'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+            <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+          </tr></thead>
+          <tbody>${replicationPolicies.map((policy) => {
+            const access = policy.access || {};
+            const canEdit = access.update === true || canManageReplication;
+            const canDelete = access.delete === true || canManageReplication;
+            const canRun = access.sync === true || canSync;
+            return `<tr data-skywriter-replication-policy-row="${skywriterEscape(policy.id)}">
+              <td><span class="fw-semibold">${skywriterEscape(policy.name)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(policy.id)}</div></td>
+              <td>${skywriterEscape(policy.sourceSiteName || policy.sourceSiteId)} <i class="bi bi-arrow-right mx-1" aria-hidden="true"></i> ${skywriterEscape((policy.targetSiteNames || policy.targetSiteIds || []).join(', '))}</td>
+              <td>${skywriterEscape(tOptional(`domain.skywriter.replicationMode.${policy.mode}`) ?? policy.modeLabel ?? policy.mode)}<div class="small text-body-secondary">${skywriterEscape(tOptional(`domain.skywriter.replicationDirection.${policy.direction}`) ?? policy.directionLabel ?? policy.direction)}</div></td>
+              <td>${escapeHtml(t('pages.skywriter.backups.rpoSeconds', { seconds: String(policy.rpoSeconds ?? 0) }))}<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.backups.lagSeconds', { seconds: String(policy.lastLagSeconds ?? 0) }))}</div></td>
+              <td>${skywriterStatusBadge(policy.status || 'pending', tOptional(`domain.skywriter.replicationState.${policy.status}`) ?? policy.statusLabel)}${policy.active ? '' : ` ${badge(t('pages.skywriter.backups.paused'), 'secondary')}`}<div class="small text-body-secondary">${skywriterEscape(skywriterDate(policy.lastSyncAt))}</div></td>
+              <td class="text-end text-nowrap">
+                ${canRun ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-sync-replication-policy="${skywriterEscape(policy.id)}">${escapeHtml(t('pages.skywriter.backups.syncReplication'))}</button>` : ''}
+                ${canEdit ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-edit-replication-policy="${skywriterEscape(policy.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button>` : ''}
+                ${canDelete ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-replication-policy="${skywriterEscape(policy.id)}" data-skywriter-policy-name="${skywriterEscape(policy.name || policy.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>` : renderEmptyState({ icon: 'bi-arrow-repeat', contentHtml: escapeHtml(t('pages.skywriter.backups.noReplicationPolicies')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card" data-skywriter-restore-points>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-record-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.backups.restorePointsTitle'))} (${restorePoints.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.backups.restorePointsSubtitle')) })}
+        <div class="tt-card-body">${restorePoints.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-restore-points-table>
+          <thead><tr>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colRestorePoint'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colPolicy'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colChecksum'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.backups.colExpires'))}</th>
+            <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+          </tr></thead>
+          <tbody>${restorePoints.map((point) => {
+            const access = point.access || {};
+            const canVerifyPoint = access.verify === true || canVerify;
+            const canDeletePoint = access.delete === true || canManageBackup;
+            return `<tr data-skywriter-restore-point-row="${skywriterEscape(point.id)}">
+              <td><span class="fw-semibold tt-mono">${skywriterEscape(point.id)}</span><div class="small text-body-secondary">${skywriterEscape(point.siteName || point.siteId || '-')}</div></td>
+              <td>${skywriterEscape(point.backupPolicyName || point.backupPolicyId || '-')}</td>
+              <td class="small tt-mono" title="${skywriterEscape(point.manifestChecksum || '')}">${skywriterEscape((point.manifestChecksum || '-').slice(0, 16))}${point.manifestChecksum ? '…' : ''}<div class="text-body-secondary">${skywriterEscape(String(point.sizeBytes ?? 0))} B</div></td>
+              <td>${skywriterStatusBadge(point.verificationStatus || 'unverified', tOptional(`domain.skywriter.restorePointVerificationState.${point.verificationStatus}`) ?? point.verificationStatusLabel)}${point.error ? `<div class="small text-danger">${skywriterEscape(point.error)}</div>` : ''}</td>
+              <td class="small">${point.expired ? badge(t('pages.skywriter.backups.expired'), 'danger') : skywriterEscape(skywriterDate(point.expiresAt))}${point.verifiedAt ? `<div class="text-body-secondary">${escapeHtml(t('pages.skywriter.backups.verifiedAt', { time: skywriterDate(point.verifiedAt) }))}</div>` : ''}</td>
+              <td class="text-end text-nowrap">
+                ${canVerifyPoint ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-verify-restore-point="${skywriterEscape(point.id)}">${escapeHtml(t('pages.skywriter.backups.verifyRestorePoint'))}</button>` : ''}
+                ${canDeletePoint ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-restore-point="${skywriterEscape(point.id)}" data-skywriter-policy-name="${skywriterEscape(point.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>` : renderEmptyState({ icon: 'bi-record-circle', contentHtml: escapeHtml(t('pages.skywriter.backups.noRestorePoints')) })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    [shell.actionsEl.querySelector('[data-skywriter-create-backup-policy]'), shell.contentEl.querySelector('[data-skywriter-create-backup-policy-card]')].filter(Boolean).forEach((button) => button.addEventListener('click', () => openBackupPolicyModal(null, reload)));
+    [shell.actionsEl.querySelector('[data-skywriter-create-replication-policy]'), shell.contentEl.querySelector('[data-skywriter-create-replication-policy-card]')].filter(Boolean).forEach((button) => button.addEventListener('click', () => openReplicationPolicyModal(null, reload)));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-backup-policy]').forEach((button) => {
+      const policy = policies.find((row) => row.id === button.dataset.skywriterEditBackupPolicy);
+      if (policy) button.addEventListener('click', () => openBackupPolicyModal(policy, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-replication-policy]').forEach((button) => {
+      const policy = replicationPolicies.find((row) => row.id === button.dataset.skywriterEditReplicationPolicy);
+      if (policy) button.addEventListener('click', () => openReplicationPolicyModal(policy, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-run-backup-policy]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const result = await dataSource.runSkywriterBackupPolicy(button.dataset.skywriterRunBackupPolicy, {});
+        recoveryActionToast(result, 'pages.skywriter.backups.backupCompleted', 'pages.skywriter.backups.backupFailed');
+        await reload();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriter.backups.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    }));
+    shell.contentEl.querySelectorAll('[data-skywriter-sync-replication-policy]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const result = await dataSource.syncSkywriterReplicationPolicy(button.dataset.skywriterSyncReplicationPolicy, {});
+        recoveryActionToast(result, 'pages.skywriter.backups.replicationSynced', 'pages.skywriter.backups.replicationSyncFailed');
+        await reload();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriter.backups.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    }));
+    shell.contentEl.querySelectorAll('[data-skywriter-verify-restore-point]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const result = await dataSource.verifySkywriterRestorePoint(button.dataset.skywriterVerifyRestorePoint, {});
+        recoveryActionToast(result, 'pages.skywriter.backups.restorePointVerified', 'pages.skywriter.backups.restorePointVerifyFailed');
+        await reload();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriter.backups.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        await reload();
+      }
+    }));
+    const deleteWithConfirm = (selector, dataKey, titleKey, messageKey, action, toastKey) => {
+      shell.contentEl.querySelectorAll(selector).forEach((button) => button.addEventListener('click', async () => {
+        const ok = await confirmDialog({
+          title: t(titleKey), message: t(messageKey, { name: button.dataset.skywriterPolicyName || button.dataset[dataKey] }),
+          confirmLabel: t('pages.skywriter.delete'), variant: 'danger',
+        });
+        if (!ok) return;
+        button.disabled = true;
+        try {
+          await action(button.dataset[dataKey]);
+          toast(t(toastKey), { type: 'success', title: t('pages.skywriter.title') });
+          await reload();
+        } catch (error) {
+          button.disabled = false;
+          toast(error?.message || t('pages.skywriter.backups.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        }
+      }));
+    };
+    deleteWithConfirm('[data-skywriter-delete-backup-policy]', 'skywriterDeleteBackupPolicy', 'pages.skywriter.backups.deleteBackupPolicyTitle', 'pages.skywriter.backups.deleteBackupPolicyMessage', (id) => dataSource.deleteSkywriterBackupPolicy(id), 'pages.skywriter.backups.backupPolicyDeleted');
+    deleteWithConfirm('[data-skywriter-delete-replication-policy]', 'skywriterDeleteReplicationPolicy', 'pages.skywriter.backups.deleteReplicationPolicyTitle', 'pages.skywriter.backups.deleteReplicationPolicyMessage', (id) => dataSource.deleteSkywriterReplicationPolicy(id), 'pages.skywriter.backups.replicationPolicyDeleted');
+    deleteWithConfirm('[data-skywriter-delete-restore-point]', 'skywriterDeleteRestorePoint', 'pages.skywriter.backups.deleteRestorePointTitle', 'pages.skywriter.backups.deleteRestorePointMessage', (id) => dataSource.deleteSkywriterRestorePoint(id), 'pages.skywriter.backups.restorePointDeleted');
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.backups.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.backups.loadFailed')); }
+}
+
+function recoveryPlanModalValues(plan = null) {
+  if (!plan) {
+    return {
+      name: '', description: '', scope: 'tenant', scopeId: '', planType: 'system_restore',
+      sourceSiteId: '', targetSiteId: '', restorePointId: '', backupPolicyId: '', replicationPolicyId: '',
+      objectiveRpoSeconds: 900, objectiveRtoSeconds: 3600, preconditions: '', checks: '',
+    };
+  }
+  return {
+    name: plan.name || '', description: plan.description || '', scope: plan.scope || 'tenant', scopeId: plan.scopeId || '',
+    planType: plan.planType || 'system_restore', sourceSiteId: plan.sourceSiteId || '', targetSiteId: plan.targetSiteId || '',
+    restorePointId: plan.restorePointId || '', backupPolicyId: plan.backupPolicyId || '', replicationPolicyId: plan.replicationPolicyId || '',
+    objectiveRpoSeconds: plan.objectiveRpoSeconds ?? 900, objectiveRtoSeconds: plan.objectiveRtoSeconds ?? 3600,
+    preconditions: (plan.preconditions || []).join('\n'), checks: (plan.checks || []).join('\n'),
+  };
+}
+
+async function openRecoveryPlanModal(plan = null, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t(plan ? 'pages.skywriter.recovery.editPlan' : 'pages.skywriter.recovery.createPlan'),
+      formName: 'skywriter_recovery_plan',
+      values: recoveryPlanModalValues(plan),
+      submitLabel: t('pages.skywriter.recovery.savePlan'),
+      onSubmit: async (payload) => {
+        const body = {
+          name: String(payload.name || '').trim(), description: String(payload.description || '').trim(),
+          scope: payload.scope || 'tenant', scopeId: String(payload.scopeId || '').trim(), planType: payload.planType || 'system_restore',
+          sourceSiteId: payload.sourceSiteId || '', targetSiteId: payload.targetSiteId || '',
+          restorePointId: String(payload.restorePointId || '').trim(), backupPolicyId: String(payload.backupPolicyId || '').trim(),
+          replicationPolicyId: String(payload.replicationPolicyId || '').trim(),
+          objectiveRpoSeconds: Number(payload.objectiveRpoSeconds ?? 900), objectiveRtoSeconds: Number(payload.objectiveRtoSeconds ?? 3600),
+          preconditions: recoveryLines(payload.preconditions), checks: recoveryLines(payload.checks),
+        };
+        return plan ? dataSource.updateSkywriterRecoveryPlan(plan.id, body) : dataSource.createSkywriterRecoveryPlan(body);
+      },
+    });
+    if (!result) return;
+    toast(t(plan ? 'pages.skywriter.recovery.planUpdated' : 'pages.skywriter.recovery.planCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.recovery.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+async function renderRecovery(shell) {
+  const load = async () => {
+    const [planResult, runResult] = await Promise.allSettled([
+      dataSource.listSkywriterRecoveryPlans({}),
+      dataSource.listSkywriterRecoveryRuns({}),
+    ]);
+    if (planResult.status === 'rejected') throw planResult.reason;
+    const planData = planResult.value || {};
+    const plans = Array.isArray(planData.items) ? planData.items : [];
+    const runData = runResult.status === 'fulfilled' ? (runResult.value || {}) : {};
+    const runs = Array.isArray(runData.items) ? runData.items.slice(0, 100) : [];
+    const permissions = planData.permissions || {};
+    const canManage = Boolean(permissions.canManage);
+    const canDrill = Boolean(permissions.canDrill || canManage);
+    const canFailover = Boolean(permissions.canFailover || canManage);
+    const canFailback = Boolean(permissions.canFailback || canManage);
+    const canExecute = Boolean(permissions.canExecute || canManage);
+    const canApprove = Boolean(permissions.canApprove);
+    shell.setHeader({
+      title: t('pages.skywriter.recovery.title'),
+      subtitle: t('pages.skywriter.recovery.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-create-recovery-plan><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.recovery.createPlan'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-recovery-page>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-recovery-plans>
+        ${renderCardHead({
+          titleHtml: `<i class="bi bi-life-preserver me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.recovery.plansTitle'))} (${plans.length})`,
+          subtitleHtml: escapeHtml(t('pages.skywriter.recovery.plansSubtitle')),
+          actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-recovery-plan-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.recovery.createPlan'))}</button>` : '',
+        })}
+        <div class="tt-card-body">${plans.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-recovery-plans-table>
+          <thead><tr>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colPlan'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colTypeSites'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colRestorePoint'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colObjectives'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+            <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+          </tr></thead>
+          <tbody>${plans.map((plan) => {
+            const access = plan.access || {};
+            const status = String(plan.status || 'planned');
+            const activeRun = ['pending', 'awaiting_approval', 'running'].includes(String(plan.lastRunStatus || ''));
+            const canDrillPlan = (access.drill === true || canDrill) && !activeRun;
+            const canFailoverPlan = (access.failover === true || canFailover) && plan.planType === 'site_failover' && !['failed_over', 'failing_over'].includes(status) && !activeRun;
+            const canFailbackPlan = (access.failback === true || canFailback) && ['site_failover', 'site_failback'].includes(plan.planType) && status === 'failed_over' && !activeRun;
+            const canExecutePlan = (access.execute === true || canExecute) && plan.planType === 'system_restore' && !activeRun;
+            const canApprovePlan = (access.approve === true || canApprove) && String(plan.lastRunStatus || '') === 'awaiting_approval';
+            const canDeletePlan = (access.delete === true || canManage) && !activeRun;
+            return `<tr data-skywriter-recovery-plan-row="${skywriterEscape(plan.id)}">
+              <td><span class="fw-semibold">${skywriterEscape(plan.name)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(plan.id)}</div><div class="small text-body-secondary">${skywriterEscape(tOptional(`domain.skywriter.backupPolicyScope.${plan.scope}`) ?? plan.scopeLabel ?? plan.scope)}</div></td>
+              <td>${skywriterEscape(tOptional(`domain.skywriter.recoveryPlanType.${plan.planType}`) ?? plan.planTypeLabel ?? plan.planType)}<div class="small text-body-secondary">${plan.sourceSiteId ? `${skywriterEscape(plan.sourceSiteName || plan.sourceSiteId)}${plan.targetSiteId ? ` → ${skywriterEscape(plan.targetSiteName || plan.targetSiteId)}` : ''}` : '-'}</div></td>
+              <td class="small"><span class="tt-mono">${skywriterEscape(plan.restorePointId || '-')}</span>${plan.restorePoint ? `<div>${skywriterStatusBadge(plan.restorePoint.verificationStatus || 'unverified', tOptional(`domain.skywriter.restorePointVerificationState.${plan.restorePoint.verificationStatus}`))}</div>` : ''}</td>
+              <td class="small">${escapeHtml(t('pages.skywriter.recovery.objectivesValue', { rpo: String(plan.objectiveRpoSeconds ?? 0), rto: String(plan.objectiveRtoSeconds ?? 0) }))}</td>
+              <td>${skywriterStatusBadge(plan.status, tOptional(`domain.skywriter.recoveryState.${plan.status}`) ?? plan.statusLabel)}${plan.lastDrillStatus ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.recovery.lastDrill', { status: String(plan.lastDrillStatus) }))}</div>` : ''}${plan.lastRunStatus ? `<div class="small">${badge(tOptional(`domain.skywriter.recoveryRunState.${plan.lastRunStatus}`) ?? plan.lastRunStatus, skywriterStatusTone(plan.lastRunStatus))}</div>` : ''}</td>
+              <td class="text-end text-nowrap">
+                ${canApprovePlan ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-approve-recovery-plan="${skywriterEscape(plan.id)}">${escapeHtml(t('pages.skywriter.recovery.approve'))}</button>` : ''}
+                ${canDrillPlan ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-drill-recovery-plan="${skywriterEscape(plan.id)}">${escapeHtml(t('pages.skywriter.recovery.runDrill'))}</button>` : ''}
+                ${canFailoverPlan ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-failover-recovery-plan="${skywriterEscape(plan.id)}" data-skywriter-plan-name="${skywriterEscape(plan.name || plan.id)}">${escapeHtml(t('pages.skywriter.recovery.startFailover'))}</button>` : ''}
+                ${canFailbackPlan ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-failback-recovery-plan="${skywriterEscape(plan.id)}" data-skywriter-plan-name="${skywriterEscape(plan.name || plan.id)}">${escapeHtml(t('pages.skywriter.recovery.startFailback'))}</button>` : ''}
+                ${canExecutePlan ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-execute-recovery-plan="${skywriterEscape(plan.id)}" data-skywriter-plan-name="${skywriterEscape(plan.name || plan.id)}">${escapeHtml(t('pages.skywriter.recovery.executeRestore'))}</button>` : ''}
+                ${canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-edit-recovery-plan="${skywriterEscape(plan.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button>` : ''}
+                ${canDeletePlan ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-recovery-plan="${skywriterEscape(plan.id)}" data-skywriter-plan-name="${skywriterEscape(plan.name || plan.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>` : renderEmptyState({ icon: 'bi-life-preserver', contentHtml: escapeHtml(t('pages.skywriter.recovery.noPlans')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card" data-skywriter-recovery-runs>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.recovery.runsTitle'))} (${runs.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.recovery.runsSubtitle')) })}
+        <div class="tt-card-body">${runs.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-recovery-runs-table>
+          <thead><tr>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colRun'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colPlan'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colKind'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colObserved'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.recovery.colSummary'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colCreated'))}</th>
+          </tr></thead>
+          <tbody>${runs.map((run) => `<tr data-skywriter-recovery-run-row="${skywriterEscape(run.id)}">
+            <td class="small tt-mono">${skywriterEscape(run.id)}${run.planId ? `<div><a class="small text-decoration-none" href="#/skywriter/plans/${encodeURIComponent(run.planId)}">${escapeHtml(t('pages.skywriter.recovery.viewPlan'))}</a></div>` : ''}</td>
+            <td>${skywriterEscape(run.recoveryPlanName || run.recoveryPlanId || '-')}${run.restorePointId ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(run.restorePointId)}</div>` : ''}</td>
+            <td>${skywriterEscape(tOptional(`domain.skywriter.recoveryRunKind.${run.kind}`) ?? run.kindLabel ?? run.kind)}</td>
+            <td>${skywriterStatusBadge(run.status, tOptional(`domain.skywriter.recoveryRunState.${run.status}`) ?? run.statusLabel)}${run.error ? `<div class="small text-danger">${skywriterEscape(run.error)}</div>` : ''}</td>
+            <td class="small">${Number(run.observedRpoSeconds) >= 0 ? `RPO ${skywriterEscape(String(run.observedRpoSeconds))}s` : '-'}${Number(run.observedRtoSeconds) >= 0 ? ` / RTO ${skywriterEscape(String(run.observedRtoSeconds))}s` : ''}</td>
+            <td class="small">${skywriterEscape(run.summary || '-')}${Array.isArray(run.checks) && run.checks.length ? `<div class="text-body-secondary">${skywriterEscape(run.checks.join(', '))}</div>` : ''}</td>
+            <td class="small text-body-secondary">${skywriterEscape(skywriterDate(run.createdAt))}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>` : renderEmptyState({ icon: 'bi-clock-history', contentHtml: escapeHtml(t('pages.skywriter.recovery.noRuns')) })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    [shell.actionsEl.querySelector('[data-skywriter-create-recovery-plan]'), shell.contentEl.querySelector('[data-skywriter-create-recovery-plan-card]')].filter(Boolean).forEach((button) => button.addEventListener('click', () => openRecoveryPlanModal(null, reload)));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-recovery-plan]').forEach((button) => {
+      const plan = plans.find((row) => row.id === button.dataset.skywriterEditRecoveryPlan);
+      if (plan) button.addEventListener('click', () => openRecoveryPlanModal(plan, reload));
+    });
+    const runPlanAction = (selector, attr, action, successKey, failureKey) => {
+      shell.contentEl.querySelectorAll(selector).forEach((button) => button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const result = await action(button.dataset[attr], {});
+          recoveryActionToast(result, successKey, failureKey);
+          await reload();
+        } catch (error) {
+          button.disabled = false;
+          toast(error?.message || t('pages.skywriter.recovery.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        }
+      }));
+    };
+    runPlanAction('[data-skywriter-drill-recovery-plan]', 'skywriterDrillRecoveryPlan', (id, body) => dataSource.drillSkywriterRecoveryPlan(id, body), 'pages.skywriter.recovery.drillCompleted', 'pages.skywriter.recovery.drillFailed');
+    runPlanAction('[data-skywriter-approve-recovery-plan]', 'skywriterApproveRecoveryPlan', (id, body) => dataSource.approveSkywriterRecoveryPlan(id, { ...body, action: 'approve', note: t('pages.skywriter.recovery.approvedNote') }), 'pages.skywriter.recovery.approved', 'pages.skywriter.recovery.actionFailed');
+    const confirmPlanAction = (selector, attr, titleKey, messageKey, action, successKey, failureKey) => {
+      shell.contentEl.querySelectorAll(selector).forEach((button) => button.addEventListener('click', async () => {
+        const ok = await confirmDialog({
+          title: t(titleKey), message: t(messageKey, { name: button.dataset.skywriterPlanName || button.dataset[attr] }),
+          confirmLabel: t(titleKey), variant: 'warning',
+        });
+        if (!ok) return;
+        button.disabled = true;
+        try {
+          const result = await action(button.dataset[attr], {});
+          recoveryActionToast(result, successKey, failureKey);
+          await reload();
+        } catch (error) {
+          button.disabled = false;
+          toast(error?.message || t('pages.skywriter.recovery.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        }
+      }));
+    };
+    confirmPlanAction('[data-skywriter-failover-recovery-plan]', 'skywriterFailoverRecoveryPlan', 'pages.skywriter.recovery.failoverTitle', 'pages.skywriter.recovery.failoverMessage', (id, body) => dataSource.failoverSkywriterRecoveryPlan(id, body), 'pages.skywriter.recovery.failoverCompleted', 'pages.skywriter.recovery.failoverFailed');
+    confirmPlanAction('[data-skywriter-failback-recovery-plan]', 'skywriterFailbackRecoveryPlan', 'pages.skywriter.recovery.failbackTitle', 'pages.skywriter.recovery.failbackMessage', (id, body) => dataSource.failbackSkywriterRecoveryPlan(id, body), 'pages.skywriter.recovery.failbackCompleted', 'pages.skywriter.recovery.failbackFailed');
+    confirmPlanAction('[data-skywriter-execute-recovery-plan]', 'skywriterExecuteRecoveryPlan', 'pages.skywriter.recovery.executeTitle', 'pages.skywriter.recovery.executeMessage', (id, body) => dataSource.executeSkywriterRecoveryPlan(id, body), 'pages.skywriter.recovery.restoreCompleted', 'pages.skywriter.recovery.restoreFailed');
+    shell.contentEl.querySelectorAll('[data-skywriter-delete-recovery-plan]').forEach((button) => button.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: t('pages.skywriter.recovery.deletePlanTitle'),
+        message: t('pages.skywriter.recovery.deletePlanMessage', { name: button.dataset.skywriterPlanName || button.dataset.skywriterDeleteRecoveryPlan }),
+        confirmLabel: t('pages.skywriter.delete'), variant: 'danger',
+      });
+      if (!ok) return;
+      button.disabled = true;
+      try {
+        await dataSource.deleteSkywriterRecoveryPlan(button.dataset.skywriterDeleteRecoveryPlan);
+        toast(t('pages.skywriter.recovery.planDeleted'), { type: 'success', title: t('pages.skywriter.title') });
+        await reload();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriter.recovery.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    }));
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.recovery.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.recovery.loadFailed')); }
+}
+
 function renderPlaceholder(shell, sectionKey) {
   const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
   shell.setHeader({
@@ -3841,6 +4366,8 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (path === '/skywriter/networks') await renderNetworks(shell);
     else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
     else if (path === '/skywriter/usage') await renderUsage(shell);
+    else if (path === '/skywriter/backups') await renderBackups(shell);
+    else if (path === '/skywriter/recovery') await renderRecovery(shell);
     else if (path === '/skywriter/upgrades') await renderUpgrades(shell);
     else if (path === '/skywriter/healing') await renderHealing(shell);
     else if (path === '/skywriter/approvals') await renderApprovals(shell);

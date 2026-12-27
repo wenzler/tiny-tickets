@@ -996,6 +996,34 @@ export class HttpDataSource {
   async setSkywriterHealingKillSwitch(payload = {}) { return (await this.http.post('/skywriter/healing/kill-switch', payload)).data; }
   async listSkywriterHealingActions(params = {}) { return (await this.http.get('/skywriter/healing-actions', params)).data; }
   async getSkywriterHealingAction(id) { return (await this.http.get(`/skywriter/healing-actions/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterBackupPolicies(params = {}) { return (await this.http.get('/skywriter/backup-policies', params)).data; }
+  async getSkywriterBackupPolicy(id) { return (await this.http.get(`/skywriter/backup-policies/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterBackupPolicy(payload) { return (await this.http.post('/skywriter/backup-policies', payload)).data; }
+  async updateSkywriterBackupPolicy(id, payload) { return (await this.http.patch(`/skywriter/backup-policies/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterBackupPolicy(id) { return (await this.http.delete(`/skywriter/backup-policies/${encodeURIComponent(id)}`)).data; }
+  async runSkywriterBackupPolicy(id, payload = {}) { return (await this.http.post(`/skywriter/backup-policies/${encodeURIComponent(id)}/backup`, payload)).data; }
+  async listSkywriterReplicationPolicies(params = {}) { return (await this.http.get('/skywriter/replication-policies', params)).data; }
+  async getSkywriterReplicationPolicy(id) { return (await this.http.get(`/skywriter/replication-policies/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterReplicationPolicy(payload) { return (await this.http.post('/skywriter/replication-policies', payload)).data; }
+  async updateSkywriterReplicationPolicy(id, payload) { return (await this.http.patch(`/skywriter/replication-policies/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterReplicationPolicy(id) { return (await this.http.delete(`/skywriter/replication-policies/${encodeURIComponent(id)}`)).data; }
+  async syncSkywriterReplicationPolicy(id, payload = {}) { return (await this.http.post(`/skywriter/replication-policies/${encodeURIComponent(id)}/sync`, payload)).data; }
+  async listSkywriterRestorePoints(params = {}) { return (await this.http.get('/skywriter/restore-points', params)).data; }
+  async getSkywriterRestorePoint(id) { return (await this.http.get(`/skywriter/restore-points/${encodeURIComponent(id)}`)).data; }
+  async deleteSkywriterRestorePoint(id) { return (await this.http.delete(`/skywriter/restore-points/${encodeURIComponent(id)}`)).data; }
+  async verifySkywriterRestorePoint(id, payload = {}) { return (await this.http.post(`/skywriter/restore-points/${encodeURIComponent(id)}/verify`, payload)).data; }
+  async listSkywriterRecoveryPlans(params = {}) { return (await this.http.get('/skywriter/recovery-plans', params)).data; }
+  async getSkywriterRecoveryPlan(id) { return (await this.http.get(`/skywriter/recovery-plans/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterRecoveryPlan(payload) { return (await this.http.post('/skywriter/recovery-plans', payload)).data; }
+  async updateSkywriterRecoveryPlan(id, payload) { return (await this.http.patch(`/skywriter/recovery-plans/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterRecoveryPlan(id) { return (await this.http.delete(`/skywriter/recovery-plans/${encodeURIComponent(id)}`)).data; }
+  async drillSkywriterRecoveryPlan(id, payload = {}) { return (await this.http.post(`/skywriter/recovery-plans/${encodeURIComponent(id)}/drill`, payload)).data; }
+  async failoverSkywriterRecoveryPlan(id, payload = {}) { return (await this.http.post(`/skywriter/recovery-plans/${encodeURIComponent(id)}/failover`, payload)).data; }
+  async failbackSkywriterRecoveryPlan(id, payload = {}) { return (await this.http.post(`/skywriter/recovery-plans/${encodeURIComponent(id)}/failback`, payload)).data; }
+  async executeSkywriterRecoveryPlan(id, payload = {}) { return (await this.http.post(`/skywriter/recovery-plans/${encodeURIComponent(id)}/execute`, payload)).data; }
+  async approveSkywriterRecoveryPlan(id, payload = {}) { return (await this.http.post(`/skywriter/recovery-plans/${encodeURIComponent(id)}/approve`, payload)).data; }
+  async listSkywriterRecoveryRuns(params = {}) { return (await this.http.get('/skywriter/recovery-runs', params)).data; }
+  async getSkywriterRecoveryRun(id) { return (await this.http.get(`/skywriter/recovery-runs/${encodeURIComponent(id)}`)).data; }
   async listSkywriterRollouts(params = {}) { return (await this.http.get('/skywriter/rollouts', params)).data; }
   async getSkywriterRollout(id) { return (await this.http.get(`/skywriter/rollouts/${encodeURIComponent(id)}`)).data; }
   async createSkywriterImageRollout(imageId, payload) { return (await this.http.post(`/skywriter/host-images/${encodeURIComponent(imageId)}/rollouts`, payload)).data; }

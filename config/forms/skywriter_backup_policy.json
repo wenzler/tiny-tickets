@@ -1,0 +1,219 @@
+{
+  "id": "skywriter_backup_policy",
+  "title": {
+    "en": "Backup policy",
+    "de": "Backup-Richtlinie",
+    "ru": "Политика резервного копирования"
+  },
+  "description": {
+    "en": "Define scoped infrastructure backup policy metadata with schedule, retention, destination provider and secret/reference metadata. Core stores no secret values or backup payloads.",
+    "de": "Definiert richtliniengebundene Backup-Metadaten mit Zeitplan, Aufbewahrung, Ziel-Provider und Secret-/Referenzmetadaten. Core speichert keine Secret-Werte oder Backup-Inhalte.",
+    "ru": "Определите метаданные политики резервного копирования с расписанием, хранением, провайдером назначения и ссылками на секреты. Ядро не хранит секреты или содержимое резервных копий."
+  },
+  "submitLabel": {
+    "en": "Save backup policy",
+    "de": "Backup-Richtlinie speichern",
+    "ru": "Сохранить политику резервного копирования"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Policy name",
+        "de": "Richtlinienname",
+        "ru": "Название политики"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "scope",
+      "label": {
+        "en": "Scope",
+        "de": "Bereich",
+        "ru": "Область"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterBackupPolicyScopes",
+      "default": "tenant"
+    },
+    {
+      "name": "scopeId",
+      "label": {
+        "en": "Scope ID",
+        "de": "Bereichs-ID",
+        "ru": "ID области"
+      },
+      "type": "text",
+      "col": 3,
+      "required": false,
+      "maxLength": 120,
+      "help": {
+        "en": "Site ID for site scope or project ID for project scope.",
+        "de": "Standort-ID für Standortbereich oder Projekt-ID für Projektbereich.",
+        "ru": "ID площадки для области площадки или ID проекта для области проекта."
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Optional site",
+        "de": "Optionaler Standort",
+        "ru": "Необязательная площадка"
+      }
+    },
+    {
+      "name": "schedule",
+      "label": {
+        "en": "Schedule",
+        "de": "Zeitplan",
+        "ru": "Расписание"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterBackupSchedules",
+      "default": "daily"
+    },
+    {
+      "name": "retentionDays",
+      "label": {
+        "en": "Retention days",
+        "de": "Aufbewahrungstage",
+        "ru": "Дни хранения"
+      },
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 3650,
+      "default": 14
+    },
+    {
+      "name": "destinationProvider",
+      "label": {
+        "en": "Destination provider",
+        "de": "Ziel-Provider",
+        "ru": "Провайдер назначения"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterBackupDestinations",
+      "default": "local_mock"
+    },
+    {
+      "name": "destinationRef",
+      "label": {
+        "en": "Destination reference",
+        "de": "Zielreferenz",
+        "ru": "Ссылка назначения"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 240
+    },
+    {
+      "name": "secretRefId",
+      "label": {
+        "en": "Secret reference",
+        "de": "Secret-Referenz",
+        "ru": "Ссылка на секрет"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterSecretRefs",
+      "emptyOption": {
+        "en": "Optional secret reference",
+        "de": "Optionale Secret-Referenz",
+        "ru": "Необязательная ссылка на секрет"
+      }
+    },
+    {
+      "name": "resourceTypes",
+      "label": {
+        "en": "Resource types",
+        "de": "Ressourcentypen",
+        "ru": "Типы ресурсов"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "required": true,
+      "optionsSource": "skywriterBackupResourceTypes"
+    },
+    {
+      "name": "encryptionKeyRef",
+      "label": {
+        "en": "Encryption key reference",
+        "de": "Verschlüsselungsschlüssel-Referenz",
+        "ru": "Ссылка на ключ шифрования"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 160
+    },
+    {
+      "name": "immutable",
+      "label": {
+        "en": "Immutable storage",
+        "de": "Unveränderlicher Speicher",
+        "ru": "Неизменяемое хранилище"
+      },
+      "type": "checkbox",
+      "col": 2,
+      "required": false
+    },
+    {
+      "name": "offsite",
+      "label": {
+        "en": "Offsite copy",
+        "de": "Offsite-Kopie",
+        "ru": "Внешняя копия"
+      },
+      "type": "checkbox",
+      "col": 2,
+      "required": false
+    },
+    {
+      "name": "active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активна"
+      },
+      "type": "checkbox",
+      "col": 2,
+      "required": false
+    }
+  ]
+}

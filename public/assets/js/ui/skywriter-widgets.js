@@ -58,6 +58,19 @@ const STATUS_TONES = {
   rolled_back: 'success',
   skipped: 'dark',
   rollback_failed: 'danger',
+  in_sync: 'success',
+  lagging: 'warning',
+  verified: 'success',
+  unverified: 'secondary',
+  corrupt: 'danger',
+  missing: 'danger',
+  expired: 'dark',
+  failed_over: 'warning',
+  failing_over: 'warning',
+  failing_back: 'warning',
+  awaiting_approval: 'warning',
+  partial: 'warning',
+  blocked: 'danger',
 };
 
 export function skywriterStatusTone(status) {
@@ -79,6 +92,11 @@ export function skywriterStatusBadge(status, label = '') {
     planned: 'bi-calendar', preflight_failed: 'bi-exclamation-triangle', awaiting_approval: 'bi-hourglass-split',
     paused: 'bi-pause-circle', aborted: 'bi-slash-circle', rolling_back: 'bi-arrow-counterclockwise',
     rolled_back: 'bi-arrow-counterclockwise', skipped: 'bi-skip-forward',
+    in_sync: 'bi-arrow-repeat', lagging: 'bi-hourglass-split', verified: 'bi-patch-check',
+    unverified: 'bi-question-circle', corrupt: 'bi-exclamation-octagon', missing: 'bi-question-diamond',
+    expired: 'bi-calendar-x', failed_over: 'bi-life-preserver', failing_over: 'bi-arrow-left-right',
+    failing_back: 'bi-arrow-right-left', awaiting_approval: 'bi-hourglass-split', partial: 'bi-exclamation-triangle',
+    blocked: 'bi-slash-circle',
   };
   return badge(label || key || '-', skywriterStatusTone(key), icons[key] || null);
 }

@@ -9,6 +9,7 @@ use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\SkywriterControlPlaneService;
 use TinyTickets\Services\SkywriterPlanService;
+use TinyTickets\Services\SkywriterRecoveryService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterSiteCellService;
@@ -25,6 +26,7 @@ final class SkywriterController
         private readonly ?SkywriterControlPlaneService $controlPlane = null,
         private readonly ?SkywriterHealingService $healing = null,
         private readonly ?SkywriterUpgradeService $upgrades = null,
+        private readonly ?SkywriterRecoveryService $recovery = null,
     ) {
     }
 
@@ -32,6 +34,12 @@ final class SkywriterController
     {
         if ($this->healing === null) throw new \TinyTickets\Core\HttpException(503, 'healing_service_unavailable', 'Skywriter self-healing orchestration is not available.');
         return $this->healing;
+    }
+
+    private function recoveryService(): SkywriterRecoveryService
+    {
+        if ($this->recovery === null) throw new \TinyTickets\Core\HttpException(503, 'recovery_service_unavailable', 'Skywriter recovery orchestration is not available.');
+        return $this->recovery;
     }
 
     private function upgradeService(): SkywriterUpgradeService
@@ -1224,6 +1232,174 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->healingService()->showAction($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function backupPolicies(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->listBackupPolicies($ctx, $this->query($request, ['scope', 'search', 'q']))]);
+    }
+
+    public function createBackupPolicy(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->createBackupPolicy($ctx, $request->json())], 201);
+    }
+
+    public function showBackupPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->showBackupPolicy($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateBackupPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->updateBackupPolicy($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteBackupPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->deleteBackupPolicy($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function runBackupPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->runBackupPolicy($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function replicationPolicies(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->listReplicationPolicies($ctx, $this->query($request, ['scope', 'status', 'search', 'q']))]);
+    }
+
+    public function createReplicationPolicy(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->createReplicationPolicy($ctx, $request->json())], 201);
+    }
+
+    public function showReplicationPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->showReplicationPolicy($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateReplicationPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->updateReplicationPolicy($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteReplicationPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->deleteReplicationPolicy($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function syncReplicationPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->syncReplicationPolicy($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function restorePoints(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->listRestorePoints($ctx, $this->query($request, ['status', 'verificationStatus', 'backupPolicyId', 'search', 'q']))]);
+    }
+
+    public function showRestorePoint(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->showRestorePoint($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function deleteRestorePoint(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->deleteRestorePoint($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function verifyRestorePoint(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->verifyRestorePoint($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function recoveryPlans(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->listRecoveryPlans($ctx, $this->query($request, ['scope', 'planType', 'status', 'search', 'q']))]);
+    }
+
+    public function createRecoveryPlan(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->createRecoveryPlan($ctx, $request->json())], 201);
+    }
+
+    public function showRecoveryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->showRecoveryPlan($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateRecoveryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->updateRecoveryPlan($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteRecoveryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->deleteRecoveryPlan($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function drillRecoveryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->drillRecoveryPlan($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function failoverRecoveryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->failoverRecoveryPlan($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function failbackRecoveryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->failbackRecoveryPlan($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function executeRecoveryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->executeRecoveryPlan($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function approveRecoveryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->approveRecoveryPlan($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function recoveryRuns(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->listRecoveryRuns($ctx, $this->query($request, ['kind', 'status', 'recoveryPlanId', 'restorePointId', 'search', 'q']))]);
+    }
+
+    public function showRecoveryRun(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->recoveryService()->showRecoveryRun($ctx, (string) ($params['id'] ?? ''))]);
     }
 
     public function rollouts(Request $request): Response

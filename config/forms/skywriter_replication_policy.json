@@ -1,0 +1,186 @@
+{
+  "id": "skywriter_replication_policy",
+  "title": {
+    "en": "Replication policy",
+    "de": "Replikationsrichtlinie",
+    "ru": "Политика репликации"
+  },
+  "description": {
+    "en": "Define one-way cross-site replication scope, targets, mode, RPO and concurrency bounds. Bidirectional multi-master replication is not supported.",
+    "de": "Definiert einseitige standortübergreifende Replikation mit Zielen, Modus, RPO und Parallelitätsgrenzen. Bidirektionale Multi-Master-Replikation wird nicht unterstützt.",
+    "ru": "Определите одностороннюю репликацию между площадками: цели, режим, RPO и ограничения параллельности. Двусторонняя multi-master репликация не поддерживается."
+  },
+  "submitLabel": {
+    "en": "Save replication policy",
+    "de": "Replikationsrichtlinie speichern",
+    "ru": "Сохранить политику репликации"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Policy name",
+        "de": "Richtlinienname",
+        "ru": "Название политики"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "scope",
+      "label": {
+        "en": "Scope",
+        "de": "Bereich",
+        "ru": "Область"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterBackupPolicyScopes",
+      "default": "tenant"
+    },
+    {
+      "name": "scopeId",
+      "label": {
+        "en": "Scope ID",
+        "de": "Bereichs-ID",
+        "ru": "ID области"
+      },
+      "type": "text",
+      "col": 3,
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    },
+    {
+      "name": "sourceSiteId",
+      "label": {
+        "en": "Source site",
+        "de": "Quellstandort",
+        "ru": "Исходная площадка"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterSites"
+    },
+    {
+      "name": "targetSiteIds",
+      "label": {
+        "en": "Target sites",
+        "de": "Zielstandorte",
+        "ru": "Целевые площадки"
+      },
+      "type": "multiselect-table",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterSites"
+    },
+    {
+      "name": "resourceTypes",
+      "label": {
+        "en": "Resource types",
+        "de": "Ressourcentypen",
+        "ru": "Типы ресурсов"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "required": true,
+      "optionsSource": "skywriterBackupResourceTypes"
+    },
+    {
+      "name": "mode",
+      "label": {
+        "en": "Replication mode",
+        "de": "Replikationsmodus",
+        "ru": "Режим репликации"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterReplicationModes",
+      "default": "async"
+    },
+    {
+      "name": "direction",
+      "label": {
+        "en": "Direction",
+        "de": "Richtung",
+        "ru": "Направление"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterReplicationDirections",
+      "default": "one_way"
+    },
+    {
+      "name": "rpoSeconds",
+      "label": {
+        "en": "RPO (seconds)",
+        "de": "RPO (Sekunden)",
+        "ru": "RPO (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 604800,
+      "default": 900
+    },
+    {
+      "name": "batchSize",
+      "label": {
+        "en": "Batch size",
+        "de": "Batch-Größe",
+        "ru": "Размер пакета"
+      },
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 100,
+      "default": 10
+    },
+    {
+      "name": "maxConcurrent",
+      "label": {
+        "en": "Max concurrent",
+        "de": "Max. gleichzeitig",
+        "ru": "Макс. одновременно"
+      },
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 20,
+      "default": 2
+    },
+    {
+      "name": "active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активна"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "required": false
+    }
+  ]
+}

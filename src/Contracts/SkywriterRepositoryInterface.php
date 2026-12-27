@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace TinyTickets\Contracts;
 
+use TinyTickets\Dto\SkywriterBackupPolicyDTO;
+use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
+use TinyTickets\Dto\SkywriterRestorePointDTO;
+use TinyTickets\Dto\SkywriterRecoveryPlanDTO;
+use TinyTickets\Dto\SkywriterRecoveryRunDTO;
 use TinyTickets\Dto\SkywriterClusterDTO;
 use TinyTickets\Dto\SkywriterConsoleSessionDTO;
 use TinyTickets\Dto\SkywriterControlPlaneDTO;
@@ -96,6 +101,88 @@ interface SkywriterRepositoryInterface
     public function saveRollout(SkywriterRolloutDTO $rollout): void;
 
     public function deleteRollout(string $tenantId, string $id): void;
+
+
+    /** @return SkywriterBackupPolicyDTO[] */
+    public function platformBackupPolicies(): array;
+
+    public function findPlatformBackupPolicy(string $id): ?SkywriterBackupPolicyDTO;
+
+    public function savePlatformBackupPolicy(SkywriterBackupPolicyDTO $policy): void;
+
+    public function deletePlatformBackupPolicy(string $id): void;
+
+    /** @return SkywriterBackupPolicyDTO[] */
+    public function backupPoliciesForTenant(string $tenantId): array;
+
+    public function findBackupPolicy(string $tenantId, string $id): ?SkywriterBackupPolicyDTO;
+
+    public function saveBackupPolicy(SkywriterBackupPolicyDTO $policy): void;
+
+    public function deleteBackupPolicy(string $tenantId, string $id): void;
+
+    /** @return SkywriterReplicationPolicyDTO[] */
+    public function platformReplicationPolicies(): array;
+
+    public function findPlatformReplicationPolicy(string $id): ?SkywriterReplicationPolicyDTO;
+
+    public function savePlatformReplicationPolicy(SkywriterReplicationPolicyDTO $policy): void;
+
+    public function deletePlatformReplicationPolicy(string $id): void;
+
+    /** @return SkywriterReplicationPolicyDTO[] */
+    public function replicationPoliciesForTenant(string $tenantId): array;
+
+    public function findReplicationPolicy(string $tenantId, string $id): ?SkywriterReplicationPolicyDTO;
+
+    public function saveReplicationPolicy(SkywriterReplicationPolicyDTO $policy): void;
+
+    public function deleteReplicationPolicy(string $tenantId, string $id): void;
+
+    /** @return SkywriterRestorePointDTO[] */
+    public function platformRestorePoints(): array;
+
+    public function findPlatformRestorePoint(string $id): ?SkywriterRestorePointDTO;
+
+    public function savePlatformRestorePoint(SkywriterRestorePointDTO $point): void;
+
+    public function deletePlatformRestorePoint(string $id): void;
+
+    /** @return SkywriterRestorePointDTO[] */
+    public function restorePointsForTenant(string $tenantId): array;
+
+    public function findRestorePoint(string $tenantId, string $id): ?SkywriterRestorePointDTO;
+
+    public function saveRestorePoint(SkywriterRestorePointDTO $point): void;
+
+    public function deleteRestorePoint(string $tenantId, string $id): void;
+
+    /** @return SkywriterRecoveryPlanDTO[] */
+    public function platformRecoveryPlans(): array;
+
+    public function findPlatformRecoveryPlan(string $id): ?SkywriterRecoveryPlanDTO;
+
+    public function savePlatformRecoveryPlan(SkywriterRecoveryPlanDTO $plan): void;
+
+    public function deletePlatformRecoveryPlan(string $id): void;
+
+    /** @return SkywriterRecoveryPlanDTO[] */
+    public function recoveryPlansForTenant(string $tenantId): array;
+
+    public function findRecoveryPlan(string $tenantId, string $id): ?SkywriterRecoveryPlanDTO;
+
+    public function saveRecoveryPlan(SkywriterRecoveryPlanDTO $plan): void;
+
+    public function deleteRecoveryPlan(string $tenantId, string $id): void;
+
+    /** @return SkywriterRecoveryRunDTO[] */
+    public function recoveryRunsForTenant(string $tenantId): array;
+
+    public function findRecoveryRun(string $tenantId, string $id): ?SkywriterRecoveryRunDTO;
+
+    public function saveRecoveryRun(SkywriterRecoveryRunDTO $run, int $maxStored = 500): void;
+
+    public function deleteRecoveryRun(string $tenantId, string $id): void;
 
     /** @return SkywriterHealingPolicyDTO[] */
     public function healingPoliciesForTenant(string $tenantId): array;

@@ -54,7 +54,6 @@ function test(string $name, callable $fn): void
         echo "  PASS {$name}\n";
     } catch (Throwable $e) {
         $failed++;
-        if (str_contains($name, 'rolling upgrades validate')) { file_put_contents('/tmp/opencode/trace106.txt', $e->getTraceAsString()); }
         $failures[] = $name . ': ' . $e->getMessage() . (($e instanceof HttpException && $e->details !== []) ? ' ' . json_encode($e->details) : '') . ' @ ' . basename($e->getFile()) . ':' . $e->getLine();
         echo "  FAIL {$name}\n      " . $e->getMessage() . "\n";
     }
@@ -31848,6 +31847,382 @@ test('Skywriter rolling upgrades validate rollouts/preflight/compatibility/windo
     $app->skywriterRepo->deleteNetwork($networkId);
     $app->skywriterRepo->deleteCluster($clusterId);
     $app->skywriterRepo->deleteSite($siteId);
+});
+
+
+echo "\nSkywriter backup, replication, restore validation and disaster-recovery failover/failback\n";
+
+test('Skywriter recovery validates backup/replication/recovery policies, verify/restore points, drills, approved failover/failback with fencing, tenant/platform/read-only boundaries and export/delete', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Recovery ' . $tag, 'slug' => 'skywriter-recovery-' . $tag,
+        'supportEmail' => 'sky.rec.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Recovery Viewer ' . $tag, 'email' => 'sky.rec.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $tenantOperator = $app->userService->create($ctx, [
+        'name' => 'Recovery Tenant Op ' . $tag, 'email' => 'sky.rec.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $tenantOperatorCtx = $app->auth->contextForUser($tenantOperator, $tenant->id);
+    $approver = $app->userService->create($ctx, [
+        'name' => 'Recovery Approver ' . $tag, 'email' => 'sky.rec.approver.' . $tag . '@example.test',
+        'password' => $password, 'active' => true, 'groupIds' => [],
+        'assignments' => [['role' => 'app:skywriter:approver', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $approverCtx = $app->auth->contextForUser($approver, $tenant->id);
+
+    $skyConfig = $app->itsm->get('skywriter', []);
+    foreach (['backupPolicyScopes', 'backupSchedules', 'backupDestinations', 'backupResourceTypes', 'replicationModes', 'replicationDirections', 'restorePointVerificationStates', 'recoveryPlanTypes', 'recoveryRunStates', 'recoveryRunKinds', 'recovery'] as $key) {
+        ok(isset($skyConfig[$key]), '#107 config present: ' . $key);
+    }
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    foreach (['backupPolicyScopes', 'backupSchedules', 'backupDestinations', 'backupResourceTypes', 'replicationModes', 'replicationDirections', 'restorePointVerificationStates', 'recoveryPlanTypes', 'recoveryRunStates', 'recoveryRunKinds', 'recovery'] as $key) {
+        ok(array_key_exists($key, $metadata), '#107 service metadata exposed: ' . $key);
+    }
+    $contextMeta = $app->metaService->build($ctx);
+    foreach (['skywriterBackupPolicyScopes', 'skywriterBackupSchedules', 'skywriterBackupDestinations', 'skywriterBackupResourceTypes', 'skywriterReplicationModes', 'skywriterRecoveryPlanTypes', 'skywriterRecoveryRunStates', 'skywriterRecoveryLimits'] as $key) {
+        ok(array_key_exists($key, $contextMeta), '#107 context metadata exposed: ' . $key);
+    }
+    foreach (['skywriter_backup_policy', 'skywriter_replication_policy', 'skywriter_recovery_plan'] as $formName) ok($app->forms->has($formName), '#107 form auto-discovered: ' . $formName);
+    foreach (['skywriter_backup_policy', 'skywriter_replication_policy', 'skywriter_restore_point', 'skywriter_recovery_plan', 'skywriter_recovery_run'] as $objectType) {
+        ok($app->authorizationPolicies->hasObjectType($objectType), 'recovery policy object type registered: ' . $objectType);
+    }
+    foreach (['read', 'create', 'update', 'delete', 'backup'] as $op) ok(array_key_exists($op, $app->authorizationPolicies->objectType('skywriter_backup_policy')['operations'] ?? []), 'backup policy operation: ' . $op);
+    foreach (['drill', 'failover', 'failback', 'execute', 'approve'] as $op) ok(array_key_exists($op, $app->authorizationPolicies->objectType('skywriter_recovery_plan')['operations'] ?? []), 'recovery plan operation: ' . $op);
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['backup_policy.created', 'replication_policy.synced', 'restore_point.verified', 'recovery_plan.created', 'recovery.run_completed', 'recovery.drill_completed', 'recovery.failover_completed', 'recovery.failback_completed', 'recovery.restore_completed', 'recovery.fencing_applied'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), '#107 event declared in manifest: ' . $eventType);
+    }
+
+    // Platform fixtures and secret reference.
+    $sitePrimary = $app->skywriterService->createSite($ctx, ['name' => 'Recovery Primary ' . $tag, 'location' => 'Berlin']);
+    $siteRecovery = $app->skywriterService->createSite($ctx, ['name' => 'Recovery Secondary ' . $tag, 'location' => 'Hamburg']);
+    $primaryId = (string) $sitePrimary['id'];
+    $secondaryId = (string) $siteRecovery['id'];
+    $primaryEpochBeforeFailover = (int) ($app->skywriterRepo->findSite($primaryId)?->fencingEpoch ?? 0);
+    $secretRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Recovery backup key ' . $tag, 'provider' => 'dev_file', 'purpose' => 'backup',
+        'scope' => 'tenant', 'path' => '/run/secrets/skywriter-' . $tag, 'key' => 'backup.key', 'active' => true,
+    ]);
+    $secretRefId = (string) $secretRef['id'];
+
+    $recovery = $app->skywriterRecoveryService;
+    $platformPolicyIds = [];
+    $platformPlanIds = [];
+    $baseBackup = [
+        'name' => 'Backup policy ' . $tag, 'description' => 'Daily tenant backup',
+        'scope' => 'tenant', 'scopeId' => '', 'siteId' => $primaryId,
+        'resourceTypes' => ['virtual_machines', 'volumes'], 'schedule' => 'daily', 'retentionDays' => 14,
+        'destinationProvider' => 'local_mock', 'destinationRef' => 'bucket/' . $tag, 'secretRefId' => $secretRefId,
+        'encryptionKeyRef' => 'key-ref-' . $tag, 'immutable' => true, 'offsite' => true, 'active' => true,
+    ];
+
+    // Validation, secret rejection and permissions.
+    foreach ([
+        [['name' => 'X'], 'name'],
+        [['schedule' => 'secondly'], 'schedule'],
+        [['retentionDays' => 0], 'retentionDays'],
+        [['retentionDays' => 99999], 'retentionDays'],
+        [['destinationProvider' => 'ftp'], 'destinationProvider'],
+        [['destinationRef' => 'bucket?token=abc'], 'destinationRef'],
+        [['resourceTypes' => []], 'resourceTypes'],
+        [['resourceTypes' => ['galaxy']], 'resourceTypes'],
+        [['scope' => 'galaxy'], 'scope'],
+        [['scope' => 'site', 'scopeId' => 'sws_missing'], 'scopeId'],
+        [['secretRefId' => 'swsec_missing'], 'secretRefId'],
+        [['encryptionKeyRef' => '../key'], 'encryptionKeyRef'],
+        [['secretValue' => 'top-secret'], 'secretValue'],
+        [['password' => 'hunter2'], 'secretValue'],
+    ] as [$override, $field]) {
+        $bad = expectHttp(fn () => $recovery->createBackupPolicy($ctx, array_merge($baseBackup, ['name' => 'Bad ' . $field . ' ' . $tag], $override)), 422, 'validation_failed');
+        ok(isset($bad->details['fields'][$field]), 'backup policy validation reports ' . $field);
+    }
+    expectHttp(fn () => $recovery->createBackupPolicy($viewerCtx, $baseBackup), 403, 'forbidden');
+    expectHttp(fn () => $recovery->createBackupPolicy($tenantOperatorCtx, array_merge($baseBackup, ['name' => 'Platform denied ' . $tag, 'scope' => 'platform', 'scopeId' => ''])), 403, 'forbidden');
+    same(0, count($recovery->listBackupPolicies($ctx, ['search' => $tag])['items'] ?? []), 'rejected backup policies persist nothing');
+
+    // Create tenant-scoped backup policy as tenant operator (tenant admin path) and platform policy as platform admin.
+    $tenantPolicy = $recovery->createBackupPolicy($tenantOperatorCtx, $baseBackup);
+    same('tenant', $tenantPolicy['scope'] ?? null);
+    same($primaryId, $tenantPolicy['siteId'] ?? null);
+    $tenantPolicyId = (string) $tenantPolicy['id'];
+    ok(($tenantPolicy['permissions'] ?? null) === null || isset($tenantPolicy['access']), 'backup policy view includes access');
+    $platformPolicy = $recovery->createBackupPolicy($ctx, array_merge($baseBackup, ['name' => 'Platform backup ' . $tag, 'scope' => 'platform', 'scopeId' => '', 'siteId' => $primaryId]));
+    $platformPolicyId = (string) $platformPolicy['id'];
+    $platformPolicyIds[] = $platformPolicyId;
+    expectHttp(fn () => $recovery->updateBackupPolicy($tenantOperatorCtx, $platformPolicyId, ['name' => 'Hijack ' . $tag]), 403, 'forbidden');
+    expectHttp(fn () => $recovery->runBackupPolicy($tenantOperatorCtx, $platformPolicyId, []), 403, 'forbidden');
+
+    $updatedPolicy = $recovery->updateBackupPolicy($tenantOperatorCtx, $tenantPolicyId, ['retentionDays' => 21, 'schedule' => 'weekly']);
+    same(21, $updatedPolicy['retentionDays'] ?? null);
+    same('weekly', $updatedPolicy['schedule'] ?? null);
+
+    // Backup runs: normal, corrupt, missing, failure and expired points.
+    $backupRun = $recovery->runBackupPolicy($tenantOperatorCtx, $tenantPolicyId, []);
+    same('succeeded', $backupRun['run']['status'] ?? null);
+    same('backup', $backupRun['run']['kind'] ?? null);
+    $normalPoint = $backupRun['restorePoint'] ?? [];
+    ok($normalPoint !== [] && ($normalPoint['id'] ?? '') !== '', 'backup run creates restore point');
+    $normalPointId = (string) $normalPoint['id'];
+    same('unverified', $normalPoint['verificationStatus'] ?? null);
+    same(64, strlen((string) ($normalPoint['manifestChecksum'] ?? '')), 'restore point has SHA-256 checksum');
+    same('succeeded', $backupRun['policy']['lastRunStatus'] ?? null);
+    ok(str_contains((string) json_encode($backupRun), $secretRefId) && !str_contains((string) json_encode($backupRun), 'backup.key'), 'backup response references secret metadata without values');
+    // Failover/drill before verification.
+    $corruptRun = $recovery->runBackupPolicy($ctx, $tenantPolicyId, ['simulate' => 'restore_corrupt']);
+    same('failed', $corruptRun['run']['status'] ?? null, 'corrupt restore point run fails explicitly');
+    same('corrupt', $corruptRun['restorePoint']['verificationStatus'] ?? null);
+    same('failed', $corruptRun['policy']['lastRunStatus'] ?? null);
+    expectHttp(fn () => $recovery->verifyRestorePoint($ctx, (string) $corruptRun['restorePoint']['id']), 409, 'restore_point_corrupt');
+    $missingRun = $recovery->runBackupPolicy($ctx, $tenantPolicyId, ['simulate' => 'restore_missing']);
+    same('failed', $missingRun['run']['status'] ?? null, 'missing restore point run fails explicitly');
+    same('missing', $missingRun['restorePoint']['verificationStatus'] ?? null);
+    expectHttp(fn () => $recovery->verifyRestorePoint($ctx, (string) $missingRun['restorePoint']['id']), 409, 'restore_point_missing');
+    $failedBackupRun = $recovery->runBackupPolicy($ctx, $tenantPolicyId, ['simulate' => 'fail']);
+    same('failed', $failedBackupRun['run']['status'] ?? null, 'provider backup failure explicit');
+    // Expired point.
+    $expiredRun = $recovery->runBackupPolicy($ctx, $tenantPolicyId, []);
+    $expiredPointId = (string) ($expiredRun['restorePoint']['id'] ?? '');
+    $expiredPoint = $app->skywriterRepo->findRestorePoint($tenant->id, $expiredPointId);
+    ok($expiredPoint !== null);
+    $expiredPoint->expiresAt = '2020-01-01T00:00:00Z';
+    $app->skywriterRepo->saveRestorePoint($expiredPoint);
+    expectHttp(fn () => $recovery->verifyRestorePoint($ctx, $expiredPointId), 409, 'restore_point_expired');
+
+    // Verify success, and verification failure simulation marks point failed.
+    $verifyResult = $recovery->verifyRestorePoint($tenantOperatorCtx, $normalPointId, []);
+    same('succeeded', $verifyResult['run']['status'] ?? null);
+    same('verified', $verifyResult['restorePoint']['verificationStatus'] ?? null);
+    ok(($verifyResult['restorePoint']['verifiedAt'] ?? '') !== '', 'verified restore point records timestamp');
+    $unverifiedRun = $recovery->runBackupPolicy($ctx, $tenantPolicyId, []);
+    $unverifiedPointId = (string) ($unverifiedRun['restorePoint']['id'] ?? '');
+    $failedVerify = $recovery->verifyRestorePoint($ctx, $unverifiedPointId, ['simulate' => 'restore_corrupt']);
+    same('failed', $failedVerify['run']['status'] ?? null);
+    same('failed', $failedVerify['restorePoint']['verificationStatus'] ?? null);
+
+    // Replication policies and sync/lag.
+    $baseReplication = [
+        'name' => 'Replication policy ' . $tag, 'description' => 'Primary to secondary',
+        'scope' => 'tenant', 'scopeId' => '', 'sourceSiteId' => $primaryId, 'targetSiteIds' => [$secondaryId],
+        'resourceTypes' => ['virtual_machines', 'volumes'], 'mode' => 'async', 'direction' => 'one_way',
+        'rpoSeconds' => 600, 'batchSize' => 5, 'maxConcurrent' => 2, 'active' => true,
+    ];
+    foreach ([
+        [['name' => 'X'], 'name'],
+        [['sourceSiteId' => 'sws_missing'], 'sourceSiteId'],
+        [['targetSiteIds' => []], 'targetSiteIds'],
+        [['targetSiteIds' => [$primaryId]], 'targetSiteIds'],
+        [['targetSiteIds' => ['sws_missing']], 'targetSiteIds'],
+        [['direction' => 'bidirectional'], 'direction'],
+        [['mode' => 'chaos'], 'mode'],
+        [['rpoSeconds' => 0], 'rpoSeconds'],
+        [['batchSize' => 0], 'batchSize'],
+        [['maxConcurrent' => 0], 'maxConcurrent'],
+        [['resourceTypes' => []], 'resourceTypes'],
+    ] as [$override, $field]) {
+        $bad = expectHttp(fn () => $recovery->createReplicationPolicy($ctx, array_merge($baseReplication, ['name' => 'Bad repl ' . $field . ' ' . $tag], $override)), 422, 'validation_failed');
+        ok(isset($bad->details['fields'][$field]), 'replication policy validation reports ' . $field);
+    }
+    expectHttp(fn () => $recovery->createReplicationPolicy($tenantOperatorCtx, array_merge($baseReplication, ['name' => 'Platform repl denied ' . $tag, 'scope' => 'platform', 'scopeId' => ''])), 403, 'forbidden');
+    $replPolicy = $recovery->createReplicationPolicy($tenantOperatorCtx, $baseReplication);
+    $replPolicyId = (string) $replPolicy['id'];
+    $sync = $recovery->syncReplicationPolicy($tenantOperatorCtx, $replPolicyId, []);
+    same('succeeded', $sync['run']['status'] ?? null);
+    same('in_sync', $sync['policy']['status'] ?? null);
+    same(0, $sync['policy']['lastLagSeconds'] ?? null);
+    $lagSync = $recovery->syncReplicationPolicy($tenantOperatorCtx, $replPolicyId, ['simulate' => 'replica_lag']);
+    same('succeeded', $lagSync['run']['status'] ?? null, 'replica lag run recorded as succeeded with warning detail');
+    same('lagging', $lagSync['policy']['status'] ?? null);
+    ok((int) ($lagSync['policy']['lastLagSeconds'] ?? 0) > 600, 'replica lag exceeds RPO target');
+    $failedSync = $recovery->syncReplicationPolicy($tenantOperatorCtx, $replPolicyId, ['simulate' => 'fail']);
+    same('failed', $failedSync['run']['status'] ?? null);
+    same('failed', $failedSync['policy']['status'] ?? null);
+    $updatedRepl = $recovery->updateReplicationPolicy($tenantOperatorCtx, $replPolicyId, ['rpoSeconds' => 300]);
+    same(300, $updatedRepl['rpoSeconds'] ?? null);
+
+    // Recovery plan validation and non-destructive drill (failure then success).
+    $baseRecovery = [
+        'name' => 'Tenant restore plan ' . $tag, 'description' => 'Restore tenant resources',
+        'scope' => 'tenant', 'scopeId' => '', 'planType' => 'system_restore',
+        'sourceSiteId' => $primaryId, 'targetSiteId' => '', 'backupPolicyId' => $tenantPolicyId,
+        'replicationPolicyId' => $replPolicyId, 'restorePointId' => $normalPointId,
+        'objectiveRpoSeconds' => 600, 'objectiveRtoSeconds' => 1800,
+        'preconditions' => ['Verified restore point'], 'checks' => ['Checksum', 'Manifest'],
+    ];
+    foreach ([
+        [['name' => 'X'], 'name'],
+        [['planType' => 'galaxy'], 'planType'],
+        [['restorePointId' => 'swrp_missing'], 'restorePointId'],
+        [['restorePointId' => $unverifiedPointId], 'restorePointId'],
+        [['objectiveRpoSeconds' => 0], 'objectiveRpoSeconds'],
+        [['objectiveRtoSeconds' => 0], 'objectiveRtoSeconds'],
+        [['backupPolicyId' => 'swbp_missing'], 'backupPolicyId'],
+        [['replicationPolicyId' => 'swrpl_missing'], 'replicationPolicyId'],
+    ] as $case) {
+        $override = $case[0]; $field = $case[1];
+        if (isset($case[2])) {
+            expectHttp(fn () => $recovery->createRecoveryPlan($ctx, array_merge($baseRecovery, ['name' => 'Bad rec ' . $field . ' ' . $tag], $override)), (int) $case[2], (string) $case[3]);
+        } else {
+            $bad = expectHttp(fn () => $recovery->createRecoveryPlan($ctx, array_merge($baseRecovery, ['name' => 'Bad rec ' . $field . ' ' . $tag], $override)), 422, 'validation_failed');
+            ok(isset($bad->details['fields'][$field]), 'recovery plan validation reports ' . $field);
+        }
+    }
+    expectHttp(fn () => $recovery->createRecoveryPlan($tenantOperatorCtx, array_merge($baseRecovery, ['name' => 'Site failover tenant denied ' . $tag, 'planType' => 'site_failover', 'targetSiteId' => $secondaryId])), 422, 'validation_failed');
+    $restorePlan = $recovery->createRecoveryPlan($tenantOperatorCtx, $baseRecovery);
+    $restorePlanId = (string) $restorePlan['id'];
+    $drillFail = $recovery->drillRecoveryPlan($tenantOperatorCtx, $restorePlanId, ['simulate' => 'drill_fail']);
+    same('failed', $drillFail['run']['status'] ?? null);
+    same('failed', $drillFail['plan']['lastDrillStatus'] ?? null);
+    same('failed', $drillFail['plan']['status'] ?? null);
+    $drill = $recovery->drillRecoveryPlan($tenantOperatorCtx, $restorePlanId, []);
+    same('succeeded', $drill['run']['status'] ?? null);
+    same('succeeded', $drill['plan']['lastDrillStatus'] ?? null);
+    same('ready', $drill['plan']['status'] ?? null);
+    ok(is_array($drill['run']['checks'] ?? null) && count($drill['run']['checks']) >= 3, 'drill records verification checks');
+
+    // Shared approval flow for actual restore apply: fail first, approve, retry and succeed.
+    $restoreAttempt = $recovery->executeRecoveryPlan($tenantOperatorCtx, $restorePlanId, ['simulate' => 'fail']);
+    same('awaiting_approval', $restoreAttempt['run']['status'] ?? null, 'actual restore requires shared approval');
+    ok(($restoreAttempt['run']['approvalId'] ?? '') !== '', 'restore run created shared approval');
+    expectHttp(fn () => $recovery->approveRecoveryPlan($viewerCtx, $restorePlanId, ['action' => 'approve']), 403, 'forbidden');
+    expectHttp(fn () => $recovery->approveRecoveryPlan($tenantOperatorCtx, $restorePlanId, ['action' => 'approve', 'note' => 'self approve']), 403, 'forbidden');
+    $failedRestore = $recovery->approveRecoveryPlan($approverCtx, $restorePlanId, ['action' => 'approve', 'note' => 'Approved for test']);
+    same('failed', $failedRestore['run']['status'] ?? null, 'failed restore explicit after approval');
+    same('failed', $failedRestore['plan']['lastRunStatus'] ?? null);
+    $restoreSuccess = $recovery->executeRecoveryPlan($tenantOperatorCtx, $restorePlanId, []);
+    same('awaiting_approval', $restoreSuccess['run']['status'] ?? null);
+    $approvedRestore = $recovery->approveRecoveryPlan($approverCtx, $restorePlanId, ['action' => 'approve', 'note' => 'Approved for test']);
+    same('succeeded', $approvedRestore['run']['status'] ?? null);
+    same('succeeded', $approvedRestore['plan']['lastRunStatus'] ?? null);
+    ok(($approvedRestore['run']['completedAt'] ?? '') !== '', 'approved restore completed timestamp');
+
+    // Site failover/failback plan with four-eyes approval and fencing.
+    $siteRecoveryPlan = $recovery->createRecoveryPlan($ctx, array_merge($baseRecovery, [
+        'name' => 'Site failover ' . $tag, 'scope' => 'site', 'scopeId' => $primaryId,
+        'planType' => 'site_failover', 'sourceSiteId' => $primaryId, 'targetSiteId' => $secondaryId,
+        'objectiveRpoSeconds' => 600, 'objectiveRtoSeconds' => 1200,
+    ]));
+    $sitePlanId = (string) $siteRecoveryPlan['id'];
+    $platformPlanIds[] = $sitePlanId;
+    expectHttp(fn () => $recovery->failoverRecoveryPlan($tenantOperatorCtx, $sitePlanId, []), 403, 'forbidden');
+    $failAttempt = $recovery->failoverRecoveryPlan($ctx, $sitePlanId, ['simulate' => 'failover_fencing_reject']);
+    same('awaiting_approval', $failAttempt['run']['status'] ?? null, 'failover requires approval before side effects');
+    same(false, $app->skywriterRepo->findSite($primaryId)?->fenced, 'unapproved failover does not fence site');
+    expectHttp(fn () => $recovery->failoverRecoveryPlan($ctx, $sitePlanId, []), 409, 'invalid_recovery_state');
+    $failedFailover = $recovery->approveRecoveryPlan($approverCtx, $sitePlanId, ['action' => 'approve', 'note' => 'approve failed test']);
+    same('failed', $failedFailover['run']['status'] ?? null, 'fencing rejection explicit');
+    same('failed', $failedFailover['plan']['status'] ?? null);
+    same(false, $app->skywriterRepo->findSite($primaryId)?->fenced, 'failed failover never fences primary site');
+    $failoverAttempt = $recovery->failoverRecoveryPlan($ctx, $sitePlanId, []);
+    same('awaiting_approval', $failoverAttempt['run']['status'] ?? null);
+    $failover = $recovery->approveRecoveryPlan($approverCtx, $sitePlanId, ['action' => 'approve', 'note' => 'Failover approved']);
+    same('succeeded', $failover['run']['status'] ?? null, 'approved failover succeeds');
+    same('failed_over', $failover['plan']['status'] ?? null);
+    $primaryAfterFailover = $app->skywriterRepo->findSite($primaryId);
+    same(true, $primaryAfterFailover?->fenced, 'failover fences primary site');
+    same('dr_failover', $primaryAfterFailover?->fencingReason);
+    ok((int) $primaryAfterFailover?->fencingEpoch > $primaryEpochBeforeFailover, 'failover increments site fencing epoch');
+    same(false, $app->skywriterRepo->findSite($secondaryId)?->fenced, 'recovery target remains writable after failover');
+    expectHttp(fn () => $app->skywriterService->createOperation($ctx, [
+        'type' => 'site.sync', 'siteId' => $primaryId, 'resourceType' => 'site', 'resourceId' => $primaryId,
+        'input' => ['name' => 'write after failover'],
+    ]), 409, 'site_fenced');
+    // Failback approved, fences recovery site and unfences primary.
+    $failbackAttempt = $recovery->failbackRecoveryPlan($ctx, $sitePlanId, []);
+    same('awaiting_approval', $failbackAttempt['run']['status'] ?? null);
+    $failback = $recovery->approveRecoveryPlan($approverCtx, $sitePlanId, ['action' => 'approve', 'note' => 'Failback approved']);
+    same('succeeded', $failback['run']['status'] ?? null, 'approved failback succeeds');
+    same('ready', $failback['plan']['status'] ?? null);
+    same(false, $app->skywriterRepo->findSite($primaryId)?->fenced, 'failback unfences primary site');
+    same(true, $app->skywriterRepo->findSite($secondaryId)?->fenced, 'failback fences recovery site');
+    same('dr_failback', $app->skywriterRepo->findSite($secondaryId)?->fencingReason);
+    // Failover again must reject fenced target.
+    expectHttp(fn () => $recovery->failoverRecoveryPlan($ctx, $sitePlanId, []), 409, 'site_already_fenced');
+    // Unfence recovery site for cleanup.
+    $recoverySite = $app->skywriterRepo->findSite($secondaryId);
+    if ($recoverySite !== null) { $recoverySite->fenced = false; $recoverySite->fencingReason = null; $app->skywriterRepo->saveSite($recoverySite); }
+
+    // Audit/events projections cover safe metadata only.
+    foreach ([
+        'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.synced',
+        'restore_point.created', 'restore_point.verified', 'restore_point.failed', 'recovery_plan.created',
+        'recovery.run_requested', 'recovery.run_approved', 'recovery.run_completed', 'recovery.run_failed',
+        'recovery.drill_completed', 'recovery.drill_failed', 'recovery.failover_completed', 'recovery.failback_completed',
+        'recovery.restore_completed', 'recovery.fencing_applied',
+    ] as $action) {
+        $log = $app->skywriterService->auditLog($ctx, ['action' => $action, 'limit' => 5]);
+        ok((int) ($log['total'] ?? 0) >= 1, '#107 audit projection present: ' . $action);
+    }
+    $rawAudit = (string) json_encode($app->skywriterService->auditLog($ctx, ['limit' => 100]));
+    ok(!str_contains($rawAudit, 'backup.key') && !str_contains($rawAudit, 'PRIVATE KEY'), 'recovery audit contains no secret values');
+
+    // Tenant isolation and read-only boundaries.
+    $tenantB = $app->tenantService->create($adminCtx, ['name' => 'Skywriter Recovery B ' . $tag, 'slug' => 'skywriter-recovery-b-' . $tag, 'supportEmail' => 'sky.rec.b.' . $tag . '@example.test', 'timezone' => 'UTC']);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+    expectHttp(fn () => $recovery->showBackupPolicy($ctxB, $tenantPolicyId), 404, 'skywriter_backup_policy_not_found');
+    expectHttp(fn () => $recovery->showRestorePoint($ctxB, $normalPointId), 404, 'skywriter_restore_point_not_found');
+    expectHttp(fn () => $recovery->showRecoveryPlan($ctxB, $restorePlanId), 404, 'skywriter_recovery_plan_not_found');
+    same(0, count($recovery->listBackupPolicies($ctxB, ['search' => $tag])['items'] ?? []) - count(array_filter($recovery->listBackupPolicies($ctxB, ['search' => $tag])['items'] ?? [], static fn (array $row): bool => ($row['scope'] ?? '') === 'platform')), 'tenant B sees no tenant A backup policies');
+    $roConfig = $config; $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    ok(isset($roApp->skywriterRecoveryService->listBackupPolicies($roCtx, [])['items']), 'read-only deployment can list backup policies');
+    ok(isset($roApp->skywriterRecoveryService->listRecoveryPlans($roCtx, [])['items']), 'read-only deployment can list recovery plans');
+    expectHttp(fn () => $roApp->skywriterRecoveryService->createBackupPolicy($roCtx, array_merge($baseBackup, ['name' => 'RO policy ' . $tag])), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterRecoveryService->runBackupPolicy($roCtx, $tenantPolicyId, []), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterRecoveryService->verifyRestorePoint($roCtx, $normalPointId, []), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterRecoveryService->drillRecoveryPlan($roCtx, $restorePlanId, []), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterRecoveryService->approveRecoveryPlan($roCtx, $sitePlanId, ['action' => 'approve']), 403, 'read_only');
+
+    // Export/clone contains tenant-scoped policies, restore metadata and plans with remapped refs; no platform policies or operational runs.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    $sections = $bundle['sections'] ?? [];
+    ok(isset($sections['skywriterBackupPolicies']) && count($sections['skywriterBackupPolicies']) >= 1, 'tenant backup policy exported');
+    ok(isset($sections['skywriterReplicationPolicies']) && count($sections['skywriterReplicationPolicies']) >= 1, 'tenant replication policy exported');
+    ok(isset($sections['skywriterRestorePoints']) && count($sections['skywriterRestorePoints']) >= 1, 'tenant restore points exported');
+    ok(isset($sections['skywriterRecoveryPlans']) && count($sections['skywriterRecoveryPlans']) >= 1, 'tenant recovery plans exported');
+    ok(!array_key_exists('skywriterRecoveryRuns', $sections) && !array_key_exists('skywriter_recovery_runs', $sections), 'operational recovery runs excluded from export');
+    $exportedPolicyIds = array_column($sections['skywriterBackupPolicies'], 'id');
+    ok(!in_array($platformPolicyId, $exportedPolicyIds, true), 'platform backup policy excluded from export');
+    $rawBundle = (string) json_encode($bundle);
+    ok(!str_contains($rawBundle, 'top-secret') && !str_contains($rawBundle, 'hunter2') && !str_contains($rawBundle, 'PRIVATE KEY'), 'tenant export contains no secret values');
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Recovery Clone ' . $tag, 'slug' => 'skywriter-recovery-clone-' . $tag]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneId !== '', 'recovery tenant clone created');
+    $clonedPolicies = $app->skywriterRepo->backupPoliciesForTenant($cloneId);
+    $clonedPoints = $app->skywriterRepo->restorePointsForTenant($cloneId);
+    $clonedPlans = $app->skywriterRepo->recoveryPlansForTenant($cloneId);
+    ok(count($clonedPolicies) >= 1 && count($clonedPoints) >= 1 && count($clonedPlans) >= 1, 'clone keeps tenant recovery metadata');
+    $clonedPolicyIds = array_map(static fn ($row): string => $row->id, $clonedPolicies);
+    $clonedPointIds = array_map(static fn ($row): string => $row->id, $clonedPoints);
+    $clonedPolicy = $clonedPolicies[0];
+    ok(in_array($clonedPolicy->lastRestorePointId, ['', ...$clonedPointIds], true), 'cloned backup policy restore point reference remapped/cleared');
+    $clonedPlan = $clonedPlans[0];
+    ok(in_array($clonedPlan->restorePointId, $clonedPointIds, true), 'cloned recovery plan restore point reference remapped');
+    ok(in_array($clonedPlan->backupPolicyId, $clonedPolicyIds, true), 'cloned recovery plan backup policy reference remapped');
+    ok($clonedPlan->id !== $restorePlanId && !in_array($clonedPlan->restorePointId, [$normalPointId], true), 'cloned recovery plan uses new ids');
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => 'skywriter-recovery-clone-' . $tag]);
+
+    // Cleanup platform records and verify cascade purge.
+    foreach ($platformPlanIds as $planId) $app->skywriterRepo->deletePlatformRecoveryPlan($planId);
+    foreach ($platformPolicyIds as $policyId) $app->skywriterRepo->deletePlatformBackupPolicy($policyId);
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->backupPoliciesForTenant($tenant->id), 'cascade deletion purges tenant backup policies');
+    same([], $app->skywriterRepo->replicationPoliciesForTenant($tenant->id), 'cascade deletion purges tenant replication policies');
+    same([], $app->skywriterRepo->restorePointsForTenant($tenant->id), 'cascade deletion purges tenant restore points');
+    same([], $app->skywriterRepo->recoveryPlansForTenant($tenant->id), 'cascade deletion purges tenant recovery plans');
+    same([], $app->skywriterRepo->recoveryRunsForTenant($tenant->id), 'cascade deletion purges tenant recovery runs');
+    $app->skywriterRepo->deleteSite($primaryId);
+    $app->skywriterRepo->deleteSite($secondaryId);
 });
 
 echo "\nSkywriter stage 1.5 single-site KVM MVP reference flow\n";

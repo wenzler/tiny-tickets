@@ -1,0 +1,208 @@
+{
+  "id": "skywriter_recovery_plan",
+  "title": {
+    "en": "Recovery plan",
+    "de": "Wiederherstellungsplan",
+    "ru": "План восстановления"
+  },
+  "description": {
+    "en": "Define a recovery plan for site failover/failback or tenant restore. Actual failover, failback and restore apply require shared approval before execution.",
+    "de": "Definiert einen Wiederherstellungsplan für Standort-Failover/-Failback oder Mandanten-Restore. Tatsächliches Failover, Failback und Restore erfordern eine gemeinsame Freigabe vor der Ausführung.",
+    "ru": "Определите план восстановления для переключения площадки или восстановления арендатора. Фактическое переключение, возврат и восстановление требуют общего согласования до выполнения."
+  },
+  "submitLabel": {
+    "en": "Save recovery plan",
+    "de": "Wiederherstellungsplan speichern",
+    "ru": "Сохранить план восстановления"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Plan name",
+        "de": "Planname",
+        "ru": "Название плана"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "scope",
+      "label": {
+        "en": "Scope",
+        "de": "Bereich",
+        "ru": "Область"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterBackupPolicyScopes",
+      "default": "tenant"
+    },
+    {
+      "name": "scopeId",
+      "label": {
+        "en": "Scope ID",
+        "de": "Bereichs-ID",
+        "ru": "ID области"
+      },
+      "type": "text",
+      "col": 3,
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    },
+    {
+      "name": "planType",
+      "label": {
+        "en": "Recovery type",
+        "de": "Wiederherstellungstyp",
+        "ru": "Тип восстановления"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterRecoveryPlanTypes",
+      "default": "system_restore"
+    },
+    {
+      "name": "sourceSiteId",
+      "label": {
+        "en": "Primary site",
+        "de": "Primärstandort",
+        "ru": "Основная площадка"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Optional for tenant restore",
+        "de": "Optional für Mandanten-Restore",
+        "ru": "Необязательно для восстановления арендатора"
+      }
+    },
+    {
+      "name": "targetSiteId",
+      "label": {
+        "en": "Recovery target site",
+        "de": "Wiederherstellungsziel",
+        "ru": "Целевая площадка восстановления"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Optional for tenant restore",
+        "de": "Optional für Mandanten-Restore",
+        "ru": "Необязательно для восстановления арендатора"
+      }
+    },
+    {
+      "name": "restorePointId",
+      "label": {
+        "en": "Restore point ID",
+        "de": "Restore-Point-ID",
+        "ru": "ID точки восстановления"
+      },
+      "type": "text",
+      "col": 4,
+      "required": true,
+      "maxLength": 120
+    },
+    {
+      "name": "backupPolicyId",
+      "label": {
+        "en": "Backup policy ID",
+        "de": "Backup-Richtlinien-ID",
+        "ru": "ID политики резервного копирования"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "replicationPolicyId",
+      "label": {
+        "en": "Replication policy ID",
+        "de": "Replikationsrichtlinien-ID",
+        "ru": "ID политики репликации"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "objectiveRpoSeconds",
+      "label": {
+        "en": "Objective RPO (seconds)",
+        "de": "Ziel-RPO (Sekunden)",
+        "ru": "Целевой RPO (секунды)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": true,
+      "min": 1,
+      "max": 604800,
+      "default": 900
+    },
+    {
+      "name": "objectiveRtoSeconds",
+      "label": {
+        "en": "Objective RTO (seconds)",
+        "de": "Ziel-RTO (Sekunden)",
+        "ru": "Целевой RTO (секунды)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": true,
+      "min": 1,
+      "max": 604800,
+      "default": 3600
+    },
+    {
+      "name": "preconditions",
+      "label": {
+        "en": "Preconditions (one per line)",
+        "de": "Vorbedingungen (eine pro Zeile)",
+        "ru": "Предусловия (по одному в строке)"
+      },
+      "type": "textarea",
+      "col": 6,
+      "required": false,
+      "rows": 2,
+      "maxLength": 1000
+    },
+    {
+      "name": "checks",
+      "label": {
+        "en": "Verification checks (one per line)",
+        "de": "Prüfungen (eine pro Zeile)",
+        "ru": "Проверки (по одной в строке)"
+      },
+      "type": "textarea",
+      "col": 6,
+      "required": false,
+      "rows": 2,
+      "maxLength": 1000
+    }
+  ]
+}

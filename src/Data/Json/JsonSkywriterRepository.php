@@ -7,6 +7,11 @@ namespace TinyTickets\Data\Json;
 use TinyTickets\Contracts\PlatformControlClientInterface;
 use TinyTickets\Contracts\SkywriterRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
+use TinyTickets\Dto\SkywriterBackupPolicyDTO;
+use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
+use TinyTickets\Dto\SkywriterRestorePointDTO;
+use TinyTickets\Dto\SkywriterRecoveryPlanDTO;
+use TinyTickets\Dto\SkywriterRecoveryRunDTO;
 use TinyTickets\Dto\SkywriterClusterDTO;
 use TinyTickets\Dto\SkywriterConsoleSessionDTO;
 use TinyTickets\Dto\SkywriterControlPlaneDTO;
@@ -65,6 +70,11 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const HEALING_POLICIES_FILE = 'skywriter_healing_policies.json';
     public const HEALING_ACTIONS_FILE = 'skywriter_healing_actions.json';
     public const ROLLOUTS_FILE = 'skywriter_rollouts.json';
+    public const BACKUP_POLICIES_FILE = 'skywriter_backup_policies.json';
+    public const REPLICATION_POLICIES_FILE = 'skywriter_replication_policies.json';
+    public const RESTORE_POINTS_FILE = 'skywriter_restore_points.json';
+    public const RECOVERY_PLANS_FILE = 'skywriter_recovery_plans.json';
+    public const RECOVERY_RUNS_FILE = 'skywriter_recovery_runs.json';
     public const TEMPLATES_FILE = 'skywriter_templates.json';
     public const ISOS_FILE = 'skywriter_isos.json';
     public const CONSOLE_SESSIONS_FILE = 'skywriter_console_sessions.json';
@@ -337,6 +347,302 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     {
         $this->deleteTenantRow($tenantId, self::ROLLOUTS_FILE, trim($id));
     }
+
+    /** @return SkywriterBackupPolicyDTO[] */
+    public function platformBackupPolicies(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('backup_policies') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterBackupPolicyDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterBackupPolicyDTO $a, SkywriterBackupPolicyDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findPlatformBackupPolicy(string $id): ?SkywriterBackupPolicyDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->platformBackupPolicies() as $row) {
+            if ($row->id === $id) return $row;
+        }
+        return null;
+    }
+
+    public function savePlatformBackupPolicy(SkywriterBackupPolicyDTO $row): void
+    {
+        $data = $row->toArray();
+        $data['tenantId'] = '';
+        $this->saveFleetRow('backup_policies', $row->id, $data);
+    }
+
+    public function deletePlatformBackupPolicy(string $id): void
+    {
+        $this->deleteFleetRow('backup_policies', trim($id));
+    }
+
+    /** @return SkywriterBackupPolicyDTO[] */
+    public function backupPoliciesForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::BACKUP_POLICIES_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterBackupPolicyDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterBackupPolicyDTO $a, SkywriterBackupPolicyDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findBackupPolicy(string $tenantId, string $id): ?SkywriterBackupPolicyDTO
+    {
+        foreach ($this->backupPoliciesForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveBackupPolicy(SkywriterBackupPolicyDTO $row): void
+    {
+        $this->saveTenantRow($row->tenantId, self::BACKUP_POLICIES_FILE, $row->id, $row->toArray());
+    }
+
+    public function deleteBackupPolicy(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::BACKUP_POLICIES_FILE, trim($id));
+    }
+
+    /** @return SkywriterReplicationPolicyDTO[] */
+    public function platformReplicationPolicies(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('replication_policies') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterReplicationPolicyDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterReplicationPolicyDTO $a, SkywriterReplicationPolicyDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findPlatformReplicationPolicy(string $id): ?SkywriterReplicationPolicyDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->platformReplicationPolicies() as $row) {
+            if ($row->id === $id) return $row;
+        }
+        return null;
+    }
+
+    public function savePlatformReplicationPolicy(SkywriterReplicationPolicyDTO $row): void
+    {
+        $data = $row->toArray();
+        $data['tenantId'] = '';
+        $this->saveFleetRow('replication_policies', $row->id, $data);
+    }
+
+    public function deletePlatformReplicationPolicy(string $id): void
+    {
+        $this->deleteFleetRow('replication_policies', trim($id));
+    }
+
+    /** @return SkywriterReplicationPolicyDTO[] */
+    public function replicationPoliciesForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::REPLICATION_POLICIES_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterReplicationPolicyDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterReplicationPolicyDTO $a, SkywriterReplicationPolicyDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findReplicationPolicy(string $tenantId, string $id): ?SkywriterReplicationPolicyDTO
+    {
+        foreach ($this->replicationPoliciesForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveReplicationPolicy(SkywriterReplicationPolicyDTO $row): void
+    {
+        $this->saveTenantRow($row->tenantId, self::REPLICATION_POLICIES_FILE, $row->id, $row->toArray());
+    }
+
+    public function deleteReplicationPolicy(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::REPLICATION_POLICIES_FILE, trim($id));
+    }
+
+    /** @return SkywriterRestorePointDTO[] */
+    public function platformRestorePoints(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('restore_points') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterRestorePointDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterRestorePointDTO $a, SkywriterRestorePointDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findPlatformRestorePoint(string $id): ?SkywriterRestorePointDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->platformRestorePoints() as $row) {
+            if ($row->id === $id) return $row;
+        }
+        return null;
+    }
+
+    public function savePlatformRestorePoint(SkywriterRestorePointDTO $row): void
+    {
+        $data = $row->toArray();
+        $data['tenantId'] = '';
+        $this->saveFleetRow('restore_points', $row->id, $data);
+    }
+
+    public function deletePlatformRestorePoint(string $id): void
+    {
+        $this->deleteFleetRow('restore_points', trim($id));
+    }
+
+    /** @return SkywriterRestorePointDTO[] */
+    public function restorePointsForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::RESTORE_POINTS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterRestorePointDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterRestorePointDTO $a, SkywriterRestorePointDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findRestorePoint(string $tenantId, string $id): ?SkywriterRestorePointDTO
+    {
+        foreach ($this->restorePointsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveRestorePoint(SkywriterRestorePointDTO $row): void
+    {
+        $this->saveTenantRow($row->tenantId, self::RESTORE_POINTS_FILE, $row->id, $row->toArray());
+    }
+
+    public function deleteRestorePoint(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::RESTORE_POINTS_FILE, trim($id));
+    }
+
+    /** @return SkywriterRecoveryPlanDTO[] */
+    public function platformRecoveryPlans(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('recovery_plans') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterRecoveryPlanDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterRecoveryPlanDTO $a, SkywriterRecoveryPlanDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findPlatformRecoveryPlan(string $id): ?SkywriterRecoveryPlanDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->platformRecoveryPlans() as $row) {
+            if ($row->id === $id) return $row;
+        }
+        return null;
+    }
+
+    public function savePlatformRecoveryPlan(SkywriterRecoveryPlanDTO $row): void
+    {
+        $data = $row->toArray();
+        $data['tenantId'] = '';
+        $this->saveFleetRow('recovery_plans', $row->id, $data);
+    }
+
+    public function deletePlatformRecoveryPlan(string $id): void
+    {
+        $this->deleteFleetRow('recovery_plans', trim($id));
+    }
+
+    /** @return SkywriterRecoveryPlanDTO[] */
+    public function recoveryPlansForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::RECOVERY_PLANS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterRecoveryPlanDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterRecoveryPlanDTO $a, SkywriterRecoveryPlanDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findRecoveryPlan(string $tenantId, string $id): ?SkywriterRecoveryPlanDTO
+    {
+        foreach ($this->recoveryPlansForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveRecoveryPlan(SkywriterRecoveryPlanDTO $row): void
+    {
+        $this->saveTenantRow($row->tenantId, self::RECOVERY_PLANS_FILE, $row->id, $row->toArray());
+    }
+
+    public function deleteRecoveryPlan(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::RECOVERY_PLANS_FILE, trim($id));
+    }
+
+    /** @return SkywriterRecoveryRunDTO[] */
+    public function recoveryRunsForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::RECOVERY_RUNS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterRecoveryRunDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterRecoveryRunDTO $a, SkywriterRecoveryRunDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findRecoveryRun(string $tenantId, string $id): ?SkywriterRecoveryRunDTO
+    {
+        foreach ($this->recoveryRunsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveRecoveryRun(SkywriterRecoveryRunDTO $run, int $maxStored = 500): void
+    {
+        $maxStored = max(1, min(5000, $maxStored));
+        $row = $run->toArray();
+        $row['tenantId'] = $run->tenantId;
+        $this->store->mutateTenant($run->tenantId, self::RECOVERY_RUNS_FILE, static function (array &$doc) use ($run, $row, $maxStored): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $replaced = false;
+            foreach ($items as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $run->id) {
+                    $items[$index] = $row;
+                    $replaced = true;
+                    break;
+                }
+            }
+            if (!$replaced) $items[] = $row;
+            usort($items, static fn (array $a, array $b): int => strcmp((string) ($b['createdAt'] ?? ''), (string) ($a['createdAt'] ?? '')) ?: strcmp((string) ($b['id'] ?? ''), (string) ($a['id'] ?? '')));
+            if (count($items) > $maxStored) $items = array_slice($items, 0, $maxStored);
+            $doc['items'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    public function deleteRecoveryRun(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::RECOVERY_RUNS_FILE, trim($id));
+    }
+
 
     public function healingPoliciesForTenant(string $tenantId): array
     {
