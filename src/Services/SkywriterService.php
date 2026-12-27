@@ -67,6 +67,7 @@ final class SkywriterService
         private readonly ?AppGrantService $grants = null,
         private readonly ?ApprovalService $approvals = null,
         private readonly ?\Closure $projectExists = null,
+        private readonly ?\Closure $assetRepositoryProvider = null,
     ) {
     }
 
@@ -158,6 +159,63 @@ final class SkywriterService
             );
         }
         return $this->controlPlaneService->view($ctx);
+    }
+
+    private function assetRepository(): ?object
+    {
+        if ($this->assetRepositoryProvider === null) {
+            return null;
+        }
+        $repo = ($this->assetRepositoryProvider)();
+        return is_object($repo) && method_exists($repo, 'find') && method_exists($repo, 'save') ? $repo : null;
+    }
+
+    /** @param array<string, string> $errors */
+    private function validateCiReference(AuthContextDTO $ctx, string $ciId, array &$errors, string $field = 'ciId'): void
+    {
+        if ($ciId === '') {
+            return;
+        }
+        if (strlen($ciId) > 80 || preg_match('/^[A-Za-z0-9._:-]+$/', $ciId) !== 1) {
+            $errors[$field] = 'Enter a valid Skywriter-linked configuration item identifier.';
+            return;
+        }
+        $repo = $this->assetRepository();
+        if ($repo !== null && $repo->find($ctx->tenant->id, $ciId) === null) {
+            $errors[$field] = 'Choose an existing configuration item in this tenant.';
+        }
+    }
+
+    /** @param array<string, mixed> $placement */
+    private function syncLinkedCiPlacement(AuthContextDTO $ctx, ?string $ciId, string $resourceType, string $resourceId, array $placement): void
+    {
+        if ($ciId === null || trim($ciId) === '') {
+            return;
+        }
+        $repo = $this->assetRepository();
+        if ($repo === null) {
+            return;
+        }
+        $asset = $repo->find($ctx->tenant->id, trim($ciId));
+        if ($asset === null) {
+            return;
+        }
+        $customFields = is_array($asset->customFields ?? null) ? $asset->customFields : [];
+        $existing = is_array($customFields['skywriter'] ?? null) ? $customFields['skywriter'] : [];
+        $customFields['skywriter'] = array_replace($existing, [
+            'resourceType' => $resourceType,
+            'resourceId' => $resourceId,
+            'tenantId' => $ctx->tenant->id,
+            'siteId' => (string) ($placement['siteId'] ?? ''),
+            'clusterId' => (string) ($placement['clusterId'] ?? ''),
+            'hostId' => (string) ($placement['hostId'] ?? ''),
+            'status' => (string) ($placement['status'] ?? 'observed'),
+            'provenance' => (string) ($placement['provenance'] ?? 'skywriter'),
+            'observedAt' => Dates::now(),
+        ]);
+        $asset->customFields = $customFields;
+        $asset->updatedAt = Dates::now();
+        $repo->save($asset);
     }
 
     /** @return array<string, mixed> */
@@ -328,6 +386,12 @@ final class SkywriterService
             'controlPlaneReadinessStates' => $this->config()['controlPlaneReadinessStates'] ?? [],
             'fencingReasons' => $this->config()['fencingReasons'] ?? [],
             'controlPlane' => $this->config()['controlPlane'] ?? [],
+            'migrationModes' => $this->config()['migrationModes'] ?? [],
+            'migrationStates' => $this->config()['migrationStates'] ?? [],
+            'hostDrainStates' => $this->config()['hostDrainStates'] ?? [],
+            'drainPolicies' => $this->config()['drainPolicies'] ?? [],
+            'maintenanceReasons' => $this->config()['maintenanceReasons'] ?? [],
+            'hostMaintenance' => $this->config()['hostMaintenance'] ?? [],
             'planStepStates' => $this->config()['planStepStates'] ?? [],
             'planStepKinds' => $this->config()['planStepKinds'] ?? [],
             'siteCellStates' => $this->config()['siteCellStates'] ?? [],
@@ -1159,6 +1223,10 @@ final class SkywriterService
         if (array_key_exists('ilaRef', $input)) {
             $ilaRef = $this->normalizeIlaRef($input['ilaRef'], $errors);
         }
+        $ciId = trim((string) ($input['ciId'] ?? ''));
+        if ($ciId !== '') {
+            $this->validateCiReference($ctx, $ciId, $errors);
+        }
         if ($name !== '' && $siteId !== '') {
             foreach ($this->repo->hosts() as $existing) {
                 if ($existing->siteId === $siteId && strcasecmp($existing->name, $name) === 0) {
@@ -1202,6 +1270,7 @@ final class SkywriterService
             updatedBy: $actorId,
             createdAt: $now,
             updatedAt: $now,
+            ciId: $ciId !== '' ? $ciId : null,
         );
         $this->repo->saveHost($host);
         $this->publish($ctx, 'host.created', $this->hostEventPayload($host), 'host-created-' . $host->id);
@@ -1276,6 +1345,13 @@ final class SkywriterService
             if (mb_strlen($host->description) > 1000) {
                 $errors['description'] = 'Description must be 1000 characters or fewer.';
             }
+        }
+        if (array_key_exists('ciId', $input)) {
+            $ciId = trim((string) ($input['ciId'] ?? ''));
+            if ($ciId !== '') {
+                $this->validateCiReference($ctx, $ciId, $errors, 'ciId');
+            }
+            $host->ciId = $ciId !== '' ? $ciId : null;
         }
         if (array_key_exists('cpuCores', $input)) {
             $cpu = (int) $input['cpuCores'];
@@ -1517,11 +1593,16 @@ final class SkywriterService
         $now = Dates::now();
         $host->fenced = true;
         $host->fencingEpoch = max(1, $host->fencingEpoch + 1);
+        $host->hostEpoch = max(1, $host->hostEpoch + 1);
         $host->fencingReason = $reason;
         $host->updatedBy = $ctx->actorId();
         $host->updatedAt = $now;
         $this->repo->saveHost($host);
         $this->publish($ctx, 'host.fenced', $this->hostEventPayload($host) + ['fenced' => true, 'fencingEpoch' => $host->fencingEpoch, 'fencingReason' => $reason], 'host-fenced-' . $host->id . '-' . $host->fencingEpoch);
+        $this->syncLinkedCiPlacement($ctx, $host->ciId, 'host', $host->id, [
+            'siteId' => $host->siteId, 'clusterId' => (string) ($host->clusterId ?? ''), 'hostId' => $host->id,
+            'status' => 'fenced', 'provenance' => 'host.fence',
+        ]);
         return $this->hostView($ctx, $host);
     }
 
@@ -1544,12 +1625,1043 @@ final class SkywriterService
         $now = Dates::now();
         $host->fenced = false;
         $host->fencingEpoch = max(1, $host->fencingEpoch + 1);
+        $host->hostEpoch = max(1, $host->hostEpoch + 1);
         $host->fencingReason = null;
         $host->updatedBy = $ctx->actorId();
         $host->updatedAt = $now;
         $this->repo->saveHost($host);
         $this->publish($ctx, 'host.unfenced', $this->hostEventPayload($host) + ['fenced' => false, 'fencingEpoch' => $host->fencingEpoch, 'previousFencingEpoch' => $previousEpoch], 'host-unfenced-' . $host->id . '-' . $host->fencingEpoch);
+        $this->syncLinkedCiPlacement($ctx, $host->ciId, 'host', $host->id, [
+            'siteId' => $host->siteId, 'clusterId' => (string) ($host->clusterId ?? ''), 'hostId' => $host->id,
+            'status' => $host->state, 'provenance' => 'host.unfence',
+        ]);
         return $this->hostView($ctx, $host);
+    }
+
+    /** @param array<string, string> $errors @return array<string, mixed> */
+    private function normalizeHostMaintenanceWindow(mixed $raw, array &$errors): array
+    {
+        if ($raw === null || $raw === '' || $raw === []) {
+            return [];
+        }
+        if (!is_array($raw)) {
+            $errors['maintenanceWindow'] = 'Maintenance window must be an object.';
+            return [];
+        }
+        $modes = $this->configIds('maintenanceWindowModes', ['immediate', 'scheduled', 'recurring', 'blackout']);
+        $mode = strtolower(trim((string) ($raw['mode'] ?? 'immediate')));
+        if ($mode === '' || !in_array($mode, $modes, true)) {
+            $errors['maintenanceWindow.mode'] = 'Select a valid maintenance window mode.';
+        }
+        $window = ['mode' => $mode];
+        $timezone = trim((string) ($raw['timezone'] ?? 'UTC')) ?: 'UTC';
+        if (!in_array($timezone, timezone_identifiers_list(), true) && !in_array(strtoupper($timezone), ['UTC', 'GMT'], true)) {
+            $errors['maintenanceWindow.timezone'] = 'Enter a valid timezone identifier.';
+        } else {
+            $window['timezone'] = $timezone;
+        }
+        $parse = function (string $key) use ($raw, &$errors): string {
+            $value = trim((string) ($raw[$key] ?? ''));
+            if ($value === '') return '';
+            if (strlen($value) > 60 || strtotime($value) === false) {
+                $errors['maintenanceWindow.' . $key] = 'Enter a valid ISO date/time.';
+                return '';
+            }
+            return Dates::normalize($value);
+        };
+        $startAt = $parse('startAt');
+        $endAt = $parse('endAt');
+        $durationRaw = $raw['durationSeconds'] ?? null;
+        $duration = $durationRaw !== null && $durationRaw !== '' ? (int) $durationRaw : 0;
+        if ($durationRaw !== null && $durationRaw !== '' && ($duration < 1 || $duration > 30 * 86400)) {
+            $errors['maintenanceWindow.durationSeconds'] = 'Maintenance window duration must be between 1 and 2592000 seconds.';
+        }
+        if ($startAt !== '' && $endAt === '' && $duration > 0) {
+            $endAt = Dates::addSeconds($startAt, $duration);
+        }
+        if ($startAt !== '') $window['startAt'] = $startAt;
+        if ($endAt !== '') $window['endAt'] = $endAt;
+        $maxDays = max(1, min(30, (int) ($this->config()['hostMaintenance']['maxMaintenanceWindowDays'] ?? 7)));
+        if (in_array($mode, ['scheduled', 'recurring'], true) && ($startAt === '' || $endAt === '')) {
+            if (!isset($errors['maintenanceWindow.startAt']) && !isset($errors['maintenanceWindow.endAt'])) {
+                $errors['maintenanceWindow'] = 'Scheduled and recurring maintenance windows need startAt and endAt (or startAt and durationSeconds).';
+            }
+        }
+        if ($startAt !== '' && $endAt !== '') {
+            $span = Dates::diffMs($startAt, $endAt);
+            if ($span <= 0) {
+                $errors['maintenanceWindow.endAt'] = 'The maintenance window end must be after its start.';
+            } elseif ($span > $maxDays * 86400 * 1000) {
+                $errors['maintenanceWindow.endAt'] = 'A maintenance window may span at most ' . $maxDays . ' days.';
+            }
+        }
+        $reason = trim((string) ($raw['reason'] ?? ''));
+        if ($reason !== '') {
+            $allowedReasons = $this->configIds('maintenanceReasons');
+            if ($allowedReasons !== [] && !in_array($reason, $allowedReasons, true)) {
+                $errors['maintenanceWindow.reason'] = 'Select a valid maintenance reason.';
+            } else {
+                $window['reason'] = $reason;
+            }
+        }
+        return $window;
+    }
+
+    /** @param array<string, mixed> $window @return array{allowed:bool,code:string,message:string} */
+    private function maintenanceWindowEvaluation(array $window): array
+    {
+        if ($window === []) {
+            return ['allowed' => true, 'code' => '', 'message' => ''];
+        }
+        $mode = (string) ($window['mode'] ?? 'immediate');
+        if ($mode === 'blackout') {
+            return ['allowed' => false, 'code' => 'maintenance_window_blocked', 'message' => 'The requested maintenance window is a blackout period.'];
+        }
+        if (in_array($mode, ['scheduled', 'recurring'], true)) {
+            $start = isset($window['startAt']) ? strtotime((string) $window['startAt']) : false;
+            $end = isset($window['endAt']) ? strtotime((string) $window['endAt']) : false;
+            $now = time();
+            if ($start === false || $end === false || $now < $start || $now > $end) {
+                return ['allowed' => false, 'code' => 'maintenance_window_closed', 'message' => 'The request is outside the configured maintenance window.'];
+            }
+        }
+        return ['allowed' => true, 'code' => '', 'message' => ''];
+    }
+
+    private function assertMaintenanceWindowOpen(array $window): void
+    {
+        $evaluation = $this->maintenanceWindowEvaluation($window);
+        if (!$evaluation['allowed']) {
+            throw HttpException::conflict($evaluation['message'], $evaluation['code'], ['maintenanceWindow' => $window]);
+        }
+    }
+
+    private function validateMaintenanceReason(string $reason, array &$errors): string
+    {
+        $reason = trim($reason) ?: 'maintenance';
+        $allowed = $this->configIds('maintenanceReasons');
+        if ($allowed !== [] && !in_array($reason, $allowed, true)) {
+            $errors['reason'] = 'Select a valid maintenance reason.';
+        }
+        return $reason;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function requestWindowFromInput(array $input): ?array
+    {
+        if (array_key_exists('maintenanceWindow', $input)) {
+            return is_array($input['maintenanceWindow']) ? $input['maintenanceWindow'] : $input['maintenanceWindow'];
+        }
+        $keys = array_intersect_key($input, array_flip(['maintenanceMode', 'startAt', 'endAt', 'durationSeconds', 'timezone']));
+        if ($keys === []) return null;
+        if (isset($keys['maintenanceMode'])) {
+            $keys['mode'] = $keys['maintenanceMode'];
+            unset($keys['maintenanceMode']);
+        }
+        return $keys;
+    }
+
+    /** @return SkywriterVirtualMachineDTO[] */
+    private function vmsAssignedToHost(string $hostId, string $tenantId = ''): array
+    {
+        $source = $tenantId !== '' ? $this->repo->vmsForTenant($tenantId) : $this->repo->allVms();
+        $out = [];
+        foreach ($source as $vm) {
+            if (in_array($vm->state, ['deleted', 'deleting'], true)) continue;
+            if ($vm->hostId === $hostId || ($vm->observedHostId !== '' && $vm->observedHostId === $hostId && $vm->hostId === null)) $out[] = $vm;
+        }
+        return $out;
+    }
+
+    /** @param SkywriterVirtualMachineDTO[] $extraVms @return SkywriterVirtualMachineDTO[] */
+    private function vmsOnHostIncluding(string $hostId, array $extraVms = [], string $ignoreVmId = ''): array
+    {
+        $byId = [];
+        foreach ($this->repo->allVms() as $vm) {
+            if (in_array($vm->state, ['deleted', 'deleting'], true)) continue;
+            if ($vm->id === $ignoreVmId) continue;
+            if ($vm->hostId === $hostId) $byId[$vm->id] = $vm;
+        }
+        foreach ($extraVms as $vm) {
+            if ($vm->id !== $ignoreVmId) $byId[$vm->id] = $vm;
+        }
+        return array_values($byId);
+    }
+
+    /** @param SkywriterVirtualMachineDTO[] $plannedVmsOnTarget */
+    private function assertHostCapacityForVm(SkywriterKvmHostDTO $host, SkywriterVirtualMachineDTO $vm, array $plannedVmsOnTarget): void
+    {
+        if ($host->cpuCores <= 0 && $host->memoryGiB <= 0) return;
+        $vms = $this->vmsOnHostIncluding($host->id, array_merge($plannedVmsOnTarget, [$vm]), '');
+        if (!in_array($vm->id, array_map(static fn (SkywriterVirtualMachineDTO $row): string => $row->id, $vms), true)) {
+            $vms[] = $vm;
+        }
+        $cpu = 0; $memory = 0;
+        foreach ($vms as $row) { $cpu += $row->cpuCores; $memory += $row->memoryGiB; }
+        if ($host->cpuCores > 0 && $cpu > $host->cpuCores) {
+            throw HttpException::conflict('The target Skywriter host does not have enough CPU capacity for this placement.', 'host_capacity_exceeded', [
+                'hostId' => $host->id, 'resource' => 'vcpu', 'required' => $cpu, 'available' => $host->cpuCores,
+            ]);
+        }
+        if ($host->memoryGiB > 0 && $memory > $host->memoryGiB) {
+            throw HttpException::conflict('The target Skywriter host does not have enough memory capacity for this placement.', 'host_capacity_exceeded', [
+                'hostId' => $host->id, 'resource' => 'memory_gib', 'required' => $memory, 'available' => $host->memoryGiB,
+            ]);
+        }
+    }
+
+    /** @param SkywriterVirtualMachineDTO[] $plannedVmsOnTarget */
+    private function assertAntiAffinityForVm(SkywriterKvmHostDTO $host, SkywriterVirtualMachineDTO $vm, array $plannedVmsOnTarget): void
+    {
+        if ($vm->antiAffinityTags === []) return;
+        foreach ($this->vmsOnHostIncluding($host->id, $plannedVmsOnTarget, $vm->id) as $other) {
+            $overlap = array_values(array_intersect($vm->antiAffinityTags, $other->antiAffinityTags));
+            if ($overlap !== []) {
+                throw HttpException::conflict('The target host violates a Skywriter anti-affinity placement rule.', 'anti_affinity_conflict', [
+                    'hostId' => $host->id, 'vmId' => $vm->id, 'conflictingVmId' => $other->id, 'tag' => $overlap[0],
+                ]);
+            }
+        }
+    }
+
+    /** @param SkywriterVirtualMachineDTO[] $plannedVmsOnTarget */
+    private function assertTargetHostCanReceiveVm(SkywriterKvmHostDTO $source, SkywriterVirtualMachineDTO $vm, SkywriterKvmHostDTO $target, array $plannedVmsOnTarget = []): void
+    {
+        if ($target->id === $source->id) {
+            throw HttpException::conflict('Choose a different target host for the migration.', 'migration_target_invalid', ['targetHostId' => $target->id]);
+        }
+        if ($target->siteId !== $vm->siteId) {
+            throw HttpException::conflict('The target Skywriter host belongs to a different site.', 'migration_target_invalid', ['targetHostId' => $target->id, 'siteId' => $vm->siteId]);
+        }
+        if ($target->fenced) {
+            throw HttpException::conflict('The target Skywriter host is fenced.', 'host_fenced', ['hostId' => $target->id, 'fencingEpoch' => $target->fencingEpoch]);
+        }
+        if (!in_array($target->state, ['available', 'assigned', 'ready'], true) || $target->drainState !== 'none') {
+            throw HttpException::conflict('The target Skywriter host is not available for new placements.', 'host_unavailable', [
+                'hostId' => $target->id, 'state' => $target->state, 'drainState' => $target->drainState,
+            ]);
+        }
+        if ($target->maintenanceWindow !== []) {
+            $this->assertMaintenanceWindowOpen($target->maintenanceWindow);
+        }
+        $this->assertHostCapacityForVm($target, $vm, $plannedVmsOnTarget);
+        $this->assertAntiAffinityForVm($target, $vm, $plannedVmsOnTarget);
+    }
+
+    /** @param array<string, SkywriterVirtualMachineDTO[]> $plannedByHost */
+    private function chooseMigrationTargetHost(AuthContextDTO $ctx, SkywriterVirtualMachineDTO $vm, SkywriterKvmHostDTO $source, array $plannedByHost): SkywriterKvmHostDTO
+    {
+        $candidates = [];
+        foreach ($this->repo->hosts() as $candidate) {
+            if ($candidate->id === $source->id || $candidate->siteId !== $vm->siteId) continue;
+            if ($candidate->fenced || !in_array($candidate->state, ['available', 'assigned', 'ready'], true) || $candidate->drainState !== 'none') continue;
+            if ($candidate->maintenanceWindow !== [] && !$this->maintenanceWindowEvaluation($candidate->maintenanceWindow)['allowed']) continue;
+            $candidates[] = $candidate;
+        }
+        if ($candidates === []) {
+            throw HttpException::conflict('No eligible target Skywriter host is available for the migration.', 'migration_target_unavailable', ['sourceHostId' => $source->id, 'siteId' => $vm->siteId]);
+        }
+        usort($candidates, function (SkywriterKvmHostDTO $a, SkywriterKvmHostDTO $b) use ($source, $plannedByHost): int {
+            $aCluster = $source->clusterId !== null && $a->clusterId === $source->clusterId ? 0 : 1;
+            $bCluster = $source->clusterId !== null && $b->clusterId === $source->clusterId ? 0 : 1;
+            if ($aCluster !== $bCluster) return $aCluster <=> $bCluster;
+            $aLoad = count($this->vmsAssignedToHost($a->id)) + count($plannedByHost[$a->id] ?? []);
+            $bLoad = count($this->vmsAssignedToHost($b->id)) + count($plannedByHost[$b->id] ?? []);
+            return $aLoad === $bLoad ? strnatcasecmp($a->name, $b->name) : $aLoad <=> $bLoad;
+        });
+        foreach ($candidates as $candidate) {
+            try {
+                $this->assertTargetHostCanReceiveVm($source, $vm, $candidate, $plannedByHost[$candidate->id] ?? []);
+                return $candidate;
+            } catch (HttpException) {
+                continue;
+            }
+        }
+        throw HttpException::conflict('No eligible target Skywriter host has capacity for the migration.', 'migration_target_unavailable', ['sourceHostId' => $source->id, 'siteId' => $vm->siteId]);
+    }
+
+    /** @return array<string, mixed> */
+    private function createMobilityPlan(AuthContextDTO $ctx, array $planInput): array
+    {
+        if ($this->plans === null) {
+            throw new HttpException(503, 'plan_service_unavailable', 'Skywriter plan orchestration is not available.');
+        }
+        return $this->plans->createPlan($ctx, $planInput);
+    }
+
+    /** @return array<string, mixed> */
+    public function drainHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->startHostMaintenanceAction($ctx, $id, 'drain', $input);
+    }
+
+    /** @return array<string, mixed> */
+    public function evacuateHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->startHostMaintenanceAction($ctx, $id, 'evacuate', $input);
+    }
+
+    /** @return array<string, mixed> */
+    private function startHostMaintenanceAction(AuthContextDTO $ctx, string $id, string $action, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertControlPlaneAvailable($ctx);
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        if ($host->fenced) {
+            throw HttpException::conflict('The Skywriter host is fenced; maintenance actions are blocked until it is unfenced.', 'host_fenced', ['hostId' => $host->id, 'fencingEpoch' => $host->fencingEpoch]);
+        }
+        if ($host->state === 'retired') {
+            throw HttpException::conflict('Retired Skywriter hosts cannot enter maintenance or be evacuated.', 'invalid_host_transition', ['hostId' => $host->id, 'state' => $host->state]);
+        }
+        $already = ($action === 'evacuate' && in_array($host->drainState, ['evacuating', 'evacuated'], true)) || ($action === 'drain' && in_array($host->drainState, ['draining', 'drained'], true));
+        if ($already && $host->state === 'maintenance') {
+            return $this->hostView($ctx, $host) + ['idempotentReplay' => true];
+        }
+        $errors = [];
+        $rawWindow = $this->requestWindowFromInput($input);
+        $window = $rawWindow === null ? [] : $this->normalizeHostMaintenanceWindow($rawWindow, $errors);
+        $reason = $this->validateMaintenanceReason((string) ($input['reason'] ?? ($window['reason'] ?? 'maintenance')), $errors);
+        $policies = $this->configIds('drainPolicies', ['migrate_live', 'migrate_cold', 'stop', 'leave']);
+        $policy = strtolower(trim((string) ($input['drainPolicy'] ?? 'migrate_live')));
+        if (!in_array($policy, $policies, true)) {
+            $errors['drainPolicy'] = 'Select a valid drain policy.';
+        }
+        $limits = is_array($this->config()['hostMaintenance'] ?? null) ? $this->config()['hostMaintenance'] : [];
+        $defaultTimeout = max(1, (int) ($limits['defaultDrainTimeoutSeconds'] ?? 300));
+        $maxTimeout = max($defaultTimeout, (int) ($limits['maxDrainTimeoutSeconds'] ?? 3600));
+        $timeout = array_key_exists('drainTimeoutSeconds', $input) && $input['drainTimeoutSeconds'] !== '' && $input['drainTimeoutSeconds'] !== null
+            ? (int) $input['drainTimeoutSeconds']
+            : $defaultTimeout;
+        if ($timeout < 1 || $timeout > $maxTimeout) {
+            $errors['drainTimeoutSeconds'] = 'Drain timeout must be between 1 and ' . $maxTimeout . ' seconds.';
+        }
+        $simulate = strtolower(trim((string) ($input['simulate'] ?? '')));
+        if ($simulate !== '' && !in_array($simulate, SkywriterProviderContract::SIMULATION_MODES, true)) {
+            $errors['simulate'] = 'Select a valid simulation mode.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $this->assertMaintenanceWindowOpen($window);
+        $site = $this->repo->findSite($host->siteId);
+        if ($site === null) throw HttpException::validation(['siteId' => 'Choose an existing Skywriter site.']);
+        if ($site->fenced) throw HttpException::conflict('The Skywriter site is fenced.', 'site_fenced', ['siteId' => $site->id, 'fencingEpoch' => $site->fencingEpoch]);
+        $maxMigrations = max(1, min(100, (int) ($limits['maxMigrationsPerPlan'] ?? 20)));
+        $vms = $this->vmsAssignedToHost($host->id, $ctx->tenant->id);
+        if (count($vms) > $maxMigrations) {
+            throw HttpException::conflict('Too many virtual machines are assigned to this host for a single plan.', 'migration_batch_too_large', ['hostId' => $host->id, 'vmCount' => count($vms), 'maxMigrations' => $maxMigrations]);
+        }
+        $plans = $this->planService();
+        if ($plans === null) {
+            throw new HttpException(503, 'plan_service_unavailable', 'Skywriter plan orchestration is not available.');
+        }
+        $gateKey = $action === 'evacuate' ? 'evacuate' : 'drain';
+        $opType = $action === 'evacuate' ? 'host.evict' : 'host.drain';
+        $this->assertApprovalGate($ctx, 'hostGates', $gateKey, $input, [
+            'operationType' => $opType, 'siteId' => $host->siteId, 'resourceType' => 'host', 'resourceId' => $host->id,
+            'desiredGeneration' => $host->desiredGeneration + 1,
+            'input' => ['name' => $host->name, 'reason' => $reason, 'policy' => $policy, 'maintenanceWindow' => $window],
+        ]);
+        $firstKey = $action === 'evacuate' ? 'evacuate' : 'drain';
+        $steps = [[
+            'key' => $firstKey,
+            'type' => $action === 'evacuate' ? 'evacuate_host' : 'drain_host',
+            'operationType' => $opType,
+            'resourceType' => 'host',
+            'resourceId' => $host->id,
+            'siteId' => $host->siteId,
+            'input' => array_filter([
+                'hostId' => $host->id, 'reason' => $reason, 'drainPolicy' => $policy,
+                'drainTimeoutSeconds' => $timeout, 'maintenanceWindow' => $window,
+                'hostEpoch' => $host->hostEpoch, 'simulate' => $simulate,
+            ], static fn ($value): bool => $value !== ''),
+        ]];
+        if (in_array($policy, ['migrate_live', 'migrate_cold'], true)) {
+            $mode = $policy === 'migrate_cold' ? 'cold' : 'live';
+            if ($vms !== [] && $mode === 'live') {
+                $this->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_LIVE_MIGRATION);
+            }
+            $plannedByHost = [];
+            $explicitTarget = trim((string) ($input['targetHostId'] ?? ''));
+            $explicitHost = null;
+            if ($explicitTarget !== '') {
+                $explicitHost = $this->repo->findHost($explicitTarget);
+                if ($explicitHost === null) {
+                    throw HttpException::validation(['targetHostId' => 'Choose an existing Skywriter target host.']);
+                }
+            }
+            foreach ($vms as $index => $vm) {
+                if ($explicitHost !== null) {
+                    $this->assertTargetHostCanReceiveVm($host, $vm, $explicitHost, $plannedByHost[$explicitHost->id] ?? []);
+                    $target = $explicitHost;
+                } else {
+                    $target = $this->chooseMigrationTargetHost($ctx, $vm, $host, $plannedByHost);
+                }
+                $plannedByHost[$target->id][] = $vm;
+                $steps[] = [
+                    'key' => 'migrate-' . ($index + 1),
+                    'type' => $action === 'evacuate' ? 'evacuate_vm' : 'migrate_vm',
+                    'operationType' => $action === 'evacuate' ? 'virtual_machine.evict' : 'virtual_machine.migrate',
+                    'resourceType' => 'virtual_machine',
+                    'resourceId' => $vm->id,
+                    'siteId' => $host->siteId,
+                    'dependsOn' => [$firstKey],
+                    'input' => [
+                        'sourceHostId' => $host->id,
+                        'targetHostId' => $target->id,
+                        'mode' => $mode,
+                        'reason' => $reason,
+                        'currentState' => $vm->state,
+                        'hostEpoch' => $host->hostEpoch,
+                    ],
+                ];
+            }
+        } elseif ($policy === 'stop') {
+            foreach ($vms as $index => $vm) {
+                $steps[] = [
+                    'key' => 'stop-' . ($index + 1),
+                    'type' => 'stop_vm',
+                    'operationType' => 'virtual_machine.stop',
+                    'resourceType' => 'virtual_machine',
+                    'resourceId' => $vm->id,
+                    'siteId' => $host->siteId,
+                    'dependsOn' => [$firstKey],
+                    'input' => ['currentState' => $vm->state, 'reason' => $reason, 'hostId' => $host->id],
+                ];
+            }
+        }
+        $plan = $plans->createPlan($ctx, [
+            'type' => $action === 'evacuate' ? 'host_evacuation' : 'host_maintenance',
+            'resourceType' => 'host',
+            'resourceId' => $host->id,
+            'siteId' => $host->siteId,
+            'desiredGeneration' => max(1, $host->desiredGeneration + 1),
+            'maintenanceWindow' => $window,
+            'input' => ['hostId' => $host->id, 'reason' => $reason, 'drainPolicy' => $policy, 'drainTimeoutSeconds' => $timeout, 'targetHostId' => trim((string) ($input['targetHostId'] ?? ''))],
+            'rollbackOnFailure' => false,
+            'steps' => $steps,
+        ]);
+        $fresh = $this->repo->findHost($host->id) ?? $host;
+        return $this->hostView($ctx, $fresh) + ['plan' => $plan];
+    }
+
+    /** @return array<string, mixed> */
+    public function resumeHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertControlPlaneAvailable($ctx);
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        if ($host->fenced) {
+            throw HttpException::conflict('The Skywriter host is fenced; unfence it before resuming host services.', 'host_fenced', ['hostId' => $host->id, 'fencingEpoch' => $host->fencingEpoch]);
+        }
+        if ($host->state !== 'maintenance' && $host->drainState === 'none') {
+            throw HttpException::conflict('Only a host in maintenance or drain state can be resumed.', 'invalid_host_transition', ['hostId' => $host->id, 'state' => $host->state, 'drainState' => $host->drainState]);
+        }
+        $target = strtolower(trim((string) ($input['state'] ?? 'available')));
+        if (!in_array($target, ['available', 'ready'], true)) {
+            throw HttpException::validation(['state' => 'Choose available or ready as the resumed host state.']);
+        }
+        $transitions = $this->config()['hostTransitions'][$host->state] ?? [];
+        if (is_array($transitions) && $transitions !== [] && !in_array($target, $transitions, true) && $host->state === 'maintenance') {
+            throw HttpException::conflict('This Skywriter host cannot resume to the requested state.', 'invalid_host_transition', ['hostId' => $host->id, 'from' => $host->state, 'to' => $target, 'allowed' => array_values($transitions)]);
+        }
+        $errors = [];
+        $reason = $this->validateMaintenanceReason((string) ($input['reason'] ?? 'maintenance'), $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $this->assertApprovalGate($ctx, 'hostGates', 'resume', $input, [
+            'operationType' => 'host.resume', 'siteId' => $host->siteId, 'resourceType' => 'host', 'resourceId' => $host->id,
+            'desiredGeneration' => $host->desiredGeneration + 1, 'input' => ['name' => $host->name, 'state' => $target, 'reason' => $reason],
+        ]);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'host.resume', 'siteId' => $host->siteId, 'resourceType' => 'host', 'resourceId' => $host->id,
+            'desiredGeneration' => max(1, $host->desiredGeneration + 1),
+            'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'host-resume-' . $host->id . '-g' . ($host->desiredGeneration + 1),
+            'input' => ['state' => $target, 'reason' => $reason, 'hostEpoch' => $host->hostEpoch, 'approvalRef' => trim((string) ($input['approvalId'] ?? $input['approvalRef'] ?? ''))],
+        ], false);
+        $fresh = $this->repo->findHost($host->id) ?? $host;
+        return $this->hostView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function replaceHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertControlPlaneAvailable($ctx);
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        if ($host->fenced) {
+            throw HttpException::conflict('The Skywriter host is fenced; unfence it before replacing it.', 'host_fenced', ['hostId' => $host->id, 'fencingEpoch' => $host->fencingEpoch]);
+        }
+        if ($host->state === 'retired' || $host->replacedByHostId !== null) {
+            throw HttpException::conflict('This Skywriter host has already been replaced or retired.', 'invalid_host_transition', ['hostId' => $host->id, 'state' => $host->state]);
+        }
+        $replacementId = trim((string) ($input['replacementHostId'] ?? $input['targetHostId'] ?? ''));
+        if ($replacementId === '') {
+            throw HttpException::validation(['replacementHostId' => 'Choose an existing replacement Skywriter host.']);
+        }
+        $replacement = $this->repo->findHost($replacementId);
+        if ($replacement === null) {
+            throw HttpException::validation(['replacementHostId' => 'Choose an existing replacement Skywriter host.']);
+        }
+        if ($replacement->id === $host->id) {
+            throw HttpException::validation(['replacementHostId' => 'The replacement host must be different from the host being replaced.']);
+        }
+        if ($replacement->siteId !== $host->siteId) {
+            throw HttpException::validation(['replacementHostId' => 'The replacement host must belong to the same Skywriter site.']);
+        }
+        if ($replacement->fenced || !in_array($replacement->state, ['available', 'assigned', 'ready'], true) || $replacement->drainState !== 'none') {
+            throw HttpException::conflict('The replacement Skywriter host is not available for placement.', 'host_unavailable', ['hostId' => $replacement->id, 'state' => $replacement->state, 'drainState' => $replacement->drainState]);
+        }
+        if ($replacement->maintenanceWindow !== []) $this->assertMaintenanceWindowOpen($replacement->maintenanceWindow);
+        $errors = [];
+        $rawWindow = $this->requestWindowFromInput($input);
+        $window = $rawWindow === null ? [] : $this->normalizeHostMaintenanceWindow($rawWindow, $errors);
+        $reason = $this->validateMaintenanceReason((string) ($input['reason'] ?? 'replacement'), $errors);
+        $mode = strtolower(trim((string) ($input['mode'] ?? 'live')));
+        if (!in_array($mode, $this->configIds('migrationModes', ['live', 'cold']), true)) {
+            $errors['mode'] = 'Select a valid migration mode.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $this->assertMaintenanceWindowOpen($window);
+        $site = $this->repo->findSite($host->siteId);
+        if ($site !== null && $site->fenced) throw HttpException::conflict('The Skywriter site is fenced.', 'site_fenced', ['siteId' => $site->id, 'fencingEpoch' => $site->fencingEpoch]);
+        $limits = is_array($this->config()['hostMaintenance'] ?? null) ? $this->config()['hostMaintenance'] : [];
+        $maxMigrations = max(1, min(100, (int) ($limits['maxMigrationsPerPlan'] ?? 20)));
+        $vms = $this->vmsAssignedToHost($host->id, $ctx->tenant->id);
+        if (count($vms) > $maxMigrations) {
+            throw HttpException::conflict('Too many virtual machines are assigned to this host for a single replacement plan.', 'migration_batch_too_large', ['hostId' => $host->id, 'vmCount' => count($vms), 'maxMigrations' => $maxMigrations]);
+        }
+        $plans = $this->planService();
+        if ($plans === null) {
+            throw new HttpException(503, 'plan_service_unavailable', 'Skywriter plan orchestration is not available.');
+        }
+        $this->assertApprovalGate($ctx, 'hostGates', 'replace', $input, [
+            'operationType' => 'host.replace', 'siteId' => $host->siteId, 'resourceType' => 'host', 'resourceId' => $host->id,
+            'desiredGeneration' => $host->desiredGeneration + 1,
+            'input' => ['name' => $host->name, 'replacementHostId' => $replacement->id, 'mode' => $mode, 'reason' => $reason, 'maintenanceWindow' => $window],
+        ]);
+        if ($vms !== [] && $mode === 'live') {
+            $this->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_LIVE_MIGRATION);
+        }
+        $planned = [];
+        $steps = [];
+        foreach ($vms as $index => $vm) {
+            $this->assertTargetHostCanReceiveVm($host, $vm, $replacement, $planned);
+            $planned[] = $vm;
+            $steps[] = [
+                'key' => 'migrate-' . ($index + 1),
+                'type' => 'migrate_vm',
+                'operationType' => 'virtual_machine.migrate',
+                'resourceType' => 'virtual_machine',
+                'resourceId' => $vm->id,
+                'siteId' => $host->siteId,
+                'input' => [
+                    'sourceHostId' => $host->id, 'targetHostId' => $replacement->id, 'mode' => $mode,
+                    'reason' => $reason, 'currentState' => $vm->state, 'hostEpoch' => $host->hostEpoch,
+                ],
+            ];
+        }
+        $replaceDeps = array_column($steps, 'key');
+        $steps[] = [
+            'key' => 'replace',
+            'type' => 'replace_host',
+            'operationType' => 'host.replace',
+            'resourceType' => 'host',
+            'resourceId' => $host->id,
+            'siteId' => $host->siteId,
+            'dependsOn' => $replaceDeps,
+            'input' => ['replacementHostId' => $replacement->id, 'reason' => $reason, 'maintenanceWindow' => $window, 'hostEpoch' => $host->hostEpoch],
+        ];
+        $plan = $plans->createPlan($ctx, [
+            'type' => 'host_replacement',
+            'resourceType' => 'host',
+            'resourceId' => $host->id,
+            'siteId' => $host->siteId,
+            'desiredGeneration' => max(1, $host->desiredGeneration + 1),
+            'maintenanceWindow' => $window,
+            'input' => ['hostId' => $host->id, 'replacementHostId' => $replacement->id, 'mode' => $mode, 'reason' => $reason],
+            'rollbackOnFailure' => false,
+            'steps' => $steps,
+        ]);
+        $freshOld = $this->repo->findHost($host->id) ?? $host;
+        $freshNew = $this->repo->findHost($replacement->id) ?? $replacement;
+        return $this->hostView($ctx, $freshOld) + ['plan' => $plan, 'replacementHost' => $this->hostView($ctx, $freshNew)];
+    }
+
+    /** @return array<string, mixed> */
+    public function migrateVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->migrateVmInternal($ctx, $id, $input, 'virtual_machine.migrate', false);
+    }
+
+    /** @return array<string, mixed> */
+    public function evacuateVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->migrateVmInternal($ctx, $id, $input, 'virtual_machine.evict', true);
+    }
+
+    /** @return array<string, mixed> */
+    private function migrateVmInternal(AuthContextDTO $ctx, string $id, array $input, string $opType, bool $evacuate): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertControlPlaneAvailable($ctx);
+        $vm = $this->findVmOrFail($ctx, $id);
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', $evacuate ? 'evacuate' : 'migrate', $vm->id);
+        if (in_array($vm->state, ['deleted', 'deleting'], true)) {
+            throw HttpException::conflict('Deleted or deleting virtual machines cannot be migrated.', 'skywriter_vm_deleted');
+        }
+        if ($vm->migrationState === 'migrating') {
+            throw HttpException::conflict('A migration is already in progress for this virtual machine.', 'migration_in_progress', ['vmId' => $vm->id]);
+        }
+        $mode = strtolower(trim((string) ($input['mode'] ?? ($this->config()['hostMaintenance']['defaultMigrationMode'] ?? 'live'))));
+        if (!in_array($mode, $this->configIds('migrationModes', ['live', 'cold']), true)) {
+            throw HttpException::validation(['mode' => 'Select a valid migration mode.']);
+        }
+        if ($mode === 'live') {
+            if ($vm->state !== 'running' && $vm->observedState !== 'running') {
+                throw HttpException::conflict('Live migration requires a running virtual machine.', 'invalid_migration_state', ['vmId' => $vm->id, 'state' => $vm->state, 'mode' => $mode]);
+            }
+            $this->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_LIVE_MIGRATION);
+        } elseif ($vm->state === 'pending') {
+            throw HttpException::conflict('The virtual machine is not ready for migration.', 'invalid_migration_state', ['vmId' => $vm->id, 'state' => $vm->state, 'mode' => $mode]);
+        }
+        $sourceHostId = (string) ($vm->hostId ?? '');
+        $source = $sourceHostId !== '' ? $this->repo->findHost($sourceHostId) : null;
+        if ($source === null) {
+            throw HttpException::conflict('The virtual machine has no source host placement to migrate from.', 'migration_target_invalid', ['vmId' => $vm->id, 'sourceHostId' => $sourceHostId]);
+        }
+        $errors = [];
+        $rawWindow = $this->requestWindowFromInput($input);
+        $window = $rawWindow === null ? [] : $this->normalizeHostMaintenanceWindow($rawWindow, $errors);
+        $reason = trim((string) ($input['reason'] ?? ''));
+        if ($reason !== '') $reason = $this->validateMaintenanceReason($reason, $errors);
+        $simulate = strtolower(trim((string) ($input['simulate'] ?? '')));
+        if ($simulate !== '' && !in_array($simulate, SkywriterProviderContract::SIMULATION_MODES, true)) {
+            $errors['simulate'] = 'Select a valid simulation mode.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $this->assertMaintenanceWindowOpen($window);
+        $targetHostId = trim((string) ($input['targetHostId'] ?? ''));
+        if ($targetHostId !== '') {
+            $target = $this->repo->findHost($targetHostId);
+            if ($target === null) {
+                throw HttpException::validation(['targetHostId' => 'Choose an existing Skywriter target host.']);
+            }
+            $this->assertTargetHostCanReceiveVm($source, $vm, $target, []);
+        } elseif ($evacuate) {
+            $target = $this->chooseMigrationTargetHost($ctx, $vm, $source, []);
+        } else {
+            throw HttpException::validation(['targetHostId' => 'Choose an existing Skywriter target host.']);
+        }
+        $gateKey = $mode === 'cold' ? 'cold_migration' : ($evacuate ? 'evict' : 'migrate');
+        $approvalRef = $this->assertVmGate($ctx, $input, $gateKey, [
+            'operationType' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id,
+            'desiredGeneration' => $vm->desiredGeneration + 1,
+            'input' => ['name' => $vm->name, 'sourceHostId' => $source->id, 'targetHostId' => $target->id, 'mode' => $mode],
+        ]);
+        $now = Dates::now();
+        $vm->migrationState = 'migrating';
+        $vm->migrationMode = $mode;
+        $vm->migrationSourceHostId = $source->id;
+        $vm->migrationTargetHostId = $target->id;
+        $vm->migrationProgress = 0;
+        $vm->migrationStartedAt = $now;
+        $vm->migrationCompletedAt = null;
+        $vm->lastError = null;
+        $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = $now;
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.migration_started', $this->vmEventPayload($vm) + [
+            'sourceHostId' => $source->id, 'targetHostId' => $target->id, 'migrationMode' => $mode,
+        ], 'vm-migration-started-' . $vm->id . '-' . $source->id . '-' . $target->id . '-' . $now);
+        $operation = $this->recordOperation($ctx, [
+            'type' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id,
+            'desiredGeneration' => max(1, $vm->desiredGeneration + 1),
+            'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: $opType . '-' . $vm->id . '-' . $target->id . '-g' . ($vm->desiredGeneration + 1),
+            'input' => $this->vmOperationInput($vm, $vm->state) + array_filter([
+                'sourceHostId' => $source->id, 'targetHostId' => $target->id, 'mode' => $mode,
+                'reason' => $reason, 'maintenanceWindow' => $window, 'hostEpoch' => $source->hostEpoch,
+                'approvalRef' => $approvalRef, 'simulate' => $simulate,
+            ], static fn ($value): bool => $value !== ''),
+            'approvalRef' => $approvalRef, 'approvalId' => $approvalRef,
+        ], false);
+        $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function clusterRebalance(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertControlPlaneAvailable($ctx);
+        $this->assertCanManageFleet($ctx, 'skywriter_cluster');
+        $cluster = $this->repo->findCluster(trim($id));
+        if ($cluster === null) throw HttpException::notFound('Skywriter cluster not found.');
+        $site = $this->repo->findSite($cluster->siteId);
+        if ($site !== null && $site->fenced) throw HttpException::conflict('The Skywriter site is fenced.', 'site_fenced', ['siteId' => $site->id, 'fencingEpoch' => $site->fencingEpoch]);
+        $errors = [];
+        $rawWindow = $this->requestWindowFromInput($input);
+        $window = $rawWindow === null ? [] : $this->normalizeHostMaintenanceWindow($rawWindow, $errors);
+        $reason = $this->validateMaintenanceReason((string) ($input['reason'] ?? 'rebalance'), $errors);
+        $mode = strtolower(trim((string) ($input['mode'] ?? 'live')));
+        if (!in_array($mode, $this->configIds('migrationModes', ['live', 'cold']), true)) $errors['mode'] = 'Select a valid migration mode.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $this->assertMaintenanceWindowOpen($window);
+        $hosts = [];
+        foreach ($this->repo->hosts() as $host) {
+            if ($host->clusterId !== $cluster->id) continue;
+            if ($host->fenced || !in_array($host->state, ['available', 'assigned', 'ready'], true) || $host->drainState !== 'none') continue;
+            if ($host->maintenanceWindow !== [] && !$this->maintenanceWindowEvaluation($host->maintenanceWindow)['allowed']) continue;
+            $hosts[$host->id] = $host;
+        }
+        if (count($hosts) < 2) {
+            throw HttpException::conflict('Cluster rebalance requires at least two eligible Skywriter hosts.', 'rebalance_requires_hosts', ['clusterId' => $cluster->id, 'eligibleHosts' => count($hosts)]);
+        }
+        $limits = is_array($this->config()['hostMaintenance'] ?? null) ? $this->config()['hostMaintenance'] : [];
+        $maxMigrations = max(1, min(100, (int) ($limits['maxMigrationsPerPlan'] ?? 20)));
+        $vms = [];
+        foreach ($this->repo->vmsForTenant($ctx->tenant->id) as $vm) {
+            if (in_array($vm->state, ['deleted', 'deleting'], true)) continue;
+            if ($vm->hostId !== null && isset($hosts[(string) $vm->hostId])) $vms[] = $vm;
+        }
+        if (count($vms) > $maxMigrations) {
+            throw HttpException::conflict('Too many virtual machines are in scope for a single rebalance plan.', 'migration_batch_too_large', ['clusterId' => $cluster->id, 'vmCount' => count($vms), 'maxMigrations' => $maxMigrations]);
+        }
+        $load = [];
+        $byHost = [];
+        foreach ($hosts as $hostId => $host) { $load[$hostId] = 0; $byHost[$hostId] = []; }
+        foreach ($vms as $vm) {
+            if ($vm->hostId !== null && isset($hosts[(string) $vm->hostId])) {
+                $load[(string) $vm->hostId]++;
+                $byHost[(string) $vm->hostId][] = $vm;
+            }
+        }
+        $plannedByHost = [];
+        $moves = [];
+        $guard = 0;
+        while ($guard++ < $maxMigrations) {
+            $sourceId = null;
+            $targetId = null;
+            $maxLoad = -1;
+            $minLoad = PHP_INT_MAX;
+            foreach ($load as $hostId => $count) {
+                if ($count > $maxLoad) { $maxLoad = $count; $sourceId = $hostId; }
+                if ($count < $minLoad) { $minLoad = $count; $targetId = $hostId; }
+            }
+            if ($sourceId === null || $targetId === null || $sourceId === $targetId || $maxLoad - $minLoad < 2) break;
+            $sourceHost = $hosts[$sourceId];
+            $candidateVm = null;
+            $targetHost = $hosts[$targetId];
+            foreach (array_reverse($byHost[$sourceId] ?? []) as $vm) {
+                if ($vm->migrationState === 'migrating') continue;
+                try {
+                    $this->assertTargetHostCanReceiveVm($sourceHost, $vm, $targetHost, $plannedByHost[$targetId] ?? []);
+                    $candidateVm = $vm;
+                    break;
+                } catch (HttpException) {
+                    continue;
+                }
+            }
+            if ($candidateVm === null) break;
+            $byHost[$sourceId] = array_values(array_filter($byHost[$sourceId], static fn (SkywriterVirtualMachineDTO $vm): bool => $vm->id !== $candidateVm->id));
+            $byHost[$targetId][] = $candidateVm;
+            $plannedByHost[$targetId][] = $candidateVm;
+            $load[$sourceId]--; $load[$targetId]++;
+            $moves[] = ['vm' => $candidateVm, 'sourceHostId' => $sourceId, 'targetHostId' => $targetId];
+        }
+        $plans = $this->planService();
+        if ($plans === null) {
+            throw new HttpException(503, 'plan_service_unavailable', 'Skywriter plan orchestration is not available.');
+        }
+        $steps = [[
+            'key' => 'rebalance',
+            'type' => 'rebalance_cluster',
+            'operationType' => 'cluster.rebalance',
+            'resourceType' => 'cluster',
+            'resourceId' => $cluster->id,
+            'siteId' => $cluster->siteId,
+            'input' => ['clusterId' => $cluster->id, 'reason' => $reason, 'mode' => $mode, 'moveCount' => count($moves)],
+        ]];
+        if ($moves !== [] && $mode === 'live') {
+            $this->requireProviderFeature($ctx, SkywriterProviderContract::FEATURE_LIVE_MIGRATION);
+        }
+        foreach ($moves as $index => $move) {
+            $vm = $move['vm'];
+            $steps[] = [
+                'key' => 'migrate-' . ($index + 1),
+                'type' => 'migrate_vm',
+                'operationType' => 'virtual_machine.migrate',
+                'resourceType' => 'virtual_machine',
+                'resourceId' => $vm->id,
+                'siteId' => $cluster->siteId,
+                'dependsOn' => ['rebalance'],
+                'input' => [
+                    'sourceHostId' => $move['sourceHostId'], 'targetHostId' => $move['targetHostId'],
+                    'mode' => $mode, 'reason' => $reason, 'currentState' => $vm->state,
+                    'hostEpoch' => $hosts[$move['sourceHostId']]->hostEpoch,
+                ],
+            ];
+        }
+        $plan = $plans->createPlan($ctx, [
+            'type' => 'cluster_rebalance',
+            'resourceType' => 'cluster',
+            'resourceId' => $cluster->id,
+            'siteId' => $cluster->siteId,
+            'desiredGeneration' => max(1, $cluster->desiredGeneration + 1),
+            'maintenanceWindow' => $window,
+            'input' => ['clusterId' => $cluster->id, 'reason' => $reason, 'mode' => $mode, 'moveCount' => count($moves)],
+            'rollbackOnFailure' => false,
+            'steps' => $steps,
+        ]);
+        $fresh = $this->repo->findCluster($cluster->id) ?? $cluster;
+        return $this->clusterView($ctx, $fresh) + ['plan' => $plan];
+    }
+
+    private function assertHostEpochPayload(SkywriterKvmHostDTO $host, array $payload): void
+    {
+        if (!array_key_exists('hostEpoch', $payload) || $payload['hostEpoch'] === null || $payload['hostEpoch'] === '') {
+            return;
+        }
+        $raw = $payload['hostEpoch'];
+        if (!is_int($raw) && !(is_string($raw) && preg_match('/^\d+$/', trim($raw)) === 1)) {
+            throw HttpException::validation(['hostEpoch' => 'Host epoch must be a non-negative integer.']);
+        }
+        $received = max(0, (int) $raw);
+        if ($received !== $host->hostEpoch) {
+            throw HttpException::conflict('The Skywriter host agent callback belongs to an older host epoch.', 'stale_host_epoch', [
+                'hostId' => $host->id, 'expectedHostEpoch' => $host->hostEpoch, 'receivedHostEpoch' => $received,
+            ]);
+        }
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function applyMobilityProjection(AuthContextDTO $ctx, SkywriterOperationDTO $operation, string $status, array $payload): void
+    {
+        $observed = is_array($payload['observed'] ?? null) ? $payload['observed'] : (is_array($payload['result']['observed'] ?? null) ? $payload['result']['observed'] : []);
+        $now = Dates::now();
+        if ($operation->type === 'virtual_machine.stop') {
+            $vm = $this->repo->findVm($operation->tenantId, $operation->resourceId);
+            if ($vm === null) return;
+            if ($status === 'succeeded') {
+                if ($vm->state !== 'stopped') {
+                    $previous = $vm->state;
+                    $vm->state = 'stopped';
+                    $vm->desiredGeneration = max($vm->desiredGeneration + 1, (int) $operation->desiredGeneration);
+                    $vm->observedState = 'stopped';
+                    $vm->lastError = null;
+                    $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = $now;
+                    $this->repo->saveVm($vm);
+                    $this->publish($ctx, 'virtual_machine.transitioned', [
+                        'virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId,
+                        'previousState' => $previous, 'state' => 'stopped', 'operationType' => 'virtual_machine.stop',
+                        'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration,
+                    ], 'vm-transitioned-' . $vm->id . '-g' . $vm->desiredGeneration);
+                }
+                $hostId = trim((string) ($operation->input['hostId'] ?? ($vm->hostId ?? '')));
+                if ($hostId !== '') $this->refreshHostDrainState($ctx, $hostId);
+            } elseif (in_array($status, ['failed', 'cancelled'], true)) {
+                $vm->lastError = $operation->error !== '' ? $operation->error : 'Virtual machine stop ' . $status . '.';
+                $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = $now;
+                $this->repo->saveVm($vm);
+            }
+            return;
+        }
+        if (in_array($operation->type, ['virtual_machine.migrate', 'virtual_machine.evict'], true)) {
+            $vm = $this->repo->findVm($operation->tenantId, $operation->resourceId);
+            if ($vm === null) return;
+            $migration = is_array($observed['migration'] ?? null) ? $observed['migration'] : (is_array($payload['migration'] ?? null) ? $payload['migration'] : []);
+            $sourceHostRaw = $operation->input['sourceHostId'] ?? $migration['sourceHostId'] ?? $vm->migrationSourceHostId ?? '';
+            $sourceHostId = trim((string) $sourceHostRaw);
+            $targetHostRaw = $operation->input['targetHostId']
+                ?? $observed['observedHostId']
+                ?? $payload['observedHostId']
+                ?? $migration['targetHostId']
+                ?? $vm->migrationTargetHostId
+                ?? '';
+            $targetHostId = trim((string) $targetHostRaw);
+            $modeRaw = $operation->input['mode'] ?? $migration['mode'] ?? ($vm->migrationMode !== '' ? $vm->migrationMode : 'live');
+            $mode = trim((string) $modeRaw);
+            $vm->migrationMode = $mode;
+            $vm->migrationSourceHostId = $sourceHostId !== '' ? $sourceHostId : null;
+            $vm->migrationTargetHostId = $targetHostId !== '' ? $targetHostId : null;
+            $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = $now;
+            if ($status === 'succeeded') {
+                $oldHostId = (string) ($vm->hostId ?? '');
+                if ($targetHostId !== '') {
+                    $vm->hostId = $targetHostId;
+                    $vm->observedHostId = $targetHostId;
+                    $targetHost = $this->repo->findHost($targetHostId);
+                    if ($targetHost !== null && $targetHost->clusterId !== null) $vm->clusterId = $targetHost->clusterId;
+                    if ($oldHostId !== $targetHostId) $vm->desiredGeneration = max($vm->desiredGeneration + 1, (int) $operation->desiredGeneration);
+                }
+                $vm->migrationState = 'migrated';
+                $vm->migrationProgress = 100;
+                $vm->migrationCompletedAt = $now;
+                if ($vm->migrationStartedAt === null || $vm->migrationStartedAt === '') $vm->migrationStartedAt = $now;
+                $vm->lastError = null;
+                $this->repo->saveVm($vm);
+                $this->publish($ctx, $operation->type === 'virtual_machine.evict' ? 'virtual_machine.evacuated' : 'virtual_machine.migrated', $this->vmEventPayload($vm) + [
+                    'sourceHostId' => $sourceHostId, 'targetHostId' => $targetHostId, 'migrationMode' => $mode, 'operationType' => $operation->type,
+                ], $operation->type . '-' . $vm->id . '-' . $targetHostId . '-' . $now);
+                $this->syncLinkedCiPlacement($ctx, $vm->ciId, 'virtual_machine', $vm->id, [
+                    'siteId' => $vm->siteId, 'clusterId' => (string) ($vm->clusterId ?? ''), 'hostId' => $targetHostId,
+                    'status' => 'migrated', 'provenance' => $operation->type,
+                ]);
+                if ($sourceHostId !== '') $this->refreshHostDrainState($ctx, $sourceHostId);
+            } elseif (in_array($status, ['failed', 'cancelled'], true)) {
+                $vm->migrationState = $status === 'cancelled' ? 'cancelled' : 'failed';
+                $vm->migrationProgress = 0;
+                $vm->migrationCompletedAt = $now;
+                $vm->lastError = $operation->error !== '' ? $operation->error : 'Migration ' . $status . '.';
+                $this->repo->saveVm($vm);
+                $this->publish($ctx, 'virtual_machine.migration_failed', $this->vmEventPayload($vm) + [
+                    'sourceHostId' => $sourceHostId, 'targetHostId' => $targetHostId, 'migrationMode' => $mode, 'operationType' => $operation->type, 'status' => $status,
+                ], $operation->type . '-failed-' . $vm->id . '-' . $now);
+                $this->syncLinkedCiPlacement($ctx, $vm->ciId, 'virtual_machine', $vm->id, [
+                    'siteId' => $vm->siteId, 'clusterId' => (string) ($vm->clusterId ?? ''), 'hostId' => $sourceHostId,
+                    'status' => $vm->migrationState, 'provenance' => $operation->type,
+                ]);
+            }
+            return;
+        }
+        if (in_array($operation->type, ['host.drain', 'host.evict'], true)) {
+            $host = $this->repo->findHost($operation->resourceId);
+            if ($host === null) return;
+            if ($status === 'succeeded') {
+                $policy = trim((string) ($operation->input['drainPolicy'] ?? ''));
+                $leaveWorkloads = $policy === 'leave';
+                $host->state = 'maintenance';
+                $host->providerStatus = 'maintenance';
+                $finalDrainState = $operation->type === 'host.evict' ? 'evacuated' : 'drained';
+                $host->drainState = $leaveWorkloads ? $finalDrainState : ($operation->type === 'host.evict' ? 'evacuating' : 'draining');
+                $window = is_array($operation->input['maintenanceWindow'] ?? null) ? $operation->input['maintenanceWindow'] : [];
+                $host->maintenanceWindow = $window;
+                $host->maintenanceReason = trim((string) ($operation->input['reason'] ?? 'maintenance'));
+                $host->drainTimeoutSeconds = max(1, (int) ($operation->input['drainTimeoutSeconds'] ?? $host->drainTimeoutSeconds));
+                $host->drainStartedAt = $now;
+                $host->drainedAt = $leaveWorkloads ? $now : null;
+                $host->hostEpoch = max(1, $host->hostEpoch + 1);
+                $host->desiredGeneration = max($host->desiredGeneration + 1, (int) $operation->desiredGeneration);
+                $host->lastError = null;
+                $host->updatedBy = $ctx->actorId(); $host->updatedAt = $now;
+                $this->repo->saveHost($host);
+                $this->publish($ctx, $operation->type === 'host.evict' ? 'host.evacuated' : 'host.drained', $this->hostEventPayload($host) + [
+                    'drainState' => $host->drainState, 'maintenanceReason' => $host->maintenanceReason, 'maintenanceWindow' => $host->maintenanceWindow,
+                ], $operation->type . '-' . $host->id . '-' . $now);
+                $this->syncLinkedCiPlacement($ctx, $host->ciId, 'host', $host->id, [
+                    'siteId' => $host->siteId, 'clusterId' => (string) ($host->clusterId ?? ''), 'hostId' => $host->id,
+                    'status' => $host->drainState, 'provenance' => $operation->type,
+                ]);
+                if (!$leaveWorkloads) $this->refreshHostDrainState($ctx, $host->id);
+            } elseif (in_array($status, ['failed', 'cancelled'], true)) {
+                $host->drainState = 'failed';
+                $host->lastError = $operation->error !== '' ? $operation->error : 'Host maintenance ' . $status . '.';
+                $host->updatedBy = $ctx->actorId(); $host->updatedAt = $now;
+                $this->repo->saveHost($host);
+            }
+            return;
+        }
+        if ($operation->type === 'host.resume') {
+            $host = $this->repo->findHost($operation->resourceId);
+            if ($host === null) return;
+            if ($status === 'succeeded') {
+                $host->state = trim((string) ($operation->input['state'] ?? 'available')) ?: 'available';
+                $host->providerStatus = $host->state;
+                $host->drainState = 'none';
+                $host->maintenanceWindow = [];
+                $host->maintenanceReason = '';
+                $host->drainStartedAt = null;
+                $host->drainedAt = null;
+                $host->hostEpoch = max(1, $host->hostEpoch + 1);
+                $host->desiredGeneration = max($host->desiredGeneration + 1, (int) $operation->desiredGeneration);
+                $host->lastError = null;
+                $host->updatedBy = $ctx->actorId(); $host->updatedAt = $now;
+                $this->repo->saveHost($host);
+                $this->publish($ctx, 'host.resumed', $this->hostEventPayload($host) + ['drainState' => 'none'], 'host-resumed-' . $host->id . '-' . $now);
+                $this->syncLinkedCiPlacement($ctx, $host->ciId, 'host', $host->id, [
+                    'siteId' => $host->siteId, 'clusterId' => (string) ($host->clusterId ?? ''), 'hostId' => $host->id,
+                    'status' => $host->state, 'provenance' => 'host.resume',
+                ]);
+            }
+            return;
+        }
+        if ($operation->type === 'host.replace') {
+            $old = $this->repo->findHost($operation->resourceId);
+            if ($old === null) return;
+            $replacementId = trim((string) ($operation->input['replacementHostId'] ?? ($observed['replacementHostId'] ?? ($payload['replacementHostId'] ?? ''))));
+            $replacement = $replacementId !== '' ? $this->repo->findHost($replacementId) : null;
+            if ($status === 'succeeded' && $replacement !== null) {
+                $old->state = 'retired';
+                $old->providerStatus = 'retired';
+                $old->fenced = true;
+                $old->fencingEpoch = max(1, $old->fencingEpoch + 1);
+                $old->hostEpoch = max(1, $old->hostEpoch + 1);
+                $old->fencingReason = 'replacement';
+                $old->drainState = 'evacuated';
+                $old->drainedAt = $now;
+                $old->replacedByHostId = $replacement->id;
+                $old->replacedAt = $now;
+                $old->lastError = null;
+                $old->desiredGeneration = max($old->desiredGeneration + 1, (int) $operation->desiredGeneration);
+                $old->updatedBy = $ctx->actorId(); $old->updatedAt = $now;
+                $this->repo->saveHost($old);
+                $replacement->replacesHostId = $old->id;
+                $replacement->hostEpoch = max(1, $replacement->hostEpoch + 1);
+                $replacement->updatedBy = $ctx->actorId(); $replacement->updatedAt = $now;
+                $this->repo->saveHost($replacement);
+                $this->publish($ctx, 'host.replaced', $this->hostEventPayload($old) + [
+                    'replacementHostId' => $replacement->id, 'fenced' => true, 'fencingEpoch' => $old->fencingEpoch,
+                ], 'host-replaced-' . $old->id . '-' . $replacement->id . '-' . $now);
+                $this->syncLinkedCiPlacement($ctx, $old->ciId, 'host', $old->id, [
+                    'siteId' => $old->siteId, 'clusterId' => (string) ($old->clusterId ?? ''), 'hostId' => $replacement->id,
+                    'status' => 'replaced', 'provenance' => 'host.replace',
+                ]);
+                $this->syncLinkedCiPlacement($ctx, $replacement->ciId, 'host', $replacement->id, [
+                    'siteId' => $replacement->siteId, 'clusterId' => (string) ($replacement->clusterId ?? ''), 'hostId' => $replacement->id,
+                    'status' => $replacement->state, 'provenance' => 'host.replace',
+                ]);
+            }
+            return;
+        }
+        if ($operation->type === 'cluster.rebalance' && $status === 'succeeded') {
+            $cluster = $this->repo->findCluster($operation->resourceId);
+            if ($cluster !== null) {
+                $cluster->providerStatus = 'succeeded';
+                $cluster->observedGeneration = max($cluster->observedGeneration, (int) $operation->observedGeneration);
+                $cluster->lastObservedAt = $now;
+                $cluster->lastError = null;
+                $cluster->updatedAt = $now;
+                $this->repo->saveCluster($cluster);
+                $this->publish($ctx, 'cluster.rebalanced', ['clusterId' => $cluster->id, 'clusterName' => $cluster->name, 'siteId' => $cluster->siteId, 'reason' => (string) ($operation->input['reason'] ?? 'rebalance'), 'mode' => (string) ($operation->input['mode'] ?? 'live')], 'cluster-rebalanced-' . $cluster->id . '-' . $now);
+            }
+        }
+    }
+
+    private function refreshHostDrainState(AuthContextDTO $ctx, string $hostId): void
+    {
+        $host = $this->repo->findHost($hostId);
+        if ($host === null) return;
+        if (!in_array($host->drainState, ['draining', 'evacuating'], true)) return;
+        $remaining = array_values(array_filter(
+            $this->vmsAssignedToHost($hostId),
+            static fn (SkywriterVirtualMachineDTO $vm): bool => $vm->state !== 'stopped'
+        ));
+        if ($remaining !== []) return;
+        $targetState = $host->drainState === 'evacuating' ? 'evacuated' : 'drained';
+        $now = Dates::now();
+        $host->drainState = $targetState;
+        $host->drainedAt = $now;
+        $host->updatedAt = $now;
+        $this->repo->saveHost($host);
+        $this->publish($ctx, $targetState === 'evacuated' ? 'host.evacuated' : 'host.drained', $this->hostEventPayload($host) + ['drainState' => $targetState, 'drainedAt' => $now], 'host-drain-state-' . $host->id . '-' . $targetState);
+        $this->syncLinkedCiPlacement($ctx, $host->ciId, 'host', $host->id, [
+            'siteId' => $host->siteId, 'clusterId' => (string) ($host->clusterId ?? ''), 'hostId' => $host->id,
+            'status' => $targetState, 'provenance' => 'host.drain',
+        ]);
     }
 
     /** @return array<string, mixed> */
@@ -4368,7 +5480,7 @@ final class SkywriterService
         $tenantId = $ctx->tenant->id;
         $vm = $this->findVmOrFail($ctx, $id);
         if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot be updated.', 'skywriter_vm_deleted');
-        $configKeys = ['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'vmPoolId'];
+        $configKeys = ['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'antiAffinityTags', 'ciId', 'vmPoolId'];
         if ($vm->state === 'running') {
             foreach ($configKeys as $key) if (array_key_exists($key, $input)) throw HttpException::conflict('Stop the virtual machine before changing its configuration.', 'skywriter_vm_running');
         }
@@ -4377,7 +5489,7 @@ final class SkywriterService
         $this->validateVmName($name, $errors);
         $this->assertUniqueVmName($tenantId, 'vm', $name, $vm->id, $errors);
         $merged = $this->vmConfigFromVm($vm);
-        foreach (['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics'] as $key) {
+        foreach (['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'antiAffinityTags', 'ciId'] as $key) {
             if (array_key_exists($key, $input)) $merged[$key] = $input[$key];
         }
         $oldConfig = $this->vmConfigFromVm($vm);
@@ -4787,6 +5899,10 @@ final class SkywriterService
         $this->assertCanTenantOperation($ctx, 'manage', trim($operationId));
         $operation = $this->findOperationOrFail($ctx, $operationId);
         $this->assertOperationLeaderFence($ctx, $operation);
+        if ($operation->resourceType === 'host') {
+            $host = $this->repo->findHost($operation->resourceId);
+            if ($host !== null) $this->assertHostEpochPayload($host, $payload);
+        }
         $this->assertResourceNotFenced($operation->siteId, $operation->resourceType === 'host' ? $operation->resourceId : '', $operation->resourceType, $operation->resourceId);
         if (!in_array($operation->status, ['approved', 'queued'], true)) {
             throw HttpException::conflict('Only approved or queued Skywriter operations can be leased.', 'invalid_operation_status', ['status' => $operation->status]);
@@ -5831,6 +6947,7 @@ final class SkywriterService
                 $this->publish($ctx, 'operation.cancelled', $this->operationEventPayload($operation), 'operation-cancelled-' . $operation->id);
             }
         }
+        $this->applyMobilityProjection($ctx, $operation, $operation->status, ['observed' => $observedPayload, 'result' => $result]);
         return $this->operationView($ctx, $operation);
     }
 
@@ -6158,6 +7275,10 @@ final class SkywriterService
         if ($operationId !== '' && $this->repo->findOperation($ctx->tenant->id, $operationId) === null) {
             throw HttpException::validation(['operationId' => 'Choose an existing Skywriter operation.']);
         }
+        if ($resourceType === 'host') {
+            $observedHost = $this->repo->findHost($resourceId);
+            if ($observedHost !== null) $this->assertHostEpochPayload($observedHost, $payload);
+        }
         $this->assertResourceNotFenced($siteId, $resourceType === 'host' ? $resourceId : '', $resourceType, $resourceId);
         $latest = $this->repo->findLatestObservationForResource($ctx->tenant->id, $resourceType, $resourceId);
         if ($latest !== null && $observedGeneration > 0 && $latest->observedGeneration > $observedGeneration) {
@@ -6216,6 +7337,14 @@ final class SkywriterService
             throw HttpException::notFound('Skywriter operation not found.');
         }
         $this->assertOperationLeaderFence($ctx, $operation);
+        if ($operation->resourceType === 'host') {
+            $callbackHost = $this->repo->findHost($operation->resourceId);
+            if ($callbackHost !== null) $this->assertHostEpochPayload($callbackHost, $payload);
+        } elseif (in_array($operation->type, ['virtual_machine.migrate', 'virtual_machine.evict'], true)) {
+            $sourceHostId = trim((string) ($operation->input['sourceHostId'] ?? ''));
+            $sourceHost = $sourceHostId !== '' ? $this->repo->findHost($sourceHostId) : null;
+            if ($sourceHost !== null) $this->assertHostEpochPayload($sourceHost, $payload);
+        }
         $this->assertResourceNotFenced($operation->siteId, $operation->resourceType === 'host' ? $operation->resourceId : '', $operation->resourceType, $operation->resourceId);
         $status = $this->optionalString($payload, 'status', $this->optionalString($payload, 'providerStatus', ''));
         if (!in_array($status, SkywriterOperationDTO::STATUSES, true)) {
@@ -6310,6 +7439,7 @@ final class SkywriterService
                 $this->publish($ctx, 'lease.released', $this->leaseEventPayload($lease) + ['reason' => 'operation_' . $status], 'lease-released-' . $lease->id);
             }
         }
+        $this->applyMobilityProjection($ctx, $operation, $status, $payload);
         $planSummary = $this->plans?->applyOperationCallback($ctx, $operation, $status, $payload);
         $response = [
             'accepted' => true,
@@ -6511,6 +7641,10 @@ final class SkywriterService
                 $host->lastObservedAt = $observation->observedAt;
                 $host->lastError = $observation->lastError;
                 $host->observed = $observation->observed;
+                $observedDrain = strtolower(trim((string) ($observation->observed['drainState'] ?? '')));
+                if (in_array($observedDrain, ['none', 'draining', 'drained', 'evacuating', 'evacuated', 'failed'], true)) {
+                    $host->drainState = $observedDrain;
+                }
                 $host->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
                 $this->repo->saveHost($host);
             }
@@ -6625,6 +7759,20 @@ final class SkywriterService
                 $row->lastObservedAt = $observation->observedAt;
                 $row->lastError = $observation->lastError;
                 $row->observed = $observation->observed;
+                if (isset($observation->observed['observedHostId']) && is_scalar($observation->observed['observedHostId'])) {
+                    $row->observedHostId = trim((string) $observation->observed['observedHostId']);
+                }
+                if (is_array($observation->observed['migration'] ?? null)) {
+                    $migration = $observation->observed['migration'];
+                    $migrationState = strtolower(trim((string) ($migration['state'] ?? '')));
+                    if ($migrationState === 'migrating') $row->migrationState = 'migrating';
+                    elseif ($migrationState === 'migrated') { $row->migrationState = 'migrated'; $row->migrationProgress = 100; }
+                    elseif ($migrationState === 'failed') $row->migrationState = 'failed';
+                    if (isset($migration['mode']) && is_scalar($migration['mode'])) $row->migrationMode = trim((string) $migration['mode']);
+                    if (isset($migration['sourceHostId']) && is_scalar($migration['sourceHostId'])) $row->migrationSourceHostId = trim((string) $migration['sourceHostId']) ?: $row->migrationSourceHostId;
+                    if (isset($migration['targetHostId']) && is_scalar($migration['targetHostId'])) $row->migrationTargetHostId = trim((string) $migration['targetHostId']) ?: $row->migrationTargetHostId;
+                    if (isset($migration['progress'])) $row->migrationProgress = max(0, min(100, (int) $migration['progress']));
+                }
                 $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
                 $this->repo->saveVm($row);
             }
@@ -7147,14 +8295,22 @@ final class SkywriterService
         $raw['fencingState'] = $host->fenced ? 'fenced' : 'unfenced';
         $raw['fencingStateLabel'] = $this->labelFor('fencingStates', $raw['fencingState']);
         $raw['fencingReasonLabel'] = $host->fencingReason !== null && $host->fencingReason !== '' ? $this->labelFor('fencingReasons', $host->fencingReason) : '';
+        $raw['drainStateLabel'] = $this->labelFor('hostDrainStates', $host->drainState);
+        $raw['maintenanceReasonLabel'] = $host->maintenanceReason !== '' ? $this->labelFor('maintenanceReasons', $host->maintenanceReason) : '';
+        $raw['replacesHostName'] = $host->replacesHostId !== null ? ($this->repo->findHost($host->replacesHostId)?->name ?? '') : '';
+        $raw['replacedByHostName'] = $host->replacedByHostId !== null ? ($this->repo->findHost($host->replacedByHostId)?->name ?? '') : '';
         $raw['permissions'] = [
             'canFence' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'fence', SkywriterPolicies::fleetObject($host->toArray())),
             'canUnfence' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'unfence', SkywriterPolicies::fleetObject($host->toArray())),
+            'canDrain' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'drain', SkywriterPolicies::fleetObject($host->toArray())),
+            'canEvacuate' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'evacuate', SkywriterPolicies::fleetObject($host->toArray())),
+            'canResume' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'resume', SkywriterPolicies::fleetObject($host->toArray())),
+            'canReplace' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'replace', SkywriterPolicies::fleetObject($host->toArray())),
         ];
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_kvm_host', SkywriterPolicies::fleetObject($host->toArray()));
         if (!$mutable) {
-            unset($raw['ilaRef'], $raw['observed'], $raw['createdBy'], $raw['updatedBy']);
-            $raw['redactedFields'] = ['ilaRef', 'observed', 'createdBy', 'updatedBy'];
+            unset($raw['ilaRef'], $raw['observed'], $raw['createdBy'], $raw['updatedBy'], $raw['ciId']);
+            $raw['redactedFields'] = ['ilaRef', 'observed', 'createdBy', 'updatedBy', 'ciId'];
         }
         return $raw;
     }
@@ -8026,6 +9182,28 @@ final class SkywriterService
             if (!in_array($bus, $this->configIds('vmDiskBuses', ['virtio', 'scsi', 'sata']), true)) { $errors['disks'] = 'Each disk bus must be a supported disk bus.'; break; }
             $disks[] = ['sizeGiB' => $size, 'storagePoolId' => $poolId, 'bus' => $bus];
         }
+        $maxTags = max(1, min(50, (int) (($this->config()['hostMaintenance']['maxPlacementTags'] ?? 10))));
+        $rawTags = $input['antiAffinityTags'] ?? [];
+        if (is_string($rawTags)) {
+            $rawTags = array_values(array_filter(array_map('trim', explode(',', $rawTags)), static fn (string $v): bool => $v !== ''));
+        }
+        $antiAffinityTags = [];
+        if (!is_array($rawTags)) {
+            $errors['antiAffinityTags'] = 'Provide a list of anti-affinity tags.';
+            $rawTags = [];
+        }
+        foreach ($rawTags as $tag) {
+            $tag = is_scalar($tag) ? trim((string) $tag) : '';
+            if ($tag === '') continue;
+            if (strlen($tag) > 60 || preg_match('/^[A-Za-z0-9._:-]+$/', $tag) !== 1) {
+                $errors['antiAffinityTags'] = 'Anti-affinity tags must be 60 safe characters or fewer.';
+                break;
+            }
+            if (!in_array($tag, $antiAffinityTags, true)) $antiAffinityTags[] = $tag;
+        }
+        if (count($antiAffinityTags) > $maxTags) $errors['antiAffinityTags'] = 'At most ' . $maxTags . ' anti-affinity tags are allowed.';
+        $ciId = trim((string) ($input['ciId'] ?? ''));
+        if ($ciId !== '') $this->validateCiReference($ctx, $ciId, $errors);
         $rawNics = is_array($input['nics'] ?? null) ? $input['nics'] : [];
         $nics = [];
         if (count($rawNics) > 8) $errors['nics'] = 'At most 8 network interfaces can be configured.';
@@ -8055,6 +9233,7 @@ final class SkywriterService
             'numaEnabled' => ($input['numaEnabled'] ?? false) === true,
             'firmware' => $firmware, 'tpmEnabled' => $tpmEnabled,
             'bootOrder' => $bootOrder, 'disks' => $disks, 'nics' => $nics,
+            'antiAffinityTags' => $antiAffinityTags, 'ciId' => $ciId !== '' ? $ciId : null,
         ];
     }
 
@@ -8129,6 +9308,7 @@ final class SkywriterService
             state: 'pending', observedState: 'pending', providerStatus: 'pending',
             desiredGeneration: 1, observedGeneration: 0, createdBy: $actorId, updatedBy: $actorId,
             createdAt: $now, updatedAt: $now,
+            antiAffinityTags: $config['antiAffinityTags'] ?? [], ciId: $config['ciId'] ?? null,
         );
     }
 
@@ -8140,6 +9320,7 @@ final class SkywriterService
             'cpuCores' => $vm->cpuCores, 'memoryGiB' => $vm->memoryGiB,
             'numaEnabled' => $vm->numaEnabled, 'firmware' => $vm->firmware, 'tpmEnabled' => $vm->tpmEnabled,
             'bootOrder' => $vm->bootOrder, 'disks' => $vm->disks, 'nics' => $vm->nics,
+            'antiAffinityTags' => $vm->antiAffinityTags, 'ciId' => $vm->ciId,
         ];
     }
 
@@ -8151,6 +9332,8 @@ final class SkywriterService
         $vm->numaEnabled = $config['numaEnabled']; $vm->firmware = $config['firmware'];
         $vm->tpmEnabled = $config['tpmEnabled']; $vm->bootOrder = $config['bootOrder'];
         $vm->disks = $config['disks']; $vm->nics = $config['nics'];
+        $vm->antiAffinityTags = is_array($config['antiAffinityTags'] ?? null) ? array_values($config['antiAffinityTags']) : [];
+        $vm->ciId = isset($config['ciId']) && $config['ciId'] !== null && $config['ciId'] !== '' ? (string) $config['ciId'] : null;
     }
 
     /** @return array<string, mixed> */
@@ -8268,10 +9451,16 @@ final class SkywriterService
         $raw['observedStateLabel'] = $this->optionLabel('vmStates', $vm->observedState);
         $raw['hasDrift'] = $vm->state !== $vm->observedState || $vm->observedGeneration < $vm->desiredGeneration;
         $raw['canOpenConsole'] = $vm->observedState === 'running' && SkywriterPolicies::consoleUsable($ctx);
+        $raw['hostName'] = $vm->hostId !== null && $vm->hostId !== '' ? ($this->repo->findHost($vm->hostId)?->name ?? '') : '';
+        $raw['observedHostName'] = $vm->observedHostId !== '' ? ($this->repo->findHost($vm->observedHostId)?->name ?? '') : '';
+        $raw['migrationSourceHostName'] = $vm->migrationSourceHostId !== null ? ($this->repo->findHost($vm->migrationSourceHostId)?->name ?? '') : '';
+        $raw['migrationTargetHostName'] = $vm->migrationTargetHostId !== null ? ($this->repo->findHost($vm->migrationTargetHostId)?->name ?? '') : '';
+        $raw['migrationStateLabel'] = $this->labelFor('migrationStates', $vm->migrationState);
+        $raw['migrationModeLabel'] = $vm->migrationMode !== '' ? $this->labelFor('migrationModes', $vm->migrationMode) : '';
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_virtual_machine', ['id' => $vm->id, 'tenantId' => $ctx->tenant->id]);
         if (!SkywriterPolicies::vmTenantMutable($ctx)) {
-            unset($raw['clusterId'], $raw['hostId'], $raw['observed'], $raw['createdBy'], $raw['updatedBy']);
-            $raw['redactedFields'] = ['clusterId', 'hostId', 'observed', 'createdBy', 'updatedBy'];
+            unset($raw['clusterId'], $raw['hostId'], $raw['observedHostId'], $raw['observed'], $raw['createdBy'], $raw['updatedBy'], $raw['ciId'], $raw['antiAffinityTags'], $raw['migrationSourceHostId'], $raw['migrationTargetHostId']);
+            $raw['redactedFields'] = ['clusterId', 'hostId', 'observedHostId', 'observed', 'createdBy', 'updatedBy', 'ciId', 'antiAffinityTags', 'migrationSourceHostId', 'migrationTargetHostId'];
         }
         return $raw;
     }

@@ -30638,6 +30638,483 @@ test('Skywriter control-plane HA validates settings, failover epochs, callback/l
     $app->skywriterRepo->deleteSite($siteId);
 });
 
+
+echo "\nSkywriter host maintenance, migration, rebalance and replacement\n";
+
+test('Skywriter host maintenance, VM migration, cluster rebalance and host replacement enforce gates, placement, callbacks, CI sync and migrations', function () use ($app, &$adminCtx, $config, $root): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Mobility ' . $tag, 'slug' => 'skywriter-mobility-' . $tag,
+        'supportEmail' => 'sky.mob.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Mobility Viewer ' . $tag, 'email' => 'sky.mob.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $approver = $app->userService->create($ctx, [
+        'name' => 'Mobility Approver ' . $tag, 'email' => 'sky.mob.approver.' . $tag . '@example.test',
+        'password' => $password, 'active' => true, 'groupIds' => [],
+        'assignments' => [['role' => 'app:skywriter:approver', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $approverCtx = $app->auth->contextForUser($approver, $tenant->id);
+
+    // #104 config, metadata, forms, policies and event inventory.
+    $skyConfig = $app->itsm->get('skywriter', []);
+    foreach (['migrationModes', 'migrationStates', 'hostDrainStates', 'drainPolicies', 'maintenanceReasons', 'hostMaintenance', 'hostGates', 'vmGates', 'planGates', 'planTypes', 'planStepKinds'] as $key) {
+        ok(isset($skyConfig[$key]), '#104 config present: ' . $key);
+    }
+    foreach (['drain', 'evacuate', 'resume', 'replace'] as $gate) {
+        ok(isset($skyConfig['hostGates'][$gate]), 'host gate configured: ' . $gate);
+    }
+    foreach (['migrate', 'cold_migration', 'evict'] as $gate) {
+        ok(isset($skyConfig['vmGates'][$gate]), 'VM gate configured: ' . $gate);
+    }
+    foreach (['host_maintenance', 'host_evacuation', 'host_replacement', 'cluster_rebalance'] as $gate) {
+        ok(isset($skyConfig['planGates'][$gate]), 'maintenance plan gate configured: ' . $gate);
+    }
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    foreach (['migrationModes', 'migrationStates', 'hostDrainStates', 'drainPolicies', 'maintenanceReasons', 'hostMaintenance'] as $key) {
+        ok(!empty($metadata[$key]), 'maintenance metadata exposed: ' . $key);
+    }
+    $contextMeta = $app->metaService->build($ctx);
+    foreach (['skywriterMigrationModes', 'skywriterMigrationStates', 'skywriterHostDrainStates', 'skywriterDrainPolicies', 'skywriterMaintenanceReasons', 'skywriterHostMaintenanceLimits'] as $key) {
+        ok(array_key_exists($key, $contextMeta), 'maintenance context metadata exposed: ' . $key);
+    }
+    foreach (['skywriter_host_maintenance', 'skywriter_host_replace', 'skywriter_vm_migrate', 'skywriter_cluster_rebalance'] as $formName) {
+        ok($app->forms->has($formName), 'maintenance form auto-discovered: ' . $formName);
+    }
+    ok(in_array('drain', array_keys($app->authorizationPolicies->objectType('skywriter_kvm_host')['operations'] ?? []), true), 'host policy includes drain');
+    ok(in_array('replace', array_keys($app->authorizationPolicies->objectType('skywriter_kvm_host')['operations'] ?? []), true), 'host policy includes replace');
+    ok(in_array('migrate', array_keys($app->authorizationPolicies->objectType('skywriter_virtual_machine')['operations'] ?? []), true), 'VM policy includes migrate');
+    ok(in_array('rebalance', array_keys($app->authorizationPolicies->objectType('skywriter_cluster')['operations'] ?? []), true), 'cluster policy includes rebalance');
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['host.drained', 'host.evacuated', 'host.resumed', 'host.replaced', 'cluster.rebalanced', 'virtual_machine.migration_started', 'virtual_machine.migrated', 'virtual_machine.evacuated', 'virtual_machine.migration_failed'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), '#104 event declared in manifest: ' . $eventType);
+    }
+
+    // Platform/topology fixtures and CMDB assets for placement/provenance sync.
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Mobility Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'Mobility Cluster ' . $tag, 'siteId' => $siteId]);
+    $clusterId = (string) $cluster['id'];
+    $hostAsset = $app->assetService->create($ctx, ['name' => 'Mobility Host CI ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'high', 'customFields' => ['cmdbOwner' => 'infra', 'preserveMe' => true]]);
+    $vmAsset = $app->assetService->create($ctx, ['name' => 'Mobility VM CI ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'high', 'customFields' => ['cmdbOwner' => 'app', 'preserveMe' => true]]);
+    $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'Mobility Storage ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph']);
+    $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'Mobility Pool ' . $tag, 'storageClusterId' => (string) $storageCluster['id'], 'capacityGiB' => 500]);
+    $poolId = (string) $pool['id'];
+    $network = $app->skywriterService->createNetwork($ctx, ['name' => 'Mobility Net ' . $tag, 'siteId' => $siteId, 'vlan' => 240]);
+    $networkId = (string) $network['id'];
+    $volume = $app->skywriterService->createVolume($ctx, ['name' => 'Mobility Volume ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 20]);
+    $volumeId = (string) $volume['id'];
+
+    $makeHost = function (string $label, int $cpu = 8, int $mem = 32, ?string $ciId = null) use ($app, $ctx, $siteId, $clusterId): string {
+        $host = $app->skywriterService->createHost($ctx, [
+            'name' => $label, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostname' => strtolower(preg_replace('/[^a-z0-9]+/i', '-', $label)) . '.example',
+            'cpuCores' => $cpu, 'memoryGiB' => $mem, 'ciId' => $ciId,
+        ]);
+        $id = (string) $host['id'];
+        $app->skywriterService->enrollHost($ctx, $id);
+        $app->skywriterService->transitionHost($ctx, $id, ['state' => 'available']);
+        return $id;
+    };
+    $sourceHost = $makeHost('Source Host ' . $tag, 16, 64, (string) $hostAsset->id);
+    $targetHost = $makeHost('Target Host ' . $tag, 16, 64);
+    $spareHost = $makeHost('Spare Host ' . $tag, 16, 64);
+    $tinyHost = $makeHost('Tiny Host ' . $tag, 1, 1);
+
+    $makeVm = function (string $label, string $hostId, int $cpu = 2, int $mem = 4, array $tags = [], ?string $ciId = null, ?string $clusterOverride = null) use ($app, $ctx, $siteId, $clusterId, $poolId, $networkId): string {
+        $vm = $app->skywriterService->createVm($ctx, [
+            'name' => $label, 'siteId' => $siteId, 'clusterId' => $clusterOverride ?? $clusterId, 'hostId' => $hostId,
+            'cpuCores' => $cpu, 'memoryGiB' => $mem, 'firmware' => 'uefi',
+            'disks' => [['sizeGiB' => 10, 'storagePoolId' => $poolId, 'bus' => 'virtio']],
+            'nics' => [['networkId' => $networkId, 'model' => 'virtio']],
+            'antiAffinityTags' => $tags, 'ciId' => $ciId,
+        ]);
+        return (string) $vm['id'];
+    };
+
+    // Validation: tags and CI linkage.
+    $badCi = expectHttp(fn () => $app->skywriterService->createVm($ctx, [
+        'name' => 'Bad CI VM ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $sourceHost,
+        'disks' => [['sizeGiB' => 10, 'storagePoolId' => $poolId]], 'nics' => [['networkId' => $networkId]], 'ciId' => 'ast_missing',
+    ]), 422, 'validation_failed');
+    ok(isset($badCi->details['fields']['ciId']), 'unknown CMDB CI linkage rejected');
+    $badTags = expectHttp(fn () => $app->skywriterService->createVm($ctx, [
+        'name' => 'Bad Tags VM ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $sourceHost,
+        'disks' => [['sizeGiB' => 10, 'storagePoolId' => $poolId]], 'nics' => [['networkId' => $networkId]], 'antiAffinityTags' => ['bad tag!'],
+    ]), 422, 'validation_failed');
+    ok(isset($badTags->details['fields']['antiAffinityTags']), 'invalid anti-affinity tag rejected');
+
+    // Host drain with live migration executes a durable plan and updates VM placement + CMDB projection.
+    $vm1 = $makeVm('Mobility VM 1 ' . $tag, $sourceHost, 2, 4, ['web'], (string) $vmAsset->id);
+    $started = $app->skywriterService->startVm($ctx, $vm1);
+    same('running', $started['state']);
+    $beforeEpoch = (int) ($app->skywriterRepo->findHost($sourceHost)?->hostEpoch ?? 1);
+    $drained = $app->skywriterService->drainHost($ctx, $sourceHost, [
+        'drainPolicy' => 'migrate_live', 'reason' => 'maintenance', 'maintenanceWindow' => ['mode' => 'immediate'],
+    ]);
+    same('host_maintenance', $drained['plan']['type'] ?? null, 'host drain creates host_maintenance plan');
+    same('succeeded', $drained['plan']['status'] ?? null, 'host drain plan succeeds inline');
+    same('host.drain', $drained['plan']['steps'][0]['operationType'] ?? null);
+    same('maintenance', $drained['state'] ?? null);
+    same('drained', $drained['drainState'] ?? null);
+    ok((int) ($drained['hostEpoch'] ?? 0) > $beforeEpoch, 'drain advances host epoch');
+    $movedVm = $app->skywriterRepo->findVm($tenant->id, $vm1);
+    ok($movedVm !== null && in_array($movedVm->hostId, [$targetHost, $spareHost], true), 'VM desired placement moved to eligible host');
+    same($movedVm->hostId, $movedVm->observedHostId);
+    same('migrated', $movedVm->migrationState);
+    same('live', $movedVm->migrationMode);
+    same(100, $movedVm->migrationProgress);
+    $sourceAfterDrain = $app->skywriterRepo->findHost($sourceHost);
+    same('drained', $sourceAfterDrain?->drainState);
+    $linkedVmAsset = $app->assetsRepo->find($tenant->id, (string) $vmAsset->id);
+    same($movedVm->hostId, $linkedVmAsset?->customFields['skywriter']['hostId'] ?? null);
+    same('virtual_machine.migrate', $linkedVmAsset?->customFields['skywriter']['provenance'] ?? null);
+    same('app', $linkedVmAsset?->customFields['cmdbOwner'] ?? null, 'CMDB-owned custom fields preserved');
+    same(true, $linkedVmAsset?->customFields['preserveMe'] ?? null, 'CMDB custom fields preserved');
+    $linkedHostAsset = $app->assetsRepo->find($tenant->id, (string) $hostAsset->id);
+    same('drained', $linkedHostAsset?->customFields['skywriter']['status'] ?? null);
+    same('infra', $linkedHostAsset?->customFields['cmdbOwner'] ?? null);
+
+    // Idempotent replay, resume, and lifecycle health.
+    $replay = $app->skywriterService->drainHost($ctx, $sourceHost, ['drainPolicy' => 'migrate_live']);
+    same(true, $replay['idempotentReplay'] ?? null, 'repeated drain on drained maintenance host replays');
+    $resumed = $app->skywriterService->resumeHost($ctx, $sourceHost, ['reason' => 'maintenance']);
+    same('available', $resumed['state']);
+    same('none', $resumed['drainState']);
+    same('host.resume', $resumed['operation']['type'] ?? null);
+    same('succeeded', $resumed['operation']['status'] ?? null);
+    expectHttp(fn () => $app->skywriterService->resumeHost($ctx, $sourceHost), 409, 'invalid_host_transition');
+
+    // Validation and gates for maintenance windows, policies and capacity.
+    $blocked = expectHttp(fn () => $app->skywriterService->drainHost($ctx, $sourceHost, [
+        'drainPolicy' => 'migrate_live', 'maintenanceWindow' => ['mode' => 'blackout'],
+    ]), 409, 'maintenance_window_blocked');
+    ok($blocked instanceof \TinyTickets\Core\HttpException);
+    expectHttp(fn () => $app->skywriterService->drainHost($ctx, $sourceHost, [
+        'drainPolicy' => 'migrate_live', 'maintenanceWindow' => ['mode' => 'scheduled', 'startAt' => '2020-01-01T00:00:00Z', 'endAt' => '2020-01-02T00:00:00Z'],
+    ]), 409, 'maintenance_window_closed');
+    $badPolicy = expectHttp(fn () => $app->skywriterService->drainHost($ctx, $sourceHost, ['drainPolicy' => 'explode']), 422, 'validation_failed');
+    ok(isset($badPolicy->details['fields']['drainPolicy']));
+    $badReason = expectHttp(fn () => $app->skywriterService->drainHost($ctx, $sourceHost, ['reason' => 'because']), 422, 'validation_failed');
+    ok(isset($badReason->details['fields']['reason']));
+    $badTimeout = expectHttp(fn () => $app->skywriterService->drainHost($ctx, $sourceHost, ['drainTimeoutSeconds' => 999999]), 422, 'validation_failed');
+    ok(isset($badTimeout->details['fields']['drainTimeoutSeconds']));
+
+    // Direct VM migration: live requires running, cold works on stopped, capacity/anti-affinity/same-host/fenced constraints apply.
+    $vmStopped = $makeVm('Mobility VM Stopped ' . $tag, $targetHost);
+    $invalidLive = expectHttp(fn () => $app->skywriterService->migrateVm($ctx, $vmStopped, ['targetHostId' => $spareHost, 'mode' => 'live']), 409, 'invalid_migration_state');
+    ok($invalidLive instanceof \TinyTickets\Core\HttpException);
+    $coldMoved = $app->skywriterService->migrateVm($ctx, $vmStopped, ['targetHostId' => $spareHost, 'mode' => 'cold', 'reason' => 'maintenance']);
+    same($spareHost, $coldMoved['hostId'] ?? null);
+    same('cold', $coldMoved['migrationMode'] ?? null);
+    same('migrated', $coldMoved['migrationState'] ?? null);
+    same('virtual_machine.migrate', $coldMoved['operation']['type'] ?? null);
+    $sameHost = expectHttp(fn () => $app->skywriterService->migrateVm($ctx, $vmStopped, ['targetHostId' => $spareHost, 'mode' => 'cold']), 409, 'migration_target_invalid');
+    ok($sameHost instanceof \TinyTickets\Core\HttpException);
+    $tinyTarget = expectHttp(fn () => $app->skywriterService->migrateVm($ctx, $vm1, ['targetHostId' => $tinyHost, 'mode' => 'live']), 409, 'host_capacity_exceeded');
+    same('vcpu', $tinyTarget->details['resource'] ?? null, 'capacity error reports CPU resource');
+    expectHttp(fn () => $app->skywriterService->migrateVm($ctx, $vm1, ['mode' => 'live']), 422, 'validation_failed');
+    expectHttp(fn () => $app->skywriterService->migrateVm($ctx, $vm1, ['targetHostId' => $targetHost, 'mode' => 'live', 'maintenanceWindow' => ['mode' => 'blackout']]), 409, 'maintenance_window_blocked');
+
+    // Anti-affinity: a VM tagged web cannot land on a host already running another VM with the same tag.
+    $affHost = $makeHost('Affinity Source ' . $tag, 8, 32);
+    $affTarget = $makeHost('Affinity Target ' . $tag, 8, 32);
+    $affVm1 = $makeVm('Affinity VM 1 ' . $tag, $affHost, 2, 4, ['web']);
+    $affVm2 = $makeVm('Affinity VM 2 ' . $tag, $affTarget, 2, 4, ['web']);
+    $app->skywriterService->startVm($ctx, $affVm1);
+    $app->skywriterService->startVm($ctx, $affVm2);
+    $conflict = expectHttp(fn () => $app->skywriterService->migrateVm($ctx, $affVm1, ['targetHostId' => $affTarget, 'mode' => 'live']), 409, 'anti_affinity_conflict');
+    same('web', $conflict->details['tag'] ?? null);
+    $evacuatedVm = $app->skywriterService->evacuateVm($ctx, $affVm1, ['mode' => 'cold', 'reason' => 'incident']);
+    ok(($evacuatedVm['hostId'] ?? '') !== '' && ($evacuatedVm['hostId'] ?? '') !== $affHost, 'evacuate VM selects another eligible host');
+    same('migrated', $evacuatedVm['migrationState'] ?? null);
+    same('virtual_machine.evict', $evacuatedVm['operation']['type'] ?? null);
+    same('succeeded', $evacuatedVm['operation']['status'] ?? null);
+
+    // Evacuate host (cold migration) and resume.
+    $evacuated = $app->skywriterService->evacuateHost($ctx, $sourceHost, ['drainPolicy' => 'migrate_cold', 'reason' => 'incident']);
+    same('host_evacuation', $evacuated['plan']['type'] ?? null);
+    same('succeeded', $evacuated['plan']['status'] ?? null);
+    same('evacuated', $evacuated['drainState'] ?? null);
+    same('maintenance', $evacuated['state'] ?? null);
+    $app->skywriterService->resumeHost($ctx, $sourceHost, ['state' => 'ready']);
+    same('ready', $app->skywriterRepo->findHost($sourceHost)?->state);
+
+    // Drain policy stop stops VMs on the host; leave keeps them running.
+    $stopHost = $makeHost('Stop Host ' . $tag, 8, 32);
+    $stopVm = $makeVm('Stop Policy VM ' . $tag, $stopHost, 2, 4);
+    $app->skywriterService->startVm($ctx, $stopVm);
+    $stoppedPlan = $app->skywriterService->drainHost($ctx, $stopHost, ['drainPolicy' => 'stop', 'reason' => 'repair']);
+    same('succeeded', $stoppedPlan['plan']['status'] ?? null);
+    same('stopped', $app->skywriterRepo->findVm($tenant->id, $stopVm)?->state);
+    same('drained', $stoppedPlan['drainState'] ?? null);
+    $app->skywriterService->resumeHost($ctx, $stopHost);
+    $leaveHost = $makeHost('Leave Host ' . $tag, 8, 32);
+    $leaveVm = $makeVm('Leave Policy VM ' . $tag, $leaveHost, 2, 4);
+    $app->skywriterService->startVm($ctx, $leaveVm);
+    $leavePlan = $app->skywriterService->drainHost($ctx, $leaveHost, ['drainPolicy' => 'leave', 'reason' => 'maintenance']);
+    same('succeeded', $leavePlan['plan']['status'] ?? null);
+    same('drained', $leavePlan['drainState'] ?? null);
+    same($leaveHost, $app->skywriterRepo->findVm($tenant->id, $leaveVm)?->hostId, 'leave policy keeps VM placement');
+    $app->skywriterService->resumeHost($ctx, $leaveHost, ['state' => 'available']);
+
+    // Host approval gates (drain) use shared operation approvals and do not mutate before approval.
+    $gatedData = $app->itsm->all();
+    $gatedData['skywriter']['hostGates']['drain']['requireApproval'] = true;
+    $gatedData['skywriter']['vmGates']['cold_migration']['requireApproval'] = true;
+    $gatedService = new \TinyTickets\Services\SkywriterService(
+        $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), new \TinyTickets\Support\ItsmConfig($gatedData),
+        $app->workspacePlugins, $app->appSettings, $app->authorization, $app->domainEvents, $app->domainAuditService,
+        false, null, $app->appGrants, $app->approvalService,
+        null, static fn (): mixed => $app->assetsRepo ?? null
+    );
+    $gatedPlans = new \TinyTickets\Services\SkywriterPlanService(
+        $app->skywriterRepo, $gatedService, new \TinyTickets\Support\ItsmConfig($gatedData), $app->workspacePlugins, $app->authorization,
+        $app->domainEvents, $app->userNotificationService, $app->tenantsRepo, false, $app->approvalService
+    );
+    $gatedService->setPlanService($gatedPlans);
+    $gateHost = $makeHost('Gated Drain Host ' . $tag, 8, 32);
+    $gateVm = $makeVm('Gated Drain VM ' . $tag, $gateHost, 2, 4);
+    $app->skywriterService->startVm($ctx, $gateVm);
+    $drainGate = expectHttp(fn () => $gatedService->drainHost($ctx, $gateHost, ['drainPolicy' => 'migrate_live']), 409, 'approval_required');
+    same('drain', $drainGate->details['gate'] ?? null);
+    $drainApprovalId = (string) ($drainGate->details['approvalId'] ?? '');
+    $drainOpId = (string) ($drainGate->details['operationId'] ?? '');
+    same('available', $app->skywriterRepo->findHost($gateHost)?->state, 'gated drain does not mutate host before approval');
+    $gatedService->decideOperationApproval($approverCtx, $drainOpId, ['action' => 'approve', 'note' => 'Maintenance approved']);
+    $gatedDrain = $gatedService->drainHost($ctx, $gateHost, ['drainPolicy' => 'migrate_live', 'approvalId' => $drainApprovalId]);
+    same('succeeded', $gatedDrain['plan']['status'] ?? null);
+    same('drained', $gatedDrain['drainState'] ?? null);
+    $gatedService->resumeHost($ctx, $gateHost, ['state' => 'available']);
+    $coldGateVm = $makeVm('Gated Cold VM ' . $tag, $gateHost, 2, 4);
+    $coldGateErr = expectHttp(fn () => $gatedService->migrateVm($ctx, $coldGateVm, ['targetHostId' => $targetHost, 'mode' => 'cold']), 409, 'approval_required');
+    same('cold_migration', $coldGateErr->details['gate'] ?? null);
+
+    // Host replacement migrates tenant workloads, retires/fences the old host and binds the replacement, preserving refs and CMDB data.
+    $replacementHost = $makeHost('Replacement Host ' . $tag, 8, 32);
+    $replaceVm = $makeVm('Replacement VM ' . $tag, $sourceHost, 2, 4, [], (string) $vmAsset->id);
+    $app->skywriterService->startVm($ctx, $replaceVm);
+    $attached = $app->skywriterService->attachVmVolume($ctx, $replaceVm, ['volumeId' => $volumeId]);
+    ok(in_array($volumeId, $attached['attachedVolumeIds'] ?? [], true));
+    $sourceBeforeReplace = $app->skywriterRepo->findHost($sourceHost);
+    $replaced = $app->skywriterService->replaceHost($ctx, $sourceHost, [
+        'replacementHostId' => $replacementHost, 'mode' => 'live', 'reason' => 'replacement',
+    ]);
+    same('host_replacement', $replaced['plan']['type'] ?? null);
+    same('succeeded', $replaced['plan']['status'] ?? null, 'host replacement plan succeeds');
+    $oldAfterReplace = $app->skywriterRepo->findHost($sourceHost);
+    $newAfterReplace = $app->skywriterRepo->findHost($replacementHost);
+    same('retired', $oldAfterReplace?->state);
+    same(true, $oldAfterReplace?->fenced);
+    same('replacement', $oldAfterReplace?->fencingReason);
+    same($replacementHost, $oldAfterReplace?->replacedByHostId);
+    same($sourceHost, $newAfterReplace?->replacesHostId);
+    ok($oldAfterReplace !== null && $sourceBeforeReplace !== null && $oldAfterReplace->hostEpoch > $sourceBeforeReplace->hostEpoch, 'replacement advances old host epoch');
+    ok($oldAfterReplace !== null && $sourceBeforeReplace !== null && $oldAfterReplace->fencingEpoch > $sourceBeforeReplace->fencingEpoch, 'replacement fences old host epoch');
+    $replacedVm = $app->skywriterRepo->findVm($tenant->id, $replaceVm);
+    same($replacementHost, $replacedVm?->hostId);
+    same('migrated', $replacedVm?->migrationState);
+    ok(in_array($volumeId, $replacedVm?->attachedVolumeIds ?? [], true), 'replacement preserves VM volume refs');
+    same(1, count($replacedVm?->nics ?? []), 'replacement preserves VM network refs');
+    expectHttp(fn () => $app->skywriterService->drainHost($ctx, $sourceHost), 409, 'host_fenced');
+    expectHttp(fn () => $app->skywriterService->replaceHost($ctx, $sourceHost, ['replacementHostId' => $replacementHost]), 409, 'host_fenced');
+    $replacedHostAsset = $app->assetsRepo->find($tenant->id, (string) $hostAsset->id);
+    same('replaced', $replacedHostAsset?->customFields['skywriter']['status'] ?? null);
+    same($replacementHost, $replacedHostAsset?->customFields['skywriter']['hostId'] ?? null);
+    same('infra', $replacedHostAsset?->customFields['cmdbOwner'] ?? null);
+
+    // Cluster rebalance moves workloads from the most-loaded eligible host to the least-loaded host.
+    $rbCluster = $app->skywriterService->createCluster($ctx, ['name' => 'Rebalance Cluster ' . $tag, 'siteId' => $siteId]);
+    $rbClusterId = (string) $rbCluster['id'];
+    $rb1 = $makeHost('Rebalance Host 1 ' . $tag, 16, 64);
+    $rb2 = $makeHost('Rebalance Host 2 ' . $tag, 16, 64);
+    // Attach rb hosts to the rebalance cluster.
+    $app->skywriterService->updateHost($ctx, $rb1, ['clusterId' => $rbClusterId]);
+    $app->skywriterService->updateHost($ctx, $rb2, ['clusterId' => $rbClusterId]);
+    $rbVmIds = [];
+    foreach ([1, 2, 3] as $i) {
+        $id = $makeVm('Rebalance VM ' . $i . ' ' . $tag, $rb1, 2, 4, [], null, $rbClusterId);
+        $app->skywriterService->startVm($ctx, $id);
+        $rbVmIds[] = $id;
+    }
+    $rebalanced = $app->skywriterService->clusterRebalance($ctx, $rbClusterId, ['mode' => 'live', 'reason' => 'rebalance', 'maintenanceWindow' => ['mode' => 'immediate']]);
+    same('cluster_rebalance', $rebalanced['plan']['type'] ?? null);
+    same('succeeded', $rebalanced['plan']['status'] ?? null, 'cluster rebalance plan succeeds');
+    $rbMoved = 0;
+    foreach ($rbVmIds as $id) {
+        $row = $app->skywriterRepo->findVm($tenant->id, $id);
+        if ($row?->hostId === $rb2) $rbMoved++;
+    }
+    ok($rbMoved >= 1, 'rebalance moved at least one VM from loaded host to idle host');
+    expectHttp(fn () => $app->skywriterService->clusterRebalance($ctx, $rbClusterId, ['mode' => 'live', 'maintenanceWindow' => ['mode' => 'blackout']]), 409, 'maintenance_window_blocked');
+
+    // Stale host epoch callbacks are rejected; current host epoch callbacks and VM observed placement updates are accepted.
+    $credential = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Mobility callback worker ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.observed', 'provider.operations'],
+    ]);
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => (string) $credential['clientId'], 'clientSecret' => (string) $credential['clientSecret']]);
+    $bearer = (string) $issued['token'];
+    $cp = $app->skywriterRepo->controlPlane();
+    $cpFields = $cp !== null ? ['leaderEpoch' => $cp->leaderEpoch, 'fencingToken' => $cp->fencingToken] : [];
+    $call = function (string $path, array $body, string $idem) use ($app, $bearer): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
+        $request = new \TinyTickets\Core\Request('POST', $path, [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+    $callbackHostAsset = $app->assetService->create($ctx, ['name' => 'Callback Host CI ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'medium', 'customFields' => ['cmdbOwner' => 'infra']]);
+    $callbackHost = $makeHost('Callback Host ' . $tag, 8, 32, (string) $callbackHostAsset->id);
+    $hostBeforeFence = $app->skywriterRepo->findHost($callbackHost);
+    $timedHostOp = $app->skywriterService->createOperation($ctx, [
+        'type' => 'host.sync', 'siteId' => $siteId, 'resourceType' => 'host', 'resourceId' => $callbackHost,
+        'input' => ['simulate' => 'timeout'],
+    ]);
+    $timedHostOpId = (string) ($timedHostOp['id'] ?? '');
+    $fenced = $app->skywriterService->fenceHost($ctx, $callbackHost, ['reason' => 'maintenance']);
+    same(true, $fenced['fenced'] ?? null);
+    ok((int) ($fenced['hostEpoch'] ?? 0) > (int) ($hostBeforeFence?->hostEpoch ?? 0), 'fencing advances host epoch');
+    [$status, $staleObserved] = $call('/api/skywriter/provider/observed', [
+        'resourceType' => 'host', 'resourceId' => $callbackHost, 'siteId' => $siteId,
+        'desiredGeneration' => 5, 'observedGeneration' => 5, 'state' => 'available', 'providerStatus' => 'stale-agent',
+        'hostEpoch' => ($hostBeforeFence?->hostEpoch ?? 1),
+    ] + $cpFields, 'mob-stale-host-obs-' . $tag);
+    same(409, $status, 'stale host epoch observed callback rejected');
+    same('stale_host_epoch', $staleObserved['error']['code'] ?? null);
+    [$status, $staleOperation] = $call('/api/skywriter/provider/operations', [
+        'operationId' => $timedHostOpId, 'status' => 'succeeded', 'observedGeneration' => 2,
+        'hostEpoch' => ($hostBeforeFence?->hostEpoch ?? 1),
+    ] + $cpFields, 'mob-stale-host-op-' . $tag);
+    same(409, $status, 'stale host epoch operation callback rejected');
+    same('stale_host_epoch', $staleOperation['error']['code'] ?? null);
+    $unfenced = $app->skywriterService->unfenceHost($ctx, $callbackHost);
+    same(false, $unfenced['fenced'] ?? null);
+    [$status, $currentObserved] = $call('/api/skywriter/provider/observed', [
+        'resourceType' => 'host', 'resourceId' => $callbackHost, 'siteId' => $siteId,
+        'desiredGeneration' => 6, 'observedGeneration' => 6, 'state' => 'available', 'providerStatus' => 'current-agent',
+        'hostEpoch' => $unfenced['hostEpoch'] ?? 99,
+    ] + $cpFields, 'mob-current-host-obs-' . $tag);
+    same(200, $status, 'current host epoch observed callback accepted: ' . json_encode($currentObserved));
+    $linkedHostAfterFence = $app->assetsRepo->find($tenant->id, (string) $callbackHostAsset->id);
+    same('available', $linkedHostAfterFence?->customFields['skywriter']['status'] ?? null);
+    same('infra', $linkedHostAfterFence?->customFields['cmdbOwner'] ?? null);
+    $obsVm = $makeVm('Observed Placement VM ' . $tag, $targetHost, 2, 4);
+    $obsVmBefore = $app->skywriterRepo->findVm($tenant->id, $obsVm);
+    [$status, $vmObserved] = $call('/api/skywriter/provider/observed', [
+        'resourceType' => 'virtual_machine', 'resourceId' => $obsVm, 'siteId' => $siteId,
+        'desiredGeneration' => 9, 'observedGeneration' => 9, 'state' => 'running', 'providerStatus' => 'succeeded',
+        'observed' => [
+            'observedHostId' => $spareHost,
+            'migration' => ['state' => 'migrated', 'mode' => 'live', 'sourceHostId' => $targetHost, 'targetHostId' => $spareHost, 'progress' => 100],
+        ],
+    ] + $cpFields, 'mob-vm-observed-' . $tag);
+    same(200, $status, 'VM observed placement callback accepted: ' . json_encode($vmObserved));
+    $obsVmAfter = $app->skywriterRepo->findVm($tenant->id, $obsVm);
+    same($spareHost, $obsVmAfter?->observedHostId, 'observed callback updates observed placement only');
+    same($targetHost, $obsVmAfter?->hostId, 'observed callback does not rewrite desired placement');
+    same('migrated', $obsVmAfter?->migrationState);
+    same(100, $obsVmAfter?->migrationProgress);
+
+    // Provider failure paths leave desired placement unchanged and mark migration failed.
+    $failVm = $makeVm('Failed Migration VM ' . $tag, $targetHost, 2, 4);
+    $app->skywriterService->startVm($ctx, $failVm);
+    $failedMigrate = $app->skywriterService->migrateVm($ctx, $failVm, ['targetHostId' => $spareHost, 'mode' => 'live', 'simulate' => 'precheck_fail']);
+    same('failed', $failedMigrate['operation']['status'] ?? null);
+    same($targetHost, $failedMigrate['hostId'] ?? null, 'failed migration leaves desired host unchanged');
+    same('failed', $failedMigrate['migrationState'] ?? null);
+    ok(!empty($failedMigrate['lastError'] ?? ''), 'failed migration records error');
+
+    // Tenant isolation, permissions and read-only boundaries.
+    expectHttp(fn () => $app->skywriterService->drainHost($viewerCtx, $targetHost), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->migrateVm($viewerCtx, $vm1, ['targetHostId' => $spareHost]), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->clusterRebalance($viewerCtx, $rbClusterId), 403, 'forbidden');
+    $viewerHost = $app->skywriterService->showHost($viewerCtx, $callbackHost);
+    ok(!array_key_exists('ciId', $viewerHost) && in_array('ciId', $viewerHost['redactedFields'] ?? [], true), 'viewer host projection redacts CI linkage');
+    $viewerVmList = $app->skywriterService->listVms($viewerCtx, []);
+    ok(!array_key_exists('ciId', $viewerVmList['items'][0] ?? []) && !array_key_exists('antiAffinityTags', $viewerVmList['items'][0] ?? []), 'viewer VM projection redacts CI linkage and placement tags');
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    expectHttp(fn () => $roApp->skywriterService->drainHost($roCtx, $targetHost), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->evacuateHost($roCtx, $targetHost), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->resumeHost($roCtx, $targetHost), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->replaceHost($roCtx, $targetHost, ['replacementHostId' => $spareHost]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->migrateVm($roCtx, $vm1, ['targetHostId' => $spareHost]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->evacuateVm($roCtx, $vm1), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->clusterRebalance($roCtx, $rbClusterId), 403, 'read_only');
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Mobility B ' . $tag, 'slug' => 'skywriter-mobility-b-' . $tag,
+        'supportEmail' => 'sky.mob.b.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+    expectHttp(fn () => $app->skywriterService->migrateVm($ctxB, $vm1, ['targetHostId' => $spareHost]), 404, 'not_found');
+    same([], $app->skywriterService->listVms($ctxB, [])['items'] ?? [], 'tenant B sees no tenant A VMs');
+
+    // Event/audit projections cover maintenance, migration, replacement and rebalance.
+    foreach ([
+        'host.drained', 'host.evacuated', 'host.resumed', 'host.replaced', 'cluster.rebalanced',
+        'virtual_machine.migration_started', 'virtual_machine.migrated', 'virtual_machine.evacuated', 'virtual_machine.migration_failed',
+    ] as $action) {
+        $actionLog = $app->skywriterService->auditLog($ctx, ['action' => $action, 'limit' => 5]);
+        ok((int) ($actionLog['total'] ?? 0) >= 1, '#104 audit projection present: ' . $action);
+    }
+
+    // Offline migration rewrites hosts and tenant VM docs to the current generation idempotently.
+    $migDir = sys_get_temp_dir() . '/tt-skywriter-mob-mig-' . bin2hex(random_bytes(4));
+    mkdir($migDir . '/tenants/ten_mig/apps/skywriter', 0777, true);
+    file_put_contents($migDir . '/skywriter_fleet.json', json_encode(['version' => 1, 'sites' => [], 'clusters' => [], 'hosts' => [['id' => 'swh_old', 'name' => 'Old Host', 'siteId' => 'sws_old']]], JSON_PRETTY_PRINT));
+    $vmDoc = ['version' => 1, 'items' => [['id' => 'swvm_old', 'name' => 'Old VM', 'tenantId' => 'ten_mig']]];
+    file_put_contents($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_vms.json', json_encode($vmDoc, JSON_PRETTY_PRINT));
+    $migScript = $root . '/bin/migrate-skywriter-host-maintenance';
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' --dry-run 2>&1', $migOut, $migCode);
+    same(0, $migCode, 'host maintenance migration dry-run succeeds: ' . implode("\n", $migOut));
+    $beforeFleet = json_decode((string) file_get_contents($migDir . '/skywriter_fleet.json'), true);
+    ok(!array_key_exists('drainState', $beforeFleet['hosts'][0] ?? []), 'dry-run does not rewrite fleet');
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut2, $migCode2);
+    same(0, $migCode2, 'host maintenance migration applies: ' . implode("\n", $migOut2));
+    $afterFleet = json_decode((string) file_get_contents($migDir . '/skywriter_fleet.json'), true);
+    same('none', $afterFleet['hosts'][0]['drainState'] ?? null);
+    same(1, $afterFleet['hosts'][0]['hostEpoch'] ?? null);
+    same(300, $afterFleet['hosts'][0]['drainTimeoutSeconds'] ?? null);
+    $afterVms = json_decode((string) file_get_contents($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_vms.json'), true);
+    same('idle', $afterVms['items'][0]['migrationState'] ?? null);
+    same('', $afterVms['items'][0]['observedHostId'] ?? null);
+    same([], $afterVms['items'][0]['antiAffinityTags'] ?? null);
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut3, $migCode3);
+    same(0, $migCode3);
+    ok(str_contains(implode("\n", $migOut3), '0 file(s), 0 field(s) updated'), 'host maintenance migration is idempotent');
+    @unlink($migDir . '/skywriter_fleet.json');
+    @unlink($migDir . '/tenants/ten_mig/apps/skywriter/skywriter_vms.json');
+    @rmdir($migDir . '/tenants/ten_mig/apps/skywriter');
+    @rmdir($migDir . '/tenants/ten_mig/apps');
+    @rmdir($migDir . '/tenants/ten_mig');
+    @rmdir($migDir . '/tenants');
+    @rmdir($migDir);
+
+    // Cleanup platform fleet and tenants.
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    foreach ($app->skywriterRepo->hosts() as $host) {
+        if ($host->siteId === $siteId) $app->skywriterRepo->deleteHost($host->id);
+    }
+    $app->skywriterRepo->deleteCluster($rbClusterId);
+    $app->skywriterRepo->deleteCluster($clusterId);
+    $app->skywriterRepo->deleteStoragePool($poolId);
+    $app->skywriterRepo->deleteStorageCluster((string) $storageCluster['id']);
+    $app->skywriterRepo->deleteNetwork($networkId);
+    $app->skywriterRepo->deleteSite($siteId);
+});
+
 echo "\nSkywriter stage 1.5 single-site KVM MVP reference flow\n";
 
 test('Skywriter stage 1.5 reference control and host agent complete real-HTTP HTTPS site/host/VM lifecycle through unmodified core provider', function () use ($app, &$adminCtx, $tmp, $root): void {

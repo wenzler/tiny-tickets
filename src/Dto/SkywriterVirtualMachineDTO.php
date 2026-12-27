@@ -50,6 +50,16 @@ final class SkywriterVirtualMachineDTO
         public string $updatedBy = '',
         public string $createdAt = '',
         public string $updatedAt = '',
+        public array $antiAffinityTags = [],
+        public string $migrationState = 'idle',
+        public string $migrationMode = '',
+        public ?string $migrationSourceHostId = null,
+        public ?string $migrationTargetHostId = null,
+        public int $migrationProgress = 0,
+        public ?string $migrationStartedAt = null,
+        public ?string $migrationCompletedAt = null,
+        public string $observedHostId = '',
+        public ?string $ciId = null,
     ) {
     }
 
@@ -78,6 +88,16 @@ final class SkywriterVirtualMachineDTO
             is_array($data['observed'] ?? null) ? $data['observed'] : [],
             (string) ($data['createdBy'] ?? ''), (string) ($data['updatedBy'] ?? ''),
             (string) ($data['createdAt'] ?? ''), (string) ($data['updatedAt'] ?? ''),
+            is_array($data['antiAffinityTags'] ?? null) ? array_values(array_filter(array_map(static fn ($v): string => is_scalar($v) ? trim((string) $v) : '', $data['antiAffinityTags']), static fn (string $v): bool => $v !== '')) : [],
+            in_array((string) ($data['migrationState'] ?? 'idle'), ['idle', 'migrating', 'migrated', 'failed', 'cancelled'], true) ? (string) ($data['migrationState'] ?? 'idle') : 'idle',
+            (string) ($data['migrationMode'] ?? ''),
+            $nullable('migrationSourceHostId'),
+            $nullable('migrationTargetHostId'),
+            max(0, min(100, (int) ($data['migrationProgress'] ?? 0))),
+            $nullable('migrationStartedAt'),
+            $nullable('migrationCompletedAt'),
+            (string) ($data['observedHostId'] ?? ''),
+            $nullable('ciId'),
         );
     }
 
@@ -101,6 +121,16 @@ final class SkywriterVirtualMachineDTO
             'observed' => $this->observed,
             'createdBy' => $this->createdBy, 'updatedBy' => $this->updatedBy,
             'createdAt' => $this->createdAt, 'updatedAt' => $this->updatedAt,
+            'antiAffinityTags' => array_values($this->antiAffinityTags),
+            'migrationState' => $this->migrationState,
+            'migrationMode' => $this->migrationMode,
+            'migrationSourceHostId' => $this->migrationSourceHostId,
+            'migrationTargetHostId' => $this->migrationTargetHostId,
+            'migrationProgress' => $this->migrationProgress,
+            'migrationStartedAt' => $this->migrationStartedAt,
+            'migrationCompletedAt' => $this->migrationCompletedAt,
+            'observedHostId' => $this->observedHostId,
+            'ciId' => $this->ciId,
         ];
     }
 }

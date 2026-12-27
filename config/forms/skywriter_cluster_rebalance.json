@@ -1,0 +1,119 @@
+{
+  "id": "skywriter_cluster_rebalance",
+  "title": {
+    "en": "Rebalance cluster",
+    "de": "Cluster ausbalancieren",
+    "ru": "Балансировать кластер"
+  },
+  "description": {
+    "en": "Create a durable cluster rebalance plan that moves virtual machines from the most-loaded eligible host to the least-loaded eligible host while enforcing capacity, anti-affinity, maintenance windows and approval gates.",
+    "de": "Erstellt einen dauerhaften Cluster-Ausgleichsplan, der virtuelle Maschinen vom am stärksten belasteten geeigneten Host auf den am wenigsten belasteten verschiebt und dabei Kapazität, Anti-Affinität, Wartungsfenster und Freigaben durchsetzt.",
+    "ru": "Создать долговечный план балансировки кластера, который переносит виртуальные машины с наиболее загруженного подходящего хоста на наименее загруженный, проверяя ёмкость, анти-аффинность, окна обслуживания и согласования."
+  },
+  "submitLabel": {
+    "en": "Rebalance cluster",
+    "de": "Cluster ausbalancieren",
+    "ru": "Балансировать кластер"
+  },
+  "fields": [
+    {
+      "name": "mode",
+      "label": {
+        "en": "Migration mode",
+        "de": "Migrationsmodus",
+        "ru": "Режим миграции"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterMigrationModes",
+      "default": "live"
+    },
+    {
+      "name": "reason",
+      "label": {
+        "en": "Maintenance reason",
+        "de": "Wartungsgrund",
+        "ru": "Причина обслуживания"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterMaintenanceReasons",
+      "default": "rebalance"
+    },
+    {
+      "name": "windowMode",
+      "label": {
+        "en": "Maintenance window mode",
+        "de": "Wartungsfenstermodus",
+        "ru": "Режим окна обслуживания"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterMaintenanceWindowModes",
+      "default": "immediate"
+    },
+    {
+      "name": "startAt",
+      "label": {
+        "en": "Window start (UTC ISO)",
+        "de": "Fensterbeginn (UTC ISO)",
+        "ru": "Начало окна (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40,
+      "placeholder": {
+        "en": "2026-12-27T10:00:00Z",
+        "de": "2026-12-27T10:00:00Z",
+        "ru": "2026-12-27T10:00:00Z"
+      }
+    },
+    {
+      "name": "endAt",
+      "label": {
+        "en": "Window end (UTC ISO)",
+        "de": "Fensterende (UTC ISO)",
+        "ru": "Конец окна (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40,
+      "placeholder": {
+        "en": "2026-12-27T12:00:00Z",
+        "de": "2026-12-27T12:00:00Z",
+        "ru": "2026-12-27T12:00:00Z"
+      }
+    },
+    {
+      "name": "durationSeconds",
+      "label": {
+        "en": "Duration (seconds)",
+        "de": "Dauer (Sekunden)",
+        "ru": "Длительность (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 2592000
+    },
+    {
+      "name": "timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "default": "UTC"
+    }
+  ]
+}

@@ -289,6 +289,48 @@ final class SkywriterController
         return Response::json(['data' => $this->skywriter->deleteHost($ctx, (string) ($params['id'] ?? ''))]);
     }
 
+    public function drainHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->drainHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function evacuateHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->evacuateHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function resumeHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->resumeHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function replaceHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->replaceHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function migrateVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->migrateVm($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function evacuateVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->evacuateVm($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function rebalanceCluster(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->clusterRebalance($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
     public function transitionHost(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();

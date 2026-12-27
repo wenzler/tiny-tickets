@@ -1,0 +1,150 @@
+{
+  "id": "skywriter_host_maintenance",
+  "title": {
+    "en": "Schedule host maintenance",
+    "de": "Host-Wartung planen",
+    "ru": "Запланировать обслуживание хоста"
+  },
+  "description": {
+    "en": "Create a durable host drain or evacuation plan. Workloads are migrated, stopped or left according to the selected drain policy; maintenance windows, capacity, anti-affinity and approval gates are validated before execution.",
+    "de": "Erstellt einen dauerhaften Host-Entleerungs- oder Evakuierungsplan. Workloads werden gemäß der gewählten Richtlinie migriert, gestoppt oder belassen; Wartungsfenster, Kapazität, Anti-Affinität und Freigaben werden vor der Ausführung geprüft.",
+    "ru": "Создать долговечный план осушения или эвакуации хоста. Нагрузки мигрируются, останавливаются или остаются согласно выбранной политике; окна обслуживания, ёмкость, анти-аффинность и согласования проверяются до выполнения."
+  },
+  "submitLabel": {
+    "en": "Start maintenance plan",
+    "de": "Wartungsplan starten",
+    "ru": "Запустить план обслуживания"
+  },
+  "fields": [
+    {
+      "name": "drainPolicy",
+      "label": {
+        "en": "Drain policy",
+        "de": "Entleerungsrichtlinie",
+        "ru": "Политика осушения"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterDrainPolicies",
+      "default": "migrate_live"
+    },
+    {
+      "name": "reason",
+      "label": {
+        "en": "Maintenance reason",
+        "de": "Wartungsgrund",
+        "ru": "Причина обслуживания"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterMaintenanceReasons",
+      "default": "maintenance"
+    },
+    {
+      "name": "targetHostId",
+      "label": {
+        "en": "Target host override",
+        "de": "Zielhost-Überschreibung",
+        "ru": "Переопределение целевого хоста"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterHosts",
+      "emptyOption": {
+        "en": "Automatic placement",
+        "de": "Automatische Platzierung",
+        "ru": "Автоматическое размещение"
+      }
+    },
+    {
+      "name": "drainTimeoutSeconds",
+      "label": {
+        "en": "Drain timeout (seconds)",
+        "de": "Entleerungs-Timeout (Sekunden)",
+        "ru": "Таймаут осушения (секунды)"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 1,
+      "max": 3600,
+      "default": 300
+    },
+    {
+      "name": "windowMode",
+      "label": {
+        "en": "Maintenance window mode",
+        "de": "Wartungsfenstermodus",
+        "ru": "Режим окна обслуживания"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterMaintenanceWindowModes",
+      "default": "immediate"
+    },
+    {
+      "name": "startAt",
+      "label": {
+        "en": "Window start (UTC ISO)",
+        "de": "Fensterbeginn (UTC ISO)",
+        "ru": "Начало окна (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40,
+      "placeholder": {
+        "en": "2026-12-27T10:00:00Z",
+        "de": "2026-12-27T10:00:00Z",
+        "ru": "2026-12-27T10:00:00Z"
+      }
+    },
+    {
+      "name": "endAt",
+      "label": {
+        "en": "Window end (UTC ISO)",
+        "de": "Fensterende (UTC ISO)",
+        "ru": "Конец окна (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40,
+      "placeholder": {
+        "en": "2026-12-27T12:00:00Z",
+        "de": "2026-12-27T12:00:00Z",
+        "ru": "2026-12-27T12:00:00Z"
+      }
+    },
+    {
+      "name": "durationSeconds",
+      "label": {
+        "en": "Duration (seconds)",
+        "de": "Dauer (Sekunden)",
+        "ru": "Длительность (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 2592000
+    },
+    {
+      "name": "timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "default": "UTC"
+    }
+  ]
+}

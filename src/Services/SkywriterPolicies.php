@@ -38,8 +38,8 @@ final class SkywriterPolicies
     ];
 
     public const SITE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'fence', 'unfence'];
-    public const CLUSTER_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
-    public const HOST_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence'];
+    public const CLUSTER_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'rebalance'];
+    public const HOST_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace'];
     public const HOST_IMAGE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
     public const HOST_CONFIG_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
     public const STORAGE_FLEET_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
@@ -49,7 +49,7 @@ final class SkywriterPolicies
     public const QUOTA_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'evaluate'];
     public const IP_ALLOCATION_OPERATIONS = ['read', 'create', 'delete', 'manage', 'release'];
     public const NETWORK_ACL_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
-    public const VM_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'];
+    public const VM_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network', 'migrate', 'evacuate'];
     public const VM_SIMPLE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
     public const TEMPLATE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'];
     public const CONSOLE_SESSION_OPERATIONS = ['read', 'create', 'start', 'end', 'manage'];
@@ -290,8 +290,8 @@ final class SkywriterPolicies
             self::ROLE_VIEWER => ['read'],
         ];
         $hostManageGrants = [
-            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence'],
-            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence'],
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace'],
             self::ROLE_SITE_OPERATOR => ['read'],
             self::ROLE_TENANT_OPERATOR => ['read'],
             self::ROLE_APPROVER => ['read'],
@@ -346,10 +346,10 @@ final class SkywriterPolicies
             self::ROLE_VIEWER => ['read'],
         ];
         $vmGrants = [
-            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'],
-            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'],
-            self::ROLE_SITE_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'],
-            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'],
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network', 'migrate', 'evacuate'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network', 'migrate', 'evacuate'],
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network', 'migrate', 'evacuate'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network', 'migrate', 'evacuate'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
         ];
@@ -478,12 +478,20 @@ final class SkywriterPolicies
                     'update' => ['permission' => 'app:skywriter:host.manage'],
                     'delete' => ['permission' => 'app:skywriter:host.manage'],
                     'manage' => ['permission' => 'app:skywriter:host.manage'],
+                    'rebalance' => ['permission' => 'app:skywriter:host.manage'],
                 ],
                 'constraints' => [
                     ['operations' => ['read'], 'check' => $fleetReadConstraint],
-                    ['operations' => ['create', 'update', 'delete', 'manage'], 'check' => $fleetConstraint],
+                    ['operations' => ['create', 'update', 'delete', 'manage', 'rebalance'], 'check' => $fleetConstraint],
                 ],
-                'roleGrants' => $fleetManageGrants,
+                'roleGrants' => [
+                    self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'rebalance'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'rebalance'],
+                    self::ROLE_SITE_OPERATOR => ['read'],
+                    self::ROLE_TENANT_OPERATOR => ['read'],
+                    self::ROLE_APPROVER => ['read'],
+                    self::ROLE_VIEWER => ['read'],
+                ],
             ],
             'skywriter_kvm_host' => [
                 'label' => 'Skywriter KVM host',
@@ -501,10 +509,14 @@ final class SkywriterPolicies
                     'retire' => ['permission' => 'app:skywriter:host.manage'],
                     'fence' => ['permission' => 'app:skywriter:host.manage'],
                     'unfence' => ['permission' => 'app:skywriter:host.manage'],
+                    'drain' => ['permission' => 'app:skywriter:host.manage'],
+                    'evacuate' => ['permission' => 'app:skywriter:host.manage'],
+                    'resume' => ['permission' => 'app:skywriter:host.manage'],
+                    'replace' => ['permission' => 'app:skywriter:host.manage'],
                 ],
                 'constraints' => [
                     ['operations' => ['read'], 'check' => $fleetReadConstraint],
-                    ['operations' => ['create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence'], 'check' => $fleetConstraint],
+                    ['operations' => ['create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace'], 'check' => $fleetConstraint],
                 ],
                 'roleGrants' => $hostManageGrants,
             ],
@@ -739,6 +751,8 @@ final class SkywriterPolicies
                     'detach_volume' => ['permission' => 'app:skywriter:vm.manage'],
                     'attach_network' => ['permission' => 'app:skywriter:vm.manage'],
                     'detach_network' => ['permission' => 'app:skywriter:vm.manage'],
+                    'migrate' => ['permission' => 'app:skywriter:vm.manage'],
+                    'evacuate' => ['permission' => 'app:skywriter:vm.manage'],
                 ],
                 'roleGrants' => $vmGrants,
             ],

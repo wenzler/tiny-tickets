@@ -552,7 +552,7 @@ function clustersCardHtml(clusters, canManage) {
           <td>${skywriterStatusBadge(cluster.status, cluster.statusLabel || skywriterStateLabel(cluster.status))}</td>
           <td class="text-end">${skywriterEscape(String(cluster.hostCount ?? 0))}</td>
           <td class="text-end text-nowrap">
-            ${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-cluster="${skywriterEscape(cluster.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-cluster="${skywriterEscape(cluster.id)}" data-skywriter-cluster-name="${skywriterEscape(cluster.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+            ${canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-rebalance-cluster="${skywriterEscape(cluster.id)}">${escapeHtml(t('pages.skywriter.rebalanceCluster'))}</button> <button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-cluster="${skywriterEscape(cluster.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-cluster="${skywriterEscape(cluster.id)}" data-skywriter-cluster-name="${skywriterEscape(cluster.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
           </td>
         </tr>`).join('')}</tbody>
       </table></div>` : renderEmptyState({ icon: 'bi-diagram-2', contentHtml: escapeHtml(t('pages.skywriter.clusters.empty')) })}
@@ -663,6 +663,121 @@ async function openHostModal(host = null, done = null) {
   }
 }
 
+function maintenanceWindowFromPayload(payload) {
+  const window = { mode: String(payload.windowMode || 'immediate') };
+  if (payload.startAt) window.startAt = String(payload.startAt).trim();
+  if (payload.endAt) window.endAt = String(payload.endAt).trim();
+  if (payload.durationSeconds !== undefined && payload.durationSeconds !== null && String(payload.durationSeconds).trim() !== '') window.durationSeconds = Number(payload.durationSeconds);
+  if (payload.timezone) window.timezone = String(payload.timezone).trim();
+  return window;
+}
+
+function maintenanceWindowSummary(window) {
+  if (!window || typeof window !== 'object' || !window.mode) return '-';
+  const parts = [];
+  const mode = String(window.mode);
+  parts.push(t(`domain.skywriter.maintenanceWindowMode.${mode}`) || mode);
+  if (window.startAt) parts.push(skywriterDate(window.startAt));
+  if (window.endAt) parts.push(skywriterDate(window.endAt));
+  if (window.timezone) parts.push(String(window.timezone));
+  return parts.join(' · ');
+}
+
+async function openHostMaintenanceModal(host, action, done = null) {
+  try {
+    const evacuate = action === 'evacuate';
+    const result = await openFormModal({
+      title: t(evacuate ? 'pages.skywriter.evacuateHostTitle' : 'pages.skywriter.drainHostTitle', { name: host.name || host.id }),
+      formName: 'skywriter_host_maintenance',
+      values: { drainPolicy: evacuate ? 'migrate_cold' : 'migrate_live', reason: 'maintenance', drainTimeoutSeconds: 300, windowMode: 'immediate', timezone: 'UTC' },
+      submitLabel: t(evacuate ? 'pages.skywriter.evacuateHost' : 'pages.skywriter.drainHost'),
+      onSubmit: async (payload) => {
+        const body = {
+          drainPolicy: payload.drainPolicy,
+          reason: payload.reason,
+          drainTimeoutSeconds: Number(payload.drainTimeoutSeconds || 300),
+          maintenanceWindow: maintenanceWindowFromPayload({ ...payload, windowMode: payload.windowMode || 'immediate' }),
+        };
+        if (String(payload.targetHostId || '').trim() !== '') body.targetHostId = String(payload.targetHostId).trim();
+        return evacuate ? dataSource.evacuateSkywriterHost(host.id, body) : dataSource.drainSkywriterHost(host.id, body);
+      },
+    });
+    if (!result) return;
+    toast(t(evacuate ? 'pages.skywriter.hostEvacuationStarted' : 'pages.skywriter.hostMaintenanceStarted'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.hostActionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+async function openHostReplaceModal(host, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.replaceHostTitle', { name: host.name || host.id }),
+      formName: 'skywriter_host_replace',
+      values: { replacementHostId: '', mode: 'live', reason: 'replacement', windowMode: 'immediate', timezone: 'UTC' },
+      submitLabel: t('pages.skywriter.replaceHost'),
+      onSubmit: async (payload) => dataSource.replaceSkywriterHost(host.id, {
+        replacementHostId: payload.replacementHostId,
+        mode: payload.mode || 'live',
+        reason: payload.reason || 'replacement',
+        maintenanceWindow: maintenanceWindowFromPayload({ ...payload, windowMode: payload.windowMode || 'immediate' }),
+      }),
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.hostReplacementStarted'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.hostActionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+async function openVmMigrateModal(vm, evacuate = false, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t(evacuate ? 'pages.skywriter.evacuateVmTitle' : 'pages.skywriter.migrateVmTitle', { name: vm.name || vm.id }),
+      formName: 'skywriter_vm_migrate',
+      values: { targetHostId: '', mode: 'live', reason: 'maintenance', windowMode: 'immediate', timezone: 'UTC' },
+      submitLabel: t(evacuate ? 'pages.skywriter.evacuateVm' : 'pages.skywriter.migrateVm'),
+      onSubmit: async (payload) => {
+        const body = {
+          mode: payload.mode || 'live',
+          reason: payload.reason || 'maintenance',
+          maintenanceWindow: maintenanceWindowFromPayload({ ...payload, windowMode: payload.windowMode || 'immediate' }),
+        };
+        if (String(payload.targetHostId || '').trim() !== '') body.targetHostId = String(payload.targetHostId).trim();
+        return evacuate ? dataSource.evacuateSkywriterVm(vm.id, body) : dataSource.migrateSkywriterVm(vm.id, body);
+      },
+    });
+    if (!result) return;
+    toast(t(evacuate ? 'pages.skywriter.vmEvacuationStarted' : 'pages.skywriter.vmMigrationStarted'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+async function openClusterRebalanceModal(cluster, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.rebalanceClusterTitle', { name: cluster.name || cluster.id }),
+      formName: 'skywriter_cluster_rebalance',
+      values: { mode: 'live', reason: 'rebalance', windowMode: 'immediate', timezone: 'UTC' },
+      submitLabel: t('pages.skywriter.rebalanceCluster'),
+      onSubmit: async (payload) => dataSource.rebalanceSkywriterCluster(cluster.id, {
+        mode: payload.mode || 'live',
+        reason: payload.reason || 'rebalance',
+        maintenanceWindow: maintenanceWindowFromPayload({ ...payload, windowMode: payload.windowMode || 'immediate' }),
+      }),
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.clusterRebalanceStarted'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.clusterActionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
 async function openClusterModal(cluster = null, done = null) {
   try {
     const values = cluster ? { name: cluster.name || '', siteId: cluster.siteId || '', status: cluster.status || 'active', description: cluster.description || '' } : {};
@@ -755,6 +870,12 @@ function bindFleetCards(shell, data, reload) {
     button.addEventListener('click', () => {
       const cluster = clusters.find((row) => row.id === button.dataset.skywriterEditCluster);
       if (cluster) openClusterModal(cluster, reload);
+    });
+  });
+  shell.contentEl.querySelectorAll('[data-skywriter-rebalance-cluster]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const cluster = clusters.find((row) => row.id === button.dataset.skywriterRebalanceCluster);
+      if (cluster) openClusterRebalanceModal(cluster, reload);
     });
   });
   bindDelete('[data-skywriter-delete-cluster]', 'skywriterDeleteCluster', 'pages.skywriter.deleteClusterMessage', 'pages.skywriter.deleteClusterTitle', (id) => dataSource.deleteSkywriterCluster(id), 'pages.skywriter.clusterDeleted', 'pages.skywriter.clusterActionFailed');
@@ -919,6 +1040,13 @@ async function renderHostDetail(shell, hostId) {
     const canEnroll = canManage && host.state === 'quarantined';
     const canReimage = canManage && ['available', 'ready', 'maintenance'].includes(String(host.state || ''));
     const canRetire = canManage && transitions.includes('retired');
+    const hostPermissions = host.permissions || {};
+    const hostFenced = host.fenced === true;
+    const maintenanceWindow = host.maintenanceWindow && typeof host.maintenanceWindow === 'object' ? host.maintenanceWindow : null;
+    const canDrain = canManage && !hostFenced && host.state !== 'retired' && host.state !== 'maintenance' && hostPermissions.canDrain !== false;
+    const canEvacuate = canManage && !hostFenced && host.state !== 'retired' && host.drainState !== 'evacuated' && hostPermissions.canEvacuate !== false;
+    const canResume = canManage && !hostFenced && hostPermissions.canResume !== false && (host.state === 'maintenance' || (host.drainState && host.drainState !== 'none'));
+    const canReplace = canManage && !hostFenced && host.state !== 'retired' && !host.replacedByHostId && hostPermissions.canReplace !== false;
     shell.setHeader({
       title: `${t('pages.skywriter.host.title')}: ${host.name || host.id}`,
       subtitle: t('pages.skywriter.host.subtitle'),
@@ -987,6 +1115,27 @@ async function renderHostDetail(shell, hostId) {
           </section>`}
         </div>
       </div>
+      <section class="tt-card mb-3" data-skywriter-host-maintenance>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-tools me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.maintenanceTitle'))}`, subtitleHtml: escapeHtml(t('pages.skywriter.host.maintenanceSubtitle')) })}
+        <div class="tt-card-body">
+          <dl class="row small mb-3">
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.host.drainState'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterStatusBadge(host.drainState || 'none', host.drainStateLabel || skywriterStateLabel(host.drainState || 'none'))}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.host.maintenanceReason'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(host.maintenanceReasonLabel || host.maintenanceReason || '-')}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.host.maintenanceWindow'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(maintenanceWindowSummary(maintenanceWindow))}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.host.hostEpoch'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(String(host.hostEpoch ?? 0))}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.host.ciLink'))}</dt><dd class="col-sm-9 col-lg-4">${redacted.includes('ciId') ? escapeHtml(t('pages.skywriter.host.ciHidden')) : skywriterEscape(host.ciId || '-')}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.host.replaces'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(host.replacesHostName || host.replacesHostId || '-')}</dd>
+            <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.host.replacedBy'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(host.replacedByHostName || host.replacedByHostId || '-')}</dd>
+          </dl>
+          <div class="d-flex flex-wrap gap-2" data-skywriter-host-maintenance-actions>
+            ${canDrain ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-drain-host="${skywriterEscape(host.id)}"><i class="bi bi-box-arrow-down me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.drainHost'))}</button>` : ''}
+            ${canEvacuate ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-evacuate-host="${skywriterEscape(host.id)}"><i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.evacuateHost'))}</button>` : ''}
+            ${canResume ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-resume-host="${skywriterEscape(host.id)}"><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.resumeHost'))}</button>` : ''}
+            ${canReplace ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-replace-host="${skywriterEscape(host.id)}"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.replaceHost'))}</button>` : ''}
+            ${!canDrain && !canEvacuate && !canResume && !canReplace ? `<span class="text-body-secondary small">${escapeHtml(canManage ? t('pages.skywriter.host.noMaintenanceActions') : t('pages.skywriter.host.maintenanceReadOnly'))}</span>` : ''}
+          </div>
+        </div>
+      </section>
       <section class="tt-card tt-table-card" data-skywriter-host-operations>
         ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.operations'))} (${operations.length})` })}
         <div class="tt-card-body">${operations.length ? operationsTableHtml(operations) : renderEmptyState({ icon: 'bi-arrow-repeat', contentHtml: escapeHtml(t('pages.skywriter.host.noOperations')) })}</div>
@@ -1008,6 +1157,10 @@ async function renderHostDetail(shell, hostId) {
     shell.actionsEl.querySelector('[data-skywriter-reimage-host]')?.addEventListener('click', (event) => runAction(event.currentTarget, () => dataSource.reimageSkywriterHost(host.id, {}), 'pages.skywriter.hostReimaged'));
     shell.actionsEl.querySelector('[data-skywriter-retire-host]')?.addEventListener('click', (event) => runAction(event.currentTarget, () => dataSource.retireSkywriterHost(host.id, {}), 'pages.skywriter.hostRetired'));
     shell.contentEl.querySelectorAll('[data-skywriter-transition-host]').forEach((button) => button.addEventListener('click', () => runAction(button, () => dataSource.transitionSkywriterHost(host.id, { state: button.dataset.skywriterTransitionState }), 'pages.skywriter.hostTransitioned')));
+    shell.contentEl.querySelector('[data-skywriter-drain-host]')?.addEventListener('click', () => openHostMaintenanceModal(host, 'drain', load));
+    shell.contentEl.querySelector('[data-skywriter-evacuate-host]')?.addEventListener('click', () => openHostMaintenanceModal(host, 'evacuate', load));
+    shell.contentEl.querySelector('[data-skywriter-resume-host]')?.addEventListener('click', (event) => runAction(event.currentTarget, () => dataSource.resumeSkywriterHost(host.id, { state: 'available', reason: 'maintenance' }), 'pages.skywriter.hostResumed'));
+    shell.contentEl.querySelector('[data-skywriter-replace-host]')?.addEventListener('click', () => openHostReplaceModal(host, load));
     bindOperationActions(shell, load);
   };
   try {
@@ -1968,8 +2121,9 @@ function vmRowHtml(vm, canManage, canUseConsole) {
   const canClone = canManage && !['deleting', 'deleted'].includes(state);
   const canEdit = canManage && !['running', 'deleting', 'deleted'].includes(state);
   const canConsole = (canUseConsole || vm.canOpenConsole) && vm.observedState === 'running';
+  const canMigrate = canManage && !['deleting', 'deleted'].includes(state) && vm.migrationState !== 'migrating';
   return `<tr data-skywriter-vm-row="${skywriterEscape(vm.id)}">
-    <td><span class="fw-semibold">${skywriterEscape(vm.name)}</span><div class="small text-body-secondary">${skywriterEscape(vm.vmPoolName || vm.templateName || vm.description || '-')}</div></td>
+    <td><span class="fw-semibold">${skywriterEscape(vm.name)}</span><div class="small text-body-secondary">${skywriterEscape(vm.vmPoolName || vm.templateName || vm.description || '-')}</div>${vm.hostName || vm.observedHostName || (vm.migrationState && vm.migrationState !== 'idle') ? `<div class="small text-body-secondary" data-skywriter-vm-placement>${escapeHtml(t('pages.skywriter.vms.placement', { host: vm.hostName || vm.observedHostName || '-' }))}${vm.migrationState && vm.migrationState !== 'idle' ? ` · ${skywriterStatusBadge(vm.migrationState, vm.migrationStateLabel || skywriterStateLabel(vm.migrationState))}` : ''}</div>` : ''}</td>
     <td>${skywriterEscape(vm.siteName || vm.siteId || '-')}</td>
     <td class="small">${skywriterEscape(String(vm.cpuCores ?? 0))} vCPU / ${skywriterEscape(String(vm.memoryGiB ?? 0))} GiB<div class="text-body-secondary">${escapeHtml(t('pages.skywriter.vms.diskSummary', { count: String((vm.disks || []).length), gib: String((vm.disks || []).reduce((sum, d) => sum + Number(d.sizeGiB || 0), 0)) }))}</div></td>
     <td>${skywriterStatusBadge(vm.state, vm.stateLabel || skywriterStateLabel(vm.state))}${Number(vm.desiredGeneration || 0) ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.host.desiredGenerationShort', { value: String(vm.desiredGeneration) }))}</div>` : ''}</td>
@@ -1978,6 +2132,8 @@ function vmRowHtml(vm, canManage, canUseConsole) {
       ${canStart ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-vm-start="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.start'))}</button>` : ''}
       ${canStop ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-vm-stop="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.stop'))}</button>` : ''}
       ${canRestart ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-restart="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.restart'))}</button>` : ''}
+      ${canMigrate ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-migrate="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.migrateVm'))}</button>` : ''}
+      ${canMigrate ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-vm-evacuate="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.evacuateVm'))}</button>` : ''}
       ${canConsole ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-vm-console="${skywriterEscape(vm.id)}"><i class="bi bi-display me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.openConsole'))}</button>` : ''}
       ${canSnapshot ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-snapshot="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.createSnapshot'))}</button>` : ''}
       ${canClone ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-clone="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.clone'))}</button>` : ''}
@@ -2182,6 +2338,8 @@ async function renderVirtualMachines(shell) {
     shell.contentEl.querySelectorAll('[data-skywriter-vm-start]').forEach((button) => button.addEventListener('click', async () => { button.disabled = true; try { await dataSource.startSkywriterVm(button.dataset.skywriterVmStart, {}); toast(t('pages.skywriter.vmStarted'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
     shell.contentEl.querySelectorAll('[data-skywriter-vm-stop]').forEach((button) => button.addEventListener('click', async () => { button.disabled = true; try { await dataSource.stopSkywriterVm(button.dataset.skywriterVmStop, {}); toast(t('pages.skywriter.vmStopped'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
     shell.contentEl.querySelectorAll('[data-skywriter-vm-restart]').forEach((button) => button.addEventListener('click', async () => { button.disabled = true; try { await dataSource.restartSkywriterVm(button.dataset.skywriterVmRestart, {}); toast(t('pages.skywriter.vmRestarted'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-migrate]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmMigrate); if (vm) button.addEventListener('click', () => openVmMigrateModal(vm, false, reload)); });
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-evacuate]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmEvacuate); if (vm) button.addEventListener('click', () => openVmMigrateModal(vm, true, reload)); });
     shell.contentEl.querySelectorAll('[data-skywriter-vm-console]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmConsole); if (vm) button.addEventListener('click', () => openConsoleModal(vm)); });
     shell.contentEl.querySelectorAll('[data-skywriter-vm-snapshot]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmSnapshot); if (vm) button.addEventListener('click', () => openVmSnapshotModal(vm, reload)); });
     shell.contentEl.querySelectorAll('[data-skywriter-vm-clone]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmClone); if (vm) button.addEventListener('click', () => openVmCloneModal(vm, reload)); });

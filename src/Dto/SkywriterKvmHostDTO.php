@@ -44,6 +44,17 @@ final class SkywriterKvmHostDTO
         public bool $fenced = false,
         public int $fencingEpoch = 0,
         public ?string $fencingReason = null,
+        public array $maintenanceWindow = [],
+        public string $drainState = 'none',
+        public int $drainTimeoutSeconds = 300,
+        public ?string $drainStartedAt = null,
+        public ?string $drainedAt = null,
+        public string $maintenanceReason = '',
+        public ?string $replacesHostId = null,
+        public ?string $replacedByHostId = null,
+        public ?string $replacedAt = null,
+        public int $hostEpoch = 1,
+        public ?string $ciId = null,
     ) {
     }
 
@@ -68,6 +79,15 @@ final class SkywriterKvmHostDTO
                 }
             }
         }
+        $window = [];
+        if (is_array($data['maintenanceWindow'] ?? null)) {
+            foreach (['mode', 'startAt', 'endAt', 'timezone', 'reason'] as $key) {
+                if (isset($data['maintenanceWindow'][$key]) && is_scalar($data['maintenanceWindow'][$key]) && trim((string) $data['maintenanceWindow'][$key]) !== '') {
+                    $window[$key] = trim((string) $data['maintenanceWindow'][$key]);
+                }
+            }
+        }
+        $drainState = (string) ($data['drainState'] ?? 'none');
         return new self(
             (string) ($data['id'] ?? ''),
             (string) ($data['name'] ?? ''),
@@ -93,6 +113,17 @@ final class SkywriterKvmHostDTO
             (bool) ($data['fenced'] ?? false),
             max(0, (int) ($data['fencingEpoch'] ?? 0)),
             $nullable('fencingReason'),
+            $window,
+            in_array($drainState, ['none', 'draining', 'drained', 'evacuating', 'evacuated', 'failed'], true) ? $drainState : 'none',
+            max(1, (int) ($data['drainTimeoutSeconds'] ?? 300)),
+            $nullable('drainStartedAt'),
+            $nullable('drainedAt'),
+            (string) ($data['maintenanceReason'] ?? ''),
+            $nullable('replacesHostId'),
+            $nullable('replacedByHostId'),
+            $nullable('replacedAt'),
+            max(1, (int) ($data['hostEpoch'] ?? 1)),
+            $nullable('ciId'),
         );
     }
 
@@ -124,6 +155,17 @@ final class SkywriterKvmHostDTO
             'fenced' => $this->fenced,
             'fencingEpoch' => $this->fencingEpoch,
             'fencingReason' => $this->fencingReason,
+            'maintenanceWindow' => $this->maintenanceWindow,
+            'drainState' => $this->drainState,
+            'drainTimeoutSeconds' => $this->drainTimeoutSeconds,
+            'drainStartedAt' => $this->drainStartedAt,
+            'drainedAt' => $this->drainedAt,
+            'maintenanceReason' => $this->maintenanceReason,
+            'replacesHostId' => $this->replacesHostId,
+            'replacedByHostId' => $this->replacedByHostId,
+            'replacedAt' => $this->replacedAt,
+            'hostEpoch' => $this->hostEpoch,
+            'ciId' => $this->ciId,
         ];
     }
 }

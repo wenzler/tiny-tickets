@@ -1013,6 +1013,14 @@ final class SkywriterPlanService
                     $siteId = $row->siteId;
                 }
                 break;
+            case 'cluster':
+                $row = $this->repo->findCluster($resourceId);
+                if ($row === null) $errors[$field('resourceId')] = 'Choose an existing Skywriter cluster.';
+                else {
+                    if ($siteId !== '' && $siteId !== $row->siteId) $errors[$field('siteId')] = 'The cluster belongs to a different Skywriter site.';
+                    $siteId = $row->siteId;
+                }
+                break;
             case 'storage_cluster':
                 $row = $this->repo->findStorageCluster($resourceId);
                 if ($row === null) $errors[$field('resourceId')] = 'Choose an existing Skywriter storage cluster.';

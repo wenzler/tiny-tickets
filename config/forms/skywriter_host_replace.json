@@ -1,0 +1,136 @@
+{
+  "id": "skywriter_host_replace",
+  "title": {
+    "en": "Replace host",
+    "de": "Host ersetzen",
+    "ru": "Заменить хост"
+  },
+  "description": {
+    "en": "Migrate tenant workloads to a replacement host, then retire and fence the old host while preserving VM, volume and network references. Maintenance windows, capacity, anti-affinity and approval gates are enforced.",
+    "de": "Migriert Mandanten-Workloads auf einen Ersatzhost und nimmt den alten Host außer Betrieb und schottet ihn ab, wobei VM-, Volume- und Netzwerkreferenzen erhalten bleiben. Wartungsfenster, Kapazität, Anti-Affinität und Freigaben werden durchgesetzt.",
+    "ru": "Мигрировать нагрузки арендатора на заменяющий хост, затем вывести из эксплуатации и отсечь старый хост, сохранив ссылки ВМ, томов и сетей. Окна обслуживания, ёмкость, анти-аффинность и согласования обязательны."
+  },
+  "submitLabel": {
+    "en": "Start replacement plan",
+    "de": "Ersetzungsplan starten",
+    "ru": "Запустить план замены"
+  },
+  "fields": [
+    {
+      "name": "replacementHostId",
+      "label": {
+        "en": "Replacement host",
+        "de": "Ersatzhost",
+        "ru": "Заменяющий хост"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterHosts",
+      "emptyOption": {
+        "en": "Select a replacement host",
+        "de": "Ersatzhost auswählen",
+        "ru": "Выберите заменяющий хост"
+      }
+    },
+    {
+      "name": "mode",
+      "label": {
+        "en": "Migration mode",
+        "de": "Migrationsmodus",
+        "ru": "Режим миграции"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterMigrationModes",
+      "default": "live"
+    },
+    {
+      "name": "reason",
+      "label": {
+        "en": "Maintenance reason",
+        "de": "Wartungsgrund",
+        "ru": "Причина обслуживания"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterMaintenanceReasons",
+      "default": "replacement"
+    },
+    {
+      "name": "windowMode",
+      "label": {
+        "en": "Maintenance window mode",
+        "de": "Wartungsfenstermodus",
+        "ru": "Режим окна обслуживания"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterMaintenanceWindowModes",
+      "default": "immediate"
+    },
+    {
+      "name": "startAt",
+      "label": {
+        "en": "Window start (UTC ISO)",
+        "de": "Fensterbeginn (UTC ISO)",
+        "ru": "Начало окна (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40,
+      "placeholder": {
+        "en": "2026-12-27T10:00:00Z",
+        "de": "2026-12-27T10:00:00Z",
+        "ru": "2026-12-27T10:00:00Z"
+      }
+    },
+    {
+      "name": "endAt",
+      "label": {
+        "en": "Window end (UTC ISO)",
+        "de": "Fensterende (UTC ISO)",
+        "ru": "Конец окна (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40,
+      "placeholder": {
+        "en": "2026-12-27T12:00:00Z",
+        "de": "2026-12-27T12:00:00Z",
+        "ru": "2026-12-27T12:00:00Z"
+      }
+    },
+    {
+      "name": "durationSeconds",
+      "label": {
+        "en": "Duration (seconds)",
+        "de": "Dauer (Sekunden)",
+        "ru": "Длительность (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 2592000
+    },
+    {
+      "name": "timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "default": "UTC"
+    }
+  ]
+}

@@ -44,6 +44,8 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'operationTypes' => [
                 'site.provision', 'site.update', 'site.delete', 'site.sync',
                 'host.discover', 'host.enroll', 'host.provision', 'host.sync', 'host.reimage', 'host.retire',
+                'host.drain', 'host.evict', 'host.resume', 'host.replace', 'host.fence', 'host.unfence',
+                'virtual_machine.migrate', 'virtual_machine.evict', 'cluster.rebalance',
                 'storage.cluster.create', 'storage.cluster.update', 'storage.cluster.delete',
                 'storage.pool.create', 'storage.pool.update', 'storage.pool.delete',
                 'storage.volume.create', 'storage.volume.update', 'storage.volume.delete', 'storage.volume.clone',
@@ -178,12 +180,14 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $desiredGeneration = max(1, (int) ($request['desiredGeneration'] ?? 1));
         $input = is_array($request['input'] ?? null) ? $request['input'] : [];
         $simulate = strtolower(trim((string) ($input['simulate'] ?? '')));
-        $simulateFailure = in_array($simulate, ['fail', 'failure', 'offline', 'stale_epoch', 'stale_generation'], true);
+        $simulateFailure = in_array($simulate, ['fail', 'failure', 'offline', 'stale_epoch', 'stale_generation', 'precheck_fail', 'capacity_shortage'], true);
         $simulateTimeout = in_array($simulate, ['timeout', 'running'], true);
         $simulationError = match ($simulate) {
             'offline' => ['code' => 'provider_offline', 'message' => 'Simulated provider offline state.'],
             'stale_epoch' => ['code' => 'stale_leader_epoch', 'message' => 'Simulated stale leader epoch rejection.'],
             'stale_generation' => ['code' => 'stale_generation', 'message' => 'Simulated stale desired generation rejection.'],
+            'precheck_fail' => ['code' => 'migration_precheck_failed', 'message' => 'Simulated migration precheck failure.'],
+            'capacity_shortage' => ['code' => 'host_capacity_exceeded', 'message' => 'Simulated target host capacity shortage.'],
             'fail', 'failure' => ['code' => 'provider_operation_failed', 'message' => 'Simulated provider failure.'],
             default => null,
         };
@@ -191,11 +195,14 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $requestedHostState = strtolower(trim((string) ($input['desiredState'] ?? '')));
         $deleteTypes = ['storage.cluster.delete', 'storage.pool.delete', 'storage.volume.delete', 'storage.snapshot.delete', 'network.delete', 'network.subnet.delete', 'network.acl.delete', 'virtual_machine.delete', 'template.delete'];
         $requestedVmState = strtolower(trim((string) ($input['currentState'] ?? 'defined')));
+        $isVmMigration = in_array($type, ['virtual_machine.migrate', 'virtual_machine.evict'], true);
+        $vmStates = ['pending', 'defined', 'running', 'stopped', 'error', 'deleting', 'deleted'];
         $state = match (true) {
-            $simulateFailure => 'failed',
-            $simulateTimeout => 'pending',
-            $type === 'site.delete', $type === 'host.retire' => 'retired',
+            $simulateFailure => $isVmMigration ? 'error' : 'failed',
+            $simulateTimeout => $isVmMigration ? (in_array($requestedVmState, $vmStates, true) ? $requestedVmState : 'running') : 'pending',
+            $type === 'site.delete', $type === 'host.retire', $type === 'host.replace' => 'retired',
             in_array($type, $deleteTypes, true) => 'deleted',
+            $isVmMigration => in_array($requestedVmState, $vmStates, true) ? $requestedVmState : 'running',
             in_array($type, ['virtual_machine.create', 'virtual_machine.clone', 'virtual_machine.define', 'template.clone'], true) => 'defined',
             in_array($type, ['virtual_machine.start', 'virtual_machine.restart'], true) => 'running',
             $type === 'virtual_machine.stop' => 'stopped',
@@ -204,9 +211,12 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             $type === 'network.ip.allocate' => 'allocated',
             $type === 'host.discover' => 'quarantined',
             $type === 'host.enroll' => 'enrolled',
+            $type === 'host.drain', $type === 'host.evict', $type === 'host.fence' => 'maintenance',
+            $type === 'host.resume', $type === 'host.unfence' => 'available',
             $type === 'host.sync' && in_array($requestedHostState, $hostStates, true) => $requestedHostState,
             $type === 'host.sync' => 'available',
             $type === 'host.provision', $type === 'host.reimage' => 'ready',
+            $type === 'cluster.rebalance' => 'ready',
             default => 'ready',
         };
         $status = $simulateTimeout ? 'running' : ($simulateFailure ? 'failed' : 'succeeded');
@@ -226,14 +236,33 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'operationType' => $type,
             'deterministic' => true,
         ];
+        if ($isVmMigration) {
+            $migrationState = $simulateFailure ? 'failed' : ($simulateTimeout ? 'migrating' : 'migrated');
+            $observedFacts['observedHostId'] = trim((string) ($input['targetHostId'] ?? ''));
+            $observedFacts['migration'] = [
+                'state' => $migrationState,
+                'mode' => trim((string) ($input['mode'] ?? 'live')) ?: 'live',
+                'sourceHostId' => trim((string) ($input['sourceHostId'] ?? '')),
+                'targetHostId' => trim((string) ($input['targetHostId'] ?? '')),
+                'progress' => $simulateFailure ? 0 : ($simulateTimeout ? 40 : 100),
+                'result' => $simulateFailure ? ($simulationError['message'] ?? 'Migration failed.') : 'converged',
+            ];
+        }
+        if (in_array($type, ['host.drain', 'host.evict', 'host.resume', 'host.replace', 'host.fence', 'host.unfence'], true)) {
+            $observedFacts['drainState'] = match ($type) {
+                'host.drain' => 'drained',
+                'host.evict' => 'evacuated',
+                'host.resume', 'host.unfence' => 'none',
+                'host.replace' => 'evacuated',
+                default => (string) ($input['drainState'] ?? 'none'),
+            };
+            $observedFacts['replacementHostId'] = $type === 'host.replace' ? trim((string) ($input['replacementHostId'] ?? '')) : '';
+        }
         if ($resourceType === 'host') {
             $cpu = max(1, min(1024, (int) ($input['cpuCores'] ?? 16)));
             $memory = max(1, min(1_048_576, (int) ($input['memoryGiB'] ?? 64)));
             $seed = substr(hash('sha256', $resourceId), 0, 6);
-            $observedFacts = [
-                'provider' => 'local',
-                'operationType' => $type,
-                'deterministic' => true,
+            $observedFacts = array_replace($observedFacts, [
                 'libvirtVersion' => '9.0.0-local',
                 'hostname' => trim((string) ($input['hostname'] ?? '')),
                 'cpuCores' => $cpu,
@@ -245,7 +274,7 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
                     'mac' => sprintf('52:54:00:%s:%s:%s', substr($seed, 0, 2), substr($seed, 2, 2), substr($seed, 4, 2)),
                 ]],
                 'storagePools' => ['default'],
-            ];
+            ]);
         }
         $observedGeneration = ($simulateFailure || $simulateTimeout) ? max(0, $desiredGeneration - 1) : $desiredGeneration;
         $observed = [
@@ -268,6 +297,8 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'provider' => 'local',
             'type' => $type,
             'status' => $status,
+            'observedHostId' => $isVmMigration ? trim((string) ($input['targetHostId'] ?? '')) : '',
+            'migration' => $isVmMigration ? ($observedFacts['migration'] ?? []) : [],
             'providerStatus' => $status,
             'desiredGeneration' => $desiredGeneration,
             'observedGeneration' => $observedGeneration,

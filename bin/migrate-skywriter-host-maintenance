@@ -1,0 +1,142 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for Skywriter host maintenance, migration and CMDB link metadata (#104).
+ *
+ * Rewrites current-generation JSON documents so platform KVM hosts carry drain,
+ * maintenance-window and replacement fields and tenant virtual machines carry
+ * migration/observed-placement/anti-affinity/CI-link fields. Idempotent.
+ *
+ * Usage:
+ *   php bin/migrate-skywriter-host-maintenance [--data-dir=DIR] [--tenant=ID] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-skywriter-host-maintenance [--data-dir=DIR] [--tenant=ID] [--dry-run]\n";
+        echo "Adds maintenance/drain/replacement fields to Skywriter hosts and migration/placement fields to Skywriter VMs.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--tenant=(.*)$/', $arg, $m) === 1) {
+        $options['tenant'] = trim($m[1]);
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$tenantFilter = (string) ($options['tenant'] ?? '');
+$changes = 0;
+$filesChanged = 0;
+
+$readDoc = static function (string $path): ?array {
+    if (!is_file($path)) return null;
+    $raw = file_get_contents($path);
+    $doc = $raw === false ? null : json_decode($raw, true);
+    return is_array($doc) ? $doc : null;
+};
+
+$writeDoc = static function (string $path, array $doc): bool {
+    $encoded = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($encoded === false) return false;
+    $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $encoded . "\n", LOCK_EX) === false || !rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+};
+
+try {
+    $fleetPath = $dataDir . '/skywriter_fleet.json';
+    $fleet = $readDoc($fleetPath);
+    if ($fleet !== null) {
+        $changed = false;
+        $items = is_array($fleet['hosts'] ?? null) ? $fleet['hosts'] : [];
+        foreach ($items as $index => $row) {
+            if (!is_array($row)) continue;
+            $defaults = [
+                'maintenanceWindow' => [],
+                'drainState' => 'none',
+                'drainTimeoutSeconds' => 300,
+                'drainStartedAt' => null,
+                'drainedAt' => null,
+                'maintenanceReason' => '',
+                'replacesHostId' => null,
+                'replacedByHostId' => null,
+                'replacedAt' => null,
+                'hostEpoch' => 1,
+                'ciId' => null,
+            ];
+            foreach ($defaults as $field => $default) {
+                if (!array_key_exists($field, $row)) {
+                    $items[$index][$field] = $default;
+                    $changes++;
+                    $changed = true;
+                }
+            }
+        }
+        if ($changed) {
+            $fleet['hosts'] = $items;
+            $filesChanged++;
+            if (!$dryRun && !$writeDoc($fleetPath, $fleet)) throw new RuntimeException('Failed to write ' . $fleetPath);
+        }
+    }
+    $tenantsDir = $dataDir . '/tenants';
+    if (is_dir($tenantsDir)) {
+        foreach (scandir($tenantsDir) ?: [] as $tenantId) {
+            if ($tenantId === '.' || $tenantId === '..' || ($tenantFilter !== '' && $tenantId !== $tenantFilter)) continue;
+            $path = $tenantsDir . '/' . $tenantId . '/apps/skywriter/skywriter_vms.json';
+            if (!is_file($path)) continue;
+            $doc = $readDoc($path);
+            if ($doc === null) continue;
+            $changed = false;
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            foreach ($items as $index => $row) {
+                if (!is_array($row)) continue;
+                $defaults = [
+                    'antiAffinityTags' => [],
+                    'migrationState' => 'idle',
+                    'migrationMode' => '',
+                    'migrationSourceHostId' => null,
+                    'migrationTargetHostId' => null,
+                    'migrationProgress' => 0,
+                    'migrationStartedAt' => null,
+                    'migrationCompletedAt' => null,
+                    'observedHostId' => '',
+                    'ciId' => null,
+                ];
+                foreach ($defaults as $field => $default) {
+                    if (!array_key_exists($field, $row)) {
+                        $items[$index][$field] = $default;
+                        $changes++;
+                        $changed = true;
+                    }
+                }
+            }
+            if ($changed) {
+                $doc['items'] = $items;
+                $filesChanged++;
+                if (!$dryRun && !$writeDoc($path, $doc)) throw new RuntimeException('Failed to write ' . $path);
+            }
+        }
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Skywriter host maintenance migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$mode = $dryRun ? 'dry-run' : 'applied';
+echo "Skywriter host maintenance migration ({$mode}) in {$dataDir}: {$filesChanged} file(s), {$changes} field(s) updated.\n";

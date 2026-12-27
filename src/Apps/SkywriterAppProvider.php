@@ -116,6 +116,15 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'host.updated' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'clusterId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration', 'fenced', 'fencingEpoch', 'fencingReason']],
             'host.deleted' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'clusterId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
             'host.transitioned' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'previousState', 'state', 'operationType', 'desiredGeneration', 'observedGeneration', 'approvalRef', 'fenced', 'fencingEpoch']],
+            'host.drained' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'drainState', 'maintenanceReason', 'maintenanceWindow', 'fencingEpoch']],
+            'host.evacuated' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'drainState', 'maintenanceReason', 'maintenanceWindow', 'fencingEpoch']],
+            'host.resumed' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'drainState', 'maintenanceReason']],
+            'host.replaced' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'replacementHostId', 'fenced', 'fencingEpoch', 'fencingReason']],
+            'cluster.rebalanced' => ['skywriter_cluster', 'clusterId', 'clusterName', ['siteId', 'reason', 'mode']],
+            'virtual_machine.migration_started' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState']],
+            'virtual_machine.migrated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
+            'virtual_machine.evacuated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
+            'virtual_machine.migration_failed' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'status']],
             'host.fenced' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'fenced', 'fencingEpoch', 'fencingReason']],
             'host.unfenced' => ['skywriter_kvm_host', 'hostId', 'hostName', ['siteId', 'state', 'fenced', 'fencingEpoch', 'previousFencingEpoch']],
             'host_image.created' => ['skywriter_host_image', 'imageId', 'imageName', ['version', 'format', 'active']],
@@ -222,7 +231,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -307,7 +316,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $httpProviderFactory,
             $app->appGrants,
             $app->approvalService,
-            static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null
+            static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null,
+            static fn (): mixed => $app->assetsRepo ?? null
         );
         $app->skywriterPlanService = new SkywriterPlanService(
             $app->skywriterRepo,

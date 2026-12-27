@@ -374,6 +374,36 @@
         "id": "site.failback",
         "label": "Fail back site",
         "resourceType": "site"
+      },
+      {
+        "id": "host.resume",
+        "label": "Resume host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.replace",
+        "label": "Replace host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.fence",
+        "label": "Fence host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.unfence",
+        "label": "Unfence host",
+        "resourceType": "host"
+      },
+      {
+        "id": "virtual_machine.evict",
+        "label": "Evacuate virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "cluster.rebalance",
+        "label": "Rebalance cluster",
+        "resourceType": "cluster"
       }
     ],
     "operationStatuses": [
@@ -490,6 +520,10 @@
       {
         "id": "console_session",
         "label": "Console session"
+      },
+      {
+        "id": "cluster",
+        "label": "Cluster"
       }
     ],
     "observationStates": [
@@ -758,6 +792,18 @@
         "requireApproval": false
       },
       "unfence": {
+        "requireApproval": false
+      },
+      "drain": {
+        "requireApproval": false
+      },
+      "evacuate": {
+        "requireApproval": false
+      },
+      "resume": {
+        "requireApproval": false
+      },
+      "replace": {
         "requireApproval": false
       }
     },
@@ -1160,6 +1206,15 @@
       },
       "console": {
         "requireApproval": false
+      },
+      "migrate": {
+        "requireApproval": false
+      },
+      "cold_migration": {
+        "requireApproval": false
+      },
+      "evict": {
+        "requireApproval": false
       }
     },
     "console": {
@@ -1435,6 +1490,22 @@
       {
         "id": "custom",
         "label": "Custom plan"
+      },
+      {
+        "id": "host_maintenance",
+        "label": "Host maintenance"
+      },
+      {
+        "id": "host_evacuation",
+        "label": "Host evacuation"
+      },
+      {
+        "id": "host_replacement",
+        "label": "Host replacement"
+      },
+      {
+        "id": "cluster_rebalance",
+        "label": "Cluster rebalance"
       }
     ],
     "plans": {
@@ -1467,6 +1538,18 @@
         "requireApproval": true
       },
       "custom": {
+        "requireApproval": false
+      },
+      "host_maintenance": {
+        "requireApproval": false
+      },
+      "host_evacuation": {
+        "requireApproval": false
+      },
+      "host_replacement": {
+        "requireApproval": false
+      },
+      "cluster_rebalance": {
         "requireApproval": false
       }
     },
@@ -1692,6 +1775,36 @@
         "id": "site_failback",
         "label": "Site failback",
         "operationType": "site.failback"
+      },
+      {
+        "id": "resume_host",
+        "label": "Resume host",
+        "operationType": "host.resume",
+        "resourceType": "host"
+      },
+      {
+        "id": "replace_host",
+        "label": "Replace host",
+        "operationType": "host.replace",
+        "resourceType": "host"
+      },
+      {
+        "id": "evacuate_vm",
+        "label": "Evacuate virtual machine",
+        "operationType": "virtual_machine.evict",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "stop_vm",
+        "label": "Stop virtual machine",
+        "operationType": "virtual_machine.stop",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "rebalance_cluster",
+        "label": "Rebalance cluster",
+        "operationType": "cluster.rebalance",
+        "resourceType": "cluster"
       }
     ],
     "siteCellStates": [
@@ -1727,11 +1840,31 @@
       }
     ],
     "siteCellTransitions": {
-      "pending": ["enrolled", "revoked"],
-      "enrolled": ["online", "degraded", "offline", "revoked"],
-      "online": ["degraded", "offline", "revoked"],
-      "degraded": ["online", "offline", "revoked"],
-      "offline": ["online", "degraded", "revoked"],
+      "pending": [
+        "enrolled",
+        "revoked"
+      ],
+      "enrolled": [
+        "online",
+        "degraded",
+        "offline",
+        "revoked"
+      ],
+      "online": [
+        "degraded",
+        "offline",
+        "revoked"
+      ],
+      "degraded": [
+        "online",
+        "offline",
+        "revoked"
+      ],
+      "offline": [
+        "online",
+        "degraded",
+        "revoked"
+      ],
       "revoked": []
     },
     "siteCellRoles": [
@@ -1917,6 +2050,10 @@
       {
         "id": "security_incident",
         "label": "Security incident"
+      },
+      {
+        "id": "replacement",
+        "label": "Host replacement"
       }
     ],
     "controlPlane": {
@@ -2151,6 +2288,117 @@
         "label": "Critical",
         "color": "danger"
       }
-    ]
+    ],
+    "migrationModes": [
+      {
+        "id": "live",
+        "label": "Live migration"
+      },
+      {
+        "id": "cold",
+        "label": "Cold migration"
+      }
+    ],
+    "migrationStates": [
+      {
+        "id": "idle",
+        "label": "Idle"
+      },
+      {
+        "id": "migrating",
+        "label": "Migrating"
+      },
+      {
+        "id": "migrated",
+        "label": "Migrated"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      },
+      {
+        "id": "cancelled",
+        "label": "Cancelled"
+      }
+    ],
+    "hostDrainStates": [
+      {
+        "id": "none",
+        "label": "None"
+      },
+      {
+        "id": "draining",
+        "label": "Draining"
+      },
+      {
+        "id": "drained",
+        "label": "Drained"
+      },
+      {
+        "id": "evacuating",
+        "label": "Evacuating"
+      },
+      {
+        "id": "evacuated",
+        "label": "Evacuated"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      }
+    ],
+    "drainPolicies": [
+      {
+        "id": "migrate_live",
+        "label": "Live migrate"
+      },
+      {
+        "id": "migrate_cold",
+        "label": "Cold migrate"
+      },
+      {
+        "id": "stop",
+        "label": "Stop workloads"
+      },
+      {
+        "id": "leave",
+        "label": "Leave running"
+      }
+    ],
+    "maintenanceReasons": [
+      {
+        "id": "maintenance",
+        "label": "Maintenance"
+      },
+      {
+        "id": "upgrade",
+        "label": "Upgrade"
+      },
+      {
+        "id": "repair",
+        "label": "Repair"
+      },
+      {
+        "id": "replacement",
+        "label": "Replacement"
+      },
+      {
+        "id": "incident",
+        "label": "Incident"
+      },
+      {
+        "id": "rebalance",
+        "label": "Rebalance"
+      }
+    ],
+    "hostMaintenance": {
+      "maxMaintenanceWindowDays": 7,
+      "defaultDrainTimeoutSeconds": 300,
+      "maxDrainTimeoutSeconds": 3600,
+      "maxMigrationsPerPlan": 20,
+      "defaultMaxConcurrentMigrations": 2,
+      "maxPlacementTags": 10,
+      "defaultMigrationMode": "live"
+    }
   }
 }

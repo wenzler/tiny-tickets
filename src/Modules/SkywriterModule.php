@@ -63,8 +63,13 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->post('/api/skywriter/hosts/{id}/enroll', fn (Request $r, array $p) => $controller->enrollHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/reimage', fn (Request $r, array $p) => $controller->reimageHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/retire', fn (Request $r, array $p) => $controller->retireHost($r, $p));
+        $router->post('/api/skywriter/hosts/{id}/drain', fn (Request $r, array $p) => $controller->drainHost($r, $p));
+        $router->post('/api/skywriter/hosts/{id}/evacuate', fn (Request $r, array $p) => $controller->evacuateHost($r, $p));
+        $router->post('/api/skywriter/hosts/{id}/resume', fn (Request $r, array $p) => $controller->resumeHost($r, $p));
+        $router->post('/api/skywriter/hosts/{id}/replace', fn (Request $r, array $p) => $controller->replaceHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/fence', fn (Request $r, array $p) => $controller->fenceHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/unfence', fn (Request $r, array $p) => $controller->unfenceHost($r, $p));
+        $router->post('/api/skywriter/clusters/{id}/rebalance', fn (Request $r, array $p) => $controller->rebalanceCluster($r, $p));
         $router->get('/api/skywriter/host-images', fn (Request $r, array $p = []) => $controller->hostImages($r));
         $router->post('/api/skywriter/host-images', fn (Request $r, array $p = []) => $controller->createHostImage($r));
         $router->get('/api/skywriter/host-images/{id}', fn (Request $r, array $p) => $controller->showHostImage($r, $p));
@@ -153,6 +158,8 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->patch('/api/skywriter/virtual-machines/{id}', fn (Request $r, array $p) => $controller->updateVm($r, $p));
         $router->delete('/api/skywriter/virtual-machines/{id}', fn (Request $r, array $p) => $controller->deleteVm($r, $p));
         $router->post('/api/skywriter/virtual-machines/{id}/start', fn (Request $r, array $p) => $controller->startVm($r, $p));
+        $router->post('/api/skywriter/virtual-machines/{id}/migrate', fn (Request $r, array $p) => $controller->migrateVm($r, $p));
+        $router->post('/api/skywriter/virtual-machines/{id}/evacuate', fn (Request $r, array $p) => $controller->evacuateVm($r, $p));
         $router->post('/api/skywriter/virtual-machines/{id}/stop', fn (Request $r, array $p) => $controller->stopVm($r, $p));
         $router->post('/api/skywriter/virtual-machines/{id}/restart', fn (Request $r, array $p) => $controller->restartVm($r, $p));
         $router->post('/api/skywriter/virtual-machines/{id}/clone', fn (Request $r, array $p) => $controller->cloneVm($r, $p));
@@ -299,6 +306,12 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterControlPlaneReadinessStates'] = $meta['skywriter']['controlPlaneReadinessStates'] ?? [];
         $meta['skywriterFencingReasons'] = $meta['skywriter']['fencingReasons'] ?? [];
         $meta['skywriterControlPlaneLimits'] = $meta['skywriter']['controlPlane'] ?? [];
+        $meta['skywriterMigrationModes'] = $meta['skywriter']['migrationModes'] ?? [];
+        $meta['skywriterMigrationStates'] = $meta['skywriter']['migrationStates'] ?? [];
+        $meta['skywriterHostDrainStates'] = $meta['skywriter']['hostDrainStates'] ?? [];
+        $meta['skywriterDrainPolicies'] = $meta['skywriter']['drainPolicies'] ?? [];
+        $meta['skywriterMaintenanceReasons'] = $meta['skywriter']['maintenanceReasons'] ?? [];
+        $meta['skywriterHostMaintenanceLimits'] = $meta['skywriter']['hostMaintenance'] ?? [];
         $meta['skywriterMaintenanceWindowModes'] = $meta['skywriter']['maintenanceWindowModes'] ?? [];
         $meta['skywriterUpgradeStrategies'] = $meta['skywriter']['upgradeStrategies'] ?? [];
         $meta['skywriterSelfHealingModes'] = $meta['skywriter']['selfHealingModes'] ?? [];

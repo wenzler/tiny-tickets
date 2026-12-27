@@ -968,7 +968,16 @@
         "control_plane.unfenced",
         "control_plane.readiness_changed",
         "control_plane.callback_rejected",
-        "control_plane.stale_callback_rejected"
+        "control_plane.stale_callback_rejected",
+        "host.drained",
+        "host.evacuated",
+        "host.resumed",
+        "host.replaced",
+        "cluster.rebalanced",
+        "virtual_machine.migration_started",
+        "virtual_machine.migrated",
+        "virtual_machine.evacuated",
+        "virtual_machine.migration_failed"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

@@ -763,6 +763,18 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
         $this->deleteTenantRow($tenantId, self::VM_POOLS_FILE, trim($id));
     }
 
+    public function allVms(): array
+    {
+        $vms = [];
+        foreach ($this->store->tenantIds() as $tenantId) {
+            foreach ($this->vmsForTenant($tenantId) as $vm) {
+                $vms[] = $vm;
+            }
+        }
+        usort($vms, static fn (SkywriterVirtualMachineDTO $a, SkywriterVirtualMachineDTO $b): int => strnatcasecmp($a->name . ' ' . $a->id, $b->name . ' ' . $b->id));
+        return $vms;
+    }
+
     public function vmsForTenant(string $tenantId): array
     {
         $items = [];

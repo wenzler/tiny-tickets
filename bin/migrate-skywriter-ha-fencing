@@ -69,7 +69,7 @@ $migrateFleet = static function (string $path) use (&$changes, &$filesChanged, $
         return;
     }
     $changed = false;
-    foreach (['items', 'site_cells'] as $key) {
+    foreach (['items', 'hosts', 'site_cells'] as $key) {
         $rows = is_array($doc[$key] ?? null) ? $doc[$key] : [];
         foreach ($rows as $index => $row) {
             if (!is_array($row)) {

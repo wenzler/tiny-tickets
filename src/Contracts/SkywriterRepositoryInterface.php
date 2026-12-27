@@ -221,6 +221,9 @@ interface SkywriterRepositoryInterface
     public function deleteVmPool(string $tenantId, string $id): void;
 
     /** @return SkywriterVirtualMachineDTO[] */
+    public function allVms(): array;
+
+    /** @return SkywriterVirtualMachineDTO[] */
     public function vmsForTenant(string $tenantId): array;
 
     public function findVm(string $tenantId, string $id): ?SkywriterVirtualMachineDTO;

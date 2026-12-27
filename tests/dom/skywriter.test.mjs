@@ -1576,3 +1576,177 @@ test('Skywriter control-plane HA status renders in overview/settings and setting
   assert.match(refreshed.textContent, /control-2/);
   assert.match(refreshed.textContent, /4/);
 });
+
+test('Skywriter host maintenance, VM migration and cluster rebalance UI submit validated API payloads', async () => {
+  const forms = Object.fromEntries(['skywriter_host_maintenance', 'skywriter_host_replace', 'skywriter_vm_migrate', 'skywriter_cluster_rebalance'].map((name) => [
+    name, JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8')),
+  ]));
+  const calls = { drain: [], evacuate: [], resume: [], replace: [], rebalance: [], migrateVm: [], evacuateVm: [] };
+  let host = {
+    id: 'swh_1', name: 'Frankfurt KVM 01', hostname: 'kvm-01.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    clusterId: 'swc_1', clusterName: 'Cluster 1', cpuCores: 16, memoryGiB: 64,
+    state: 'available', stateLabel: 'Available', observedState: 'available', observedStateLabel: 'Available',
+    providerStatus: 'available', desiredGeneration: 2, observedGeneration: 2, lastObservedAt: '2026-12-27T10:00:00Z', lastError: null,
+    drainState: 'none', drainStateLabel: 'None', maintenanceReason: '', maintenanceReasonLabel: '',
+    maintenanceWindow: { mode: 'immediate', timezone: 'UTC' }, hostEpoch: 3, ciId: 'ast_host_1',
+    fenced: false, availableTransitions: ['maintenance', 'retired'], hasDrift: false,
+    permissions: { canDrain: true, canEvacuate: true, canResume: true, canReplace: true },
+    access: { read: true, update: true, delete: true, manage: true, drain: true, evacuate: true, resume: true, replace: true },
+    operations: [], observations: [],
+  };
+  const vm = {
+    id: 'swvm_1', name: 'Web 01', siteId: 'sws_1', siteName: 'Frankfurt DC 1', clusterId: 'swc_1', hostId: 'swh_1', hostName: 'Frankfurt KVM 01',
+    cpuCores: 2, memoryGiB: 4, disks: [{ sizeGiB: 20, storagePoolId: 'swsp_1', bus: 'virtio' }], nics: [],
+    state: 'running', stateLabel: 'Running', observedState: 'running', observedStateLabel: 'Running',
+    desiredGeneration: 2, observedGeneration: 2, hasDrift: false, migrationState: 'idle', migrationStateLabel: 'Idle',
+    access: { update: true, delete: true, stop: true, restart: true, migrate: true, evacuate: true },
+  };
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1', label: 'Frankfurt DC 1' }];
+  store.state.meta.skywriterClusters = [{ id: 'swc_1', name: 'Cluster 1', siteId: 'sws_1', status: 'active' }];
+  store.state.meta.skywriterHosts = [
+    { id: 'swh_1', name: 'Frankfurt KVM 01', siteId: 'sws_1' },
+    { id: 'swh_2', name: 'Frankfurt KVM 02', siteId: 'sws_1' },
+  ];
+  store.state.meta.skywriterHostImages = [];
+  store.state.meta.skywriterHostConfigs = [];
+  store.state.meta.skywriterDrainPolicies = [{ id: 'migrate_live', label: 'Live migrate' }, { id: 'migrate_cold', label: 'Cold migrate' }, { id: 'stop', label: 'Stop workloads' }, { id: 'leave', label: 'Leave running' }];
+  store.state.meta.skywriterMaintenanceReasons = [{ id: 'maintenance', label: 'Maintenance' }, { id: 'replacement', label: 'Replacement' }, { id: 'rebalance', label: 'Rebalance' }];
+  store.state.meta.skywriterMaintenanceWindowModes = [{ id: 'immediate', label: 'Immediate' }, { id: 'scheduled', label: 'Scheduled' }, { id: 'blackout', label: 'Blackout' }];
+  store.state.meta.skywriterMigrationModes = [{ id: 'live', label: 'Live migration' }, { id: 'cold', label: 'Cold migration' }];
+  store.state.meta.skywriterVmPools = [];
+  store.state.meta.skywriterVmSpecs = [];
+  store.state.meta.skywriterTemplates = [];
+  store.state.meta.skywriterIsos = [];
+  store.state.meta.skywriterConsoleSessions = [];
+
+  stubDataSource({
+    getForm: async (name) => forms[name] || siteForm,
+    getSkywriterHost: async () => host,
+    listSkywriterHosts: async () => ({ items: [host], total: 1, permissions: { canManageHosts: true } }),
+    listSkywriterClusters: async () => ({ items: [{ id: 'swc_1', name: 'Cluster 1', siteName: 'Frankfurt DC 1', siteId: 'sws_1', status: 'active', statusLabel: 'Active', hostCount: 2, access: { read: true, update: true, delete: true, manage: true, rebalance: true } }], total: 1, permissions: { canManageHosts: true } }),
+    listSkywriterHostImages: async () => ({ items: [], total: 0 }),
+    listSkywriterHostConfigs: async () => ({ items: [], total: 0 }),
+    drainSkywriterHost: async (id, payload) => { calls.drain.push({ id, payload }); host = { ...host, state: 'maintenance', stateLabel: 'Maintenance', drainState: 'drained', drainStateLabel: 'Drained' }; return host; },
+    evacuateSkywriterHost: async (id, payload) => { calls.evacuate.push({ id, payload }); host = { ...host, state: 'maintenance', stateLabel: 'Maintenance', drainState: 'evacuated', drainStateLabel: 'Evacuated' }; return host; },
+    resumeSkywriterHost: async (id, payload) => { calls.resume.push({ id, payload }); host = { ...host, state: 'available', stateLabel: 'Available', drainState: 'none', drainStateLabel: 'None' }; return host; },
+    replaceSkywriterHost: async (id, payload) => { calls.replace.push({ id, payload }); return { ...host, replacedByHostId: 'swh_2' }; },
+    rebalanceSkywriterCluster: async (id, payload) => { calls.rebalance.push({ id, payload }); return { id, plan: { status: 'succeeded' } }; },
+    listSkywriterVms: async () => ({ items: [vm], total: 1, permissions: { canManageVms: true, canUseConsole: true } }),
+    listSkywriterVmPools: async () => ({ items: [], total: 0 }),
+    listSkywriterVmSpecs: async () => ({ items: [], total: 0 }),
+    listSkywriterTemplates: async () => ({ items: [], total: 0 }),
+    listSkywriterIsos: async () => ({ items: [], total: 0 }),
+    listSkywriterConsoleSessions: async () => ({ items: [], total: 0 }),
+    migrateSkywriterVm: async (id, payload) => { calls.migrateVm.push({ id, payload }); vm.hostId = payload.targetHostId; vm.migrationState = 'migrated'; return { ...vm }; },
+    evacuateSkywriterVm: async (id, payload) => { calls.evacuateVm.push({ id, payload }); vm.migrationState = 'migrated'; return { ...vm }; },
+  });
+
+  // Host detail renders maintenance/CMDB metadata and submits drain, evacuate, resume and replacement actions.
+  await renderSkywriterPage({ path: '/skywriter/hosts/swh_1', query: {}, isCurrent: () => true });
+  const detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
+  const maintenance = detail.querySelector('[data-skywriter-host-maintenance]');
+  assert.ok(maintenance, 'host maintenance card renders');
+  assert.match(maintenance.textContent, /Maintenance, migration and replacement/);
+  assert.match(maintenance.textContent, /ast_host_1/);
+  assert.match(maintenance.textContent, /3/);
+  assert.ok(maintenance.querySelector('[data-skywriter-drain-host="swh_1"]'));
+  assert.ok(maintenance.querySelector('[data-skywriter-evacuate-host="swh_1"]'));
+  assert.ok(maintenance.querySelector('[data-skywriter-replace-host="swh_1"]'));
+
+  maintenance.querySelector('[data-skywriter-drain-host="swh_1"]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="drainPolicy"]'));
+  modal.querySelector('select[name="drainPolicy"]').value = 'migrate_live';
+  modal.querySelector('select[name="reason"]').value = 'maintenance';
+  modal.querySelector('select[name="windowMode"]').value = 'immediate';
+  modal.querySelector('input[name="drainTimeoutSeconds"]').value = '420';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.drain.length === 1);
+  assert.equal(calls.drain[0].id, 'swh_1');
+  assert.equal(calls.drain[0].payload.drainPolicy, 'migrate_live');
+  assert.equal(calls.drain[0].payload.reason, 'maintenance');
+  assert.equal(calls.drain[0].payload.drainTimeoutSeconds, 420);
+  assert.equal(calls.drain[0].payload.maintenanceWindow.mode, 'immediate');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Resume action appears in maintenance/drain state and calls the resume API.
+  await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-resume-host="swh_1"]'));
+  document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-resume-host="swh_1"]').click();
+  await waitFor(() => calls.resume.length === 1);
+  assert.equal(calls.resume[0].id, 'swh_1');
+  assert.equal(calls.resume[0].payload.state, 'available');
+  await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-drain-host="swh_1"]'));
+
+  document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-evacuate-host="swh_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="drainPolicy"]'));
+  modal.querySelector('select[name="drainPolicy"]').value = 'migrate_cold';
+  modal.querySelector('select[name="reason"]').value = 'maintenance';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.evacuate.length === 1);
+  assert.equal(calls.evacuate[0].id, 'swh_1');
+  assert.equal(calls.evacuate[0].payload.drainPolicy, 'migrate_cold');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  await renderSkywriterPage({ path: '/skywriter/hosts/swh_1', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-replace-host="swh_1"]'));
+  document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-replace-host="swh_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="replacementHostId"]'));
+  modal.querySelector('select[name="replacementHostId"]').value = 'swh_2';
+  modal.querySelector('select[name="mode"]').value = 'cold';
+  modal.querySelector('select[name="reason"]').value = 'replacement';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.replace.length === 1);
+  assert.equal(calls.replace[0].id, 'swh_1');
+  assert.equal(calls.replace[0].payload.replacementHostId, 'swh_2');
+  assert.equal(calls.replace[0].payload.mode, 'cold');
+  assert.equal(calls.replace[0].payload.reason, 'replacement');
+  assert.equal(calls.replace[0].payload.maintenanceWindow.mode, 'immediate');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Cluster card rebalance opens the maintenance-style form and calls the rebalance API.
+  await renderSkywriterPage({ path: '/skywriter/hosts', query: {}, isCurrent: () => true });
+  const rebalanceButton = await waitFor(() => document.querySelector('[data-skywriter-rebalance-cluster="swc_1"]'));
+  rebalanceButton.click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="mode"]'));
+  modal.querySelector('select[name="mode"]').value = 'live';
+  modal.querySelector('select[name="reason"]').value = 'rebalance';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.rebalance.length === 1);
+  assert.equal(calls.rebalance[0].id, 'swc_1');
+  assert.equal(calls.rebalance[0].payload.mode, 'live');
+  assert.equal(calls.rebalance[0].payload.reason, 'rebalance');
+  assert.equal(calls.rebalance[0].payload.maintenanceWindow.mode, 'immediate');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Virtual machines list renders placement/migration actions and submits migrate/evacuate payloads.
+  await renderSkywriterPage({ path: '/skywriter/virtual-machines', query: {}, isCurrent: () => true });
+  const vmPage = await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
+  assert.ok(vmPage.querySelector('[data-skywriter-vm-row="swvm_1"] [data-skywriter-vm-placement]'));
+  vmPage.querySelector('[data-skywriter-vm-migrate="swvm_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="targetHostId"]'));
+  modal.querySelector('select[name="targetHostId"]').value = 'swh_2';
+  modal.querySelector('select[name="mode"]').value = 'live';
+  modal.querySelector('select[name="reason"]').value = 'maintenance';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.migrateVm.length === 1);
+  assert.equal(calls.migrateVm[0].id, 'swvm_1');
+  assert.equal(calls.migrateVm[0].payload.targetHostId, 'swh_2');
+  assert.equal(calls.migrateVm[0].payload.mode, 'live');
+  assert.equal(calls.migrateVm[0].payload.maintenanceWindow.mode, 'immediate');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-skywriter-vm-evacuate="swvm_1"]'));
+  document.querySelector('[data-skywriter-vm-evacuate="swvm_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="mode"]'));
+  modal.querySelector('select[name="mode"]').value = 'cold';
+  modal.querySelector('select[name="reason"]').value = 'maintenance';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.evacuateVm.length === 1);
+  assert.equal(calls.evacuateVm[0].id, 'swvm_1');
+  assert.equal(calls.evacuateVm[0].payload.mode, 'cold');
+  assert.equal(calls.evacuateVm[0].payload.targetHostId, undefined);
+});
