@@ -76,6 +76,7 @@ final class SkywriterService
     private ?SkywriterControlPlaneService $controlPlaneService = null;
     private ?SkywriterHealingService $healing = null;
     private ?SkywriterObservabilityService $observability = null;
+    private ?SkywriterIdentityService $identity = null;
 
     public function setPlanService(SkywriterPlanService $plans): void
     {
@@ -105,6 +106,11 @@ final class SkywriterService
     public function setObservabilityService(SkywriterObservabilityService $observability): void
     {
         $this->observability = $observability;
+    }
+
+    public function setIdentityService(SkywriterIdentityService $identity): void
+    {
+        $this->identity = $identity;
     }
 
     public function providerClient(AuthContextDTO $ctx): SkywriterProviderInterface
@@ -443,6 +449,12 @@ final class SkywriterService
             'replicationStates' => $this->config()['replicationStates'] ?? [],
             'recoveryStates' => $this->config()['recoveryStates'] ?? [],
             'alertSeverities' => $this->config()['alertSeverities'] ?? [],
+            'enrollmentTargetTypes' => $this->config()['enrollmentTargetTypes'] ?? [],
+            'enrollmentStatuses' => $this->config()['enrollmentStatuses'] ?? [],
+            'credentialTargetTypes' => $this->config()['credentialTargetTypes'] ?? [],
+            'credentialStatuses' => $this->config()['credentialStatuses'] ?? [],
+            'deploymentModes' => $this->config()['deploymentModes'] ?? [],
+            'productionReadinessChecks' => $this->config()['productionReadinessChecks'] ?? [],
             'sites' => [],
             'siteCellList' => [],
             'siteSnapshots' => [],
@@ -5976,11 +5988,15 @@ final class SkywriterService
         $gatewayUrl = trim((string) ($console['gatewayUrl'] ?? ''));
         if ($gatewayUrl === '') throw new HttpException(503, 'console_not_configured', 'The Skywriter console gateway URL is not configured.');
         $ttl = max(30, min((int) ($console['maxTtlSeconds'] ?? 900), (int) ($console['sessionTtlSeconds'] ?? 300)));
+        $signingKey = $this->repo->findIdentityCredentialByTarget('console_gateway', 'console_gateway');
+        if ($signingKey !== null && $signingKey->status !== 'active') {
+            throw HttpException::conflict('The Skywriter console signing key is not active.', 'console_signing_key_inactive', ['status' => $signingKey->status]);
+        }
         $token = bin2hex(random_bytes(24));
         $now = Dates::now();
         $leaderContext = $this->leaderContext($ctx);
         $expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() + $ttl);
-        $session = new SkywriterConsoleSessionDTO(Ids::new('swcon'), $ctx->tenant->id, $vm->id, $vm->siteId, $protocol, $gatewayUrl, hash('sha256', $token), 'requested', $expiresAt, null, null, null, null, $ctx->actorId(), $ctx->actorName(), $now, $now);
+        $session = new SkywriterConsoleSessionDTO(Ids::new('swcon'), $ctx->tenant->id, $vm->id, $vm->siteId, $protocol, $gatewayUrl, hash('sha256', $token), 'requested', $expiresAt, null, null, null, null, $ctx->actorId(), $ctx->actorName(), $now, $now, $signingKey?->keyId ?? '', $signingKey?->keyVersion ?? 0);
         $this->repo->saveConsoleSession($session);
         $this->publish($ctx, 'console_session.requested', ['sessionId' => $session->id, 'vmId' => $vm->id, 'siteId' => $vm->siteId, 'protocol' => $protocol, 'expiresAt' => $expiresAt], 'console-session-requested-' . $session->id);
         $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.console', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-console-' . $session->id, 'input' => ['vmId' => $vm->id, 'sessionId' => $session->id, 'protocol' => $protocol, 'gatewayUrl' => $gatewayUrl, 'currentState' => $vm->observedState, 'approvalRef' => $approvalRef], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
@@ -6031,6 +6047,12 @@ final class SkywriterService
         }
         $token = trim((string) ($input['token'] ?? ''));
         if ($token === '' || !hash_equals($session->tokenHash, hash('sha256', $token))) throw HttpException::forbidden('The console session token is invalid.', 'console_token_invalid');
+        if ($session->signingKeyId !== '') {
+            $currentKey = $this->repo->findIdentityCredentialByTarget('console_gateway', 'console_gateway');
+            if ($currentKey === null || $currentKey->status !== 'active' || $currentKey->keyId !== $session->signingKeyId || ($session->signingKeyVersion > 0 && $currentKey->keyVersion !== $session->signingKeyVersion)) {
+                throw HttpException::conflict('This console session was signed with a rotated or revoked signing key.', 'console_signing_key_stale', ['sessionId' => $session->id, 'keyId' => $session->signingKeyId]);
+            }
+        }
         $origin = trim((string) ($input['origin'] ?? ''));
         $allowed = is_array($this->config()['console']['allowedOrigins'] ?? null) ? $this->config()['console']['allowedOrigins'] : [];
         if ($origin === '' || !in_array($origin, $allowed, true)) throw HttpException::forbidden('The console WebSocket origin is not allowed.', 'console_origin_forbidden', ['origin' => $origin]);
@@ -6152,9 +6174,10 @@ final class SkywriterService
         $this->assertOperationLeaderFence($ctx, $operation);
         if ($operation->resourceType === 'host') {
             $host = $this->repo->findHost($operation->resourceId);
-            if ($host !== null) $this->assertHostEpochPayload($host, $payload);
+            if ($host !== null) $this->assertHostEpochPayload($host, $input);
         }
         $this->assertResourceNotFenced($operation->siteId, $operation->resourceType === 'host' ? $operation->resourceId : '', $operation->resourceType, $operation->resourceId);
+        if ($this->identity !== null) $this->identity->assertOperationNotRevoked($operation);
         if (!in_array($operation->status, ['approved', 'queued'], true)) {
             throw HttpException::conflict('Only approved or queued Skywriter operations can be leased.', 'invalid_operation_status', ['status' => $operation->status]);
         }
@@ -6708,6 +6731,19 @@ final class SkywriterService
         return $this->recordOperation($ctx, $input, true);
     }
 
+    /**
+     * Internal hand-off for domain services that already enforced their own
+     * platform/tenant permission before requesting a typed provider operation.
+     *
+     * @return array<string, mixed>
+     */
+    public function createInternalOperation(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        return $this->recordOperation($ctx, $input, false);
+    }
+
     /** @return array<string, mixed> */
     public function cancelOperation(AuthContextDTO $ctx, string $id): array
     {
@@ -6890,6 +6926,7 @@ final class SkywriterService
         $result = $this->appSettings->get($ctx, self::SETTINGS_ID);
         $result['providerModes'] = $this->config()['providerModes'] ?? [];
         $result['haModes'] = $this->config()['haModes'] ?? [];
+        $result['deploymentModes'] = $this->config()['deploymentModes'] ?? [];
         $result['billing'] = [
             'mode' => (string) ($result['settings']['billingMode'] ?? $this->config()['defaultBillingMode'] ?? 'disabled'),
             'enabled' => false,
@@ -6898,6 +6935,10 @@ final class SkywriterService
         ];
         $result['provider'] = $this->providerHealthSummary($ctx);
         $result['controlPlane'] = $this->controlPlaneView($ctx);
+        $result['deploymentMode'] = (string) ($result['settings']['deploymentMode'] ?? 'development');
+        if ($this->identity !== null) {
+            try { $result['productionReadiness'] = $this->identity->productionReadiness($ctx); } catch (\Throwable) {}
+        }
         return $result;
     }
 
@@ -6905,7 +6946,30 @@ final class SkywriterService
     public function saveSettings(AuthContextDTO $ctx, array $input): array
     {
         $this->requireEnabled($ctx);
-        $this->appSettings->save($ctx, self::SETTINGS_ID, $input);
+        $this->assertWritable();
+        $before = $this->appSettings->read($ctx->tenant->id, self::SETTINGS_ID);
+        $beforeMode = trim((string) ($before['deploymentMode'] ?? 'development'));
+        $prospective = array_merge($before, $input);
+        $nextMode = trim((string) ($prospective['deploymentMode'] ?? $beforeMode));
+        if (!in_array($nextMode, $this->configIds('deploymentModes', ['development', 'production']), true)) {
+            throw HttpException::validation(['deploymentMode' => 'Select development or production mode.']);
+        }
+        if ($nextMode === 'production') {
+            $platformManage = SkywriterPolicies::platformPermission($ctx, 'app:skywriter:settings.manage')
+                || ($ctx->isMasterAdmin() && $ctx->tokenAllows('app:skywriter:settings.manage'));
+            if (!$platformManage) throw HttpException::forbidden('Production mode can only be enabled by a platform administrator.', 'production_mode_platform_admin_required');
+            if ($this->identity !== null) {
+                $readiness = $this->identity->productionReadiness($ctx, $input);
+                if (($readiness['ready'] ?? false) !== true) {
+                    throw HttpException::conflict('Skywriter production readiness gates are not met.', 'production_readiness_failed', ['mode' => 'production', 'failed' => $readiness['failed'] ?? [], 'checks' => $readiness['checks'] ?? []]);
+                }
+            }
+        }
+        $saved = $this->appSettings->save($ctx, self::SETTINGS_ID, $input);
+        $afterMode = trim((string) ($saved['settings']['deploymentMode'] ?? $saved['deploymentMode'] ?? $nextMode));
+        if ($beforeMode !== $afterMode) {
+            $this->publish($ctx, 'deployment_mode.changed', ['previousMode' => $beforeMode, 'mode' => $afterMode], 'deployment-mode-changed-' . $ctx->tenant->id . '-' . $afterMode . '-' . Dates::now());
+        }
         return $this->settings($ctx);
     }
 
@@ -6982,6 +7046,12 @@ final class SkywriterService
         }
         $rawInput = is_array($input['input'] ?? null) ? $input['input'] : [];
         $safeInput = DomainEventSanitizer::sanitizePayload($rawInput);
+        if (isset($rawInput['secretRefId']) && is_scalar($rawInput['secretRefId'])) {
+            $secretRefMetadata = trim((string) $rawInput['secretRefId']);
+            if ($secretRefMetadata !== '' && preg_match('/^[A-Za-z0-9_.:-]{1,120}$/', $secretRefMetadata) === 1) {
+                $safeInput['secretRefId'] = $secretRefMetadata;
+            }
+        }
         if (strlen((string) json_encode($safeInput, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > 16384) {
             $errors['input'] = 'Operation input is too large.';
         }
@@ -7619,6 +7689,7 @@ final class SkywriterService
             if ($sourceHost !== null) $this->assertHostEpochPayload($sourceHost, $payload);
         }
         $this->assertResourceNotFenced($operation->siteId, $operation->resourceType === 'host' ? $operation->resourceId : '', $operation->resourceType, $operation->resourceId);
+        if ($this->identity !== null) $this->identity->assertOperationNotRevoked($operation);
         $status = $this->optionalString($payload, 'status', $this->optionalString($payload, 'providerStatus', ''));
         if (!in_array($status, SkywriterOperationDTO::STATUSES, true)) {
             throw HttpException::validation(['status' => 'Select a valid Skywriter operation status.']);
@@ -7669,6 +7740,11 @@ final class SkywriterService
         $error = $this->optionalString($payload, 'error', '');
         if (strlen($error) > 500) {
             throw HttpException::validation(['error' => 'Operation error must be 500 characters or fewer.']);
+        }
+        if ($this->identity !== null) {
+            $callbackPayload = $payload;
+            $callbackPayload['result'] = $resultData;
+            $this->identity->applyProviderOperationCallback($ctx, $operation, $callbackPayload, $status);
         }
         $now = Dates::now();
         $operation->status = $status;
@@ -8205,12 +8281,28 @@ final class SkywriterService
                 ]);
             }
         }
+        if ($resourceType === 'site_cell' && $resourceId !== '') {
+            $cell = $this->repo->findSiteCell($resourceId);
+            if ($cell !== null && $cell->status === 'revoked') {
+                throw HttpException::conflict('The Skywriter site cell has been revoked; stale updates are blocked.', 'site_cell_revoked', ['cellId' => $cell->id, 'revokedAt' => $cell->revokedAt]);
+            }
+        }
+        if ($resourceType === 'identity' && $resourceId !== '') {
+            $credential = $this->repo->findIdentityCredential($resourceId);
+            if ($credential !== null && in_array($credential->status, ['revoked', 'expired'], true)) {
+                throw HttpException::conflict('The Skywriter identity credential is revoked or expired; stale updates are blocked.', 'identity_revoked', ['credentialId' => $credential->id, 'status' => $credential->status]);
+            }
+        }
     }
 
     private function providerFor(AuthContextDTO $ctx): SkywriterProviderInterface
     {
         $settings = $this->appSettings->read($ctx->tenant->id, self::SETTINGS_ID);
         $mode = (string) ($settings['providerMode'] ?? 'local');
+        $deploymentMode = (string) ($settings['deploymentMode'] ?? 'development');
+        if ($deploymentMode === 'production' && $mode !== 'http') {
+            throw HttpException::conflict('Skywriter production mode requires the remote HTTP provider; the local mock provider is blocked.', 'production_provider_required', ['deploymentMode' => $deploymentMode, 'providerMode' => $mode]);
+        }
         if ($mode !== 'http') {
             return $this->localProvider;
         }
@@ -9882,6 +9974,11 @@ final class SkywriterService
     {
         $this->assertLeaseLeaderFence($ctx, $lease);
         if ($lease->status === 'released') throw HttpException::conflict('This Skywriter operation lease has been released.', 'lease_released', ['leaseId' => $lease->id]);
+        $leaseOperation = $this->repo->findOperation($ctx->tenant->id, $lease->operationId);
+        if ($leaseOperation !== null) {
+            $this->assertResourceNotFenced($leaseOperation->siteId, $leaseOperation->resourceType === 'host' ? $leaseOperation->resourceId : '', $leaseOperation->resourceType, $leaseOperation->resourceId);
+            if ($this->identity !== null) $this->identity->assertOperationNotRevoked($leaseOperation);
+        }
         if ($lease->status === 'expired' || ($lease->expiresAt !== '' && strtotime($lease->expiresAt) <= time())) {
             if ($lease->status !== 'expired') {
                 $lease->status = 'expired'; $lease->updatedAt = Dates::now(); $this->repo->saveLease($lease);

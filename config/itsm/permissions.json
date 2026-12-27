@@ -505,7 +505,8 @@
       "app:skywriter:console.use",
       "app:skywriter:healing.manage",
       "app:skywriter:recovery.manage",
-      "app:skywriter:alerts.manage"
+      "app:skywriter:alerts.manage",
+      "app:skywriter:enrollment.manage"
     ],
     "app:skywriter:platform_operator": [
       "app:skywriter:view",
@@ -520,7 +521,8 @@
       "app:skywriter:console.use",
       "app:skywriter:healing.manage",
       "app:skywriter:recovery.manage",
-      "app:skywriter:alerts.manage"
+      "app:skywriter:alerts.manage",
+      "app:skywriter:enrollment.manage"
     ],
     "app:skywriter:site_operator": [
       "app:skywriter:view",

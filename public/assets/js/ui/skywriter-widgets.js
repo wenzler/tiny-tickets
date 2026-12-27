@@ -5,6 +5,10 @@ import { t, tOptional } from '../i18n/messages.js';
 const STATUS_TONES = {
   requested: 'secondary',
   pending: 'secondary',
+  issued: 'info',
+  claimed: 'success',
+  rotating: 'warning',
+  revoked: 'danger',
   queued: 'secondary',
   provisioning: 'info',
   running: 'info',
@@ -89,7 +93,7 @@ export function skywriterStatusBadge(status, label = '') {
   const icons = {
     ready: 'bi-check-circle', succeeded: 'bi-check-circle', failed: 'bi-exclamation-triangle',
     error: 'bi-exclamation-triangle', provisioning: 'bi-arrow-repeat', running: 'bi-arrow-repeat',
-    queued: 'bi-hourglass', pending: 'bi-hourglass', retired: 'bi-archive', cancelled: 'bi-slash-circle',
+    queued: 'bi-hourglass', pending: 'bi-hourglass', issued: 'bi-envelope-check', claimed: 'bi-person-check', rotating: 'bi-arrow-repeat', revoked: 'bi-shield-x', retired: 'bi-archive', cancelled: 'bi-slash-circle',
     discovered: 'bi-search', quarantined: 'bi-shield-exclamation', enrolled: 'bi-person-check',
     available: 'bi-check2', assigned: 'bi-diagram-2', maintenance: 'bi-tools',
     attached: 'bi-link-45deg', reserved: 'bi-hourglass', allocated: 'bi-check-circle',

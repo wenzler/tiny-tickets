@@ -13,6 +13,7 @@ use TinyTickets\Services\SkywriterRecoveryService;
 use TinyTickets\Services\SkywriterObservabilityService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterHealingService;
+use TinyTickets\Services\SkywriterIdentityService;
 use TinyTickets\Services\SkywriterSiteCellService;
 use TinyTickets\Services\SkywriterUpgradeService;
 
@@ -29,7 +30,14 @@ final class SkywriterController
         private readonly ?SkywriterUpgradeService $upgrades = null,
         private readonly ?SkywriterRecoveryService $recovery = null,
         private readonly ?SkywriterObservabilityService $observability = null,
+        private readonly ?SkywriterIdentityService $identity = null,
     ) {
+    }
+
+    private function identityService(): SkywriterIdentityService
+    {
+        if ($this->identity === null) throw new \TinyTickets\Core\HttpException(503, 'identity_service_unavailable', 'Skywriter enrollment and identity metadata is not available.');
+        return $this->identity;
     }
 
     private function healingService(): SkywriterHealingService
@@ -1588,6 +1596,108 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->skywriter->providerCapabilities($ctx)]);
+    }
+
+    public function enrollments(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->listEnrollments($ctx, $this->query($request, ['status', 'targetType', 'siteId', 'search', 'q']))]);
+    }
+
+    public function createEnrollment(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->issueEnrollment($ctx, $request->json())], 201);
+    }
+
+    public function showEnrollment(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->showEnrollment($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function claimEnrollment(Request $request, array $params = []): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->claimEnrollment($ctx, $request->json(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function rotateEnrollment(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->rotateEnrollment($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function revokeEnrollment(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->revokeEnrollment($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteEnrollment(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->deleteEnrollment($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function identityCredentials(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->listIdentityCredentials($ctx, $this->query($request, ['targetType', 'status', 'siteId', 'search', 'q']))]);
+    }
+
+    public function showIdentityCredential(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->showIdentityCredential($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function rotateSiteCellCredential(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->rotateSiteCellCredential($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function revokeSiteCellCredential(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->revokeSiteCellCredential($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function rotateHostCredential(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->rotateHostCredential($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function revokeHostCredential(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->revokeHostCredential($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function consoleSigningKey(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->consoleSigningKey($ctx)]);
+    }
+
+    public function rotateConsoleSigningKey(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->rotateConsoleSigningKey($ctx, $request->json())]);
+    }
+
+    public function revokeConsoleSigningKey(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->revokeConsoleSigningKey($ctx, $request->json())]);
+    }
+
+    public function productionReadiness(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->identityService()->productionReadiness($ctx)]);
     }
 
     public function settings(Request $request): Response

@@ -1,0 +1,56 @@
+{
+  "id": "skywriter_console_signing_key",
+  "title": {
+    "en": "Console signing key",
+    "de": "Konsolen-Signaturschlüssel",
+    "ru": "Ключ подписи консоли"
+  },
+  "description": {
+    "en": "Rotate or revoke the console gateway signing-key metadata. The key itself stays in the external secret provider; existing sessions signed with an old or revoked key are rejected.",
+    "de": "Rotiert oder widerruft die Metadaten des Konsolen-Gateway-Signaturschlüssels. Der Schlüssel selbst bleibt im externen Secret-Provider; bestehende Sitzungen mit einem alten oder widerrufenen Schlüssel werden abgelehnt.",
+    "ru": "Ротирует или отзывает метаданные ключа подписи шлюза консоли. Сам ключ остаётся во внешнем провайдере секретов; существующие сеансы со старым или отозванным ключом отклоняются."
+  },
+  "submitLabel": {
+    "en": "Save signing key",
+    "de": "Signaturschlüssel speichern",
+    "ru": "Сохранить ключ подписи"
+  },
+  "fields": [
+    {
+      "name": "secretRefId",
+      "label": {
+        "en": "Console signing secret reference",
+        "de": "Secret-Referenz für Konsolensignatur",
+        "ru": "Ссылка на секрет подписи консоли"
+      },
+      "type": "select",
+      "col": 8,
+      "required": true,
+      "optionsSource": "skywriterSecretRefs"
+    },
+    {
+      "name": "keyRef",
+      "label": {
+        "en": "Key reference",
+        "de": "Schlüsselreferenz",
+        "ru": "Ссылка на ключ"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 200
+    },
+    {
+      "name": "reason",
+      "label": {
+        "en": "Reason",
+        "de": "Grund",
+        "ru": "Причина"
+      },
+      "type": "text",
+      "col": 12,
+      "required": false,
+      "maxLength": 200
+    }
+  ]
+}

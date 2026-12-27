@@ -1,5 +1,5 @@
 [Unit]
-Description=Skywriter stage 1.5 reference host agent (single KVM host MVP)
+Description=Skywriter reference host agent (single KVM host, hardened thin-package alternative)
 Documentation=https://github.com/wenzler/tiny-tickets/blob/main/docs/skywriter-getting-started.md
 After=network-online.target libvirtd.service
 Wants=network-online.target libvirtd.service
@@ -17,18 +17,26 @@ Environment=SKYWRITER_BACKEND=libvirt
 Environment=SKYWRITER_HOST_AGENT_LISTEN=127.0.0.1:9100
 Environment=SKYWRITER_HOST_STATE_DIR=/var/lib/skywriter
 Environment=SKYWRITER_VM_DIR=/var/lib/skywriter/vms
-# Optional shared token file for control -> agent authentication (chmod 0600):
+# Optional shared token file injection for control -> agent authentication.
+# Provision outside Tiny Tickets with root:skywriter ownership and chmod 0600;
+# mount or inject secrets read-only and never mount the Tiny Tickets core data directory:
 # Environment=SKYWRITER_HOST_AGENT_TOKEN_FILE=/etc/skywriter/host-agent-token
+# Load optional non-secret environment defaults from a root-owned file:
+# EnvironmentFile=-/etc/skywriter/host-agent.env
 ExecStart=/usr/bin/python3 /opt/skywriter/host_agent.py
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=20s
+UMask=0077
 
 # Hardening: explicit devices/sockets rather than privileged mode.
 NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+PrivateMounts=true
 PrivateDevices=false
 ProtectKernelTunables=true
 ProtectKernelModules=true
@@ -36,6 +44,10 @@ ProtectControlGroups=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 RestrictNamespaces=true
 LockPersonality=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RemoveIPC=true
+SystemCallArchitectures=native
 MemoryDenyWriteExecute=false
 ReadWritePaths=/var/lib/skywriter /var/lib/libvirt /run/libvirt
 DeviceAllow=/dev/kvm rw

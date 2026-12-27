@@ -71,11 +71,15 @@ final class SkywriterPolicies
     public const ALERT_RULE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
     public const ALERT_OPERATIONS = ['read', 'acknowledge', 'resolve', 'suppress'];
     public const HEALTH_OPERATIONS = ['read', 'evaluate', 'scan'];
+    public const ENROLLMENT_OPERATIONS = ['read', 'issue', 'claim', 'rotate', 'revoke', 'delete'];
+    public const IDENTITY_CREDENTIAL_OPERATIONS = ['read', 'rotate', 'revoke'];
+    public const CONSOLE_SIGNING_KEY_OPERATIONS = ['read', 'rotate', 'revoke'];
+    public const PRODUCTION_READINESS_OPERATIONS = ['read'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
     public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'];
-    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_enrollment', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
     {
@@ -531,6 +535,43 @@ final class SkywriterPolicies
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
         ];
+        $enrollmentGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::ENROLLMENT_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::ENROLLMENT_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $identityCredentialGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::IDENTITY_CREDENTIAL_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::IDENTITY_CREDENTIAL_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $consoleSigningKeyGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::CONSOLE_SIGNING_KEY_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::CONSOLE_SIGNING_KEY_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $readinessGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read'],
+            self::ROLE_PLATFORM_OPERATOR => ['read'],
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $enrollmentConstraint = static function ($ctx, $obj, $operation = null): bool {
+            if (!$ctx instanceof AuthContextDTO) return false;
+            return self::platformPermission($ctx, 'app:skywriter:enrollment.manage')
+                || ($ctx->isPlatformAdmin() && $ctx->tokenAllows('app:skywriter:enrollment.manage'));
+        };
         $healthGrants = [
             self::ROLE_PLATFORM_ADMIN => self::HEALTH_OPERATIONS,
             self::ROLE_PLATFORM_OPERATOR => self::HEALTH_OPERATIONS,
@@ -1161,6 +1202,66 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => $alertGrants,
             ],
+            'skywriter_enrollment' => [
+                'label' => 'Skywriter enrollment',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'issue' => ['permission' => 'app:skywriter:enrollment.manage'],
+                    'claim' => ['permission' => 'app:skywriter:enrollment.manage'],
+                    'rotate' => ['permission' => 'app:skywriter:enrollment.manage'],
+                    'revoke' => ['permission' => 'app:skywriter:enrollment.manage'],
+                    'delete' => ['permission' => 'app:skywriter:enrollment.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read'], 'check' => $siteReadConstraint],
+                    ['operations' => ['issue', 'claim', 'rotate', 'revoke', 'delete'], 'check' => $enrollmentConstraint],
+                ],
+                'roleGrants' => $enrollmentGrants,
+            ],
+            'skywriter_identity_credential' => [
+                'label' => 'Skywriter identity credential',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'rotate' => ['permission' => 'app:skywriter:enrollment.manage'],
+                    'revoke' => ['permission' => 'app:skywriter:enrollment.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read'], 'check' => $siteReadConstraint],
+                    ['operations' => ['rotate', 'revoke'], 'check' => $enrollmentConstraint],
+                ],
+                'roleGrants' => $identityCredentialGrants,
+            ],
+            'skywriter_console_signing_key' => [
+                'label' => 'Skywriter console signing key',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'rotate' => ['permission' => 'app:skywriter:enrollment.manage'],
+                    'revoke' => ['permission' => 'app:skywriter:enrollment.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read'], 'check' => $siteReadConstraint],
+                    ['operations' => ['rotate', 'revoke'], 'check' => $enrollmentConstraint],
+                ],
+                'roleGrants' => $consoleSigningKeyGrants,
+            ],
+            'skywriter_production_readiness' => [
+                'label' => 'Skywriter production readiness',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read'], 'check' => $siteReadConstraint],
+                ],
+                'roleGrants' => $readinessGrants,
+            ],
             'skywriter_health' => [
                 'label' => 'Skywriter observability health',
                 'allowMasterOverride' => true,
@@ -1314,6 +1415,7 @@ final class SkywriterPolicies
                     'manage_rollouts' => ['permission' => 'app:skywriter:host.manage'],
                     'manage_recovery' => ['permission' => 'app:skywriter:recovery.manage'],
                     'manage_alerts' => ['permission' => 'app:skywriter:alerts.manage'],
+                    'manage_enrollment' => ['permission' => 'app:skywriter:enrollment.manage'],
                     'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],
                     'approve' => ['permission' => 'app:skywriter:approve'],
                     'view_audit' => ['permission' => 'app:skywriter:view'],
@@ -1321,7 +1423,7 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => [
                     self::ROLE_PLATFORM_ADMIN => self::WORKSPACE_OPERATIONS,
-                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'provider_health'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_enrollment', 'provider_health'],
                     self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'manage_alerts', 'provider_health'],
                     self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'manage_alerts', 'provider_health'],
                     self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],

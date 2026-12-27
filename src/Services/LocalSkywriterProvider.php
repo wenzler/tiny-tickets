@@ -62,9 +62,10 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
                 'virtual_machine.attach_network', 'virtual_machine.detach_network', 'virtual_machine.console',
                 'template.create', 'template.update', 'template.convert', 'template.delete', 'template.clone',
                 'backup.create', 'replication.sync', 'restore.verify', 'restore.drill', 'restore.apply', 'site.failover', 'site.failback',
+                'identity.issue', 'identity.claim', 'identity.rotate', 'identity.revoke', 'console.key.rotate',
                 'operation.sync',
             ],
-            'resourceTypes' => ['site', 'site_cell', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool', 'console_session', 'restore_point', 'recovery_plan'],
+            'resourceTypes' => ['site', 'site_cell', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool', 'console_session', 'restore_point', 'recovery_plan', 'identity', 'console_gateway'],
             'supportsSecrets' => false,
             'billingEnabled' => false,
         ];
@@ -367,6 +368,49 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             ];
             $observedFacts['recovery'] = $recoveryResult;
         }
+        $identityResult = null;
+        $consoleKeyResult = null;
+        if (in_array($type, ['identity.issue', 'identity.claim', 'identity.rotate'], true)) {
+            $targetType = trim((string) ($input['targetType'] ?? 'site_cell'));
+            $targetId = trim((string) ($input['targetId'] ?? $resourceId));
+            $rotationSerial = max(1, (int) ($input['rotationSerial'] ?? 1));
+            $serial = '01' . strtoupper(substr(hash('sha256', $resourceId . '|' . $targetType . '|' . $targetId . '|' . $rotationSerial), 0, 16));
+            $subject = 'CN=' . $targetId;
+            $issuer = 'CN=Skywriter Local Mock CA';
+            $notAfter = Dates::addSeconds($now, 90 * 86400);
+            $identityResult = [
+                'targetType' => $targetType, 'targetId' => $targetId, 'serial' => $serial,
+                'fingerprintSha256' => hash('sha256', 'fp:' . $serial . '|' . $subject . '|' . $issuer),
+                'subject' => $subject, 'issuer' => $issuer, 'notBefore' => $now, 'notAfter' => $notAfter,
+                'secretRefId' => trim((string) ($input['secretRefId'] ?? '')),
+                'keyRef' => trim((string) ($input['keyRef'] ?? '')),
+                'rotationSerial' => $rotationSerial, 'status' => $simulateFailure ? 'pending' : 'active',
+                'operationType' => $type, 'observedAt' => $now,
+            ];
+            $observedFacts['identity'] = $identityResult;
+        }
+        if ($type === 'identity.revoke') {
+            $identityResult = [
+                'targetType' => trim((string) ($input['targetType'] ?? 'site_cell')),
+                'targetId' => trim((string) ($input['targetId'] ?? $resourceId)),
+                'status' => $simulateFailure ? 'failed' : 'revoked', 'revokedAt' => $now,
+                'reason' => trim((string) ($input['reason'] ?? 'revoked')),
+                'operationType' => $type, 'observedAt' => $now,
+            ];
+            $observedFacts['identity'] = $identityResult;
+        }
+        if ($type === 'console.key.rotate') {
+            $version = max(1, (int) ($input['keyVersion'] ?? 1));
+            $keyId = 'csk_' . substr(hash('sha256', $resourceId . '|' . $version), 0, 16);
+            $consoleKeyResult = [
+                'keyId' => $keyId, 'keyVersion' => $version,
+                'fingerprintSha256' => hash('sha256', 'fp:' . $keyId . '|' . $version),
+                'secretRefId' => trim((string) ($input['secretRefId'] ?? '')),
+                'status' => $simulateFailure ? 'failed' : 'active', 'rotatedAt' => $now,
+                'operationType' => $type, 'observedAt' => $now,
+            ];
+            $observedFacts['consoleSigningKey'] = $consoleKeyResult;
+        }
         $observedGeneration = ($simulateFailure || $simulateTimeout) ? max(0, $desiredGeneration - 1) : $desiredGeneration;
         $observed = [
             'resourceType' => $resourceType,
@@ -419,6 +463,8 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         if ($restorePointResult !== null) $result['restorePoint'] = $restorePointResult;
         if ($replicationResult !== null) $result['replication'] = $replicationResult;
         if ($recoveryResult !== null) $result['recovery'] = $recoveryResult;
+        if ($identityResult !== null) $result['identity'] = $identityResult;
+        if ($consoleKeyResult !== null) $result['consoleSigningKey'] = $consoleKeyResult;
         if (in_array($type, ['storage.volume.create', 'storage.volume.clone', 'storage.volume.update', 'storage.snapshot.create'], true)) {
             $state = 'available';
             $observed['state'] = $state;
@@ -468,6 +514,11 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $action = strtolower(trim((string) ($request['action'] ?? 'enroll')));
         $rotationSerial = max(1, (int) ($request['rotationSerial'] ?? 1));
         $protocol = trim((string) ($request['protocol'] ?? 'https_mtls')) ?: 'https_mtls';
+        $now = Dates::now();
+        $serial = '01' . strtoupper(substr(hash('sha256', 'site-cell|' . $cellId . '|' . $siteId . '|' . $rotationSerial), 0, 16));
+        $subject = 'CN=' . $cellId;
+        $issuer = 'CN=Skywriter Local Mock CA';
+        $notAfter = Dates::addSeconds($now, 90 * 86400);
         return [
             'accepted' => true,
             'provider' => 'local',
@@ -479,8 +530,14 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'supportedFeatures' => SkywriterProviderContract::FEATURES,
             'rotationSerial' => $rotationSerial,
             'signingKeyRef' => 'local-mock:site-cell-signing:v1',
+            'certificate' => [
+                'targetType' => 'site_cell', 'targetId' => $cellId, 'serial' => $serial,
+                'fingerprintSha256' => hash('sha256', 'fp:' . $serial . '|' . $subject . '|' . $issuer),
+                'subject' => $subject, 'issuer' => $issuer, 'notBefore' => $now, 'notAfter' => $notAfter,
+                'rotationSerial' => $rotationSerial, 'status' => 'active',
+            ],
             'action' => $action,
-            'handledAt' => Dates::now(),
+            'handledAt' => $now,
         ];
     }
 

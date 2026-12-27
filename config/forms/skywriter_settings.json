@@ -254,6 +254,46 @@
         "de": "Replikationsverzögerung über dieser Schwelle markiert Replikate als veraltet. Veraltete Replikate dürfen nur Übersichts-/Berichtslesevorgänge bedienen; Schreibvorgänge, Leases und Koordination verwenden stets Leader/Primary.",
         "ru": "Задержка репликации выше этого порога помечает реплики как устаревшие. Устаревшие реплики могут обслуживать только обзорные/отчётные чтения; запись, аренды и координация всегда идут через лидера/первичный узел."
       }
+    },
+    {
+      "name": "deploymentMode",
+      "label": {
+        "en": "Deployment mode",
+        "de": "Bereitstellungsmodus",
+        "ru": "Режим развёртывания"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterDeploymentModes",
+      "default": "development",
+      "help": {
+        "en": "Production mode requires remote HTTPS provider, mTLS/provider credentials, active site/host identities, a console signing key and #13/#69 acknowledgements. Local mock and dev_file secrets are rejected.",
+        "de": "Der Produktionsmodus erfordert einen entfernten HTTPS-Anbieter, mTLS-/Anbieter-Anmeldedaten, aktive Standort-/Host-Identitäten, einen Konsolen-Signaturschlüssel und Bestätigungen für #13/#69. Lokaler Mock und dev_file-Geheimnisse werden abgelehnt.",
+        "ru": "Продуктивный режим требует удалённого HTTPS-провайдера, mTLS/учётных данных провайдера, активных идентичностей площадок/хостов, ключа подписи консоли и подтверждений #13/#69. Локальный mock и секреты dev_file отклоняются."
+      }
+    },
+    {
+      "name": "productionAckAuthHardening",
+      "label": {
+        "en": "Acknowledge auth hardening #13",
+        "de": "Authentifizierungshärtung #13 bestätigen",
+        "ru": "Подтвердить усиление аутентификации #13"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "default": false
+    },
+    {
+      "name": "productionAckProviderHardening",
+      "label": {
+        "en": "Acknowledge provider hardening #69",
+        "de": "Anbieterhärtung #69 bestätigen",
+        "ru": "Подтвердить усиление провайдера #69"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "default": false
     }
   ]
 }

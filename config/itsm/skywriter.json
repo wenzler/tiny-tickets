@@ -419,6 +419,31 @@
         "id": "restore.apply",
         "label": "Apply restore",
         "resourceType": "site"
+      },
+      {
+        "id": "identity.issue",
+        "label": "Issue identity credential",
+        "resourceType": "identity"
+      },
+      {
+        "id": "identity.claim",
+        "label": "Claim enrollment credential",
+        "resourceType": "identity"
+      },
+      {
+        "id": "identity.rotate",
+        "label": "Rotate identity credential",
+        "resourceType": "identity"
+      },
+      {
+        "id": "identity.revoke",
+        "label": "Revoke identity credential",
+        "resourceType": "identity"
+      },
+      {
+        "id": "console.key.rotate",
+        "label": "Rotate console signing key",
+        "resourceType": "console_gateway"
       }
     ],
     "operationStatuses": [
@@ -539,6 +564,14 @@
       {
         "id": "cluster",
         "label": "Cluster"
+      },
+      {
+        "id": "identity",
+        "label": "Identity credential"
+      },
+      {
+        "id": "console_gateway",
+        "label": "Console gateway"
       }
     ],
     "observationStates": [
@@ -3035,6 +3068,121 @@
       "maxSuppressSeconds": 604800,
       "maxNotificationRoles": 10,
       "maxScanRules": 200
+    },
+    "enrollmentTargetTypes": [
+      {
+        "id": "site_cell",
+        "label": "Site cell"
+      },
+      {
+        "id": "host_agent",
+        "label": "Host agent"
+      }
+    ],
+    "enrollmentStatuses": [
+      {
+        "id": "pending",
+        "label": "Pending"
+      },
+      {
+        "id": "issued",
+        "label": "Issued"
+      },
+      {
+        "id": "claimed",
+        "label": "Claimed"
+      },
+      {
+        "id": "expired",
+        "label": "Expired"
+      },
+      {
+        "id": "revoked",
+        "label": "Revoked"
+      }
+    ],
+    "credentialTargetTypes": [
+      {
+        "id": "site_cell",
+        "label": "Site cell"
+      },
+      {
+        "id": "host_agent",
+        "label": "Host agent"
+      },
+      {
+        "id": "console_gateway",
+        "label": "Console gateway"
+      }
+    ],
+    "credentialStatuses": [
+      {
+        "id": "active",
+        "label": "Active"
+      },
+      {
+        "id": "rotating",
+        "label": "Rotating"
+      },
+      {
+        "id": "revoked",
+        "label": "Revoked"
+      },
+      {
+        "id": "expired",
+        "label": "Expired"
+      }
+    ],
+    "deploymentModes": [
+      {
+        "id": "development",
+        "label": "Development"
+      },
+      {
+        "id": "production",
+        "label": "Production"
+      }
+    ],
+    "productionReadinessChecks": [
+      {
+        "id": "provider_mode",
+        "label": "Provider mode is remote HTTP"
+      },
+      {
+        "id": "provider_https",
+        "label": "Provider endpoint uses HTTPS and an allowlisted host"
+      },
+      {
+        "id": "provider_credentials",
+        "label": "Provider mTLS certificate/key paths are configured"
+      },
+      {
+        "id": "no_dev_secrets",
+        "label": "No active dev_file secret references exist"
+      },
+      {
+        "id": "site_credentials",
+        "label": "All active sites have active site-cell credentials or enrollment"
+      },
+      {
+        "id": "host_credentials",
+        "label": "All active hosts have active host-agent credentials or enrollment"
+      },
+      {
+        "id": "console_signing_key",
+        "label": "Console signing key metadata is active with a secret reference"
+      },
+      {
+        "id": "operator_acknowledgement",
+        "label": "Auth hardening #13 and provider hardening #69 acknowledgements are set"
+      }
+    ],
+    "enrollment": {
+      "minTtlSeconds": 60,
+      "defaultTtlSeconds": 3600,
+      "maxTtlSeconds": 604800,
+      "maxActivePerSite": 20,
+      "maxPerTenant": 200
     }
   }
 }

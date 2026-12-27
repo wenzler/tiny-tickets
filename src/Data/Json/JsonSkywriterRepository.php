@@ -33,6 +33,8 @@ use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterPlanDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterRolloutDTO;
+use TinyTickets\Dto\SkywriterSiteEnrollmentDTO;
+use TinyTickets\Dto\SkywriterCredentialIdentityDTO;
 use TinyTickets\Dto\SkywriterSiteCellDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
 use TinyTickets\Dto\SkywriterSiteSnapshotDTO;
@@ -285,6 +287,82 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
                 static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id && ($siteId === '' || (string) ($item['siteId'] ?? '') === $siteId))
             ));
         }, self::DEFAULT_DOC);
+    }
+
+    /** @return SkywriterSiteEnrollmentDTO[] */
+    public function enrollments(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('enrollments') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterSiteEnrollmentDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterSiteEnrollmentDTO $a, SkywriterSiteEnrollmentDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findEnrollment(string $id): ?SkywriterSiteEnrollmentDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->enrollments() as $row) { if ($row->id === $id) return $row; }
+        return null;
+    }
+
+    public function findEnrollmentByTokenHash(string $tokenHash): ?SkywriterSiteEnrollmentDTO
+    {
+        $tokenHash = trim($tokenHash);
+        if ($tokenHash === '') return null;
+        foreach ($this->enrollments() as $row) { if ($row->tokenHash !== '' && hash_equals($row->tokenHash, $tokenHash)) return $row; }
+        return null;
+    }
+
+    public function saveEnrollment(SkywriterSiteEnrollmentDTO $enrollment): void
+    {
+        $this->saveFleetRow('enrollments', $enrollment->id, $enrollment->toArray());
+    }
+
+    public function deleteEnrollment(string $id): void
+    {
+        $this->deleteFleetRow('enrollments', trim($id));
+    }
+
+    /** @return SkywriterCredentialIdentityDTO[] */
+    public function identityCredentials(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('identity_credentials') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterCredentialIdentityDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterCredentialIdentityDTO $a, SkywriterCredentialIdentityDTO $b): int => strcmp($b->updatedAt, $a->updatedAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findIdentityCredential(string $id): ?SkywriterCredentialIdentityDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->identityCredentials() as $row) { if ($row->id === $id) return $row; }
+        return null;
+    }
+
+    public function findIdentityCredentialByTarget(string $targetType, string $targetId): ?SkywriterCredentialIdentityDTO
+    {
+        $targetType = trim($targetType); $targetId = trim($targetId);
+        if ($targetType === '' || $targetId === '') return null;
+        foreach ($this->identityCredentials() as $row) {
+            if ($row->targetType === $targetType && $row->targetId === $targetId) return $row;
+        }
+        return null;
+    }
+
+    public function saveIdentityCredential(SkywriterCredentialIdentityDTO $credential): void
+    {
+        $this->saveFleetRow('identity_credentials', $credential->id, $credential->toArray());
+    }
+
+    public function deleteIdentityCredential(string $id): void
+    {
+        $this->deleteFleetRow('identity_credentials', trim($id));
     }
 
     public function clusters(): array

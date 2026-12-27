@@ -382,6 +382,16 @@ final class RoutePolicyCatalog
                 $candidates = ['skywriter_healing_policy'];
             } elseif (str_starts_with($path, '/api/skywriter/control-plane')) {
                 $candidates = ['skywriter_control_plane'];
+            } elseif (str_starts_with($path, '/api/skywriter/enrollments')) {
+                $candidates = ['skywriter_enrollment'];
+            } elseif (str_starts_with($path, '/api/skywriter/identity-credentials')) {
+                $candidates = ['skywriter_identity_credential'];
+            } elseif (str_starts_with($path, '/api/skywriter/console-signing-key')) {
+                $candidates = ['skywriter_console_signing_key'];
+            } elseif (str_starts_with($path, '/api/skywriter/production-readiness')) {
+                $candidates = ['skywriter_production_readiness'];
+            } elseif ((str_starts_with($path, '/api/skywriter/site-cells') || str_starts_with($path, '/api/skywriter/hosts')) && (str_contains($path, '/rotate-credential') || str_contains($path, '/revoke-credential'))) {
+                $candidates = ['skywriter_identity_credential'];
             } elseif (str_starts_with($path, '/api/skywriter/site-cells')) {
                 $candidates = ['skywriter_site_cell'];
             } elseif (str_starts_with($path, '/api/skywriter/sites') && str_contains($path, '/snapshots')) {
@@ -961,6 +971,24 @@ final class RoutePolicyCatalog
             'POST /api/skywriter/provider/operations' => ['operations'],
             'POST /api/skywriter/provider/usage' => ['usage'],
             'POST /api/skywriter/provider/heartbeat' => ['heartbeat'],
+            'GET /api/skywriter/enrollments' => ['read'],
+            'POST /api/skywriter/enrollments' => ['issue'],
+            'POST /api/skywriter/enrollments/claim' => ['claim'],
+            'GET /api/skywriter/enrollments/{id}' => ['read'],
+            'POST /api/skywriter/enrollments/{id}/claim' => ['claim'],
+            'POST /api/skywriter/enrollments/{id}/rotate' => ['rotate'],
+            'POST /api/skywriter/enrollments/{id}/revoke' => ['revoke'],
+            'DELETE /api/skywriter/enrollments/{id}' => ['delete'],
+            'GET /api/skywriter/identity-credentials' => ['read'],
+            'GET /api/skywriter/identity-credentials/{id}' => ['read'],
+            'POST /api/skywriter/site-cells/{id}/rotate-credential' => ['rotate'],
+            'POST /api/skywriter/site-cells/{id}/revoke-credential' => ['revoke'],
+            'POST /api/skywriter/hosts/{id}/rotate-credential' => ['rotate'],
+            'POST /api/skywriter/hosts/{id}/revoke-credential' => ['revoke'],
+            'GET /api/skywriter/console-signing-key' => ['read'],
+            'POST /api/skywriter/console-signing-key/rotate' => ['rotate'],
+            'POST /api/skywriter/console-signing-key/revoke' => ['revoke'],
+            'GET /api/skywriter/production-readiness' => ['read'],
             'GET /api/skywriter/settings' => ['read'],
             'PATCH /api/skywriter/settings' => ['manage'],
         ];

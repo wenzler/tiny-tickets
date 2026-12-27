@@ -2077,14 +2077,15 @@
         "policy-bounded self-healing policies/actions, deterministic drift/failure reconciliation, dedupe/cooldown/window/blast-radius/maintenance/shadow/kill-switch controls, typed auto-restart/recreate/evacuate/escalation/approval paths, bounded action history, Healing UI/forms and scoped export/delete (#105)",
         "rolling upgrades/image-config rollout plans with preflight compatibility/window/capacity validation, canary/rolling/manual-batch/concurrency-capped durable plans, drain integration, health gates/failure thresholds, approvals, pause/resume/abort/rollback and Upgrades UI/forms (#106)",
         "scoped backup/one-way replication/recovery policies, restore-point verification, bounded recovery runs, non-destructive drills, shared-approval restore/failover/failback with site fencing and Backups/Recovery UI/forms (#107)",
-        "data-driven alert rules and bounded alert lifecycle with dedupe/duration/maintenance suppression/auto-resolve, optional incident/task and notification projection with CI/service linkage, capacity health summaries, durable health-scan job, callbacks and Alerts UI/forms (#108)"
+        "data-driven alert rules and bounded alert lifecycle with dedupe/duration/maintenance suppression/auto-resolve, optional incident/task and notification projection with CI/service linkage, capacity health summaries, durable health-scan job, callbacks and Alerts UI/forms (#108)",
+        "one-time hashed site/host enrollment tokens (swjoin_... hash-only), certificate/identity metadata and rotation/revocation callbacks/fencing for site cells/hosts/console signing keys, production deploymentMode readiness gates and hardened reference host-agent systemd/container threat checks (#109)"
       ],
       "doesNotOwn": [
         "external Skywriter control-plane/site-cell/host-agent/bootstrap/console implementation (#92-#99)",
         "real libvirt/Ceph/OVN/PXE/Redfish calls or autonomous reconciliation",
         "secret values (external OpenBao/Vault/Docker/Kubernetes providers; refs only)",
         "charging/invoicing/billing implementation (usage metering only; charging disabled in stage 1)",
-        "unimplemented M2 multi-site/DR/CMDB correlation/guest provisioning, real data-plane live migration/fencing/rolling-upgrade execution, external real-time self-healing controllers/ML heuristics, raw high-frequency metrics storage/PromQL/external alertmanager and autonomous remediation (the #104/#105/#106/#107/#108 core contracts use the deterministic local mock provider and bounded core evaluation)",
+        "unimplemented M2 multi-site/DR/CMDB correlation/guest provisioning, real data-plane live migration/fencing/rolling-upgrade execution, external real-time self-healing controllers/ML heuristics, raw high-frequency metrics storage/PromQL/external alertmanager and autonomous remediation, and external PKI/vault/host-agent implementations; production readiness checks validate metadata/presence only (the #104/#105/#106/#107/#108/#109 core contracts use the deterministic local mock provider and bounded core evaluation)",
         "external Skywriter repository/registry build and CI image publishing (#92 contract only; images live in the separate repository)"
       ],
       "entities": [
@@ -2297,6 +2298,18 @@
           "contractVersion": "1",
           "source": "src/Dto/SkywriterAlertDTO.php",
           "storage": "platform skywriter_fleet.json or operational tenant skywriter_alerts.json"
+        },
+        {
+          "name": "SkywriterSiteEnrollmentDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterSiteEnrollmentDTO.php",
+          "storage": "platform control document skywriter_fleet.json enrollments"
+        },
+        {
+          "name": "SkywriterCredentialIdentityDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterCredentialIdentityDTO.php",
+          "storage": "platform control document skywriter_fleet.json identity_credentials"
         }
       ],
       "interfaces": [
@@ -2440,7 +2453,15 @@
         "config/forms/skywriter_secret_ref.json",
         "src/Dto/SkywriterUsageRecordDTO.php",
         "src/Dto/SkywriterUsageRollupDTO.php",
-        "src/Services/DemoSeeder.php"
+        "src/Services/DemoSeeder.php",
+        "src/Dto/SkywriterSiteEnrollmentDTO.php",
+        "src/Dto/SkywriterCredentialIdentityDTO.php",
+        "src/Services/SkywriterIdentityService.php",
+        "config/forms/skywriter_enrollment.json",
+        "config/forms/skywriter_enrollment_claim.json",
+        "config/forms/skywriter_identity_rotate.json",
+        "config/forms/skywriter_console_signing_key.json",
+        "deploy/systemd/skywriter-host-agent.service"
       ]
     },
     {
@@ -5339,7 +5360,7 @@
       "label": "Skywriter stage 2/M2 resilience, multi-site operations, DR and production hardening",
       "status": "partial",
       "componentId": "skywriter",
-      "summary": "Stage 2/M2 contract in GitHub milestone 14 (#100-#119, DEC-079/DEC-081/DEC-082/DEC-083/DEC-084/DEC-085/DEC-086/DEC-087/DEC-088/DEC-089; #100, #101, #102, #103, #104, #105, #106, #107 and #108 implemented, remaining #109-#119 planned/not implemented): single evolving provider contract/capability handshake and M2 vocabularies (no v1/v2 compatibility fallback before explicit end-user release; persisted format changes use offline migrations; implemented in #100), durable multi-step plans/compensation/dry-run previews and orchestration (implemented in #101), site cells/signed desired snapshots/offline autonomy/multi-site relay topology (implemented in #102), control-plane HA/leader epochs/fencing/failover readiness metadata/settings/readiness/callbacks/leases/site-host fencing/runbook (implemented in #103), host maintenance/drain/evacuate/live-cold migration/rebalance/host replacement/fencing (implemented in #104), policy-bounded self-healing/drift reconciliation (implemented in #105), rolling upgrades/image-config rollouts (implemented in #106), cross-site backup/one-way replication/DR plans/restore validation (implemented in #107), observability/stale-site alerting/capacity health/incident projection (implemented in #108), production enrollment/PKI/rotation security gates, data-driven metered billing/showback/invoice-draft contracts (disabled by default), optional async ILA/host packaging/backup adapter contracts, CMDB correlation/provenance and CI lifecycle sync (#118), curated guest image/template catalog with per-VM cloud-init seed provisioning and optional local/CI image helper (#119), and integrated mock verification/demo/docs closure. Core stays dependency-free; external Skywriter OCI services remain separate over scoped HTTP/mTLS/token APIs; no multi-master/active-active cross-region DB claims.",
+      "summary": "Stage 2/M2 contract in GitHub milestone 14 (#100-#119, DEC-079/DEC-081/DEC-082/DEC-083/DEC-084/DEC-085/DEC-086/DEC-087/DEC-088/DEC-089; #100, #101, #102, #103, #104, #105, #106, #107, #108 and #109 implemented, remaining #110-#119 planned/not implemented): single evolving provider contract/capability handshake and M2 vocabularies (no v1/v2 compatibility fallback before explicit end-user release; persisted format changes use offline migrations; implemented in #100), durable multi-step plans/compensation/dry-run previews and orchestration (implemented in #101), site cells/signed desired snapshots/offline autonomy/multi-site relay topology (implemented in #102), control-plane HA/leader epochs/fencing/failover readiness metadata/settings/readiness/callbacks/leases/site-host fencing/runbook (implemented in #103), host maintenance/drain/evacuate/live-cold migration/rebalance/host replacement/fencing (implemented in #104), policy-bounded self-healing/drift reconciliation (implemented in #105), rolling upgrades/image-config rollouts (implemented in #106), cross-site backup/one-way replication/DR plans/restore validation (implemented in #107), observability/stale-site alerting/capacity health/incident projection (implemented in #108), production enrollment/PKI metadata/rotation fencing/enablement gates (implemented in #109), data-driven metered billing/showback/invoice-draft contracts (disabled by default), optional async ILA/host packaging/backup adapter contracts, CMDB correlation/provenance and CI lifecycle sync (#118), curated guest image/template catalog with per-VM cloud-init seed provisioning and optional local/CI image helper (#119), and integrated mock verification/demo/docs closure. Core stays dependency-free; external Skywriter OCI services remain separate over scoped HTTP/mTLS/token APIs; no multi-master/active-active cross-region DB claims.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5386,7 +5407,14 @@
         "src/Dto/SkywriterAlertDTO.php",
         "src/Services/SkywriterObservabilityService.php",
         "src/Services/SkywriterObservabilityJobHandler.php",
-        "config/forms/skywriter_alert_rule.json"
+        "config/forms/skywriter_alert_rule.json",
+        "src/Services/SkywriterIdentityService.php",
+        "src/Dto/SkywriterSiteEnrollmentDTO.php",
+        "src/Dto/SkywriterCredentialIdentityDTO.php",
+        "config/forms/skywriter_enrollment.json",
+        "config/forms/skywriter_enrollment_claim.json",
+        "config/forms/skywriter_identity_rotate.json",
+        "config/forms/skywriter_console_signing_key.json"
       ],
       "issues": [
         "#77",
@@ -7091,7 +7119,7 @@
     {
       "id": "gap_skywriter_m2_resilience",
       "title": "Skywriter stage 2/M2 resilience, multi-site, DR and production hardening not implemented",
-      "description": "Stage 2/M2 is tracked in GitHub milestone 14 as slices #100-#119 (DEC-079/DEC-081/DEC-082/DEC-083/DEC-084): provider-contract/M2-vocabulary foundation #100 is implemented (single evolving contract v1-2026.12, capability/feature handshake, local fixtures and M2 vocabularies), durable multi-step plan orchestration #101 is implemented (SkywriterPlanDTO/SkywriterPlanStepDTO, operational-only skywriter_plans.json, DAG/maintenance-window/provider-feature validation, side-effect-free dry-run preview, shared skywriter_plan approvals/leases/epochs, durable skywriter_plan_advance jobs, fenced operation/provider.plans callbacks, retry/timeout/pause/resume/cancel, compensation/rollback, plan.* events/audit/notifications, Plans UI/forms/i18n and export/delete/read-only tests) and site cells/signed snapshots/autonomy/relay #102 is implemented (SkywriterSiteCellDTO/SkywriterSiteSnapshotDTO in platform skywriter_fleet.json site_cells/site_snapshots, lifecycle/topology validation, signed desired-snapshot digest/generation/site/expiry/replay/tamper checks without key material, provider site_cells feature gating and contract methods, offline autonomy/stale-heartbeat projection, relay cycle/hop bounds/acknowledgement, skywriter_site_cell/skywriter_site_snapshot policies with redacted tenant projections, events/audit, Site cells UI and site-detail cards, export exclusion and read-only tests) and control-plane HA/leader-epoch/fencing/failover readiness #103 is implemented (SkywriterControlPlaneDTO in platform skywriter_fleet.json control_plane, non-secret haMode/failoverEndpoints/readReplicaMaxLagSeconds settings, provider controlPlaneStatus/failoverControlPlane and local mock simulations, HTTP failover-endpoint retries preserving idempotency/correlation, leader epoch/fencing-token headers/callback/envelope propagation, readiness states and write/lease/callback blocking, stale leader/fencing rejection and old lease/operation invalidation, site/host fenced/fencingEpoch/fencingReason fence/unfence actions, skywriter_control_plane/fencing policies, control_plane.*/fenced events/audit, HA overview/settings status UI, bin/migrate-skywriter-ha-fencing migration and docs/Compose/HA runbook) and host maintenance/drain/evacuate/live-cold migration/rebalance/host replacement/fencing #104 is implemented (host/VM maintenance/migration/CMDB fields, durable host plans, maintenance-window/capacity/anti-affinity/approval/feature gates, stale hostEpoch callback rejection, CI placement/provenance sync, host/VM/cluster routes/UI/forms, bin/migrate-skywriter-host-maintenance); policy-bounded self-healing #105, rolling upgrades #106, cross-site backup/replication/DR restore validation #107 and observability/stale-site alerts/capacity health #108 are implemented (healing policies/actions, rollout plans/UI, backup/replication/recovery policies/UI, alert rules/lifecycle/capacity health/UI, audit/events/export/delete boundaries). Production enrollment/PKI/rotation gates #109, metered billing/showback/invoice-draft contracts #110 (disabled by default), optional async ILA/host packaging/backup adapter contracts #111, integrated mock/demo/docs closure #112, CMDB correlation/CI provenance and lifecycle sync (#118) and guest image catalog/cloud-init seed provisioning/image build helper (#119) remain planned/not implemented; core remains dependency-free and external infrastructure services remain separate OCI implementations.",
+      "description": "Stage 2/M2 is tracked in GitHub milestone 14 as slices #100-#119 (DEC-079/DEC-081/DEC-082/DEC-083/DEC-084): provider-contract/M2-vocabulary foundation #100 is implemented (single evolving contract v1-2026.12, capability/feature handshake, local fixtures and M2 vocabularies), durable multi-step plan orchestration #101 is implemented (SkywriterPlanDTO/SkywriterPlanStepDTO, operational-only skywriter_plans.json, DAG/maintenance-window/provider-feature validation, side-effect-free dry-run preview, shared skywriter_plan approvals/leases/epochs, durable skywriter_plan_advance jobs, fenced operation/provider.plans callbacks, retry/timeout/pause/resume/cancel, compensation/rollback, plan.* events/audit/notifications, Plans UI/forms/i18n and export/delete/read-only tests) and site cells/signed snapshots/autonomy/relay #102 is implemented (SkywriterSiteCellDTO/SkywriterSiteSnapshotDTO in platform skywriter_fleet.json site_cells/site_snapshots, lifecycle/topology validation, signed desired-snapshot digest/generation/site/expiry/replay/tamper checks without key material, provider site_cells feature gating and contract methods, offline autonomy/stale-heartbeat projection, relay cycle/hop bounds/acknowledgement, skywriter_site_cell/skywriter_site_snapshot policies with redacted tenant projections, events/audit, Site cells UI and site-detail cards, export exclusion and read-only tests) and control-plane HA/leader-epoch/fencing/failover readiness #103 is implemented (SkywriterControlPlaneDTO in platform skywriter_fleet.json control_plane, non-secret haMode/failoverEndpoints/readReplicaMaxLagSeconds settings, provider controlPlaneStatus/failoverControlPlane and local mock simulations, HTTP failover-endpoint retries preserving idempotency/correlation, leader epoch/fencing-token headers/callback/envelope propagation, readiness states and write/lease/callback blocking, stale leader/fencing rejection and old lease/operation invalidation, site/host fenced/fencingEpoch/fencingReason fence/unfence actions, skywriter_control_plane/fencing policies, control_plane.*/fenced events/audit, HA overview/settings status UI, bin/migrate-skywriter-ha-fencing migration and docs/Compose/HA runbook) and host maintenance/drain/evacuate/live-cold migration/rebalance/host replacement/fencing #104 is implemented (host/VM maintenance/migration/CMDB fields, durable host plans, maintenance-window/capacity/anti-affinity/approval/feature gates, stale hostEpoch callback rejection, CI placement/provenance sync, host/VM/cluster routes/UI/forms, bin/migrate-skywriter-host-maintenance); policy-bounded self-healing #105, rolling upgrades #106, cross-site backup/replication/DR restore validation #107 and observability/stale-site alerts/capacity health #108 and production security/enrollment/rotation/enablement gates #109 are implemented (healing policies/actions, rollout plans/UI, backup/replication/recovery policies/UI, alert rules/lifecycle/capacity health/UI, audit/events/export/delete boundaries). Metered billing/showback/invoice-draft contracts #110 (disabled by default), optional async ILA/host packaging/backup adapter contracts #111, integrated mock/demo/docs closure #112, CMDB correlation/CI provenance and lifecycle sync (#118) and guest image catalog/cloud-init seed provisioning/image build helper (#119) remain planned/not implemented; core remains dependency-free and external infrastructure services remain separate OCI implementations.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -9943,7 +9971,7 @@
       "consequences": [
         "Operators can create/preview and execute canary/rolling/manual-batch host image/config rollouts with preflight compatibility/window/capacity checks, deterministic batching, optional drain migration, health gates and failure thresholds",
         "Approvals (rollout flag, batch gate and shared plan gate), pause/resume/abort/rollback, explicit rollback failure, hostEpoch/leader-epoch fencing, tenant isolation/read-only and operational export/delete boundaries are enforced with safe audit/events",
-        "Local mock scenarios and PHP/DOM tests cover success/failure/health pause/rollback success-failure/incompatible image-config-agent/window refusal, while external host-agent/OS/package/image upgrade execution, core self-upgrade, zero-downtime guarantees and multi-site/DR cutover remain out of scope; #107 backup/replication/DR implemented in DEC-088, #108 observability/alerting implemented in DEC-089 / #109-#119 remain planned"
+        "Local mock scenarios and PHP/DOM tests cover success/failure/health pause/rollback success-failure/incompatible image-config-agent/window refusal, while external host-agent/OS/package/image upgrade execution, core self-upgrade, zero-downtime guarantees and multi-site/DR cutover remain out of scope; #107 backup/replication/DR implemented in DEC-088, #108 observability/alerting implemented in DEC-089 / #109 production security implemented in DEC-090 / #110-#119 remain planned"
       ]
     },
     {
@@ -9975,9 +10003,9 @@
       "consequences": [
         "Operators can declare scoped backup/one-way replication policies, run metadata-only backups/verification/drills, inspect restore points/RPO-RTO/lag, and execute shared-approved restore/failover/failback with explicit failed/partial states and site fencing",
         "Tenant-scoped policies/restore metadata export/clone with reference remapping while platform/site records and operational runs stay out of bundles; read-only/tenant isolation/secret-free API/audit/events and cascade deletion are enforced",
-        "Local mock/PHP/DOM tests cover corrupt/missing/expired restore points, replica lag, drill failure, approval/fencing/failure transitions, export/clone/delete and UI; #108 observability/alerting implemented in DEC-089 / #109-#119 remain planned and actual external backup/replication/restore/cutover execution remains out of scope"
+        "Local mock/PHP/DOM tests cover corrupt/missing/expired restore points, replica lag, drill failure, approval/fencing/failure transitions, export/clone/delete and UI; #108 observability/alerting implemented in DEC-089 / #109 production security implemented in DEC-090 / #110-#119 remain planned and actual external backup/replication/restore/cutover execution remains out of scope"
       ]
-},
+    },
     {
       "id": "DEC-089",
       "title": "Implement Skywriter observability, alert lifecycle, capacity health and incident projection (#108)",
@@ -10007,7 +10035,39 @@
       "consequences": [
         "Operators can define scoped alert rules, inspect/evaluate/queue scans for deduplicated alerts, acknowledge/snooze/resolve them, view capacity health warnings and link alerts to CI/services and optional incidents/tasks",
         "Platform/site vs tenant/project rules, operational alert storage, app:skywriter:alerts.manage constraints, tenant isolation, read-only refusal, secret-free API/audit/events and export/clone/delete boundaries are enforced",
-        "PHP/DOM tests cover rule/lifecycle validation, threshold/duration/maintenance/auto-resolve/dedupe behavior, notifications/incident/task projection, capacity health, durable job/callback triggers, tenant/platform/read-only/export/delete boundaries and Alerts UI; raw metrics storage/PromQL/external alertmanager/autonomous remediation remain out of scope and #109-#119 remain planned"
+        "PHP/DOM tests cover rule/lifecycle validation, threshold/duration/maintenance/auto-resolve/dedupe behavior, notifications/incident/task projection, capacity health, durable job/callback triggers, tenant/platform/read-only/export/delete boundaries and Alerts UI; raw metrics storage/PromQL/external alertmanager/autonomous remediation remain out of scope and #109 production security implemented in DEC-090 / #110-#119 remain planned"
+      ]
+    },
+    {
+      "id": "DEC-090",
+      "title": "Implement Skywriter production security, enrollment/identity metadata, rotation fencing and enablement gates (#109)",
+      "status": "accepted",
+      "date": "2026-12-27",
+      "context": "Stage 2 slice #109 required one-time hashed site/host enrollment tokens, certificate/identity metadata without secret values or private keys, rotation/revocation callbacks and fencing, console signing-key metadata rotation, production readiness gates rejecting local mock/dev_file/unsafe configurations, reference host-agent systemd/container hardening and tests/docs/i18n/OpenAPI coverage without embedding vault/PKI clients or host-agent runtime in core.",
+      "decision": "Add SkywriterSiteEnrollmentDTO and SkywriterCredentialIdentityDTO in platform skywriter_fleet.json (enrollments/identity_credentials) with SHA-256-only swjoin_... enrollment tokens returned once, TTL/limits/lifecycle/replay/revocation/site-target validation, certificate serial/fingerprint/subject/issuer/date/key-ref metadata, rotation serial/timestamps and revocation metadata. Add SkywriterIdentityService routes /api/skywriter/enrollments* (issue/claim/rotate/revoke/delete), /api/skywriter/identity-credentials*, site-cell/host rotate/revoke-credential, /api/skywriter/console-signing-key[/{rotate,revoke}] and /api/skywriter/production-readiness with platform app:skywriter:enrollment.manage policies, redacted tenant reads, read-only refusal and export/delete boundaries. Add data-driven enrollment/credential/deployment/readiness vocabularies and forms skywriter_enrollment, skywriter_enrollment_claim, skywriter_identity_rotate and skywriter_console_signing_key; typed provider operations identity.issue|claim|rotate|revoke and console.key.rotate with local mock certificate/key metadata, callback validation/tamper rejection, SecretRef version/lastRotatedAt/expiry updates and revoked identity fencing of stale callbacks/leases/heartbeats/host updates; console sessions bind signing key id/version and reject rotated/revoked keys. Add skywriter_settings deploymentMode (development/production) and #13/#69 acknowledgement flags with platform-admin-only production enablement requiring all bounded readiness checks (remote HTTP/HTTPS allowlist, mTLS/provider credential reference, no active dev_file refs, active site/host credentials or claimed enrollments, active console signing key + console_signing ref, acknowledgements) and blocking local mock/dev_file configs; add Settings UI readiness/enrollment/identity/console-key sections and audit/events without raw tokens/hashes/secrets. Harden deploy/systemd/skywriter-host-agent.service and extend bin/skywriter-compose-check static checks; update docs/OpenAPI/i18n/product model and PHP/DOM tests.",
+      "rationale": "A metadata-only identity/PKI lifecycle and explicit production readiness gate gives operators audit-safe enrollment/rotation/revocation and early rejection of unsafe local/dev configurations while keeping actual PKI issuance/revocation, vault resolution, host-agent execution and TLS endpoints in external systems.",
+      "alternatives": [
+        "Store raw join tokens, private keys or secret values in core documents/API/exports",
+        "Implement OpenBao/Vault/PKI clients or host-agent code in dependency-free core",
+        "Allow production mode with local mock/dev_file/unsafe provider configs or claim metadata checks prove external PKI/TLS deployment",
+        "Let revoked identities continue stale callbacks, leases or host updates without fencing"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Operators can issue/claim/rotate/revoke one-time hashed site/host enrollment tokens, inspect redacted credential metadata, rotate/revoke site-cell/host/console identities with SecretRef metadata updates and fence stale callbacks/leases/targets",
+        "Production mode is rejected until the bounded readiness gates pass and is platform-admin-only; read-only deployments reject identity/settings mutations while dependency-free core stays free of PKI/vault/host-agent implementations",
+        "Systemd/container threat-model checks enforce explicit host mounts/no privileged/no core data mounts/secret-file injection; PHP/DOM/OpenAPI/i18n tests cover hashing, token invalidation, metadata tamper, rotation/revocation fencing, console key/session invalidation, readiness combinations, permissions/read-only/export/delete and UI flows; actual external PKI/vault/TLS verification remains out of scope and #110-#119 remain planned"
       ]
     }
   ]

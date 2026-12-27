@@ -1198,6 +1198,23 @@ export class HttpDataSource {
   async getSkywriterAuditLog(params = {}) { return (await this.http.get('/skywriter/audit-log', params)).data; }
   async getSkywriterProviderHealth() { return (await this.http.get('/skywriter/provider/health')).data; }
   async getSkywriterProviderCapabilities() { return (await this.http.get('/skywriter/provider/capabilities')).data; }
+  async listSkywriterEnrollments(params = {}) { return (await this.http.get('/skywriter/enrollments', params)).data; }
+  async getSkywriterEnrollment(id) { return (await this.http.get(`/skywriter/enrollments/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterEnrollment(payload) { return (await this.http.post('/skywriter/enrollments', payload)).data; }
+  async claimSkywriterEnrollment(payload) { return (await this.http.post('/skywriter/enrollments/claim', payload)).data; }
+  async rotateSkywriterEnrollment(id, payload = {}) { return (await this.http.post(`/skywriter/enrollments/${encodeURIComponent(id)}/rotate`, payload)).data; }
+  async revokeSkywriterEnrollment(id, payload = {}) { return (await this.http.post(`/skywriter/enrollments/${encodeURIComponent(id)}/revoke`, payload)).data; }
+  async deleteSkywriterEnrollment(id) { return (await this.http.delete(`/skywriter/enrollments/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterIdentityCredentials(params = {}) { return (await this.http.get('/skywriter/identity-credentials', params)).data; }
+  async getSkywriterIdentityCredential(id) { return (await this.http.get(`/skywriter/identity-credentials/${encodeURIComponent(id)}`)).data; }
+  async rotateSkywriterSiteCellCredential(id, payload = {}) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/rotate-credential`, payload)).data; }
+  async revokeSkywriterSiteCellCredential(id, payload = {}) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/revoke-credential`, payload)).data; }
+  async rotateSkywriterHostCredential(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/rotate-credential`, payload)).data; }
+  async revokeSkywriterHostCredential(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/revoke-credential`, payload)).data; }
+  async getSkywriterConsoleSigningKey() { return (await this.http.get('/skywriter/console-signing-key')).data; }
+  async rotateSkywriterConsoleSigningKey(payload = {}) { return (await this.http.post('/skywriter/console-signing-key/rotate', payload)).data; }
+  async revokeSkywriterConsoleSigningKey(payload = {}) { return (await this.http.post('/skywriter/console-signing-key/revoke', payload)).data; }
+  async getSkywriterProductionReadiness() { return (await this.http.get('/skywriter/production-readiness')).data; }
   async getSkywriterSettings() { return (await this.http.get('/skywriter/settings')).data; }
   async saveSkywriterSettings(payload) { return (await this.http.patch('/skywriter/settings', payload)).data; }
   async listSaleSailMailThreads(params = {}) { return (await this.http.get('/sale-sail/mail/threads', params)).data; }

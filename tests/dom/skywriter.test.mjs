@@ -20,6 +20,10 @@ const siteForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywrite
 const settingsForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_settings.json', import.meta.url), 'utf8'));
 const hostForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_host.json', import.meta.url), 'utf8'));
 const secretRefForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_secret_ref.json', import.meta.url), 'utf8'));
+const enrollmentForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_enrollment.json', import.meta.url), 'utf8'));
+const enrollmentClaimForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_enrollment_claim.json', import.meta.url), 'utf8'));
+const identityRotateForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_identity_rotate.json', import.meta.url), 'utf8'));
+const consoleKeyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_console_signing_key.json', import.meta.url), 'utf8'));
 const planForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_plan.json', import.meta.url), 'utf8'));
 const siteCellForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site_cell.json', import.meta.url), 'utf8'));
 const siteSnapshotForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site_snapshot.json', import.meta.url), 'utf8'));
@@ -70,6 +74,11 @@ function baseMeta() {
     skywriterSiteCellSnapshotAlgorithms: [{ id: 'mock-sha256', label: 'Deterministic mock SHA-256' }],
     skywriterProviderFeatures: [{ id: 'plans', label: 'Plans' }, { id: 'site_cells', label: 'Site cells' }],
     skywriterSecretRefs: [{ id: 'swsec_1', name: 'Site join ref' }],
+    skywriterEnrollmentTargetTypes: [{ id: 'site_cell', label: 'Site cell' }, { id: 'host_agent', label: 'Host agent' }],
+    skywriterEnrollmentStatuses: [{ id: 'pending', label: 'Pending' }, { id: 'issued', label: 'Issued' }, { id: 'claimed', label: 'Claimed' }, { id: 'expired', label: 'Expired' }, { id: 'revoked', label: 'Revoked' }],
+    skywriterCredentialTargetTypes: [{ id: 'site_cell', label: 'Site cell' }, { id: 'host_agent', label: 'Host agent' }, { id: 'console_gateway', label: 'Console gateway' }],
+    skywriterCredentialStatuses: [{ id: 'active', label: 'Active' }, { id: 'rotating', label: 'Rotating' }, { id: 'revoked', label: 'Revoked' }, { id: 'expired', label: 'Expired' }],
+    skywriterDeploymentModes: [{ id: 'development', label: 'Development' }, { id: 'production', label: 'Production' }],
     skywriterSiteSnapshots: [],
     skywriterSecretProviders: [{ id: 'openbao', label: 'OpenBao' }, { id: 'vault', label: 'Vault' }, { id: 'docker_secret', label: 'Docker secret' }, { id: 'kubernetes_secret', label: 'Kubernetes secret' }, { id: 'dev_file', label: 'Dev file' }],
     skywriterSecretPurposes: [{ id: 'bmc', label: 'BMC' }, { id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
@@ -950,6 +959,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
     providerMode: 'local', baseUrl: '', allowedHosts: ['skywriter.example', '*.internal.example'], allowPrivateHosts: true,
     verifyTls: false, mtlsCertPath: '/run/secrets/new-client.crt', mtlsKeyPath: '/run/secrets/new-client.key', caCertPath: '', timeoutSeconds: 12, maxResponseBytes: 8192, retryCount: 3,
     haMode: 'leader_standby', failoverEndpoints: ['https://skywriter-standby.example'], readReplicaMaxLagSeconds: 90,
+    deploymentMode: 'development', productionAckAuthHardening: false, productionAckProviderHardening: false,
   });
 
   // Read-only settings hide save and disable controls.
@@ -2601,4 +2611,206 @@ test('Skywriter alerts page shows capacity health, rules and alert lifecycle, an
   const overview = await waitFor(() => document.querySelector('[data-skywriter-overview]'));
   assert.ok(overview.querySelector('[data-skywriter-overview-observability]'));
   assert.match(overview.querySelector('[data-skywriter-overview-observability]').textContent, /Quota Obs vCPU Quota is exceeded/);
+});
+
+
+test('Skywriter production security UI manages enrollments, identity credentials, console signing key and readiness/deployment gates', async () => {
+  const calls = { create: [], claim: [], rotateEnrollment: [], revokeEnrollment: [], deleteEnrollment: [], rotateCell: [], revokeHost: [], rotateConsole: [], revokeConsole: [], save: [] };
+  let canManage = true;
+  let enrollments = [{
+    id: 'swenr_1', siteId: 'sws_1', siteName: 'Frankfurt DC 1', targetType: 'site_cell', targetTypeLabel: 'Site cell',
+    targetId: 'swcell_1', targetName: 'Primary cell', status: 'issued', statusLabel: 'Issued', tokenPrefix: 'swjoin_',
+    expiresAt: '2026-12-27T12:00:00Z', uses: 0, maxUses: 1, access: { read: true },
+  }];
+  let credentials = [{
+    id: 'swcred_cell', targetType: 'site_cell', targetTypeLabel: 'Site cell', targetId: 'swcell_1', targetName: 'Primary cell', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    status: 'active', statusLabel: 'Active', certificateSerial: '01ABCDEF0123', fingerprintSha256: 'a'.repeat(64), rotationSerial: 2,
+    lastRotatedAt: '2026-12-26T10:00:00Z', secretRefId: 'swsec_1', keyRef: 'cell-key', keyId: '', keyVersion: 0,
+  }, {
+    id: 'swcred_host', targetType: 'host_agent', targetTypeLabel: 'Host agent', targetId: 'swh_1', targetName: 'KVM host 1', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    status: 'active', statusLabel: 'Active', certificateSerial: '01HOST', fingerprintSha256: 'b'.repeat(64), rotationSerial: 1,
+    lastRotatedAt: '2026-12-26T10:00:00Z', secretRefId: 'swsec_1', keyRef: 'host-key', keyId: '', keyVersion: 0,
+  }];
+  let consoleKey = {
+    active: true, credential: {
+      id: 'swcred_console', targetType: 'console_gateway', targetTypeLabel: 'Console gateway', targetId: 'console_gateway', status: 'active', statusLabel: 'Active',
+      fingerprintSha256: 'c'.repeat(64), secretRefId: 'swsec_1', keyRef: 'console-key', keyId: 'csk_console_1', keyVersion: 2,
+      rotationSerial: 2, lastRotatedAt: '2026-12-26T10:00:00Z', expiresAt: '2027-01-25T10:00:00Z',
+    },
+    permissions: { canRotate: true, canRevoke: true },
+  };
+  let settingsData = () => ({
+    settings: {
+      providerMode: 'http', baseUrl: 'https://skywriter.example', allowedHosts: ['skywriter.example'], verifyTls: true,
+      mtlsCertPath: '/run/secrets/skywriter-client.crt', mtlsKeyPath: '/run/secrets/skywriter-client.key', timeoutSeconds: 10,
+      maxResponseBytes: 1048576, retryCount: 2, haMode: 'single', failoverEndpoints: [], readReplicaMaxLagSeconds: 60,
+      billingMode: 'disabled', deploymentMode: 'development', productionAckAuthHardening: false, productionAckProviderHardening: false, updatedAt: null,
+    },
+    access: { read: true, manage: canManage }, permissions: { canManage },
+    providerModes: [{ id: 'local', label: 'Local mock' }, { id: 'http', label: 'Remote HTTP' }],
+    haModes: [{ id: 'single', label: 'Single control node' }],
+    deploymentModes: [{ id: 'development', label: 'Development' }, { id: 'production', label: 'Production' }],
+    billing: { mode: 'disabled', enabled: false, metrics: [] },
+    provider: { mode: 'http', health: { status: 'ok', provider: 'http', version: 'control-1.0', message: 'Remote provider ready.' } },
+  });
+  const forms = {
+    skywriter_settings: settingsForm, skywriter_secret_ref: secretRefForm,
+    skywriter_enrollment: enrollmentForm, skywriter_enrollment_claim: enrollmentClaimForm,
+    skywriter_identity_rotate: identityRotateForm, skywriter_console_signing_key: consoleKeyForm,
+  };
+  stubDataSource({
+    getForm: async (name) => forms[name] || siteForm,
+    getSkywriterSettings: async () => settingsData(),
+    saveSkywriterSettings: async (payload) => { calls.save.push(payload); const prev = settingsData(); settingsData = () => ({ ...prev, access: { read: true, manage: canManage }, permissions: { canManage }, settings: { ...prev.settings, ...payload } }); return settingsData(); },
+    listSkywriterSecretRefs: async () => ({ items: [{ id: 'swsec_1', name: 'Console signing ref', provider: 'openbao', purpose: 'console_signing', scope: 'platform', active: true, resolutionStatus: 'resolved', redactedFields: [], path: 'skywriter/platform/console', key: 'locator' }], total: 1, permissions: { canManageSecrets: canManage } }),
+    listSkywriterEnrollments: async () => ({ items: enrollments, total: enrollments.length, permissions: { canIssue: canManage, canClaim: canManage, canRotate: canManage, canRevoke: canManage, canDelete: canManage } }),
+    createSkywriterEnrollment: async (payload) => {
+      calls.create.push(payload);
+      const row = { id: 'swenr_new', siteId: payload.siteId, siteName: 'Frankfurt DC 1', targetType: payload.targetType, targetTypeLabel: 'Site cell', targetId: payload.targetId, targetName: 'Primary cell', status: 'issued', statusLabel: 'Issued', tokenPrefix: 'swjoin_', expiresAt: '2026-12-27T12:00:00Z', uses: 0, maxUses: 1 };
+      enrollments = [...enrollments, row];
+      return { enrollment: row, token: 'swjoin_created_secret', tokenReturnedOnce: true };
+    },
+    claimSkywriterEnrollment: async (payload) => { calls.claim.push(payload); enrollments = enrollments.map((row) => row.id === 'swenr_1' ? { ...row, status: 'claimed', statusLabel: 'Claimed', uses: 1 } : row); return { enrollment: { ...enrollments[0] } }; },
+    rotateSkywriterEnrollment: async (id, payload) => { calls.rotateEnrollment.push({ id, payload }); return { enrollment: { ...enrollments[0], status: 'issued', statusLabel: 'Issued' }, token: 'swjoin_rotated_secret', tokenReturnedOnce: true }; },
+    revokeSkywriterEnrollment: async (id, payload) => { calls.revokeEnrollment.push({ id, payload }); enrollments = enrollments.map((row) => row.id === id ? { ...row, status: 'revoked', statusLabel: 'Revoked' } : row); return { id, status: 'revoked' }; },
+    deleteSkywriterEnrollment: async (id) => { calls.deleteEnrollment.push(id); enrollments = enrollments.filter((row) => row.id !== id); return { id, deleted: true }; },
+    listSkywriterIdentityCredentials: async () => ({ items: credentials, total: credentials.length, permissions: { canRotate: canManage, canRevoke: canManage } }),
+    rotateSkywriterSiteCellCredential: async (id, payload) => { calls.rotateCell.push({ id, payload }); return { credential: { ...credentials[0] } }; },
+    revokeSkywriterHostCredential: async (id, payload) => { calls.revokeHost.push({ id, payload }); return { host: { id, fenced: true } }; },
+    getSkywriterConsoleSigningKey: async () => ({ ...consoleKey, permissions: { canRotate: canManage, canRevoke: canManage } }),
+    rotateSkywriterConsoleSigningKey: async (payload) => { calls.rotateConsole.push(payload); consoleKey = { ...consoleKey, credential: { ...consoleKey.credential, keyId: 'csk_console_2', keyVersion: 3, rotationSerial: 3 } }; return consoleKey; },
+    revokeSkywriterConsoleSigningKey: async (payload) => { calls.revokeConsole.push(payload); return { active: false, credential: { ...consoleKey.credential, status: 'revoked', statusLabel: 'Revoked' } }; },
+    getSkywriterProductionReadiness: async () => ({
+      mode: 'development', production: false, enforced: false, ready: false,
+      checks: [
+        { id: 'provider_mode', label: 'Provider mode is remote HTTP', ok: true, status: 'ok', message: 'Provider mode is remote HTTP.' },
+        { id: 'operator_acknowledgement', label: 'Auth hardening #13 and provider hardening #69 acknowledgements are set', ok: false, status: 'failed', message: 'Set both production acknowledgement flags.' },
+      ],
+      failed: ['operator_acknowledgement'], boundary: 'Metadata checks only.',
+    }),
+  });
+
+  await renderSkywriterSettingsPage();
+  const host = await waitFor(() => document.querySelector('[data-skywriter-settings]'));
+  assert.ok(host.querySelector('[data-skywriter-production-readiness]'));
+  assert.ok(host.querySelector('[data-skywriter-readiness-check="provider_mode"]').dataset.ready === 'true');
+  assert.ok(host.querySelector('[data-skywriter-readiness-check="operator_acknowledgement"]').dataset.ready === 'false');
+  assert.equal(host.querySelector('[data-skywriter-settings-deployment-mode]').value, 'development');
+  assert.equal(host.querySelector('[data-skywriter-settings-ack-auth]').checked, false);
+
+  // Enrollment token issuance shows raw token once and never stores it in page markup.
+  const enrollmentRow = host.querySelector('[data-skywriter-enrollment-row="swenr_1"]');
+  assert.ok(enrollmentRow);
+  assert.equal(enrollmentRow.dataset.skywriterEnrollmentStatus, 'issued');
+  host.querySelector('[data-skywriter-add-enrollment]').click();
+  const enrollmentModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => enrollmentModal.querySelector('select[name="siteId"]'));
+  enrollmentModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  enrollmentModal.querySelector('select[name="targetType"]').value = 'site_cell';
+  enrollmentModal.querySelector('input[name="targetId"]').value = 'swcell_1';
+  enrollmentModal.querySelector('input[name="ttlSeconds"]').value = '600';
+  enrollmentModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.create.length === 1);
+  assert.equal(calls.create[0].siteId, 'sws_1');
+  assert.equal(calls.create[0].targetId, 'swcell_1');
+  assert.equal(calls.create[0].ttlSeconds, 600);
+  const tokenModal = await waitFor(() => document.querySelector('[data-skywriter-enrollment-token-modal="swenr_new"]'));
+  assert.equal(tokenModal.querySelector('[data-skywriter-enrollment-token]').textContent, 'swjoin_created_secret');
+  tokenModal.closest('.modal').querySelector('[data-bs-dismiss="modal"]').click();
+  await waitFor(() => !document.querySelector('[data-skywriter-enrollment-token-modal]'));
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Claim, rotate and revoke enrollment token flows.
+  await waitFor(() => document.querySelector('[data-skywriter-claim-enrollment="swenr_1"]'));
+  document.querySelector('[data-skywriter-claim-enrollment="swenr_1"]').click();
+  await waitFor(() => document.querySelector('.modal.show [data-form-host] input[name="token"]'));
+  const claimModal = document.querySelector('.modal.show');
+  claimModal.querySelector('input[name="token"]').value = 'swjoin_claim_secret';
+  claimModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.claim.length === 1);
+  assert.equal(calls.claim[0].token, 'swjoin_claim_secret');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  await waitFor(() => document.querySelector('[data-skywriter-rotate-enrollment="swenr_1"]'));
+  document.querySelector('[data-skywriter-rotate-enrollment="swenr_1"]').click();
+  const rotateConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  rotateConfirm.click();
+  await waitFor(() => calls.rotateEnrollment.length === 1);
+  const rotatedTokenModal = await waitFor(() => document.querySelector('[data-skywriter-enrollment-token-modal="swenr_1"]'));
+  assert.equal(rotatedTokenModal.querySelector('[data-skywriter-enrollment-token]').textContent, 'swjoin_rotated_secret');
+  rotatedTokenModal.closest('.modal').querySelector('[data-bs-dismiss="modal"]').click();
+  await waitFor(() => !document.querySelector('[data-skywriter-enrollment-token-modal]'));
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  await waitFor(() => document.querySelector('[data-skywriter-revoke-enrollment="swenr_1"]'));
+  document.querySelector('[data-skywriter-revoke-enrollment="swenr_1"]').click();
+  const revokeConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  revokeConfirm.click();
+  await waitFor(() => calls.revokeEnrollment.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-enrollment-row="swenr_1"]').dataset.skywriterEnrollmentStatus === 'revoked');
+  await waitFor(() => document.querySelector('[data-skywriter-delete-enrollment="swenr_1"]'));
+  document.querySelector('[data-skywriter-delete-enrollment="swenr_1"]').click();
+  const deleteConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  deleteConfirm.click();
+  await waitFor(() => calls.deleteEnrollment.length === 1);
+  assert.equal(calls.deleteEnrollment[0], 'swenr_1');
+
+  // Identity credential rotation/revocation and console signing key rotation/revocation.
+  await waitFor(() => document.querySelector('[data-skywriter-identity-credential-row="swcred_cell"]'));
+  document.querySelector('[data-skywriter-rotate-identity-credential="swcred_cell"]').click();
+  const rotateIdentityModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => rotateIdentityModal.querySelector('input[name="keyRef"]'));
+  rotateIdentityModal.querySelector('input[name="keyRef"]').value = 'cell-key-new';
+  rotateIdentityModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.rotateCell.length === 1);
+  assert.equal(calls.rotateCell[0].id, 'swcell_1');
+  assert.equal(calls.rotateCell[0].payload.keyRef, 'cell-key-new');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-skywriter-revoke-identity-credential="swcred_host"]').click();
+  const revokeHostConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  revokeHostConfirm.click();
+  await waitFor(() => calls.revokeHost.length === 1);
+  assert.equal(calls.revokeHost[0].id, 'swh_1');
+
+  await waitFor(() => document.querySelector('[data-skywriter-console-signing-key]'));
+  assert.match(document.querySelector('[data-skywriter-console-signing-key]').textContent, /csk_console_1/);
+  document.querySelector('[data-skywriter-rotate-console-signing-key]').click();
+  const consoleModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => consoleModal.querySelector('select[name="secretRefId"]'));
+  consoleModal.querySelector('select[name="secretRefId"]').value = 'swsec_1';
+  consoleModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.rotateConsole.length === 1);
+  assert.equal(calls.rotateConsole[0].secretRefId, 'swsec_1');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-skywriter-console-signing-key]').textContent.includes('csk_console_2'));
+
+  document.querySelector('[data-skywriter-revoke-console-signing-key]').click();
+  const revokeConsoleConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  revokeConsoleConfirm.click();
+  await waitFor(() => calls.revokeConsole.length === 1);
+  assert.equal(calls.revokeConsole[0].reason, 'operator_revoked');
+
+  // Deployment mode and acknowledgements are saved with typed settings.
+  const saveHost = await waitFor(() => document.querySelector('[data-skywriter-settings]'));
+  saveHost.querySelector('[data-skywriter-settings-deployment-mode]').value = 'production';
+  saveHost.querySelector('[data-skywriter-settings-ack-auth]').checked = true;
+  saveHost.querySelector('[data-skywriter-settings-ack-provider]').checked = true;
+  saveHost.querySelector('[data-skywriter-settings-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.save.length === 1);
+  assert.equal(calls.save[0].deploymentMode, 'production');
+  assert.equal(calls.save[0].productionAckAuthHardening, true);
+  assert.equal(calls.save[0].productionAckProviderHardening, true);
+
+  // Read-only hides mutation controls and disables deployment mode input.
+  canManage = false;
+  await renderSkywriterSettingsPage();
+  const readOnlyHost = await waitFor(() => document.querySelector('[data-skywriter-settings]'));
+  assert.equal(readOnlyHost.querySelector('[data-skywriter-settings-save]'), null);
+  assert.equal(readOnlyHost.querySelector('[data-skywriter-settings-deployment-mode]').disabled, true);
+  assert.equal(readOnlyHost.querySelector('[data-skywriter-add-enrollment]'), null);
+  assert.equal(readOnlyHost.querySelector('[data-skywriter-rotate-identity-credential]'), null);
+  assert.equal(readOnlyHost.querySelector('[data-skywriter-revoke-identity-credential]'), null);
+  assert.equal(readOnlyHost.querySelector('[data-skywriter-rotate-console-signing-key]'), null);
+  assert.equal(readOnlyHost.querySelector('[data-skywriter-revoke-console-signing-key]'), null);
 });

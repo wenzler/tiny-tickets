@@ -295,6 +295,16 @@ $ok(!str_contains($mvpCompose, 'privileged: true'), 'MVP compose does not grant 
 $ok(!str_contains($mvpCompose, 'tiny-tickets-data:/var/lib/tiny-tickets') || substr_count($mvpCompose, 'tiny-tickets-data:/var/lib/tiny-tickets') <= 2, 'MVP core data volume is mounted only by Tiny Tickets core services');
 $ok(str_contains($mvpFake, 'SKYWRITER_BACKEND: fake') && str_contains($mvpFake, '/dev/kvm') === false, 'MVP fake override switches host agent to fake backend without KVM device claim');
 $ok(str_contains($mvpSystemd, 'NoNewPrivileges=true') && str_contains($mvpSystemd, 'DeviceAllow=/dev/kvm') && str_contains($mvpSystemd, 'ProtectSystem=strict') && !str_contains($mvpSystemd, 'tiny-tickets-data'), 'MVP host-agent systemd unit declares hardening and KVM device allowlist');
+$ok(str_contains($mvpSystemd, 'User=skywriter') && str_contains($mvpSystemd, 'Group=skywriter'), 'host-agent systemd unit runs as dedicated non-root skywriter user/group');
+foreach (['ProtectHome=true', 'PrivateTmp=true', 'PrivateMounts=true', 'ProtectKernelTunables=true', 'ProtectKernelModules=true', 'ProtectControlGroups=true', 'RestrictNamespaces=true', 'LockPersonality=true', 'RestrictSUIDSGID=true', 'RestrictRealtime=true', 'RemoveIPC=true', 'CapabilityBoundingSet=', 'UMask=0077'] as $directive) {
+    $ok(str_contains($mvpSystemd, $directive), 'host-agent systemd hardening directive present: ' . $directive);
+}
+$ok(str_contains($mvpSystemd, 'ReadWritePaths=/var/lib/skywriter') && !str_contains($mvpSystemd, '/var/lib/tiny-tickets') && !str_contains($mvpSystemd, '../data'), 'host-agent systemd unit limits writable paths and never mounts core data');
+$ok(str_contains($mvpSystemd, 'SKYWRITER_HOST_AGENT_TOKEN_FILE') && str_contains($mvpSystemd, 'chmod 0600'), 'host-agent systemd unit documents external secret-file injection');
+$ok(str_contains($mvpCompose, 'no-new-privileges:true') && str_contains($mvpCompose, 'read_only: true') && !str_contains($mvpCompose, 'privileged: true'), 'MVP host agent/control run read-only with no-new-privileges and never privileged');
+$mvpHostBlock = '';
+if (preg_match('/\n  skywriter-host-agent:\n(.*?)(?=\n  [a-z0-9_-]+:\n|\nvolumes:)/s', $mvpCompose, $hm) === 1) $mvpHostBlock = $hm[1];
+$ok($mvpHostBlock !== '' && !str_contains($mvpHostBlock, 'tiny-tickets-data') && !str_contains($mvpHostBlock, '/var/lib/tiny-tickets') && !str_contains($mvpHostBlock, '../data'), 'MVP host-agent service does not mount or share Tiny Tickets core data');
 $ok(!str_contains($mvpCompose, 'PRIVATE KEY-----') && !str_contains($mvpFake, 'PRIVATE KEY-----') && !str_contains($mvpSystemd, 'PRIVATE KEY-----'), 'MVP deployment files contain no embedded private key material');
 
 // --- Docker Compose validation when available ---------------------------------

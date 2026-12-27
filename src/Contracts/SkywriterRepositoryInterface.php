@@ -30,6 +30,8 @@ use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterPlanDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterRolloutDTO;
+use TinyTickets\Dto\SkywriterSiteEnrollmentDTO;
+use TinyTickets\Dto\SkywriterCredentialIdentityDTO;
 use TinyTickets\Dto\SkywriterSiteCellDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
 use TinyTickets\Dto\SkywriterSiteSnapshotDTO;
@@ -85,6 +87,29 @@ interface SkywriterRepositoryInterface
     public function saveSiteSnapshot(SkywriterSiteSnapshotDTO $snapshot, int $maxPerSite = 50): void;
 
     public function deleteSiteSnapshot(string $siteId, string $id): void;
+
+
+    /** @return SkywriterSiteEnrollmentDTO[] */
+    public function enrollments(): array;
+
+    public function findEnrollment(string $id): ?SkywriterSiteEnrollmentDTO;
+
+    public function findEnrollmentByTokenHash(string $tokenHash): ?SkywriterSiteEnrollmentDTO;
+
+    public function saveEnrollment(SkywriterSiteEnrollmentDTO $enrollment): void;
+
+    public function deleteEnrollment(string $id): void;
+
+    /** @return SkywriterCredentialIdentityDTO[] */
+    public function identityCredentials(): array;
+
+    public function findIdentityCredential(string $id): ?SkywriterCredentialIdentityDTO;
+
+    public function findIdentityCredentialByTarget(string $targetType, string $targetId): ?SkywriterCredentialIdentityDTO;
+
+    public function saveIdentityCredential(SkywriterCredentialIdentityDTO $credential): void;
+
+    public function deleteIdentityCredential(string $id): void;
 
     /** @return SkywriterClusterDTO[] */
     public function clusters(): array;

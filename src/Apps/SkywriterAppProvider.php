@@ -38,6 +38,7 @@ use TinyTickets\Services\HttpSkywriterProvider;
 use TinyTickets\Services\LocalSkywriterProvider;
 use TinyTickets\Services\SkywriterControlPlaneService;
 use TinyTickets\Services\SkywriterHealingService;
+use TinyTickets\Services\SkywriterIdentityService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterSiteCellService;
@@ -200,6 +201,16 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'alert.suppressed' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'suppressionReason', 'suppressedUntil']],
             'alert.resolved' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'resolutionReason']],
             'alert.escalated' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'resourceType', 'resourceId', 'summary']],
+            'enrollment.created' => ['skywriter_site_enrollment', 'enrollmentId', 'enrollmentId', ['siteId', 'targetType', 'targetId', 'status', 'tokenPrefix', 'expiresAt', 'uses', 'maxUses', 'description']],
+            'enrollment.claimed' => ['skywriter_site_enrollment', 'enrollmentId', 'enrollmentId', ['siteId', 'targetType', 'targetId', 'status', 'tokenPrefix', 'expiresAt', 'uses', 'maxUses', 'description']],
+            'enrollment.rotated' => ['skywriter_site_enrollment', 'enrollmentId', 'enrollmentId', ['siteId', 'targetType', 'targetId', 'status', 'tokenPrefix', 'expiresAt', 'uses', 'maxUses', 'description']],
+            'enrollment.revoked' => ['skywriter_site_enrollment', 'enrollmentId', 'enrollmentId', ['siteId', 'targetType', 'targetId', 'status', 'tokenPrefix', 'expiresAt', 'uses', 'maxUses', 'description', 'revocationReason']],
+            'identity.credential_issued' => ['skywriter_identity_credential', 'credentialId', 'credentialId', ['targetType', 'targetId', 'siteId', 'status', 'certificateSerial', 'fingerprintSha256', 'subject', 'issuer', 'notBefore', 'notAfter', 'secretRefId', 'keyRef', 'keyId', 'keyVersion', 'rotationSerial', 'lastRotatedAt', 'expiresAt']],
+            'identity.credential_rotated' => ['skywriter_identity_credential', 'credentialId', 'credentialId', ['targetType', 'targetId', 'siteId', 'status', 'certificateSerial', 'fingerprintSha256', 'subject', 'issuer', 'notBefore', 'notAfter', 'secretRefId', 'keyRef', 'keyId', 'keyVersion', 'rotationSerial', 'lastRotatedAt', 'expiresAt']],
+            'identity.credential_revoked' => ['skywriter_identity_credential', 'credentialId', 'credentialId', ['targetType', 'targetId', 'siteId', 'status', 'certificateSerial', 'fingerprintSha256', 'subject', 'issuer', 'notBefore', 'notAfter', 'secretRefId', 'keyRef', 'keyId', 'keyVersion', 'rotationSerial', 'lastRotatedAt', 'expiresAt', 'revokeReason']],
+            'console_signing_key.rotated' => ['skywriter_console_signing_key', 'credentialId', 'keyId', ['targetType', 'targetId', 'status', 'fingerprintSha256', 'subject', 'issuer', 'notBefore', 'notAfter', 'secretRefId', 'keyRef', 'keyId', 'keyVersion', 'rotationSerial', 'lastRotatedAt', 'expiresAt']],
+            'console_signing_key.revoked' => ['skywriter_console_signing_key', 'credentialId', 'keyId', ['targetType', 'targetId', 'status', 'fingerprintSha256', 'subject', 'issuer', 'notBefore', 'notAfter', 'secretRefId', 'keyRef', 'keyId', 'keyVersion', 'rotationSerial', 'lastRotatedAt', 'expiresAt', 'revokeReason']],
+            'deployment_mode.changed' => ['skywriter_settings', 'mode', 'mode', ['previousMode', 'mode']],
             'virtual_machine.migration_started' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState']],
             'virtual_machine.migrated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
             'virtual_machine.evacuated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
@@ -310,7 +321,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated', 'enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -421,6 +432,18 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->readOnly
         );
         $app->skywriterService->setSiteCellService($app->skywriterSiteCellService);
+        $app->skywriterIdentityService = new SkywriterIdentityService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->appSettings,
+            $app->readOnly
+        );
+        $app->skywriterService->setIdentityService($app->skywriterIdentityService);
+        $app->skywriterSiteCellService->setIdentityService($app->skywriterIdentityService);
         $app->skywriterControlPlaneService = new SkywriterControlPlaneService(
             $app->skywriterRepo,
             $app->skywriterService,
@@ -544,6 +567,14 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                         'default' => 'disabled',
                         'storage_key' => 'billingMode',
                     ],
+                    'deploymentMode' => [
+                        'type' => 'enum',
+                        'options' => ['development', 'production'],
+                        'default' => 'development',
+                        'storage_key' => 'deploymentMode',
+                    ],
+                    'productionAckAuthHardening' => ['type' => 'bool', 'default' => false, 'storage_key' => 'productionAckAuthHardening'],
+                    'productionAckProviderHardening' => ['type' => 'bool', 'default' => false, 'storage_key' => 'productionAckProviderHardening'],
                 ],
                 permissions: ['read' => 'app:skywriter:view', 'manage' => 'app:skywriter:settings.manage'],
                 defaultDocumentLabel: 'Skywriter settings',
@@ -674,6 +705,17 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     $keyPath = trim((string) ($doc['mtlsKeyPath'] ?? ''));
                     if (($certPath === '') !== ($keyPath === '')) {
                         $errors[$certPath === '' ? 'mtlsCertPath' : 'mtlsKeyPath'] = 'Set both the client certificate and client key paths, or leave both empty.';
+                    }
+                    $deploymentMode = (string) ($doc['deploymentMode'] ?? 'development');
+                    if (!in_array($deploymentMode, ['development', 'production'], true)) {
+                        $errors['deploymentMode'] = 'Select development or production deployment mode.';
+                    } elseif ($deploymentMode === 'production') {
+                        if ($mode !== 'http') {
+                            $errors['providerMode'] = 'Production deployment mode requires the remote HTTP provider.';
+                        }
+                        if (($doc['productionAckAuthHardening'] ?? false) !== true || ($doc['productionAckProviderHardening'] ?? false) !== true) {
+                            $errors['deploymentMode'] = 'Acknowledge auth hardening #13 and provider hardening #69 before enabling production mode.';
+                        }
                     }
                     return $errors;
                 },

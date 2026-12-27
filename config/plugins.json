@@ -1034,7 +1034,17 @@
         "alert.acknowledged",
         "alert.suppressed",
         "alert.resolved",
-        "alert.escalated"
+        "alert.escalated",
+        "enrollment.created",
+        "enrollment.claimed",
+        "enrollment.rotated",
+        "enrollment.revoked",
+        "identity.credential_issued",
+        "identity.credential_rotated",
+        "identity.credential_revoked",
+        "console_signing_key.rotated",
+        "console_signing_key.revoked",
+        "deployment_mode.changed"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

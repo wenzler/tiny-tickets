@@ -1,0 +1,78 @@
+{
+  "id": "skywriter_enrollment_claim",
+  "title": {
+    "en": "Claim enrollment token",
+    "de": "Registrierungstoken beanspruchen",
+    "ru": "Получить токен регистрации"
+  },
+  "description": {
+    "en": "Redeem a one-time enrollment token for its bound site and target. Replayed, expired, revoked or mismatched tokens are rejected.",
+    "de": "Löst ein einmaliges Registrierungstoken für den gebundenen Standort und das Ziel ein. Wiederholte, abgelaufene, widerrufene oder nicht passende Tokens werden abgelehnt.",
+    "ru": "Погашает одноразовый токен регистрации для привязанной площадки и цели. Повторно использованные, просроченные, отозванные или несовпадающие токены отклоняются."
+  },
+  "submitLabel": {
+    "en": "Claim enrollment",
+    "de": "Registrierung beanspruchen",
+    "ru": "Получить регистрацию"
+  },
+  "fields": [
+    {
+      "name": "token",
+      "label": {
+        "en": "Enrollment token",
+        "de": "Registrierungstoken",
+        "ru": "Токен регистрации"
+      },
+      "type": "password",
+      "col": 12,
+      "required": true,
+      "maxLength": 200,
+      "help": {
+        "en": "Raw swjoin_ token supplied once by the operator; it is never stored.",
+        "de": "Rohes swjoin_-Token, das einmalig vom Operator geliefert wird; es wird nie gespeichert.",
+        "ru": "Сырой токен swjoin_, переданный оператором один раз; он никогда не сохраняется."
+      }
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site ID",
+        "de": "Standort-ID",
+        "ru": "ID площадки"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 160
+    },
+    {
+      "name": "targetType",
+      "label": {
+        "en": "Target type",
+        "de": "Zieltyp",
+        "ru": "Тип цели"
+      },
+      "type": "select",
+      "col": 3,
+      "required": false,
+      "optionsSource": "skywriterEnrollmentTargetTypes",
+      "emptyOption": {
+        "en": "Token target",
+        "de": "Ziel des Tokens",
+        "ru": "Цель токена"
+      }
+    },
+    {
+      "name": "targetId",
+      "label": {
+        "en": "Target ID",
+        "de": "Ziel-ID",
+        "ru": "ID цели"
+      },
+      "type": "text",
+      "col": 3,
+      "required": false,
+      "maxLength": 160
+    }
+  ]
+}

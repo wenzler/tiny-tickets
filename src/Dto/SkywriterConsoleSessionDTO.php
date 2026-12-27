@@ -28,6 +28,8 @@ final class SkywriterConsoleSessionDTO
         public string $createdByName = '',
         public string $createdAt = '',
         public string $updatedAt = '',
+        public string $signingKeyId = '',
+        public int $signingKeyVersion = 0,
     ) {
     }
 
@@ -44,6 +46,7 @@ final class SkywriterConsoleSessionDTO
             $nullable('endedBy'), $nullable('origin'),
             (string) ($data['createdBy'] ?? ''), (string) ($data['createdByName'] ?? ''),
             (string) ($data['createdAt'] ?? ''), (string) ($data['updatedAt'] ?? ''),
+            (string) ($data['signingKeyId'] ?? ''), max(0, (int) ($data['signingKeyVersion'] ?? 0)),
         );
     }
 
@@ -57,6 +60,7 @@ final class SkywriterConsoleSessionDTO
             'startedAt' => $this->startedAt, 'endedAt' => $this->endedAt, 'endedBy' => $this->endedBy,
             'origin' => $this->origin, 'createdBy' => $this->createdBy, 'createdByName' => $this->createdByName,
             'createdAt' => $this->createdAt, 'updatedAt' => $this->updatedAt,
+            'signingKeyId' => $this->signingKeyId, 'signingKeyVersion' => $this->signingKeyVersion,
         ];
     }
 }

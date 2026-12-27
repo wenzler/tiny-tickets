@@ -26248,7 +26248,7 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     $settingsDef = $app->appSettings->definition('skywriter_settings');
     same('skywriter', $settingsDef->appId);
     same('skywriter_settings.json', $settingsDef->file);
-    same(['providerMode', 'baseUrl', 'allowedHosts', 'allowPrivateHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'haMode', 'failoverEndpoints', 'readReplicaMaxLagSeconds', 'billingMode'], $settingsDef->fieldNames());
+    same(['providerMode', 'baseUrl', 'allowedHosts', 'allowPrivateHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'haMode', 'failoverEndpoints', 'readReplicaMaxLagSeconds', 'billingMode', 'deploymentMode', 'productionAckAuthHardening', 'productionAckProviderHardening'], $settingsDef->fieldNames());
     ok(!array_key_exists('token', $settingsDef->fields) && !array_key_exists('password', $settingsDef->fields), 'settings store no secret values');
     ok($app->forms->has('skywriter_site') && $app->forms->has('skywriter_settings'), 'skywriter forms auto-discovered');
     $siteForm = $app->forms->get('skywriter_site');
@@ -32560,6 +32560,498 @@ test('Skywriter recovery validates backup/replication/recovery policies, verify/
     $app->skywriterRepo->deleteSite($primaryId);
     $app->skywriterRepo->deleteSite($secondaryId);
 });
+
+
+echo "\nSkywriter production security, enrollment/identity metadata, rotation fencing and enablement gates\n";
+
+test('Skywriter enrollment tokens, certificate identities, rotation/revocation fencing, console signing key and production readiness gates', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Security ' . $tag, 'slug' => 'skywriter-security-' . $tag,
+        'supportEmail' => 'sky.sec.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Security Viewer ' . $tag, 'email' => 'sky.sec.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $tenantOperator = $app->userService->create($ctx, [
+        'name' => 'Security Tenant Op ' . $tag, 'email' => 'sky.sec.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($tenantOperator, $tenant->id);
+    $platformOperator = $app->userService->create($ctx, [
+        'name' => 'Security Platform Op ' . $tag, 'email' => 'sky.sec.platform.' . $tag . '@example.test',
+        'assignments' => [['role' => 'app:skywriter:platform_admin', 'scopeType' => 'platform', 'scopeId' => null]],
+        'password' => $password, 'active' => true,
+    ]);
+    $platformCtx = $app->auth->contextForUser($platformOperator, $tenant->id);
+    $tenantAdmin = $app->userService->create($ctx, [
+        'name' => 'Security Tenant Admin ' . $tag, 'email' => 'sky.sec.admin.' . $tag . '@example.test',
+        'role' => 'core:tenant_administrator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin, $tenant->id);
+
+    $identity = $app->skywriterIdentityService;
+    $skyConfig = $app->itsm->get('skywriter', []);
+    foreach (['enrollmentTargetTypes', 'enrollmentStatuses', 'credentialTargetTypes', 'credentialStatuses', 'deploymentModes', 'productionReadinessChecks', 'enrollment', 'console'] as $key) {
+        ok(isset($skyConfig[$key]), '#109 config present: ' . $key);
+    }
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    foreach (['enrollmentTargetTypes', 'enrollmentStatuses', 'credentialTargetTypes', 'credentialStatuses', 'deploymentModes', 'productionReadinessChecks'] as $key) {
+        ok(!empty($metadata[$key]), '#109 service metadata exposed: ' . $key);
+    }
+    $contextMeta = $app->metaService->build($ctx);
+    foreach (['skywriterEnrollmentTargetTypes', 'skywriterEnrollmentStatuses', 'skywriterCredentialTargetTypes', 'skywriterCredentialStatuses', 'skywriterDeploymentModes', 'skywriterProductionReadinessChecks'] as $key) {
+        ok(array_key_exists($key, $contextMeta), '#109 context metadata exposed: ' . $key);
+    }
+    foreach (['skywriter_enrollment', 'skywriter_identity_credential', 'skywriter_console_signing_key', 'skywriter_production_readiness'] as $objectType) {
+        ok($app->authorizationPolicies->hasObjectType($objectType), '#109 policy object type registered: ' . $objectType);
+    }
+    foreach (['skywriter_enrollment', 'skywriter_enrollment_claim', 'skywriter_identity_rotate', 'skywriter_console_signing_key'] as $formName) {
+        ok($app->forms->has($formName), '#109 form auto-discovered: ' . $formName);
+    }
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), '#109 event declared in manifest: ' . $eventType);
+    }
+    ok(\TinyTickets\Services\SkywriterPolicies::platformPermission($platformCtx, 'app:skywriter:enrollment.manage'), 'platform-scoped operator has enrollment permission');
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Security Site ' . $tag, 'location' => 'Berlin']);
+    $siteId = (string) $site['id'];
+    $host = $app->skywriterService->createHost($ctx, ['name' => 'Security Host ' . $tag, 'siteId' => $siteId, 'hostname' => 'sec-' . $tag . '.example', 'cpuCores' => 8, 'memoryGiB' => 32]);
+    $hostId = (string) $host['id'];
+    $cell = $app->skywriterSiteCellService->createSiteCell($ctx, ['siteId' => $siteId, 'name' => 'Security Cell ' . $tag, 'role' => 'primary']);
+    $cellId = (string) $cell['id'];
+    $siteRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Security Site Join ' . $tag, 'provider' => 'openbao', 'purpose' => 'site_join', 'scope' => 'platform',
+        'path' => 'skywriter/platform/site-join-' . $tag, 'key' => 'token_locator', 'rotationPolicyDays' => 7,
+    ]);
+    $siteRefId = (string) $siteRef['id'];
+    $hostRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Security Host mTLS ' . $tag, 'provider' => 'openbao', 'purpose' => 'mtls_client', 'scope' => 'host', 'hostId' => $hostId,
+        'path' => 'skywriter/hosts/' . $hostId . '/mtls-' . $tag, 'key' => 'tls_locator', 'rotationPolicyDays' => 30,
+    ]);
+    $hostRefId = (string) $hostRef['id'];
+    $consoleRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Security Console Signing ' . $tag, 'provider' => 'openbao', 'purpose' => 'console_signing', 'scope' => 'platform',
+        'path' => 'skywriter/platform/console-signing-' . $tag, 'key' => 'key_locator', 'rotationPolicyDays' => 14,
+    ]);
+    $consoleRefId = (string) $consoleRef['id'];
+
+    // Enrollment validation, one-time raw token and hashed-at-rest guarantees.
+    $badEnrollment = expectHttp(fn () => $identity->issueEnrollment($platformCtx, [
+        'siteId' => 'sws_missing_' . $tag, 'targetType' => 'site_cell', 'targetId' => $cellId, 'ttlSeconds' => 10,
+    ]), 422, 'validation_failed');
+    ok(isset($badEnrollment->details['fields']['siteId'], $badEnrollment->details['fields']['ttlSeconds']));
+    expectHttp(fn () => $identity->issueEnrollment($platformCtx, [
+        'siteId' => $siteId, 'targetType' => 'site_cell', 'targetId' => $cellId, 'secretValue' => 'never-store-' . $tag,
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $identity->issueEnrollment($operatorCtx, [
+        'siteId' => $siteId, 'targetType' => 'site_cell', 'targetId' => $cellId,
+    ]), 403, 'forbidden');
+    $issued = $identity->issueEnrollment($platformCtx, [
+        'siteId' => $siteId, 'targetType' => 'site_cell', 'targetId' => $cellId,
+        'ttlSeconds' => 600, 'secretRefId' => $siteRefId, 'description' => 'Site cell enrollment ' . $tag,
+    ]);
+    $rawToken = (string) ($issued['token'] ?? '');
+    $enrollmentId = (string) ($issued['enrollment']['id'] ?? '');
+    ok(str_starts_with($rawToken, 'swjoin_') && strlen($rawToken) > 30, 'one-time swjoin_ token returned');
+    same(true, $issued['tokenReturnedOnce'] ?? null);
+    same('swjoin_', $issued['enrollment']['tokenPrefix'] ?? null, 'token view exposes only non-secret prefix marker');
+    ok(!array_key_exists('tokenHash', $issued['enrollment'] ?? []) && !str_contains((string) json_encode($issued['enrollment']), $rawToken), 'issue response never exposes hash or raw token');
+    $storedEnrollment = $app->skywriterRepo->findEnrollment($enrollmentId);
+    ok($storedEnrollment !== null && hash_equals(hash('sha256', $rawToken), $storedEnrollment->tokenHash), 'enrollment stores only SHA-256 token hash');
+    $fleetRaw = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
+    ok(!str_contains($fleetRaw, $rawToken), 'platform fleet document never stores raw enrollment token');
+    $showEnrollment = $identity->showEnrollment($viewerCtx, $enrollmentId);
+    ok(!array_key_exists('tokenHash', $showEnrollment) && in_array('secretRefId', $showEnrollment['redactedFields'] ?? [], true) && !array_key_exists('secretRefId', $showEnrollment), 'viewer enrollment projection is redacted');
+    ok(!str_contains((string) json_encode($app->skywriterService->auditLog($ctx, ['limit' => 200])), $rawToken), 'audit log never stores raw enrollment token');
+
+    // Replay/mismatch/expiry/revocation errors use stable codes.
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => 'swjoin_wrong_' . $tag]), 409, 'enrollment_token_invalid');
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $rawToken], 'swenr_other'), 409, 'enrollment_token_mismatch');
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $rawToken, 'siteId' => 'sws_other', 'targetType' => 'site_cell', 'targetId' => $cellId]), 409, 'enrollment_site_mismatch');
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $rawToken, 'siteId' => $siteId, 'targetType' => 'host_agent', 'targetId' => $hostId]), 409, 'enrollment_target_mismatch');
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $rawToken, 'siteId' => $siteId, 'targetType' => 'site_cell', 'targetId' => $hostId]), 409, 'enrollment_target_mismatch');
+    $badCert = expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $rawToken, 'certificate' => ['fingerprintSha256' => 'not-hex']]), 422, 'validation_failed');
+    ok(isset($badCert->details['fields']['certificate.fingerprintSha256']), 'invalid claim fingerprint rejected');
+    $pemCert = expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $rawToken, 'certificate' => ['subject' => "CN=x\n-----BEGIN PRIVATE KEY-----"]]), 422, 'validation_failed');
+    ok(isset($pemCert->details['fields']['secretValue']) || isset($pemCert->details['fields']['certificate.subject']), 'PEM claim subject rejected');
+    $claimFingerprint = hash('sha256', 'claim-cert-' . $tag);
+    $claimed = $identity->claimEnrollment($platformCtx, [
+        'token' => $rawToken, 'siteId' => $siteId, 'targetType' => 'site_cell', 'targetId' => $cellId,
+        'certificate' => ['serial' => '01AB' . strtoupper($tag), 'fingerprintSha256' => $claimFingerprint, 'subject' => 'CN=' . $cellId, 'issuer' => 'CN=Skywriter Test CA', 'notBefore' => \TinyTickets\Support\Dates::now(), 'notAfter' => \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 86400)],
+    ]);
+    same('claimed', $claimed['enrollment']['status'] ?? null);
+    same(1, $claimed['enrollment']['uses'] ?? null);
+    $credentialId = (string) ($claimed['credential']['id'] ?? '');
+    ok($credentialId !== '' && ($claimed['credential']['status'] ?? '') === 'active', 'claimed enrollment issues active credential');
+    same($claimFingerprint, $claimed['credential']['fingerprintSha256'] ?? null);
+    same(hash('sha256', $rawToken), $app->skywriterRepo->findEnrollment($enrollmentId)?->tokenHash, 'token hash retained only after claim for replay rejection');
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $rawToken]), 409, 'enrollment_token_used');
+    // Revoke and reissue flows reject the old token.
+    $issued2 = $identity->issueEnrollment($platformCtx, ['siteId' => $siteId, 'targetType' => 'site_cell', 'targetId' => $cellId, 'secretRefId' => $siteRefId]);
+    $token2 = (string) $issued2['token'];
+    $issued2Id = (string) $issued2['enrollment']['id'];
+    expectHttp(fn () => $identity->deleteEnrollment($platformCtx, $issued2Id), 409, 'enrollment_active');
+    $rotatedEnrollment = $identity->rotateEnrollment($platformCtx, $issued2Id, ['ttlSeconds' => 300]);
+    $token3 = (string) $rotatedEnrollment['token'];
+    ok($token3 !== $token2 && str_starts_with($token3, 'swjoin_'), 'enrollment rotation returns a new one-time token');
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $token2]), 409, 'enrollment_token_invalid');
+    $revokedEnrollment = $identity->revokeEnrollment($platformCtx, $issued2Id, ['reason' => 'operator test']);
+    same('revoked', $revokedEnrollment['status'] ?? null);
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $token3]), 409, 'enrollment_token_revoked');
+    expectHttp(fn () => $identity->rotateEnrollment($platformCtx, $issued2Id), 409, 'enrollment_revoked');
+    $expired = $identity->issueEnrollment($platformCtx, ['siteId' => $siteId, 'targetType' => 'host_agent', 'targetId' => $hostId, 'secretRefId' => $hostRefId]);
+    $expiredId = (string) $expired['enrollment']['id'];
+    $expiredToken = (string) $expired['token'];
+    $expiredRow = $app->skywriterRepo->findEnrollment($expiredId);
+    $expiredRow->expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() - 30);
+    $app->skywriterRepo->saveEnrollment($expiredRow);
+    expectHttp(fn () => $identity->claimEnrollment($platformCtx, ['token' => $expiredToken]), 409, 'enrollment_token_expired');
+    same('expired', $identity->showEnrollment($platformCtx, $expiredId)['status'] ?? null);
+    $deletedExpired = $identity->deleteEnrollment($platformCtx, $expiredId);
+    same(true, $deletedExpired['deleted'] ?? null);
+    expectHttp(fn () => $identity->deleteEnrollment($viewerCtx, $issued2Id), 403, 'forbidden');
+
+    // Host enrollment claim creates host-agent certificate metadata; site-cell enroll/rotate keeps metadata in sync.
+    $hostEnrollment = $identity->issueEnrollment($platformCtx, ['siteId' => $siteId, 'targetType' => 'host_agent', 'targetId' => $hostId, 'secretRefId' => $hostRefId]);
+    $hostClaim = $identity->claimEnrollment($platformCtx, ['token' => (string) $hostEnrollment['token']]);
+    same('host_agent', $hostClaim['credential']['targetType'] ?? null);
+    same('active', $hostClaim['credential']['status'] ?? null);
+    $cellCredential = $app->skywriterRepo->findIdentityCredentialByTarget('site_cell', $cellId);
+    ok($cellCredential !== null && $cellCredential->status === 'active' && $cellCredential->fingerprintSha256 !== '', 'site cell credential metadata active after claim');
+    $rotatedCell = $identity->rotateSiteCellCredential($platformCtx, $cellId, ['secretRefId' => $siteRefId, 'keyRef' => 'site-cred-' . $tag]);
+    $rotatedCellRow = $rotatedCell['credential'] ?? [];
+    ok((int) ($rotatedCellRow['rotationSerial'] ?? 0) > $cellCredential->rotationSerial, 'site cell credential rotation increments serial');
+    same($platformCtx->actorId(), $app->skywriterRepo->findIdentityCredential($credentialId)?->updatedBy);
+    $siteRefAfterRotate = $app->skywriterRepo->findSecretRef($tenant->id, $siteRefId);
+    ok($siteRefAfterRotate !== null && $siteRefAfterRotate->lastRotatedAt !== null && $siteRefAfterRotate->version !== '' && $siteRefAfterRotate->expiresAt !== null, 'site credential rotation updates SecretRef version/lastRotatedAt/expiry metadata');
+    $rotatedHost = $identity->rotateHostCredential($platformCtx, $hostId, ['secretRefId' => $hostRefId, 'keyRef' => 'host-cred-' . $tag]);
+    ok((int) ($rotatedHost['credential']['rotationSerial'] ?? 0) >= 2, 'host credential rotation increments serial');
+    expectHttp(fn () => $identity->rotateHostCredential($operatorCtx, $hostId, []), 403, 'forbidden');
+    $viewerCreds = $identity->listIdentityCredentials($viewerCtx, []);
+    ok(($viewerCreds['total'] ?? 0) >= 1, 'viewer can read platform credential metadata');
+    $viewerCredRow = $viewerCreds['items'][0] ?? [];
+    ok(!array_key_exists('secretRefId', $viewerCredRow) && in_array('secretRefId', $viewerCredRow['redactedFields'] ?? [], true), 'viewer credential projection is redacted');
+
+    // Provider operation callback certificate metadata validation and rotation callback.
+    $callbackCredential = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Security identity callback worker ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.observed', 'provider.operations', 'provider.heartbeat'],
+    ]);
+    $issuedToken = $app->appTokens->issueClientCredentials(['clientId' => (string) $callbackCredential['clientId'], 'clientSecret' => (string) $callbackCredential['clientSecret']]);
+    $bearer = (string) $issuedToken['token'];
+    $call = function (string $path, array $body, string $idem) use ($app, $bearer): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
+        $request = new \TinyTickets\Core\Request('POST', $path, [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+    $timedIdentityOp = $app->skywriterService->createOperation($ctx, [
+        'type' => 'identity.rotate', 'resourceType' => 'identity', 'resourceId' => $cellId, 'siteId' => $siteId,
+        'input' => ['targetType' => 'site_cell', 'targetId' => $cellId, 'siteId' => $siteId, 'secretRefId' => $siteRefId, 'rotationSerial' => 9, 'simulate' => 'timeout'],
+    ]);
+    $timedIdentityOpId = (string) ($timedIdentityOp['id'] ?? '');
+    same('running', $timedIdentityOp['status'] ?? null);
+    [$status, $tampered] = $call('/api/skywriter/provider/operations', [
+        'operationId' => $timedIdentityOpId, 'status' => 'succeeded', 'observedGeneration' => 1,
+        'result' => ['identity' => ['targetType' => 'site_cell', 'targetId' => $cellId, 'fingerprintSha256' => 'tampered', 'subject' => 'CN=' . $cellId, 'issuer' => 'CN=Skywriter Provider', 'notBefore' => \TinyTickets\Support\Dates::now(), 'notAfter' => \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 3600), 'rotationSerial' => 9, 'status' => 'active']],
+    ], 'sec-id-tamper-' . $tag);
+    same(422, $status, 'tampered certificate metadata callback rejected');
+    same('validation_failed', $tampered['error']['code'] ?? null);
+    same('running', $app->skywriterRepo->findOperation($tenant->id, $timedIdentityOpId)?->status, 'tampered callback leaves operation unchanged');
+    $callbackFingerprint = str_repeat('a', 64);
+    [$status, $okCallback] = $call('/api/skywriter/provider/operations', [
+        'operationId' => $timedIdentityOpId, 'status' => 'succeeded', 'observedGeneration' => 1,
+        'result' => ['identity' => ['targetType' => 'site_cell', 'targetId' => $cellId, 'serial' => '01CD' . strtoupper($tag), 'fingerprintSha256' => $callbackFingerprint, 'subject' => 'CN=' . $cellId, 'issuer' => 'CN=Skywriter Provider', 'notBefore' => \TinyTickets\Support\Dates::now(), 'notAfter' => \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 7200), 'rotationSerial' => 9, 'status' => 'active']],
+    ], 'sec-id-valid-' . $tag);
+    same(200, $status, 'valid identity operation callback accepted: ' . json_encode($okCallback));
+    same($callbackFingerprint, $app->skywriterRepo->findIdentityCredentialByTarget('site_cell', $cellId)?->fingerprintSha256, 'provider callback updates credential metadata');
+    same(9, $app->skywriterRepo->findIdentityCredentialByTarget('site_cell', $cellId)?->rotationSerial);
+
+    // Revocation fences callbacks, leases and host-agent updates.
+    $fencedBefore = $app->skywriterRepo->findHost($hostId);
+    $hostRunningOp = $app->skywriterService->createOperation($ctx, [
+        'type' => 'identity.rotate', 'resourceType' => 'identity', 'resourceId' => $hostId, 'siteId' => $siteId,
+        'input' => ['targetType' => 'host_agent', 'targetId' => $hostId, 'siteId' => $siteId, 'simulate' => 'timeout'],
+    ]);
+    $hostRunningOpId = (string) ($hostRunningOp['id'] ?? '');
+    $leaseOpId = \TinyTickets\Support\Ids::new('swop');
+    $app->skywriterRepo->saveOperation(new \TinyTickets\Dto\SkywriterOperationDTO(
+        id: $leaseOpId, tenantId: $tenant->id, type: 'identity.rotate', siteId: $siteId,
+        resourceType: 'identity', resourceId: $hostId, status: 'approved', desiredGeneration: 1,
+        idempotencyKey: 'sec-lease-op-' . $tag, requestedBy: $platformCtx->actorId(),
+        input: ['targetType' => 'host_agent', 'targetId' => $hostId, 'siteId' => $siteId],
+        createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(),
+    ));
+    $leaseBefore = $app->skywriterService->acquireLease($ctx, $leaseOpId, ['holder' => 'security-worker']);
+    $leaseId = (string) ($leaseBefore['lease']['id'] ?? '');
+    $leaseToken = (string) ($leaseBefore['token'] ?? '');
+    ok($leaseId !== '' && $leaseToken !== '', 'lease acquired before credential revocation');
+    $revokedHost = $identity->revokeHostCredential($platformCtx, $hostId, ['reason' => 'compromised host identity']);
+    same(true, $revokedHost['host']['fenced'] ?? null, 'host credential revocation fences host');
+    ok((int) ($revokedHost['host']['hostEpoch'] ?? 0) > (int) ($fencedBefore?->hostEpoch ?? 0), 'host revocation advances host epoch');
+    same('revoked', $app->skywriterRepo->findIdentityCredentialByTarget('host_agent', $hostId)?->status);
+    same('claimed', $identity->showEnrollment($platformCtx, (string) $hostEnrollment['enrollment']['id'])['status'] ?? null, 'claimed enrollment history retained after credential revocation');
+    [$status, $revokedCallback] = $call('/api/skywriter/provider/operations', [
+        'operationId' => $hostRunningOpId, 'status' => 'succeeded', 'observedGeneration' => 1,
+    ], 'sec-revoked-op-cb-' . $tag);
+    same(409, $status, 'revoked host identity blocks stale operation callback');
+    same('identity_revoked', $revokedCallback['error']['code'] ?? null);
+    expectHttp(fn () => $app->skywriterService->renewLease($ctx, $leaseId, ['token' => $leaseToken]), 409, 'identity_revoked');
+    $newLeaseOpId = \TinyTickets\Support\Ids::new('swop');
+    $app->skywriterRepo->saveOperation(new \TinyTickets\Dto\SkywriterOperationDTO(
+        id: $newLeaseOpId, tenantId: $tenant->id, type: 'identity.rotate', siteId: $siteId,
+        resourceType: 'identity', resourceId: $hostId, status: 'approved', desiredGeneration: 1,
+        idempotencyKey: 'sec-lease-new-' . $tag, requestedBy: $platformCtx->actorId(),
+        input: ['targetType' => 'host_agent', 'targetId' => $hostId, 'siteId' => $siteId],
+        createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(),
+    ));
+    expectHttp(fn () => $app->skywriterService->acquireLease($ctx, $newLeaseOpId), 409, 'identity_revoked');
+    $cpFields = $app->skywriterRepo->controlPlane() !== null ? ['leaderEpoch' => $app->skywriterRepo->controlPlane()->leaderEpoch, 'fencingToken' => $app->skywriterRepo->controlPlane()->fencingToken] : [];
+    [$status, $fencedObserved] = $call('/api/skywriter/provider/observed', [
+        'resourceType' => 'host', 'resourceId' => $hostId, 'siteId' => $siteId,
+        'desiredGeneration' => 2, 'observedGeneration' => 2, 'state' => 'available', 'providerStatus' => 'stale-host',
+        'hostEpoch' => ($fencedBefore?->hostEpoch ?? 1),
+    ] + $cpFields, 'sec-fenced-host-obs-' . $tag);
+    same(409, $status, 'revoked/fenced host stale observed callback rejected');
+    ok(in_array($fencedObserved['error']['code'] ?? '', ['host_fenced', 'stale_host_epoch'], true));
+    expectHttp(fn () => $identity->rotateHostCredential($platformCtx, $hostId), 409, 'host_fenced');
+
+    $cellRunningOp = $app->skywriterService->createOperation($ctx, [
+        'type' => 'identity.rotate', 'resourceType' => 'identity', 'resourceId' => $cellId, 'siteId' => $siteId,
+        'input' => ['targetType' => 'site_cell', 'targetId' => $cellId, 'siteId' => $siteId, 'simulate' => 'timeout'],
+    ]);
+    $cellRunningOpId = (string) ($cellRunningOp['id'] ?? '');
+    $revokedCell = $identity->revokeSiteCellCredential($platformCtx, $cellId, ['reason' => 'compromised cell identity']);
+    same('revoked', $revokedCell['cell']['status'] ?? null);
+    same('revoked', $app->skywriterRepo->findIdentityCredentialByTarget('site_cell', $cellId)?->status);
+    expectHttp(fn () => $app->skywriterSiteCellService->heartbeatSiteCell($platformCtx, $cellId, ['status' => 'online']), 409, 'site_cell_revoked');
+    [$status, $cellRevokedCb] = $call('/api/skywriter/provider/operations', [
+        'operationId' => $cellRunningOpId, 'status' => 'succeeded', 'observedGeneration' => 1,
+    ], 'sec-revoked-cell-cb-' . $tag);
+    same(409, $status, 'revoked site-cell identity blocks stale operation callback');
+    same('identity_revoked', $cellRevokedCb['error']['code'] ?? null);
+    expectHttp(fn () => $identity->rotateSiteCellCredential($platformCtx, $cellId), 409, 'site_cell_revoked');
+
+    // Console signing-key metadata rotation/revocation invalidates old-key sessions and secret refs.
+    $initialKey = $identity->consoleSigningKey($platformCtx);
+    expectHttp(fn () => $identity->rotateConsoleSigningKey($platformCtx, []), 422, 'validation_failed');
+    $rotatedKey = $identity->rotateConsoleSigningKey($platformCtx, ['secretRefId' => $consoleRefId, 'keyRef' => 'console-key-' . $tag]);
+    $firstKey = $rotatedKey['credential'] ?? [];
+    ok(($rotatedKey['active'] ?? false) === true && str_starts_with((string) ($firstKey['keyId'] ?? ''), 'csk_'));
+    same(1, $firstKey['keyVersion'] ?? null);
+    same('active', $firstKey['status'] ?? null);
+    $consoleRefAfter = $app->skywriterRepo->findSecretRef($tenant->id, $consoleRefId);
+    ok($consoleRefAfter !== null && $consoleRefAfter->lastRotatedAt !== null && $consoleRefAfter->expiresAt !== null && $consoleRefAfter->version !== '', 'console key rotation updates SecretRef metadata');
+    $sessionToken = bin2hex(random_bytes(16));
+    $oldSession = new \TinyTickets\Dto\SkywriterConsoleSessionDTO(
+        \TinyTickets\Support\Ids::new('swcon'), $tenant->id, 'vm-console-' . $tag, $siteId, 'vnc',
+        'wss://skywriter-console-gateway.internal/session', hash('sha256', $sessionToken), 'requested',
+        gmdate('Y-m-d\TH:i:s\Z', time() + 300), null, null, null, null, $platformCtx->actorId(), $platformCtx->actorName(),
+        \TinyTickets\Support\Dates::now(), \TinyTickets\Support\Dates::now(), (string) ($firstKey['keyId'] ?? ''), 1,
+    );
+    $app->skywriterRepo->saveConsoleSession($oldSession);
+    $rotatedKey2 = $identity->rotateConsoleSigningKey($platformCtx, ['secretRefId' => $consoleRefId, 'keyRef' => 'console-key-' . $tag . '-v2']);
+    $secondKey = $rotatedKey2['credential'] ?? [];
+    ok(($secondKey['keyId'] ?? '') !== ($firstKey['keyId'] ?? '') && (int) ($secondKey['keyVersion'] ?? 0) === 2, 'console signing key rotation issues new key id/version');
+    $staleSession = expectHttp(fn () => $app->skywriterService->startConsoleSession($ctx, $oldSession->id, ['token' => $sessionToken, 'origin' => 'https://tickets.example']), 409, 'console_signing_key_stale');
+    ok($staleSession instanceof \TinyTickets\Core\HttpException, 'old console session rejected');
+    $newSessionToken = bin2hex(random_bytes(16));
+    $newSession = new \TinyTickets\Dto\SkywriterConsoleSessionDTO(
+        \TinyTickets\Support\Ids::new('swcon'), $tenant->id, 'vm-console-' . $tag, $siteId, 'vnc',
+        'wss://skywriter-console-gateway.internal/session', hash('sha256', $newSessionToken), 'requested',
+        gmdate('Y-m-d\TH:i:s\Z', time() + 300), null, null, null, null, $platformCtx->actorId(), $platformCtx->actorName(),
+        \TinyTickets\Support\Dates::now(), \TinyTickets\Support\Dates::now(), (string) ($secondKey['keyId'] ?? ''), 2,
+    );
+    $app->skywriterRepo->saveConsoleSession($newSession);
+    $startedConsole = $app->skywriterService->startConsoleSession($ctx, $newSession->id, ['token' => $newSessionToken, 'origin' => 'https://tickets.example']);
+    same('active', $startedConsole['status'] ?? null, 'session signed with current console key can start');
+    $revokedKey = $identity->revokeConsoleSigningKey($platformCtx, ['reason' => 'compromised signing key']);
+    same(false, $revokedKey['active'] ?? true);
+    same('revoked', $app->skywriterRepo->findIdentityCredentialByTarget('console_gateway', 'console_gateway')?->status);
+    same(false, $app->skywriterRepo->findSecretRef($tenant->id, $consoleRefId)?->active);
+    same(true, $identity->revokeConsoleSigningKey($platformCtx, [])['idempotentReplay'] ?? null, 'console key revocation replay is idempotent');
+    $revokedKeySessionToken = bin2hex(random_bytes(16));
+    $revokedKeySession = new \TinyTickets\Dto\SkywriterConsoleSessionDTO(
+        \TinyTickets\Support\Ids::new('swcon'), $tenant->id, 'vm-console-' . $tag, $siteId, 'vnc',
+        'wss://skywriter-console-gateway.internal/session', hash('sha256', $revokedKeySessionToken), 'requested',
+        gmdate('Y-m-d\TH:i:s\Z', time() + 300), null, null, null, null, $platformCtx->actorId(), $platformCtx->actorName(),
+        \TinyTickets\Support\Dates::now(), \TinyTickets\Support\Dates::now(), (string) ($secondKey['keyId'] ?? ''), 2,
+    );
+    $app->skywriterRepo->saveConsoleSession($revokedKeySession);
+    expectHttp(fn () => $app->skywriterService->startConsoleSession($ctx, $revokedKeySession->id, ['token' => $revokedKeySessionToken, 'origin' => 'https://tickets.example']), 409, 'console_signing_key_stale');
+    $consoleRefRecovery = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Security Console Signing Recovery ' . $tag, 'provider' => 'openbao', 'purpose' => 'console_signing', 'scope' => 'platform',
+        'path' => 'skywriter/platform/console-signing-recovery-' . $tag, 'key' => 'key_locator', 'rotationPolicyDays' => 14,
+    ]);
+    $consoleRefId = (string) $consoleRefRecovery['id'];
+    $restoredKey = $identity->rotateConsoleSigningKey($platformCtx, ['secretRefId' => $consoleRefId]);
+    ok(($restoredKey['active'] ?? false) === true, 'console signing key can be rotated after revocation');
+
+    // Re-establish active site/host identities for production readiness readiness checks after revocation fencing tests.
+    $cell2 = $app->skywriterSiteCellService->createSiteCell($ctx, ['siteId' => $siteId, 'name' => 'Security Cell 2 ' . $tag, 'role' => 'primary']);
+    $cell2Id = (string) $cell2['id'];
+    $cell2Enrollment = $identity->issueEnrollment($platformCtx, ['siteId' => $siteId, 'targetType' => 'site_cell', 'targetId' => $cell2Id, 'secretRefId' => $siteRefId]);
+    $identity->claimEnrollment($platformCtx, ['token' => (string) $cell2Enrollment['token']]);
+    $app->skywriterService->unfenceHost($platformCtx, $hostId);
+    $hostReEnrollment = $identity->issueEnrollment($platformCtx, ['siteId' => $siteId, 'targetType' => 'host_agent', 'targetId' => $hostId, 'secretRefId' => $hostRefId]);
+    $identity->claimEnrollment($platformCtx, ['token' => (string) $hostReEnrollment['token']]);
+
+    // Production readiness gate combinations: local/dev_file/unsafe config rejected; complete metadata passes; read-only and platform-admin gating.
+    $tempCredentialIds = [];
+    $activeSiteIds = [];
+    $activeHostIds = [];
+    foreach ($app->skywriterRepo->identityCredentials() as $credRow) {
+        if ($credRow->status !== 'active') continue;
+        if ($credRow->targetType === 'site_cell') $activeSiteIds[$credRow->siteId] = true;
+        if ($credRow->targetType === 'host_agent') $activeHostIds[$credRow->targetId] = true;
+    }
+    foreach ($app->skywriterRepo->sites() as $siteRow) {
+        if ($siteRow->status === 'retired' || isset($activeSiteIds[$siteRow->id])) continue;
+        $tempCred = new \TinyTickets\Dto\SkywriterCredentialIdentityDTO(
+            id: \TinyTickets\Support\Ids::new('swcred'), targetType: 'site_cell', targetId: 'temp_site_' . $siteRow->id, siteId: $siteRow->id,
+            status: 'active', subject: 'CN=' . $siteRow->id, issuer: 'CN=Test Fixture CA',
+            notBefore: \TinyTickets\Support\Dates::now(), notAfter: \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 86400),
+            rotationSerial: 1, lastRotatedAt: \TinyTickets\Support\Dates::now(), expiresAt: \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 86400),
+            createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(),
+        );
+        $app->skywriterRepo->saveIdentityCredential($tempCred);
+        $tempCredentialIds[] = $tempCred->id;
+    }
+    foreach ($app->skywriterRepo->hosts() as $hostRow) {
+        if ($hostRow->state === 'retired' || isset($activeHostIds[$hostRow->id])) continue;
+        $tempCred = new \TinyTickets\Dto\SkywriterCredentialIdentityDTO(
+            id: \TinyTickets\Support\Ids::new('swcred'), targetType: 'host_agent', targetId: $hostRow->id, siteId: $hostRow->siteId,
+            status: 'active', subject: 'CN=' . $hostRow->id, issuer: 'CN=Test Fixture CA',
+            notBefore: \TinyTickets\Support\Dates::now(), notAfter: \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 86400),
+            rotationSerial: 1, lastRotatedAt: \TinyTickets\Support\Dates::now(), expiresAt: \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 86400),
+            createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(),
+        );
+        $app->skywriterRepo->saveIdentityCredential($tempCred);
+        $tempCredentialIds[] = $tempCred->id;
+    }
+    $devRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Security Dev File ' . $tag, 'provider' => 'dev_file', 'purpose' => 'bmc', 'scope' => 'tenant',
+        'path' => '/tmp/dev-secret-' . $tag, 'key' => 'dev_locator', 'active' => true,
+    ]);
+    $devRefId = (string) $devRef['id'];
+    $localReadiness = $identity->productionReadiness($platformCtx);
+    same('development', $localReadiness['mode'] ?? null);
+    same(false, $localReadiness['ready'] ?? true);
+    foreach (['provider_mode', 'provider_https', 'no_dev_secrets', 'operator_acknowledgement'] as $checkId) {
+        ok(in_array($checkId, $localReadiness['failed'] ?? [], true), 'local readiness flags unmet gate: ' . $checkId);
+    }
+    $gateFailure = expectHttp(fn () => $app->skywriterService->saveSettings($platformCtx, [
+        'deploymentMode' => 'production', 'providerMode' => 'local',
+        'productionAckAuthHardening' => false, 'productionAckProviderHardening' => false,
+    ]), 409, 'production_readiness_failed');
+    ok(in_array('provider_mode', $gateFailure->details['failed'] ?? [], true) && in_array('no_dev_secrets', $gateFailure->details['failed'] ?? [], true), 'production gate rejects local mock and dev_file secrets');
+    expectHttp(fn () => $app->skywriterService->saveSettings($platformCtx, [
+        'deploymentMode' => 'production', 'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example', 'allowedHosts' => ['skywriter.example'],
+        'mtlsCertPath' => '/run/secrets/skywriter-client.crt', 'mtlsKeyPath' => '/run/secrets/skywriter-client.key',
+        'productionAckAuthHardening' => true, 'productionAckProviderHardening' => false,
+    ]), 409, 'production_readiness_failed');
+    $app->skywriterService->deactivateSecretRef($ctx, $devRefId);
+    // Console signing key is active from the restored rotation; site/host credentials are active; configure HTTPS/mTLS and acknowledgements.
+    $prodSaved = $app->skywriterService->saveSettings($platformCtx, [
+        'deploymentMode' => 'production', 'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example',
+        'allowedHosts' => ['skywriter.example'], 'verifyTls' => true,
+        'mtlsCertPath' => '/run/secrets/skywriter-client.crt', 'mtlsKeyPath' => '/run/secrets/skywriter-client.key',
+        'productionAckAuthHardening' => true, 'productionAckProviderHardening' => true,
+    ]);
+    same('production', $prodSaved['deploymentMode'] ?? null, 'production mode enabled after readiness gates pass');
+    same(true, $prodSaved['productionReadiness']['ready'] ?? null, 'production readiness reports ready');
+    same(true, $prodSaved['productionReadiness']['enforced'] ?? null);
+    expectHttp(fn () => $app->skywriterService->saveSettings($platformCtx, ['providerMode' => 'local']), 409, 'production_readiness_failed');
+    $tenantAdminProduction = expectHttp(fn () => $app->skywriterService->saveSettings($tenantAdminCtx, [
+        'deploymentMode' => 'production', 'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example',
+        'allowedHosts' => ['skywriter.example'], 'verifyTls' => true,
+        'mtlsCertPath' => '/run/secrets/skywriter-client.crt', 'mtlsKeyPath' => '/run/secrets/skywriter-client.key',
+        'productionAckAuthHardening' => true, 'productionAckProviderHardening' => true,
+    ]), 403, 'production_mode_platform_admin_required');
+    ok($tenantAdminProduction instanceof \TinyTickets\Core\HttpException, 'tenant admin production mode rejected');
+    ok(isset($identity->productionReadiness($viewerCtx)['checks']), 'viewer can read production readiness metadata');
+    // Provider credential alternative (no mTLS paths) satisfies provider_credentials gate in development evaluation override.
+    $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Security Provider API ' . $tag, 'provider' => 'openbao', 'purpose' => 'provider_api', 'scope' => 'platform',
+        'path' => 'skywriter/platform/provider-api-' . $tag, 'key' => 'token_locator', 'active' => true,
+    ]);
+    $devViaProviderRef = $identity->productionReadiness($platformCtx, [
+        'deploymentMode' => 'development', 'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example',
+        'allowedHosts' => ['skywriter.example'], 'mtlsCertPath' => '', 'mtlsKeyPath' => '',
+        'productionAckAuthHardening' => false, 'productionAckProviderHardening' => false,
+    ]);
+    ok(!in_array('provider_credentials', $devViaProviderRef['failed'] ?? [], true), 'active provider_api/mtls secret reference satisfies provider credential presence gate');
+    $backToDev = $app->skywriterService->saveSettings($platformCtx, [
+        'deploymentMode' => 'development', 'providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => [],
+        'mtlsCertPath' => '', 'mtlsKeyPath' => '', 'productionAckAuthHardening' => false, 'productionAckProviderHardening' => false,
+    ]);
+    same('development', $backToDev['deploymentMode'] ?? null);
+
+    // Read-only deployment respects reads and rejects all identity/console/settings mutations.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    ok(isset($roApp->skywriterIdentityService->listEnrollments($roCtx, [])['items']), 'read-only can list enrollments');
+    ok(isset($roApp->skywriterIdentityService->listIdentityCredentials($roCtx, [])['items']), 'read-only can list identity credentials');
+    ok(array_key_exists('active', $roApp->skywriterIdentityService->consoleSigningKey($roCtx)), 'read-only can read console signing key');
+    ok(isset($roApp->skywriterIdentityService->productionReadiness($roCtx)['checks']), 'read-only can read production readiness');
+    expectHttp(fn () => $roApp->skywriterIdentityService->issueEnrollment($roCtx, ['siteId' => $siteId, 'targetType' => 'site_cell', 'targetId' => $cellId]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterIdentityService->claimEnrollment($roCtx, ['token' => 'swjoin_x']), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterIdentityService->rotateEnrollment($roCtx, $enrollmentId), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterIdentityService->revokeEnrollment($roCtx, $enrollmentId), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterIdentityService->rotateSiteCellCredential($roCtx, $cellId), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterIdentityService->revokeHostCredential($roCtx, $hostId), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterIdentityService->rotateConsoleSigningKey($roCtx, ['secretRefId' => $consoleRefId]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterIdentityService->revokeConsoleSigningKey($roCtx), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->saveSettings($roCtx, ['deploymentMode' => 'development']), 403, 'read_only');
+
+    // Audit/events/raw documents contain metadata only; tenant export excludes platform identity records and delete preserves them.
+    $audit = $app->skywriterService->auditLog($ctx, ['limit' => 300]);
+    $auditActions = array_column($audit['items'] ?? [], 'action');
+    foreach (['enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed'] as $action) {
+        ok(in_array($action, $auditActions, true), '#109 audit projection present: ' . $action);
+    }
+    $rawAudit = (string) json_encode($audit);
+    ok(!str_contains($rawAudit, $rawToken) && !str_contains($rawAudit, $token3) && !str_contains($rawAudit, 'PRIVATE KEY') && !str_contains($rawAudit, hash('sha256', $rawToken)), 'enrollment/identity audit contains no raw token, hash or key material');
+    $fleetRawAfter = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
+    ok(!str_contains($fleetRawAfter, $rawToken) && !str_contains($fleetRawAfter, 'PRIVATE KEY') && !str_contains($fleetRawAfter, 'never-store-' . $tag), 'platform fleet never stores raw tokens, private keys or secret values');
+    ok(str_contains($fleetRawAfter, hash('sha256', $rawToken)), 'enrollment hash is the persisted verifier');
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    $sections = $bundle['sections'] ?? [];
+    ok(!array_key_exists('skywriterEnrollments', $sections) && !array_key_exists('skywriterIdentityCredentials', $sections) && !array_key_exists('skywriterFleet', $sections), 'platform enrollment/identity metadata excluded from tenant export');
+    $rawBundle = (string) json_encode($bundle);
+    ok(!str_contains($rawBundle, $rawToken) && !str_contains($rawBundle, hash('sha256', $rawToken)) && !str_contains($rawBundle, 'never-store-' . $tag), 'tenant export contains no enrollment token/hash/secret');
+    $enrollmentBeforeDelete = count($app->skywriterRepo->enrollments());
+    $credentialBeforeDelete = count($app->skywriterRepo->identityCredentials());
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    ok(count($app->skywriterRepo->enrollments()) === $enrollmentBeforeDelete, 'tenant deletion preserves platform enrollment metadata');
+    ok(count($app->skywriterRepo->identityCredentials()) === $credentialBeforeDelete, 'tenant deletion preserves platform identity credentials');
+
+    // Cleanup platform fleet fixtures.
+    foreach ($app->skywriterRepo->enrollments() as $row) {
+        if ($row->siteId === $siteId) $app->skywriterRepo->deleteEnrollment($row->id);
+    }
+    foreach ($app->skywriterRepo->identityCredentials() as $row) {
+        if ($row->siteId === $siteId || $row->targetType === 'console_gateway' || in_array($row->id, $tempCredentialIds, true)) $app->skywriterRepo->deleteIdentityCredential($row->id);
+    }
+    foreach ($app->skywriterRepo->siteCells() as $row) {
+        if ($row->siteId === $siteId) $app->skywriterRepo->deleteSiteCell($row->id);
+    }
+    $app->skywriterRepo->deleteHost($hostId);
+    $app->skywriterRepo->deleteSite($siteId);
+});
+
 
 echo "\nSkywriter stage 1.5 single-site KVM MVP reference flow\n";
 

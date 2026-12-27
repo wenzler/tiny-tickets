@@ -23,6 +23,13 @@ use TinyTickets\Support\ItsmConfig;
  */
 final class SkywriterSiteCellService
 {
+    private ?SkywriterIdentityService $identity = null;
+
+    public function setIdentityService(SkywriterIdentityService $identity): void
+    {
+        $this->identity = $identity;
+    }
+
     public function __construct(
         private readonly SkywriterRepositoryInterface $repo,
         private readonly SkywriterService $skywriter,
@@ -281,6 +288,9 @@ final class SkywriterSiteCellService
         $cell->updatedAt = $now;
         $this->repo->saveSiteCell($cell);
         $this->publish($ctx, 'site_cell.enrolled', $this->cellEventPayload($cell) + ['signingKeyRef' => (string) ($result['signingKeyRef'] ?? '')], 'site-cell-enrolled-' . $cell->id . '-' . $cell->rotationSerial);
+        if ($this->identity !== null && is_array($result['certificate'] ?? null)) {
+            try { $this->identity->syncSiteCellCertificateIssued($ctx, $cell->id, $result['certificate'], ''); } catch (\Throwable) {}
+        }
         return $this->cellView($ctx, $cell);
     }
 
@@ -319,6 +329,9 @@ final class SkywriterSiteCellService
         $cell->updatedAt = $now;
         $this->repo->saveSiteCell($cell);
         $this->publish($ctx, 'site_cell.rotated', $this->cellEventPayload($cell) + ['rotationSerial' => $cell->rotationSerial, 'rotatedAt' => $now], 'site-cell-rotated-' . $cell->id . '-' . $cell->rotationSerial);
+        if ($this->identity !== null && is_array($result['certificate'] ?? null)) {
+            try { $this->identity->syncSiteCellCertificateIssued($ctx, $cell->id, $result['certificate'], ''); } catch (\Throwable) {}
+        }
         return $this->cellView($ctx, $cell);
     }
 
@@ -342,6 +355,9 @@ final class SkywriterSiteCellService
         $cell->updatedAt = $now;
         $this->repo->saveSiteCell($cell);
         $this->publish($ctx, 'site_cell.revoked', $this->cellEventPayload($cell), 'site-cell-revoked-' . $cell->id . '-' . $now);
+        if ($this->identity !== null) {
+            try { $this->identity->syncTargetRevoked($ctx, 'site_cell', $cell->id, $cell->lastError ?: 'Site cell revoked.'); } catch (\Throwable) {}
+        }
         return $this->cellView($ctx, $cell);
     }
 

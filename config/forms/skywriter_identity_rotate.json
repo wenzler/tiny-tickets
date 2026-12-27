@@ -1,0 +1,61 @@
+{
+  "id": "skywriter_identity_rotate",
+  "title": {
+    "en": "Rotate identity credential",
+    "de": "Identitätsnachweis rotieren",
+    "ru": "Ротировать учётные данные идентификации"
+  },
+  "description": {
+    "en": "Request provider rotation of certificate/key metadata and update the referenced SecretRef version metadata. No private key or secret value is accepted.",
+    "de": "Fordert die Provider-Rotation von Zertifikats-/Schlüsselmetadaten an und aktualisiert die Metadaten der SecretRef-Version. Kein privater Schlüssel und kein Geheimniswert wird akzeptiert.",
+    "ru": "Запрашивает ротацию метаданных сертификата/ключа у провайдера и обновляет метаданные версии SecretRef. Закрытый ключ и секретные значения не принимаются."
+  },
+  "submitLabel": {
+    "en": "Rotate credential",
+    "de": "Nachweis rotieren",
+    "ru": "Ротировать учётные данные"
+  },
+  "fields": [
+    {
+      "name": "secretRefId",
+      "label": {
+        "en": "Secret reference",
+        "de": "Secret-Referenz",
+        "ru": "Ссылка на секрет"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterSecretRefs",
+      "emptyOption": {
+        "en": "Keep current reference",
+        "de": "Aktuelle Referenz behalten",
+        "ru": "Оставить текущую ссылку"
+      }
+    },
+    {
+      "name": "keyRef",
+      "label": {
+        "en": "Key reference",
+        "de": "Schlüsselreferenz",
+        "ru": "Ссылка на ключ"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 200
+    },
+    {
+      "name": "reason",
+      "label": {
+        "en": "Reason",
+        "de": "Grund",
+        "ru": "Причина"
+      },
+      "type": "text",
+      "col": 12,
+      "required": false,
+      "maxLength": 200
+    }
+  ]
+}
