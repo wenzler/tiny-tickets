@@ -223,6 +223,32 @@ for (const [file, listName, prefix] of metadataMappings) {
     }
   }
 }
+const skywriterConfig = JSON.parse(fs.readFileSync(path.join(root, 'config/itsm/skywriter.json'), 'utf8')).skywriter || {};
+const skywriterDomainMappings = [
+  ['providerFeatures', 'providerFeature'],
+  ['planStates', 'planState'],
+  ['planStepStates', 'planStepState'],
+  ['planStepKinds', 'planStepKind'],
+  ['siteCellStates', 'siteCellState'],
+  ['leaderStates', 'leaderState'],
+  ['fencingStates', 'fencingState'],
+  ['maintenanceWindowModes', 'maintenanceWindowMode'],
+  ['upgradeStrategies', 'upgradeStrategy'],
+  ['selfHealingModes', 'selfHealingMode'],
+  ['backupStates', 'backupState'],
+  ['replicationStates', 'replicationState'],
+  ['recoveryStates', 'recoveryState'],
+  ['alertSeverities', 'alertSeverity'],
+];
+for (const [listName, prefix] of skywriterDomainMappings) {
+  for (const item of skywriterConfig[listName] || []) {
+    const key = `domain.skywriter.${prefix}.${item.id}`;
+    if (!(key in catalogs.en)) {
+      console.error(`Missing Skywriter metadata descriptor key ${key} (skywriter.json:${listName})`);
+      process.exitCode = 1;
+    }
+  }
+}
 
 // Validate every statically emitted API HttpException code has a browser
 // catalog entry (the server English message stays as fallback for unknown

@@ -1362,6 +1362,453 @@
       "maxQuantity": 1000000000,
       "maxPeriodDays": 366
     },
-    "quotaWarningPercent": 80
+    "quotaWarningPercent": 80,
+    "providerFeatures": [
+      {
+        "id": "plans",
+        "label": "Plans"
+      },
+      {
+        "id": "site_cells",
+        "label": "Site cells"
+      },
+      {
+        "id": "fencing",
+        "label": "Fencing"
+      },
+      {
+        "id": "live_migration",
+        "label": "Live migration"
+      },
+      {
+        "id": "self_healing",
+        "label": "Self-healing"
+      },
+      {
+        "id": "rolling_upgrades",
+        "label": "Rolling upgrades"
+      },
+      {
+        "id": "backup_dr",
+        "label": "Backup and disaster recovery"
+      },
+      {
+        "id": "observability",
+        "label": "Observability"
+      },
+      {
+        "id": "billing_showback",
+        "label": "Billing and showback"
+      },
+      {
+        "id": "cmdb_correlation",
+        "label": "CMDB correlation"
+      },
+      {
+        "id": "guest_images",
+        "label": "Guest images"
+      }
+    ],
+    "planStates": [
+      {
+        "id": "draft",
+        "label": "Draft",
+        "color": "secondary"
+      },
+      {
+        "id": "planned",
+        "label": "Planned",
+        "color": "secondary"
+      },
+      {
+        "id": "awaiting_approval",
+        "label": "Awaiting approval",
+        "color": "warning"
+      },
+      {
+        "id": "leased",
+        "label": "Leased",
+        "color": "info"
+      },
+      {
+        "id": "running",
+        "label": "Running",
+        "color": "info"
+      },
+      {
+        "id": "paused",
+        "label": "Paused",
+        "color": "warning"
+      },
+      {
+        "id": "succeeded",
+        "label": "Succeeded",
+        "color": "success"
+      },
+      {
+        "id": "failed",
+        "label": "Failed",
+        "color": "danger"
+      },
+      {
+        "id": "cancelled",
+        "label": "Cancelled",
+        "color": "dark"
+      },
+      {
+        "id": "rolling_back",
+        "label": "Rolling back",
+        "color": "warning"
+      },
+      {
+        "id": "rolled_back",
+        "label": "Rolled back",
+        "color": "secondary"
+      }
+    ],
+    "planStepStates": [
+      {
+        "id": "pending",
+        "label": "Pending",
+        "color": "secondary"
+      },
+      {
+        "id": "ready",
+        "label": "Ready",
+        "color": "info"
+      },
+      {
+        "id": "running",
+        "label": "Running",
+        "color": "info"
+      },
+      {
+        "id": "succeeded",
+        "label": "Succeeded",
+        "color": "success"
+      },
+      {
+        "id": "failed",
+        "label": "Failed",
+        "color": "danger"
+      },
+      {
+        "id": "skipped",
+        "label": "Skipped",
+        "color": "dark"
+      },
+      {
+        "id": "compensating",
+        "label": "Compensating",
+        "color": "warning"
+      },
+      {
+        "id": "compensated",
+        "label": "Compensated",
+        "color": "secondary"
+      },
+      {
+        "id": "cancelled",
+        "label": "Cancelled",
+        "color": "dark"
+      }
+    ],
+    "planStepKinds": [
+      {
+        "id": "operation",
+        "label": "Operation"
+      },
+      {
+        "id": "approval",
+        "label": "Approval"
+      },
+      {
+        "id": "wait",
+        "label": "Wait"
+      },
+      {
+        "id": "drain_host",
+        "label": "Drain host"
+      },
+      {
+        "id": "evacuate_host",
+        "label": "Evacuate host"
+      },
+      {
+        "id": "migrate_vm",
+        "label": "Migrate virtual machine"
+      },
+      {
+        "id": "reimage_host",
+        "label": "Reimage host"
+      },
+      {
+        "id": "rollout_config",
+        "label": "Roll out configuration"
+      },
+      {
+        "id": "backup_create",
+        "label": "Create backup"
+      },
+      {
+        "id": "replication_sync",
+        "label": "Sync replication"
+      },
+      {
+        "id": "restore_verify",
+        "label": "Verify restore point"
+      },
+      {
+        "id": "restore_drill",
+        "label": "Run recovery drill"
+      },
+      {
+        "id": "site_failover",
+        "label": "Site failover"
+      },
+      {
+        "id": "site_failback",
+        "label": "Site failback"
+      }
+    ],
+    "siteCellStates": [
+      {
+        "id": "pending",
+        "label": "Pending",
+        "color": "secondary"
+      },
+      {
+        "id": "enrolled",
+        "label": "Enrolled",
+        "color": "info"
+      },
+      {
+        "id": "online",
+        "label": "Online",
+        "color": "success"
+      },
+      {
+        "id": "degraded",
+        "label": "Degraded",
+        "color": "warning"
+      },
+      {
+        "id": "offline",
+        "label": "Offline",
+        "color": "danger"
+      },
+      {
+        "id": "revoked",
+        "label": "Revoked",
+        "color": "dark"
+      }
+    ],
+    "leaderStates": [
+      {
+        "id": "leader",
+        "label": "Leader",
+        "color": "success"
+      },
+      {
+        "id": "follower",
+        "label": "Follower",
+        "color": "info"
+      },
+      {
+        "id": "candidate",
+        "label": "Candidate",
+        "color": "warning"
+      },
+      {
+        "id": "standby",
+        "label": "Standby",
+        "color": "secondary"
+      },
+      {
+        "id": "unknown",
+        "label": "Unknown",
+        "color": "dark"
+      }
+    ],
+    "fencingStates": [
+      {
+        "id": "unfenced",
+        "label": "Unfenced",
+        "color": "secondary"
+      },
+      {
+        "id": "fencing",
+        "label": "Fencing",
+        "color": "warning"
+      },
+      {
+        "id": "fenced",
+        "label": "Fenced",
+        "color": "danger"
+      },
+      {
+        "id": "clearing",
+        "label": "Clearing",
+        "color": "info"
+      },
+      {
+        "id": "failed",
+        "label": "Failed",
+        "color": "danger"
+      }
+    ],
+    "maintenanceWindowModes": [
+      {
+        "id": "immediate",
+        "label": "Immediate"
+      },
+      {
+        "id": "scheduled",
+        "label": "Scheduled"
+      },
+      {
+        "id": "recurring",
+        "label": "Recurring"
+      },
+      {
+        "id": "blackout",
+        "label": "Blackout"
+      }
+    ],
+    "upgradeStrategies": [
+      {
+        "id": "rolling",
+        "label": "Rolling"
+      },
+      {
+        "id": "canary",
+        "label": "Canary"
+      },
+      {
+        "id": "manual_batches",
+        "label": "Manual batches"
+      }
+    ],
+    "selfHealingModes": [
+      {
+        "id": "disabled",
+        "label": "Disabled"
+      },
+      {
+        "id": "observe",
+        "label": "Observe"
+      },
+      {
+        "id": "shadow",
+        "label": "Shadow"
+      },
+      {
+        "id": "approval_required",
+        "label": "Approval required"
+      },
+      {
+        "id": "automatic",
+        "label": "Automatic"
+      }
+    ],
+    "backupStates": [
+      {
+        "id": "pending",
+        "label": "Pending"
+      },
+      {
+        "id": "running",
+        "label": "Running"
+      },
+      {
+        "id": "succeeded",
+        "label": "Succeeded"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      },
+      {
+        "id": "expired",
+        "label": "Expired"
+      }
+    ],
+    "replicationStates": [
+      {
+        "id": "pending",
+        "label": "Pending"
+      },
+      {
+        "id": "syncing",
+        "label": "Syncing"
+      },
+      {
+        "id": "in_sync",
+        "label": "In sync"
+      },
+      {
+        "id": "lagging",
+        "label": "Lagging"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      },
+      {
+        "id": "paused",
+        "label": "Paused"
+      }
+    ],
+    "recoveryStates": [
+      {
+        "id": "planned",
+        "label": "Planned"
+      },
+      {
+        "id": "verified",
+        "label": "Verified"
+      },
+      {
+        "id": "drilling",
+        "label": "Drilling"
+      },
+      {
+        "id": "ready",
+        "label": "Ready"
+      },
+      {
+        "id": "failing_over",
+        "label": "Failing over"
+      },
+      {
+        "id": "failed_over",
+        "label": "Failed over"
+      },
+      {
+        "id": "failing_back",
+        "label": "Failing back"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      }
+    ],
+    "alertSeverities": [
+      {
+        "id": "info",
+        "label": "Info",
+        "color": "info"
+      },
+      {
+        "id": "warning",
+        "label": "Warning",
+        "color": "warning"
+      },
+      {
+        "id": "critical",
+        "label": "Critical",
+        "color": "danger"
+      }
+    ]
   }
 }

@@ -5,7 +5,7 @@ This guide covers the two working ways to try Skywriter today:
 - **Path A — local mock demo:** one Tiny Tickets web instance, no external services, no KVM required. This demonstrates the authored UI/API, approvals, operations, audit and simulated observed state.
 - **Path B — functional single-site KVM MVP (stage 1.5):** one Tiny Tickets web instance, one reference `skywriter-control` service and one reference `skywriter-host-agent` on a single KVM/libvirt host. This can create/define/start/stop/restart/delete a real libvirt domain; with the fake host-agent backend it can be validated without KVM.
 
-> Stage 1 (#91–#99) delivered the core Skywriter app and provider contracts with a local mock provider. Stage 1.5 (#113–#117) adds the minimal reference control/host-agent services and wiring for one real single-site KVM host. Stage 2 (#100–#119) and the full production external Skywriter services remain separate/planned.
+> Stage 1 (#91–#99) delivered the core Skywriter app and provider contracts with a local mock provider. Stage 1.5 (#113–#117) adds the minimal reference control/host-agent services and wiring for one real single-site KVM host. Stage 2 (#100–#119) has foundation #100 (provider contract/capability handshake and M2 vocabularies) implemented; the remaining slices and full production external Skywriter services remain separate/planned.
 
 ## Fast path — one-command KVM demo helper (`bin/skywriter-kvm-demo`)
 
@@ -268,4 +268,4 @@ The PHP suite includes an integrated stage 1.5 test that starts the reference co
 
 - Stage 1 core + local mock remains the dependency-free default; existing single-node installations/tests are unchanged.
 - Stage 1.5 adds a **reference** Python control/host-agent for one KVM host. The services are intentionally small and synchronous; they are not a production control plane, have no durable workflow engine, queue, HA, multi-site autonomy, PKI/enrollment lifecycle or self-healing.
-- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway, high availability, live migration, rolling upgrades, DR, observability and billing belong to later stage 2/full Skywriter work (milestone 14, #100–#119, including CMDB correlation #118 and guest image/cloud-init provisioning #119). The MVP is the working baseline those slices can build on.
+- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway, high availability, live migration, rolling upgrades, DR, observability and billing belong to later stage 2/full Skywriter work (milestone 14, #101–#119, including CMDB correlation #118 and guest image/cloud-init provisioning #119). The MVP is the working baseline those slices can build on.

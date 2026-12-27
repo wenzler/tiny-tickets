@@ -24,7 +24,9 @@ from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (  # noqa: E402
     JsonState,
+    PROVIDER_API_VERSION,
     ProviderError,
+    assert_contract_header,
     http_json_request,
     json_response,
     make_handler,
@@ -521,9 +523,18 @@ class HostAgentApi:
     def handle(self, method: str, raw_path: str, handler) -> None:
         parsed = urlparse(raw_path)
         path = parsed.path.rstrip('/') or '/'
+        assert_contract_header(handler)
         if method == 'GET' and path == '/healthz':
             info = self.service.backend.host_info()
-            json_response(handler, 200, {'status': 'ok', 'service': 'skywriter-host-agent', 'backend': self.service.backend.name, 'hostname': info.get('hostname'), 'libvirtVersion': info.get('libvirtVersion')})
+            json_response(handler, 200, {
+                'status': 'ok',
+                'service': 'skywriter-host-agent',
+                'providerApiVersion': PROVIDER_API_VERSION,
+                'supportedFeatures': [],
+                'backend': self.service.backend.name,
+                'hostname': info.get('hostname'),
+                'libvirtVersion': info.get('libvirtVersion'),
+            })
             return
         if method == 'GET' and path == '/v1/host':
             info = self.service.backend.host_info()

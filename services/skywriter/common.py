@@ -14,6 +14,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+PROVIDER_API_VERSION = 'v1-2026.12'
+CONTRACT_HEADER = 'X-Skywriter-Contract-Version'
+SUPPORTED_FEATURES = [
+    'plans', 'site_cells', 'fencing', 'live_migration', 'self_healing',
+    'rolling_upgrades', 'backup_dr', 'observability', 'billing_showback',
+    'cmdb_correlation', 'guest_images',
+]
+
+
+def assert_contract_header(handler: BaseHTTPRequestHandler) -> None:
+    received = str(handler.headers.get(CONTRACT_HEADER, '')).strip()
+    if received and received != PROVIDER_API_VERSION:
+        raise ProviderError(502, 'provider_version_incompatible', 'The Skywriter provider contract version is not compatible with this service.', {
+            'expected': PROVIDER_API_VERSION,
+            'received': received,
+        })
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'

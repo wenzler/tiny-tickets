@@ -237,6 +237,21 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterUsageLimits'] = $meta['skywriter']['usageLimits'] ?? [];
         $meta['skywriterQuotaWarningPercent'] = $meta['skywriter']['quotaWarningPercent'] ?? 80;
         $meta['skywriterBillingModes'] = $meta['skywriter']['billingModes'] ?? [];
+        $meta['skywriterProviderContract'] = $meta['skywriter']['providerContract'] ?? [];
+        $meta['skywriterProviderFeatures'] = $meta['skywriter']['providerFeatures'] ?? [];
+        $meta['skywriterPlanStates'] = $meta['skywriter']['planStates'] ?? [];
+        $meta['skywriterPlanStepStates'] = $meta['skywriter']['planStepStates'] ?? [];
+        $meta['skywriterPlanStepKinds'] = $meta['skywriter']['planStepKinds'] ?? [];
+        $meta['skywriterSiteCellStates'] = $meta['skywriter']['siteCellStates'] ?? [];
+        $meta['skywriterLeaderStates'] = $meta['skywriter']['leaderStates'] ?? [];
+        $meta['skywriterFencingStates'] = $meta['skywriter']['fencingStates'] ?? [];
+        $meta['skywriterMaintenanceWindowModes'] = $meta['skywriter']['maintenanceWindowModes'] ?? [];
+        $meta['skywriterUpgradeStrategies'] = $meta['skywriter']['upgradeStrategies'] ?? [];
+        $meta['skywriterSelfHealingModes'] = $meta['skywriter']['selfHealingModes'] ?? [];
+        $meta['skywriterBackupStates'] = $meta['skywriter']['backupStates'] ?? [];
+        $meta['skywriterReplicationStates'] = $meta['skywriter']['replicationStates'] ?? [];
+        $meta['skywriterRecoveryStates'] = $meta['skywriter']['recoveryStates'] ?? [];
+        $meta['skywriterAlertSeverities'] = $meta['skywriter']['alertSeverities'] ?? [];
         return $meta;
     }
 

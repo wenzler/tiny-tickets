@@ -278,6 +278,8 @@ $mvpCompose = (string) file_get_contents($mvpComposePath);
 $mvpFake = (string) file_get_contents($mvpFakePath);
 $mvpDockerfile = (string) file_get_contents($mvpServiceDockerfilePath);
 $mvpSystemd = (string) file_get_contents($mvpSystemdPath);
+$composeReadme = (string) file_get_contents($root . '/deploy/compose/skywriter/README.md');
+$ok(str_contains($composeReadme, 'v1-2026.12') && str_contains($composeReadme, 'no `v1`/`v2` compatibility') && str_contains($composeReadme, 'provider_version_incompatible'), 'Compose README documents the evolving provider contract/capability expectations');
 $ok(preg_match('/\bAS\s+control\b/i', $mvpDockerfile) === 1 && preg_match('/\bAS\s+agent\b/i', $mvpDockerfile) === 1, 'MVP services Dockerfile defines control/agent multi-targets');
 $ok(str_contains($mvpDockerfile, 'USER 65532:65532') && str_contains($mvpDockerfile, 'PYTHONDONTWRITEBYTECODE'), 'MVP services Dockerfile runs non-root and avoids bytecode writes');
 $ok(!str_contains($mvpDockerfile, 'tiny-tickets-data'), 'MVP services image does not mount Tiny Tickets core data');

@@ -24,11 +24,14 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
     {
         return [
             'provider' => 'local',
-            'apiVersion' => 'v1',
+            'apiVersion' => SkywriterProviderContract::API_VERSION,
+            'providerApiVersion' => SkywriterProviderContract::PROVIDER_API_VERSION,
             'protocolVersion' => 1,
             'deterministic' => true,
             'externalDependency' => false,
             'features' => ['sites', 'hosts', 'storage', 'networks', 'ipam', 'quotas', 'virtual_machines', 'operations', 'observed', 'usage'],
+            'supportedFeatures' => SkywriterProviderContract::FEATURES,
+            'simulationModes' => SkywriterProviderContract::SIMULATION_MODES,
             'operationTypes' => [
                 'site.provision', 'site.update', 'site.delete', 'site.sync',
                 'host.discover', 'host.enroll', 'host.provision', 'host.sync', 'host.reimage', 'host.retire',
@@ -60,7 +63,9 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         return [
             'status' => 'ok',
             'provider' => 'local',
-            'version' => 'stage1-local-mock',
+            'version' => 'stage2-local-mock',
+            'providerApiVersion' => SkywriterProviderContract::PROVIDER_API_VERSION,
+            'supportedFeatures' => SkywriterProviderContract::FEATURES,
             'checkedAt' => Dates::now(),
             'message' => 'Local mock provider is ready.',
         ];
@@ -163,13 +168,23 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $siteId = trim((string) ($request['siteId'] ?? ($resourceType === 'site' ? $resourceId : '')));
         $desiredGeneration = max(1, (int) ($request['desiredGeneration'] ?? 1));
         $input = is_array($request['input'] ?? null) ? $request['input'] : [];
-        $simulateFailure = strtolower(trim((string) ($input['simulate'] ?? ''))) === 'fail';
+        $simulate = strtolower(trim((string) ($input['simulate'] ?? '')));
+        $simulateFailure = in_array($simulate, ['fail', 'failure', 'offline', 'stale_epoch', 'stale_generation'], true);
+        $simulateTimeout = in_array($simulate, ['timeout', 'running'], true);
+        $simulationError = match ($simulate) {
+            'offline' => ['code' => 'provider_offline', 'message' => 'Simulated provider offline state.'],
+            'stale_epoch' => ['code' => 'stale_leader_epoch', 'message' => 'Simulated stale leader epoch rejection.'],
+            'stale_generation' => ['code' => 'stale_generation', 'message' => 'Simulated stale desired generation rejection.'],
+            'fail', 'failure' => ['code' => 'provider_operation_failed', 'message' => 'Simulated provider failure.'],
+            default => null,
+        };
         $hostStates = ['discovered', 'quarantined', 'enrolled', 'available', 'assigned', 'ready', 'maintenance', 'retired'];
         $requestedHostState = strtolower(trim((string) ($input['desiredState'] ?? '')));
         $deleteTypes = ['storage.cluster.delete', 'storage.pool.delete', 'storage.volume.delete', 'storage.snapshot.delete', 'network.delete', 'network.subnet.delete', 'network.acl.delete', 'virtual_machine.delete', 'template.delete'];
         $requestedVmState = strtolower(trim((string) ($input['currentState'] ?? 'defined')));
         $state = match (true) {
             $simulateFailure => 'failed',
+            $simulateTimeout => 'pending',
             $type === 'site.delete', $type === 'host.retire' => 'retired',
             in_array($type, $deleteTypes, true) => 'deleted',
             in_array($type, ['virtual_machine.create', 'virtual_machine.clone', 'virtual_machine.define', 'template.clone'], true) => 'defined',
@@ -185,9 +200,10 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             $type === 'host.provision', $type === 'host.reimage' => 'ready',
             default => 'ready',
         };
-        $status = $simulateFailure ? 'failed' : 'succeeded';
+        $status = $simulateTimeout ? 'running' : ($simulateFailure ? 'failed' : 'succeeded');
         $observedProviderStatus = match (true) {
             $simulateFailure => 'failed',
+            $simulateTimeout => 'running',
             $resourceType === 'host' && in_array($state, $hostStates, true) => match ($state) {
                 'quarantined', 'discovered' => 'discovered',
                 default => $state,
@@ -222,18 +238,22 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
                 'storagePools' => ['default'],
             ];
         }
+        $observedGeneration = ($simulateFailure || $simulateTimeout) ? max(0, $desiredGeneration - 1) : $desiredGeneration;
         $observed = [
             'resourceType' => $resourceType,
             'resourceId' => $resourceId,
             'siteId' => $siteId,
             'desiredGeneration' => $desiredGeneration,
-            'observedGeneration' => $simulateFailure ? max(0, $desiredGeneration - 1) : $desiredGeneration,
+            'observedGeneration' => $observedGeneration,
             'state' => $state,
             'providerStatus' => $observedProviderStatus,
             'observed' => $observedFacts,
-            'lastError' => $simulateFailure ? 'Simulated provider failure.' : null,
+            'lastError' => $simulationError['message'] ?? null,
             'observedAt' => $now,
         ];
+        if ($simulationError !== null) {
+            $observed['lastErrorCode'] = $simulationError['code'];
+        }
         $result = [
             'id' => $providerOperationId,
             'provider' => 'local',
@@ -241,12 +261,15 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'status' => $status,
             'providerStatus' => $status,
             'desiredGeneration' => $desiredGeneration,
-            'observedGeneration' => $observed['observedGeneration'],
+            'observedGeneration' => $observedGeneration,
             'state' => $state,
-            'error' => $simulateFailure ? 'Simulated provider failure.' : '',
+            'error' => $simulationError['message'] ?? '',
             'observed' => $observed,
-            'completedAt' => $now,
+            'completedAt' => $simulateTimeout ? null : $now,
         ];
+        if ($simulationError !== null) {
+            $result['errorCode'] = $simulationError['code'];
+        }
         if ($type === 'quota.evaluate') {
             $result['admitted'] = ($input['admitted'] ?? false) === true && !$simulateFailure;
             $result['resourceType'] = trim((string) ($input['resourceType'] ?? ''));

@@ -206,7 +206,8 @@ async function renderOverview(shell, navCtx) {
     const operations = Array.isArray(overview.recentOperations) ? overview.recentOperations : [];
     const counts = overview.counts || {};
     const capabilities = provider.capabilities || {};
-    const features = Array.isArray(capabilities.features) ? capabilities.features : [];
+    const supportedFeatures = Array.isArray(capabilities.supportedFeatures) ? capabilities.supportedFeatures : [];
+    const features = supportedFeatures.length ? supportedFeatures : (Array.isArray(capabilities.features) ? capabilities.features : []);
     shell.setHeader({
       title: t('pages.skywriter.overview.title'),
       subtitle: t('pages.skywriter.overview.subtitle'),

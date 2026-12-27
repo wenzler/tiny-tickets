@@ -60,7 +60,7 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
 
     public function capabilities(): array
     {
-        return $this->request('GET', '/api/v1/capabilities');
+        return SkywriterProviderContract::assertCompatible($this->request('GET', '/api/v1/capabilities'));
     }
 
     public function health(): array
@@ -81,7 +81,8 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
                 $query[$key] = trim((string) $scope[$key]);
             }
         }
-        $data = $this->request('GET', '/api/v1/observed', $query);
+        $options = SkywriterProviderContract::headerOptions($scope);
+        $data = $this->request('GET', '/api/v1/observed', $query, null, $options);
         if (isset($data['items']) && is_array($data['items'])) {
             return $data;
         }
@@ -94,13 +95,8 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
     public function createOperation(array $request): array
     {
         $options = ['idempotent' => true];
-        $key = trim((string) ($request['idempotencyKey'] ?? ''));
-        if ($key !== '') {
-            $options['idempotencyKey'] = $key;
-        }
-        $correlationId = trim((string) ($request['correlationId'] ?? ''));
-        if ($correlationId !== '') {
-            $options['correlationId'] = $correlationId;
+        foreach (SkywriterProviderContract::headerOptions($this->requestContext($request)) as $key => $value) {
+            $options[$key] = $value;
         }
         return $this->request('POST', '/api/v1/operations', [], $request, $options);
     }
@@ -136,6 +132,9 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
         if ($token !== '') {
             $headers[] = 'Authorization: Bearer ' . $token;
         }
+        $context = $this->requestContext($body ?? [], $options);
+        $headers = array_merge($headers, SkywriterProviderContract::headers($context));
+        $options = array_replace($options, SkywriterProviderContract::headerOptions($context));
         $payload = null;
         if ($body !== null) {
             $headers[] = 'Content-Type: application/json';
@@ -190,5 +189,28 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
             ]);
         }
         return $data;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     */
+    private function requestContext(array $payload, array $options = []): array
+    {
+        $meta = is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
+        $context = [];
+        foreach (['correlationId', 'idempotencyKey', 'leaderEpoch'] as $key) {
+            if (array_key_exists($key, $options)) {
+                $context[$key] = $options[$key];
+            }
+            if (array_key_exists($key, $meta)) {
+                $context[$key] = $meta[$key];
+            }
+            if (array_key_exists($key, $payload)) {
+                $context[$key] = $payload[$key];
+            }
+        }
+        return $context;
     }
 }

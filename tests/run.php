@@ -26598,8 +26598,10 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
     $local = new \TinyTickets\Services\LocalSkywriterProvider();
     $caps = $local->capabilities();
     same('local', $caps['provider']);
-    ok(in_array('site.provision', $caps['operationTypes'], true));
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $caps['providerApiVersion'] ?? null);
+    same(\TinyTickets\Services\SkywriterProviderContract::FEATURES, $caps['supportedFeatures'] ?? null);
     same('ok', $local->health()['status']);
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $local->health()['providerApiVersion'] ?? null);
     same(true, $local->syncDesired(['siteId' => 'sws_x', 'desiredGeneration' => 3])['accepted']);
     $request = ['operationId' => 'op_1', 'type' => 'site.sync', 'resourceType' => 'site', 'resourceId' => 'sws_x', 'siteId' => 'sws_x', 'desiredGeneration' => 3, 'idempotencyKey' => 'idem-local'];
     $op = $local->createOperation($request);
@@ -26631,14 +26633,28 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
         ['allowedHosts' => ['skywriter.example'], 'verifyTls' => true, 'timeoutSeconds' => 5, 'maxResponseBytes' => 1024, 'maxRetries' => 0, 'retryBackoffMs' => 0],
         static fn (): string => 'provider-token'
     );
-    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['provider' => 'control', 'apiVersion' => 'v1', 'features' => ['sites']]])];
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => [
+        'provider' => 'control', 'apiVersion' => 'v1',
+        'providerApiVersion' => \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION,
+        'supportedFeatures' => ['observability'],
+        'features' => ['sites'],
+    ]])];
     $caps = $provider->capabilities();
     same('control', $caps['provider']);
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $caps['providerApiVersion'] ?? null);
+    same(['observability'], $caps['supportedFeatures'] ?? null);
     $last = end($transport->requests);
     same('GET', $last['method']);
     same('https://skywriter.example/base/api/v1/capabilities', $last['url']);
     $authHeader = implode("\n", $last['headers']);
     ok(str_contains($authHeader, 'Authorization: Bearer provider-token'), 'bearer token header supplied from non-settings supplier');
+    ok(str_contains($authHeader, 'X-Skywriter-Contract-Version: ' . \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION), 'provider contract version header sent');
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['provider' => 'old', 'apiVersion' => 'v1', 'providerApiVersion' => 'v1-old', 'supportedFeatures' => []]])];
+    $incompatible = expectHttp(fn () => $provider->capabilities(), 502, 'provider_version_incompatible');
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $incompatible->details['expected'] ?? null);
+    same('v1-old', $incompatible->details['received'] ?? null);
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['provider' => 'broken', 'apiVersion' => 'v1', 'providerApiVersion' => \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, 'supportedFeatures' => ['BAD FEATURE']]])];
+    expectHttp(fn () => $provider->capabilities(), 502, 'provider_invalid_response');
 
     $transport->queue[] = ['status' => 200, 'body' => json_encode(['status' => 'ok', 'provider' => 'control', 'version' => '1.0'])];
     same('ok', $provider->health()['status'], 'HTTP health accepts unwrapped object');
@@ -26658,7 +26674,7 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
     $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['id' => 'ctrl_op_1', 'status' => 'succeeded']])];
     $created = $provider->createOperation([
         'operationId' => 'swop_1', 'type' => 'site.sync', 'siteId' => 'sws_x', 'desiredGeneration' => 4,
-        'idempotencyKey' => 'idem-http-1', 'correlationId' => 'corr-http-1', 'input' => ['x' => 1],
+        'idempotencyKey' => 'idem-http-1', 'correlationId' => 'corr-http-1', 'leaderEpoch' => 7, 'input' => ['x' => 1],
     ]);
     same('ctrl_op_1', $created['id']);
     $last = end($transport->requests);
@@ -26667,6 +26683,8 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
     $headerText = implode("\n", $last['headers']);
     ok(str_contains($headerText, 'X-Idempotency-Key: idem-http-1'));
     ok(str_contains($headerText, 'X-Correlation-Id: corr-http-1'));
+    ok(str_contains($headerText, 'X-Skywriter-Leader-Epoch: 7'));
+    ok(str_contains($headerText, 'X-Skywriter-Contract-Version: ' . \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION));
     ok(str_contains($headerText, 'Content-Type: application/json'));
 
     $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['id' => 'ctrl_op_1', 'status' => 'succeeded']])];
@@ -26706,7 +26724,7 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
     // Service provider mode selection uses the HTTP factory when configured to http.
     $stub = new class implements \TinyTickets\Contracts\SkywriterProviderInterface {
         public array $calls = [];
-        public function capabilities(): array { $this->calls[] = 'capabilities'; return ['provider' => 'stub', 'apiVersion' => 'v1', 'features' => ['sites']]; }
+        public function capabilities(): array { $this->calls[] = 'capabilities'; return ['provider' => 'stub', 'apiVersion' => 'v1', 'providerApiVersion' => \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, 'supportedFeatures' => ['observability'], 'features' => ['sites']]; }
         public function health(): array { $this->calls[] = 'health'; return ['status' => 'ok', 'provider' => 'stub', 'version' => 'stub-1']; }
         public function syncDesired(array $snapshot): array { $this->calls[] = 'syncDesired'; return ['accepted' => true, 'desiredGeneration' => (int) ($snapshot['desiredGeneration'] ?? 1)]; }
         public function getObserved(array $scope): array {
@@ -26741,10 +26759,130 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
     $health = $service->providerHealth($ctx);
     same('http', $health['mode']);
     same('ok', $health['health']['status'] ?? null);
+    $service->requireProviderFeature($ctx, 'observability');
+    $missingFeature = expectHttp(fn () => $service->requireProviderFeature($ctx, 'plans'), 502, 'provider_feature_unsupported');
+    same('plans', $missingFeature->details['feature'] ?? null);
+    $capabilities = $service->providerCapabilities($ctx)['capabilities'] ?? [];
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $capabilities['providerApiVersion'] ?? null);
     $site = $service->createSite($ctx, ['name' => 'HTTP Mode Site ' . bin2hex(random_bytes(3))]);
     same('succeeded', $site['operation']['status'] ?? null);
     ok(in_array('createOperation', $stub->calls, true) && in_array('getObserved', $stub->calls, true), 'service uses configured HTTP provider factory');
     $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => []]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
+
+test('Skywriter stage 2 provider contract handshake, M2 vocabularies and local fixtures work', function () use ($app, &$adminCtx, $root): void {
+    same('v1', \TinyTickets\Services\SkywriterProviderContract::API_VERSION);
+    same('v1-2026.12', \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION);
+    $local = new \TinyTickets\Services\LocalSkywriterProvider();
+    $caps = $local->capabilities();
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $caps['providerApiVersion'] ?? null);
+    same(\TinyTickets\Services\SkywriterProviderContract::FEATURES, $caps['supportedFeatures'] ?? null);
+    same(\TinyTickets\Services\SkywriterProviderContract::SIMULATION_MODES, $caps['simulationModes'] ?? null);
+    ok(\TinyTickets\Services\SkywriterProviderContract::hasFeature($caps, \TinyTickets\Services\SkywriterProviderContract::FEATURE_PLANS));
+    \TinyTickets\Services\SkywriterProviderContract::requireFeature($caps, \TinyTickets\Services\SkywriterProviderContract::FEATURE_CMDB_CORRELATION);
+    $mismatched = $caps;
+    $mismatched['providerApiVersion'] = 'v1-old';
+    $versionError = expectHttp(fn () => \TinyTickets\Services\SkywriterProviderContract::assertCompatible($mismatched), 502, 'provider_version_incompatible');
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $versionError->details['expected'] ?? null);
+    same('v1-old', $versionError->details['received'] ?? null);
+    $unsupported = $caps;
+    $unsupported['supportedFeatures'] = ['observability'];
+    $featureError = expectHttp(fn () => \TinyTickets\Services\SkywriterProviderContract::requireFeature($unsupported, 'plans'), 502, 'provider_feature_unsupported');
+    same('plans', $featureError->details['feature'] ?? null);
+    $malformed = $caps;
+    $malformed['supportedFeatures'] = 'plans';
+    expectHttp(fn () => \TinyTickets\Services\SkywriterProviderContract::assertCompatible($malformed), 502, 'provider_invalid_response');
+    $missingFeatures = $caps;
+    unset($missingFeatures['supportedFeatures']);
+    expectHttp(fn () => \TinyTickets\Services\SkywriterProviderContract::assertCompatible($missingFeatures), 502, 'provider_invalid_response');
+    $envelope = \TinyTickets\Services\SkywriterProviderContract::requestEnvelope(['siteId' => 'sws_1'], [
+        'requestId' => 'req_1', 'correlationId' => 'corr_1', 'idempotencyKey' => 'idem-1', 'leaderEpoch' => 7,
+    ]);
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $envelope['contractVersion'] ?? null);
+    same('req_1', $envelope['requestId'] ?? null);
+    same('corr_1', $envelope['correlationId'] ?? null);
+    same('idem-1', $envelope['idempotencyKey'] ?? null);
+    same(7, $envelope['leaderEpoch'] ?? null);
+    same(['siteId' => 'sws_1'], $envelope['payload'] ?? null);
+    $headers = \TinyTickets\Services\SkywriterProviderContract::headers([
+        'correlationId' => 'corr_1', 'idempotencyKey' => 'idem-1', 'leaderEpoch' => 7,
+    ]);
+    ok(in_array('X-Skywriter-Contract-Version: v1-2026.12', $headers, true));
+    ok(in_array('X-Correlation-Id: corr_1', $headers, true));
+    ok(in_array('X-Idempotency-Key: idem-1', $headers, true));
+    ok(in_array('X-Skywriter-Leader-Epoch: 7', $headers, true));
+    $responseEnvelope = \TinyTickets\Services\SkywriterProviderContract::responseEnvelope(['ok' => true], ['requestId' => 'req_1', 'correlationId' => 'corr_1']);
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $responseEnvelope['contractVersion'] ?? null);
+    same('req_1', $responseEnvelope['requestId'] ?? null);
+    same('corr_1', $responseEnvelope['correlationId'] ?? null);
+    expectHttp(fn () => \TinyTickets\Services\SkywriterProviderContract::normaliseLeaderEpoch(['bad']), 422, 'validation_failed');
+
+    $baseOp = ['operationId' => 'op_contract_1', 'type' => 'site.sync', 'resourceType' => 'site', 'resourceId' => 'sws_1', 'siteId' => 'sws_1', 'desiredGeneration' => 4];
+    $offline = $local->createOperation($baseOp + ['idempotencyKey' => 'idem-offline', 'input' => ['simulate' => 'offline']]);
+    same('failed', $offline['status'] ?? null);
+    same('provider_offline', $offline['errorCode'] ?? null);
+    same('failed', $offline['observed']['state'] ?? null);
+    $staleEpoch = $local->createOperation(array_merge($baseOp, ['operationId' => 'op_contract_2', 'idempotencyKey' => 'idem-stale-epoch', 'input' => ['simulate' => 'stale_epoch']]));
+    same('failed', $staleEpoch['status'] ?? null);
+    same('stale_leader_epoch', $staleEpoch['errorCode'] ?? null);
+    same(3, $staleEpoch['observedGeneration'] ?? null);
+    $staleGeneration = $local->createOperation(array_merge($baseOp, ['operationId' => 'op_contract_3', 'idempotencyKey' => 'idem-stale-gen', 'input' => ['simulate' => 'stale_generation']]));
+    same('failed', $staleGeneration['status'] ?? null);
+    same('stale_generation', $staleGeneration['errorCode'] ?? null);
+    $timeout = $local->createOperation(array_merge($baseOp, ['operationId' => 'op_contract_4', 'idempotencyKey' => 'idem-timeout', 'input' => ['simulate' => 'timeout']]));
+    same('running', $timeout['status'] ?? null);
+    ok(array_key_exists('completedAt', $timeout) && $timeout['completedAt'] === null, 'timed-out simulation is still running');
+    same(3, $timeout['observedGeneration'] ?? null);
+    same('running', $local->getObserved(['operationId' => 'op_contract_4', 'providerOperationId' => $timeout['id']])['items'][0]['providerStatus'] ?? null);
+    same(true, $local->cancelOperation($timeout['id'])['cancelled'] ?? null);
+
+    $config = $app->itsm->get('skywriter', []);
+    $providerFeatureIds = array_column($config['providerFeatures'] ?? [], 'id');
+    same(\TinyTickets\Services\SkywriterProviderContract::FEATURES, $providerFeatureIds);
+    $vocabularyPrefixes = [
+        'providerFeatures' => 'providerFeature', 'planStates' => 'planState', 'planStepStates' => 'planStepState',
+        'planStepKinds' => 'planStepKind', 'siteCellStates' => 'siteCellState', 'leaderStates' => 'leaderState',
+        'fencingStates' => 'fencingState', 'maintenanceWindowModes' => 'maintenanceWindowMode',
+        'upgradeStrategies' => 'upgradeStrategy', 'selfHealingModes' => 'selfHealingMode',
+        'backupStates' => 'backupState', 'replicationStates' => 'replicationState',
+        'recoveryStates' => 'recoveryState', 'alertSeverities' => 'alertSeverity',
+    ];
+    $locales = [
+        'en' => (string) file_get_contents($root . '/public/assets/js/i18n/locales/en.js'),
+        'de' => (string) file_get_contents($root . '/public/assets/js/i18n/locales/de.js'),
+        'ru' => (string) file_get_contents($root . '/public/assets/js/i18n/locales/ru.js'),
+    ];
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Contract ' . $tag, 'slug' => 'skywriter-contract-' . $tag,
+        'supportEmail' => 'sky.contract.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    same('v1-2026.12', $metadata['providerContract']['providerApiVersion'] ?? null);
+    same(\TinyTickets\Services\SkywriterProviderContract::FEATURES, $metadata['providerContract']['features'] ?? null);
+    $contextMeta = $app->metaService->build($ctx);
+    same('v1-2026.12', $contextMeta['skywriterProviderContract']['providerApiVersion'] ?? null);
+    ok(!empty($contextMeta['skywriterPlanStates']) && !empty($contextMeta['skywriterAlertSeverities']), 'M2 vocabularies exposed through auth context metadata');
+    foreach ($vocabularyPrefixes as $listName => $prefix) {
+        $rows = $metadata[$listName] ?? [];
+        ok(is_array($rows) && count($rows) >= 2, 'M2 vocabulary exposed in metadata: ' . $listName);
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = trim((string) ($row['id'] ?? ''));
+            ok($id !== '' && trim((string) ($row['label'] ?? '')) !== '', $listName . ' row has id and label');
+            ok(!in_array($id, $ids, true), $listName . ' ids unique: ' . $id);
+            $ids[] = $id;
+            $key = 'domain.skywriter.' . $prefix . '.' . $id;
+            foreach ($locales as $locale => $source) {
+                ok(str_contains($source, '"' . $key . '":'), $locale . ' localizes ' . $key);
+            }
+        }
+    }
+    $app->skywriterService->requireProviderFeature($ctx, \TinyTickets\Services\SkywriterProviderContract::FEATURE_PLANS);
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
 });
 
@@ -29336,6 +29474,8 @@ test('Skywriter stage 1.5 reference control and host agent complete real-HTTP HT
         $capabilities = $app->skywriterService->providerCapabilities($ctx)['capabilities'] ?? [];
         same('control-mvp', $capabilities['provider'] ?? null);
         same('v1', $capabilities['apiVersion'] ?? null);
+        same('v1-2026.12', $capabilities['providerApiVersion'] ?? null);
+        same([], $capabilities['supportedFeatures'] ?? null);
         ok(in_array('virtual_machine.create', $capabilities['operationTypes'] ?? [], true));
 
         // Site -> reference control metadata operation.

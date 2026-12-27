@@ -74,8 +74,8 @@ function baseOverview(overrides = {}) {
     counts: { sites: 2, readySites: 1, operations: 3, activeOperations: 0, failedOperations: 1, observations: 4 },
     provider: {
       mode: 'local', billingMode: 'disabled',
-      health: { status: 'ok', provider: 'local', version: 'stage1-local-mock', message: 'Local mock provider is ready.' },
-      capabilities: { provider: 'local', apiVersion: 'v1', features: ['sites', 'operations', 'observed'] },
+      health: { status: 'ok', provider: 'local', version: 'stage2-local-mock', providerApiVersion: 'v1-2026.12', message: 'Local mock provider is ready.' },
+      capabilities: { provider: 'local', apiVersion: 'v1', providerApiVersion: 'v1-2026.12', supportedFeatures: ['plans', 'observability'], features: ['sites', 'operations', 'observed'] },
     },
     sites: [{
       id: 'sws_1', name: 'Frankfurt DC 1', location: 'Frankfurt, Germany', description: 'Primary site',
@@ -203,7 +203,9 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
   const overview = await waitFor(() => document.querySelector('[data-skywriter-overview]'));
   assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="overview"].active') !== null, true);
   assert.match(overview.textContent, /Local mock/);
-  assert.match(overview.textContent, /stage1-local-mock/);
+  assert.match(overview.textContent, /stage2-local-mock/);
+  assert.match(overview.textContent, /plans/);
+  assert.match(overview.textContent, /observability/);
   assert.match(overview.textContent, /Frankfurt DC 1/);
   assert.ok(overview.querySelector('[data-skywriter-provider-card]'));
   assert.ok(overview.querySelector('[data-skywriter-overview-operations] [data-skywriter-operation-row="swop_1"]'));
@@ -246,7 +248,7 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
   const detail = await waitFor(() => document.querySelector('[data-skywriter-site-detail="sws_1"]'));
   assert.match(detail.querySelector('[data-skywriter-site-desired]').textContent, /Desired state/);
   assert.match(detail.querySelector('[data-skywriter-site-observed]').textContent, /Observed state/);
-  assert.match(detail.querySelector('[data-skywriter-site-observed]').textContent, /stage1-local-mock|ready|succeeded/);
+  assert.match(detail.querySelector('[data-skywriter-site-observed]').textContent, /stage2-local-mock|ready|succeeded/);
   assert.ok(detail.querySelector('[data-skywriter-site-operations] [data-skywriter-retry-operation="swop_failed"]'));
   detail.querySelector('[data-skywriter-retry-operation="swop_failed"]').click();
   await waitFor(() => retries.length === 1);
@@ -956,7 +958,7 @@ test('Skywriter settings secret references list metadata, redact locators and ma
     permissions: { canManage: true },
     providerModes: [{ id: 'local', label: 'Local mock' }, { id: 'http', label: 'Remote HTTP' }],
     billing: { mode: 'disabled', enabled: false, metrics: [] },
-    provider: { mode: 'local', health: { status: 'ok', provider: 'local', version: 'stage1-local-mock', message: 'Local mock provider is ready.' } },
+    provider: { mode: 'local', health: { status: 'ok', provider: 'local', version: 'stage2-local-mock', message: 'Local mock provider is ready.' } },
   });
   stubDataSource({
     getForm: async (name) => (name === 'skywriter_secret_ref' ? secretRefForm : settingsForm),

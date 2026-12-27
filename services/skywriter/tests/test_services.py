@@ -154,6 +154,12 @@ class HostAgentTests(unittest.TestCase):
                 base = f'http://127.0.0.1:{server.server_address[1]}'
                 health = http_json_request('GET', base + '/healthz')
                 self.assertEqual(health['status'], 'ok')
+                self.assertEqual(health['providerApiVersion'], host_agent.PROVIDER_API_VERSION)
+                self.assertIsInstance(health['supportedFeatures'], list)
+                with self.assertRaises(ProviderError) as ctx:
+                    http_json_request('GET', base + '/healthz', headers={'X-Skywriter-Contract-Version': 'v1-old'})
+                self.assertEqual(ctx.exception.status, 502)
+                self.assertEqual(ctx.exception.code, 'provider_version_incompatible')
                 host = http_json_request('GET', base + '/v1/host')
                 self.assertEqual(host['backend'], 'fake')
                 result = http_json_request('POST', base + '/v1/operations', {'operationId': 'o1', 'type': 'virtual_machine.create', 'resourceId': 'swvm_1', 'idempotencyKey': 'i1', 'input': {'cpuCores': 1, 'memoryGiB': 2, 'diskGiB': 5}})
@@ -180,6 +186,8 @@ class ControlTests(unittest.TestCase):
                     self.assertEqual(health['status'], 'ok')
                     self.assertTrue(health['hostAgent']['available'])
                     caps = http_json_request('GET', base + '/api/v1/capabilities')
+                    self.assertEqual(caps['providerApiVersion'], control.PROVIDER_API_VERSION)
+                    self.assertIsInstance(caps['supportedFeatures'], list)
                     self.assertIn('virtual_machine.create', caps['operationTypes'])
                     desired = http_json_request('POST', base + '/api/v1/desired', {'tenantId': 'ten1', 'siteId': 'sws_1', 'site': {'id': 'sws_1'}, 'desiredGeneration': 1})
                     self.assertTrue(desired['accepted'])
@@ -246,10 +254,15 @@ class ControlTests(unittest.TestCase):
                 self.assertEqual(ctx.exception.status, 401)
                 health = http_json_request('GET', base + '/api/v1/healthz', headers={'Authorization': 'Bearer secret-token'})
                 self.assertEqual(health['status'], 'degraded')
+                self.assertEqual(health['providerApiVersion'], control.PROVIDER_API_VERSION)
                 self.assertFalse(health['hostAgent']['available'])
                 with self.assertRaises(ProviderError) as ctx:
                     http_json_request('POST', base + '/api/v1/operations', {'type': 'site.sync'}, headers={'Authorization': 'Bearer secret-token'})
                 self.assertEqual(ctx.exception.code, 'validation_failed')
+                with self.assertRaises(ProviderError) as ctx:
+                    http_json_request('GET', base + '/api/v1/healthz', headers={'Authorization': 'Bearer secret-token', 'X-Skywriter-Contract-Version': 'v1-old'})
+                self.assertEqual(ctx.exception.status, 502)
+                self.assertEqual(ctx.exception.code, 'provider_version_incompatible')
             finally:
                 server.shutdown()
                 server.server_close()

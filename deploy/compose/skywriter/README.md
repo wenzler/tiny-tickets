@@ -64,6 +64,10 @@ docker compose -f compose.mvp.yaml -f compose.mvp.fake.yaml up -d --build
 
 The MVP supports site/host/VM define/start/stop/restart/delete against libvirt/QEMU on one KVM host (or the deterministic fake backend); storage/network records are metadata-only and Ceph/OVN/PXE/Redfish/console/HA/DR/scheduling remain out of scope for the MVP.
 
+## Provider contract expectations
+
+Core and external Skywriter services use **one evolving provider contract** (`providerApiVersion` `v1-2026.12`) with no `v1`/`v2` compatibility routes or fallback before an explicit end-user release. `GET /api/v1/capabilities` must report the current `providerApiVersion`, `apiVersion: v1` and a bounded `supportedFeatures` list; requests carry `X-Skywriter-Contract-Version: v1-2026.12` (plus correlation/idempotency and optional `X-Skywriter-Leader-Epoch` headers). Mismatched contract versions fail with `provider_version_incompatible` and required unsupported features fail with `provider_feature_unsupported`; update core, reference services, images and tests together when the contract evolves.
+
 ## Build commands
 
 ```sh

@@ -213,6 +213,25 @@ final class SkywriterService
             'usageLimits' => $this->config()['usageLimits'] ?? [],
             'quotaWarningPercent' => $this->config()['quotaWarningPercent'] ?? 80,
             'billingModes' => $this->config()['billingModes'] ?? [],
+            'providerContract' => [
+                'apiVersion' => SkywriterProviderContract::API_VERSION,
+                'providerApiVersion' => SkywriterProviderContract::PROVIDER_API_VERSION,
+                'features' => SkywriterProviderContract::FEATURES,
+            ],
+            'providerFeatures' => $this->config()['providerFeatures'] ?? [],
+            'planStates' => $this->config()['planStates'] ?? [],
+            'planStepStates' => $this->config()['planStepStates'] ?? [],
+            'planStepKinds' => $this->config()['planStepKinds'] ?? [],
+            'siteCellStates' => $this->config()['siteCellStates'] ?? [],
+            'leaderStates' => $this->config()['leaderStates'] ?? [],
+            'fencingStates' => $this->config()['fencingStates'] ?? [],
+            'maintenanceWindowModes' => $this->config()['maintenanceWindowModes'] ?? [],
+            'upgradeStrategies' => $this->config()['upgradeStrategies'] ?? [],
+            'selfHealingModes' => $this->config()['selfHealingModes'] ?? [],
+            'backupStates' => $this->config()['backupStates'] ?? [],
+            'replicationStates' => $this->config()['replicationStates'] ?? [],
+            'recoveryStates' => $this->config()['recoveryStates'] ?? [],
+            'alertSeverities' => $this->config()['alertSeverities'] ?? [],
             'sites' => [],
             'clusters' => [],
             'hosts' => [],
@@ -5205,6 +5224,18 @@ final class SkywriterService
         return ['mode' => (string) ($settings['providerMode'] ?? 'local'), 'capabilities' => $capabilities];
     }
 
+    /**
+     * Assert that the configured provider supports the shared contract and a
+     * required stage 2 feature flag. Later slices call this before issuing
+     * feature-specific operations; mismatches fail with stable provider_* codes.
+     */
+    public function requireProviderFeature(AuthContextDTO $ctx, string $feature): void
+    {
+        $this->requireEnabled($ctx);
+        $capabilities = $this->providerFor($ctx)->capabilities();
+        SkywriterProviderContract::requireFeature($capabilities, $feature);
+    }
+
     /** @return array<string, mixed> */
     public function settings(AuthContextDTO $ctx): array
     {
@@ -6160,7 +6191,10 @@ final class SkywriterService
             $result = $call();
             return is_array($result) ? $result : $fallback;
         } catch (\Throwable $e) {
-            return $fallback + ['error' => $e instanceof HttpException ? $e->getMessage() : 'The Skywriter provider request failed.'];
+            return $fallback + [
+                'error' => $e instanceof HttpException ? $e->getMessage() : 'The Skywriter provider request failed.',
+                'errorCode' => $e instanceof HttpException ? $e->errorCode : 'provider_call_failed',
+            ];
         }
     }
 

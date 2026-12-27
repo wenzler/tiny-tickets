@@ -20,7 +20,9 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (  # noqa: E402
     JsonState,
+    PROVIDER_API_VERSION,
     ProviderError,
+    assert_contract_header,
     http_json_request,
     json_response,
     make_handler,
@@ -87,10 +89,12 @@ class ControlService:
         return {
             'provider': 'control-mvp',
             'apiVersion': 'v1',
+            'providerApiVersion': PROVIDER_API_VERSION,
             'protocolVersion': 1,
             'deterministic': False,
             'externalDependency': True,
             'features': ['sites', 'hosts', 'virtual_machines', 'operations', 'observed', 'metadata_storage_network'],
+            'supportedFeatures': [],
             'operationTypes': ALL_OPERATION_TYPES,
             'resourceTypes': RESOURCE_TYPES,
             'supportsSecrets': False,
@@ -108,14 +112,31 @@ class ControlService:
         agent: dict[str, Any]
         try:
             response = self._call_host_agent('GET', '/healthz', None)
-            agent = {'available': True, 'status': str(response.get('status') or 'ok'), 'backend': response.get('backend'), 'version': response.get('libvirtVersion')}
+            if str(response.get('providerApiVersion') or '') != PROVIDER_API_VERSION:
+                agent = {
+                    'available': False,
+                    'status': 'incompatible',
+                    'error': 'provider_version_incompatible',
+                    'expected': PROVIDER_API_VERSION,
+                    'received': str(response.get('providerApiVersion') or ''),
+                }
+            else:
+                agent = {
+                    'available': True,
+                    'status': str(response.get('status') or 'ok'),
+                    'backend': response.get('backend'),
+                    'version': response.get('libvirtVersion'),
+                    'providerApiVersion': response.get('providerApiVersion'),
+                }
         except ProviderError as exc:
-            agent = {'available': False, 'status': 'unavailable', 'error': exc.message}
+            agent = {'available': False, 'status': 'unavailable', 'error': exc.message, 'errorCode': exc.code}
         overall = 'ok' if agent['available'] else 'degraded'
         return {
             'status': overall,
             'provider': 'control-mvp',
             'version': 'stage1.5-mvp',
+            'providerApiVersion': PROVIDER_API_VERSION,
+            'supportedFeatures': [],
             'checkedAt': utc_now(),
             'hostAgent': agent,
             'message': 'Reference single-site control plane is ready.' if agent['available'] else 'Host agent is unavailable.',
@@ -124,7 +145,7 @@ class ControlService:
     def _call_host_agent(self, method: str, path: str, payload: dict[str, Any] | None) -> dict[str, Any]:
         if not self.host_agent_url:
             raise ProviderError(502, 'host_agent_unconfigured', 'The Skywriter control service has no host-agent URL configured.')
-        headers = {}
+        headers = {'X-Skywriter-Contract-Version': PROVIDER_API_VERSION}
         if self.host_agent_token:
             headers['Authorization'] = 'Bearer ' + self.host_agent_token
         return http_json_request(
@@ -351,6 +372,7 @@ class ControlApi:
         parsed = urlparse(raw_path)
         path = parsed.path.rstrip('/') or '/'
         query = parse_qs(parsed.query)
+        assert_contract_header(handler)
         if method == 'GET' and path == '/api/v1/healthz':
             json_response(handler, 200, self.service.health())
             return
