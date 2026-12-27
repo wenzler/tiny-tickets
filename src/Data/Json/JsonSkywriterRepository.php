@@ -7,6 +7,8 @@ namespace TinyTickets\Data\Json;
 use TinyTickets\Contracts\PlatformControlClientInterface;
 use TinyTickets\Contracts\SkywriterRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
+use TinyTickets\Dto\SkywriterAlertDTO;
+use TinyTickets\Dto\SkywriterAlertRuleDTO;
 use TinyTickets\Dto\SkywriterBackupPolicyDTO;
 use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
 use TinyTickets\Dto\SkywriterRestorePointDTO;
@@ -70,6 +72,8 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const HEALING_POLICIES_FILE = 'skywriter_healing_policies.json';
     public const HEALING_ACTIONS_FILE = 'skywriter_healing_actions.json';
     public const ROLLOUTS_FILE = 'skywriter_rollouts.json';
+    public const ALERT_RULES_FILE = 'skywriter_alert_rules.json';
+    public const ALERTS_FILE = 'skywriter_alerts.json';
     public const BACKUP_POLICIES_FILE = 'skywriter_backup_policies.json';
     public const REPLICATION_POLICIES_FILE = 'skywriter_replication_policies.json';
     public const RESTORE_POINTS_FILE = 'skywriter_restore_points.json';
@@ -346,6 +350,168 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteRollout(string $tenantId, string $id): void
     {
         $this->deleteTenantRow($tenantId, self::ROLLOUTS_FILE, trim($id));
+    }
+
+    /** @return SkywriterAlertRuleDTO[] */
+    public function platformAlertRules(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('alert_rules') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterAlertRuleDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterAlertRuleDTO $a, SkywriterAlertRuleDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findPlatformAlertRule(string $id): ?SkywriterAlertRuleDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->platformAlertRules() as $row) { if ($row->id === $id) return $row; }
+        return null;
+    }
+
+    public function savePlatformAlertRule(SkywriterAlertRuleDTO $rule): void
+    {
+        $data = $rule->toArray(); $data['tenantId'] = '';
+        $this->saveFleetRow('alert_rules', $rule->id, $data);
+    }
+
+    public function deletePlatformAlertRule(string $id): void
+    {
+        $this->deleteFleetRow('alert_rules', trim($id));
+    }
+
+    /** @return SkywriterAlertRuleDTO[] */
+    public function alertRulesForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::ALERT_RULES_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterAlertRuleDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterAlertRuleDTO $a, SkywriterAlertRuleDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findAlertRule(string $tenantId, string $id): ?SkywriterAlertRuleDTO
+    {
+        foreach ($this->alertRulesForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveAlertRule(SkywriterAlertRuleDTO $rule): void
+    {
+        $this->saveTenantRow($rule->tenantId, self::ALERT_RULES_FILE, $rule->id, $rule->toArray());
+    }
+
+    public function deleteAlertRule(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::ALERT_RULES_FILE, trim($id));
+    }
+
+    /** @return SkywriterAlertDTO[] */
+    public function platformAlerts(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('alerts') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterAlertDTO::fromArray($row);
+        }
+        return $this->sortAlerts($out);
+    }
+
+    public function findPlatformAlert(string $id): ?SkywriterAlertDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->platformAlerts() as $row) { if ($row->id === $id) return $row; }
+        return null;
+    }
+
+    public function savePlatformAlert(SkywriterAlertDTO $alert, int $maxStored = 500): void
+    {
+        $maxStored = max(1, min(5000, $maxStored));
+        $row = $alert->toArray();
+        $this->platformControl->mutateControl(self::FLEET_FILE, static function (array &$doc) use ($alert, $row, $maxStored): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['alerts'] ?? null) ? $doc['alerts'] : [];
+            $replaced = false;
+            foreach ($items as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $alert->id) { $items[$index] = $row; $replaced = true; break; }
+            }
+            if (!$replaced) $items[] = $row;
+            usort($items, static function (array $a, array $b): int {
+                $activeA = (string) ($a['status'] ?? '') !== 'resolved';
+                $activeB = (string) ($b['status'] ?? '') !== 'resolved';
+                if ($activeA !== $activeB) return $activeA ? -1 : 1;
+                return strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')) ?: strcmp((string) ($b['id'] ?? ''), (string) ($a['id'] ?? ''));
+            });
+            if (count($items) > $maxStored) $items = array_slice($items, 0, $maxStored);
+            $doc['alerts'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    public function deletePlatformAlert(string $id): void
+    {
+        $this->platformControl->mutateControl(self::FLEET_FILE, static function (array &$doc) use ($id): void {
+            $items = is_array($doc['alerts'] ?? null) ? $doc['alerts'] : [];
+            $doc['alerts'] = array_values(array_filter($items, static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)));
+        }, self::DEFAULT_DOC);
+    }
+
+    /** @return SkywriterAlertDTO[] */
+    public function alertsForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::ALERTS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterAlertDTO::fromArray($row);
+        }
+        return $this->sortAlerts($out);
+    }
+
+    public function findAlert(string $tenantId, string $id): ?SkywriterAlertDTO
+    {
+        foreach ($this->alertsForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveAlert(SkywriterAlertDTO $alert, int $maxStored = 1000): void
+    {
+        $maxStored = max(1, min(5000, $maxStored));
+        $row = $alert->toArray(); $row['tenantId'] = $alert->tenantId;
+        $this->store->mutateTenant($alert->tenantId, self::ALERTS_FILE, static function (array &$doc) use ($alert, $row, $maxStored): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $replaced = false;
+            foreach ($items as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $alert->id) { $items[$index] = $row; $replaced = true; break; }
+            }
+            if (!$replaced) $items[] = $row;
+            usort($items, static function (array $a, array $b): int {
+                $activeA = (string) ($a['status'] ?? '') !== 'resolved';
+                $activeB = (string) ($b['status'] ?? '') !== 'resolved';
+                if ($activeA !== $activeB) return $activeA ? -1 : 1;
+                return strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')) ?: strcmp((string) ($b['id'] ?? ''), (string) ($a['id'] ?? ''));
+            });
+            if (count($items) > $maxStored) $items = array_slice($items, 0, $maxStored);
+            $doc['items'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    public function deleteAlert(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::ALERTS_FILE, trim($id));
+    }
+
+    /** @param SkywriterAlertDTO[] $rows @return SkywriterAlertDTO[] */
+    private function sortAlerts(array $rows): array
+    {
+        usort($rows, static function (SkywriterAlertDTO $a, SkywriterAlertDTO $b): int {
+            $activeA = $a->status !== 'resolved';
+            $activeB = $b->status !== 'resolved';
+            if ($activeA !== $activeB) return $activeA ? -1 : 1;
+            return strcmp($b->updatedAt . '|' . $b->id, $a->updatedAt . '|' . $a->id);
+        });
+        return $rows;
     }
 
     /** @return SkywriterBackupPolicyDTO[] */

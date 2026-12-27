@@ -273,6 +273,10 @@ const skywriterDomainMappings = [
   ['backupStates', 'backupState'],
   ['replicationStates', 'replicationState'],
   ['recoveryStates', 'recoveryState'],
+  ['alertScopes', 'alertScope'],
+  ['alertComparators', 'alertComparator'],
+  ['alertMetrics', 'alertMetric'],
+  ['alertStatuses', 'alertStatus'],
   ['alertSeverities', 'alertSeverity'],
 ];
 for (const [listName, prefix] of skywriterDomainMappings) {

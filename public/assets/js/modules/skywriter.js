@@ -27,6 +27,7 @@ export default {
     { path: '/skywriter/upgrades', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/upgrades/:id', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/healing', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
+    { path: '/skywriter/alerts', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/approvals', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/audit-log', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/admin/skywriter/settings', app: 'skywriter', load: () => import('../pages/skywriter-settings.js'), exportName: 'renderSkywriterSettingsPage', permissions: ['app:skywriter:view', 'app:skywriter:settings.read', 'app:skywriter:settings.manage', 'core:admin.tenant', 'core:admin.platform'] },

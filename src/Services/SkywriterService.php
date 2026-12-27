@@ -75,6 +75,7 @@ final class SkywriterService
     private ?SkywriterSiteCellService $siteCells = null;
     private ?SkywriterControlPlaneService $controlPlaneService = null;
     private ?SkywriterHealingService $healing = null;
+    private ?SkywriterObservabilityService $observability = null;
 
     public function setPlanService(SkywriterPlanService $plans): void
     {
@@ -99,6 +100,11 @@ final class SkywriterService
     public function setHealingService(SkywriterHealingService $healing): void
     {
         $this->healing = $healing;
+    }
+
+    public function setObservabilityService(SkywriterObservabilityService $observability): void
+    {
+        $this->observability = $observability;
     }
 
     public function providerClient(AuthContextDTO $ctx): SkywriterProviderInterface
@@ -428,6 +434,11 @@ final class SkywriterService
             'recoveryRunStates' => $this->config()['recoveryRunStates'] ?? [],
             'recoveryRunKinds' => $this->config()['recoveryRunKinds'] ?? [],
             'recovery' => $this->config()['recovery'] ?? [],
+            'alertScopes' => $this->config()['alertScopes'] ?? [],
+            'alertComparators' => $this->config()['alertComparators'] ?? [],
+            'alertMetrics' => $this->config()['alertMetrics'] ?? [],
+            'alertStatuses' => $this->config()['alertStatuses'] ?? [],
+            'observability' => $this->config()['observability'] ?? [],
             'backupStates' => $this->config()['backupStates'] ?? [],
             'replicationStates' => $this->config()['replicationStates'] ?? [],
             'recoveryStates' => $this->config()['recoveryStates'] ?? [],
@@ -597,7 +608,7 @@ final class SkywriterService
         foreach (array_slice($operations, 0, 10) as $operation) {
             $operationViews[] = $this->operationView($ctx, $operation);
         }
-        return [
+        $overview = [
             'counts' => [
                 'sites' => count($sites),
                 'readySites' => count(array_filter($sites, static fn (SkywriterSiteDTO $site): bool => $site->status === 'ready')),
@@ -657,6 +668,13 @@ final class SkywriterService
                 'canViewAudit' => $this->authorization->can($ctx, 'skywriter_audit_log', 'read', SkywriterPolicies::settingsObject($tenantId)),
             ],
         ];
+        if ($this->observability !== null) {
+            try {
+                $overview['observability'] = $this->observability->overviewSummary($ctx);
+            } catch (\Throwable) {
+            }
+        }
+        return $overview;
     }
 
     /** @return array<string, mixed> */
@@ -7436,6 +7454,16 @@ final class SkywriterService
         }
     }
 
+    private function triggerObservabilitySignal(AuthContextDTO $ctx, string $resourceType, string $resourceId, string $siteId = ''): void
+    {
+        if ($this->observability === null || $this->readOnly) return;
+        try {
+            $this->observability->evaluateFromCallback($ctx, $resourceType, $resourceId, $siteId);
+        } catch (\Throwable) {
+            // Alert projections must never make observation ingestion fail.
+        }
+    }
+
     private function applyProviderObservedCallback(AuthContextDTO $ctx, array $payload): array
     {
         $resourceType = $this->optionalString($payload, 'resourceType', 'site');
@@ -7558,6 +7586,7 @@ final class SkywriterService
         );
         $this->recordObservationProjection($ctx, $observation);
         $this->triggerHealingSignal($ctx, $resourceType, $resourceId, $siteId);
+        $this->triggerObservabilitySignal($ctx, $resourceType, $resourceId, $siteId);
         return [
             'accepted' => true,
             'observationId' => $observation->id,
@@ -7686,6 +7715,7 @@ final class SkywriterService
         $this->applyMobilityProjection($ctx, $operation, $status, $payload);
         if (in_array($status, ['failed', 'cancelled'], true)) {
             $this->triggerHealingSignal($ctx, $operation->resourceType, $operation->resourceId, $operation->siteId);
+            $this->triggerObservabilitySignal($ctx, $operation->resourceType, $operation->resourceId, $operation->siteId);
         }
         $planSummary = $this->plans?->applyOperationCallback($ctx, $operation, $status, $payload);
         $response = [
@@ -7797,6 +7827,7 @@ final class SkywriterService
             $result['siteCell'] = $cellSummary;
         }
         $this->triggerHealingSignal($ctx, 'site_cell', $cellId !== '' ? $cellId : $siteId, $siteId);
+        $this->triggerObservabilitySignal($ctx, 'site_cell', $cellId !== '' ? $cellId : $siteId, $siteId);
         return $result;
     }
 

@@ -358,7 +358,13 @@ final class RoutePolicyCatalog
                 $candidates = ['drawer'];
             }
         } elseif (str_starts_with($path, '/api/skywriter')) {
-            if (str_starts_with($path, '/api/skywriter/backup-policies')) {
+            if (str_starts_with($path, '/api/skywriter/alert-rules')) {
+                $candidates = ['skywriter_alert_rule'];
+            } elseif (str_starts_with($path, '/api/skywriter/alerts')) {
+                $candidates = ['skywriter_alert'];
+            } elseif (str_starts_with($path, '/api/skywriter/health')) {
+                $candidates = ['skywriter_health'];
+            } elseif (str_starts_with($path, '/api/skywriter/backup-policies')) {
                 $candidates = ['skywriter_backup_policy'];
             } elseif (str_starts_with($path, '/api/skywriter/replication-policies')) {
                 $candidates = ['skywriter_replication_policy'];
@@ -881,6 +887,19 @@ final class RoutePolicyCatalog
             'DELETE /api/skywriter/secret-refs/{id}' => ['deactivate'],
             'GET /api/skywriter/usage' => ['read'],
             'GET /api/skywriter/usage/{id}' => ['read'],
+            'GET /api/skywriter/alert-rules' => ['read'],
+            'POST /api/skywriter/alert-rules' => ['create'],
+            'GET /api/skywriter/alert-rules/{id}' => ['read'],
+            'PATCH /api/skywriter/alert-rules/{id}' => ['update'],
+            'DELETE /api/skywriter/alert-rules/{id}' => ['delete'],
+            'GET /api/skywriter/alerts' => ['read'],
+            'GET /api/skywriter/alerts/{id}' => ['read'],
+            'POST /api/skywriter/alerts/{id}/acknowledge' => ['acknowledge'],
+            'POST /api/skywriter/alerts/{id}/resolve' => ['resolve'],
+            'POST /api/skywriter/alerts/{id}/suppress' => ['suppress'],
+            'GET /api/skywriter/health' => ['read'],
+            'POST /api/skywriter/health/evaluate' => ['evaluate'],
+            'POST /api/skywriter/health/scan' => ['scan'],
             'GET /api/skywriter/backup-policies' => ['read'],
             'POST /api/skywriter/backup-policies' => ['create'],
             'GET /api/skywriter/backup-policies/{id}' => ['read'],

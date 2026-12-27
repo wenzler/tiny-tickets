@@ -518,6 +518,7 @@ export function skywriterSidebarBodyHtml({ active = 'overview' } = {}) {
       { key: 'recovery', href: '#/skywriter/recovery', label: t('pages.skywriter.nav.recovery'), icon: 'bi-life-preserver' },
       { key: 'upgrades', href: '#/skywriter/upgrades', label: t('pages.skywriter.nav.upgrades'), icon: 'bi-arrow-up-circle' },
       { key: 'healing', href: '#/skywriter/healing', label: t('pages.skywriter.nav.healing'), icon: 'bi-heart-pulse' },
+      { key: 'alerts', href: '#/skywriter/alerts', label: t('pages.skywriter.nav.alerts'), icon: 'bi-bell' },
       { key: 'approvals', href: '#/skywriter/approvals', label: t('pages.skywriter.nav.approvals'), icon: 'bi-check2-square' },
       { key: 'audit-log', href: '#/skywriter/audit-log', label: t('pages.skywriter.nav.auditLog'), icon: 'bi-journal-check' },
     ] },
@@ -619,6 +620,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     else if (path.startsWith('/skywriter/recovery')) active = 'recovery';
     else if (path.startsWith('/skywriter/upgrades')) active = 'upgrades';
     else if (path.startsWith('/skywriter/healing')) active = 'healing';
+    else if (path.startsWith('/skywriter/alerts')) active = 'alerts';
     else if (path.startsWith('/skywriter/approvals')) active = 'approvals';
     else if (path.startsWith('/skywriter/audit-log')) active = 'audit-log';
     renderSkywriterSidebar(shell, active);

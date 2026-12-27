@@ -25,7 +25,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService, $app->skywriterRecoveryService);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService, $app->skywriterRecoveryService, $app->skywriterObservabilityService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
@@ -70,6 +70,19 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->post('/api/skywriter/hosts/{id}/fence', fn (Request $r, array $p) => $controller->fenceHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/unfence', fn (Request $r, array $p) => $controller->unfenceHost($r, $p));
         $router->post('/api/skywriter/clusters/{id}/rebalance', fn (Request $r, array $p) => $controller->rebalanceCluster($r, $p));
+        $router->get('/api/skywriter/alert-rules', fn (Request $r) => $controller->alertRules($r));
+        $router->post('/api/skywriter/alert-rules', fn (Request $r) => $controller->createAlertRule($r));
+        $router->get('/api/skywriter/alert-rules/{id}', fn (Request $r, array $p) => $controller->showAlertRule($r, $p));
+        $router->patch('/api/skywriter/alert-rules/{id}', fn (Request $r, array $p) => $controller->updateAlertRule($r, $p));
+        $router->delete('/api/skywriter/alert-rules/{id}', fn (Request $r, array $p) => $controller->deleteAlertRule($r, $p));
+        $router->get('/api/skywriter/alerts', fn (Request $r) => $controller->alerts($r));
+        $router->get('/api/skywriter/alerts/{id}', fn (Request $r, array $p) => $controller->showAlert($r, $p));
+        $router->post('/api/skywriter/alerts/{id}/acknowledge', fn (Request $r, array $p) => $controller->acknowledgeAlert($r, $p));
+        $router->post('/api/skywriter/alerts/{id}/resolve', fn (Request $r, array $p) => $controller->resolveAlert($r, $p));
+        $router->post('/api/skywriter/alerts/{id}/suppress', fn (Request $r, array $p) => $controller->suppressAlert($r, $p));
+        $router->get('/api/skywriter/health', fn (Request $r) => $controller->health($r));
+        $router->post('/api/skywriter/health/evaluate', fn (Request $r) => $controller->evaluateHealth($r));
+        $router->post('/api/skywriter/health/scan', fn (Request $r) => $controller->scanHealth($r));
         $router->get('/api/skywriter/backup-policies', fn (Request $r) => $controller->backupPolicies($r));
         $router->post('/api/skywriter/backup-policies', fn (Request $r) => $controller->createBackupPolicy($r));
         $router->get('/api/skywriter/backup-policies/{id}', fn (Request $r, array $p) => $controller->showBackupPolicy($r, $p));
@@ -388,6 +401,12 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterRecoveryRunStates'] = $meta['skywriter']['recoveryRunStates'] ?? [];
         $meta['skywriterRecoveryRunKinds'] = $meta['skywriter']['recoveryRunKinds'] ?? [];
         $meta['skywriterRecoveryLimits'] = $meta['skywriter']['recovery'] ?? [];
+        $meta['skywriterAlertScopes'] = $meta['skywriter']['alertScopes'] ?? [];
+        $meta['skywriterAlertComparators'] = $meta['skywriter']['alertComparators'] ?? [];
+        $meta['skywriterAlertMetrics'] = $meta['skywriter']['alertMetrics'] ?? [];
+        $meta['skywriterAlertStatuses'] = $meta['skywriter']['alertStatuses'] ?? [];
+        $meta['skywriterAlertSeverities'] = $meta['skywriter']['alertSeverities'] ?? [];
+        $meta['skywriterObservabilityLimits'] = $meta['skywriter']['observability'] ?? [];
         $meta['skywriterBackupStates'] = $meta['skywriter']['backupStates'] ?? [];
         $meta['skywriterReplicationStates'] = $meta['skywriter']['replicationStates'] ?? [];
         $meta['skywriterRecoveryStates'] = $meta['skywriter']['recoveryStates'] ?? [];

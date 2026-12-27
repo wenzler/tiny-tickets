@@ -504,7 +504,8 @@
       "app:skywriter:vm.manage",
       "app:skywriter:console.use",
       "app:skywriter:healing.manage",
-      "app:skywriter:recovery.manage"
+      "app:skywriter:recovery.manage",
+      "app:skywriter:alerts.manage"
     ],
     "app:skywriter:platform_operator": [
       "app:skywriter:view",
@@ -518,7 +519,8 @@
       "app:skywriter:vm.manage",
       "app:skywriter:console.use",
       "app:skywriter:healing.manage",
-      "app:skywriter:recovery.manage"
+      "app:skywriter:recovery.manage",
+      "app:skywriter:alerts.manage"
     ],
     "app:skywriter:site_operator": [
       "app:skywriter:view",
@@ -530,7 +532,8 @@
       "app:skywriter:vm.manage",
       "app:skywriter:console.use",
       "app:skywriter:healing.manage",
-      "app:skywriter:recovery.manage"
+      "app:skywriter:recovery.manage",
+      "app:skywriter:alerts.manage"
     ],
     "app:skywriter:tenant_operator": [
       "app:skywriter:view",
@@ -542,7 +545,8 @@
       "app:skywriter:vm.manage",
       "app:skywriter:console.use",
       "app:skywriter:healing.manage",
-      "app:skywriter:recovery.manage"
+      "app:skywriter:recovery.manage",
+      "app:skywriter:alerts.manage"
     ],
     "app:skywriter:viewer": [
       "app:skywriter:view",

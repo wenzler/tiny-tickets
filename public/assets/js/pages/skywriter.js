@@ -50,6 +50,7 @@ function activeKeyForPath(path) {
   if (path.startsWith('/skywriter/operations')) return 'operations';
   if (path.startsWith('/skywriter/plans')) return 'plans';
   if (path.startsWith('/skywriter/usage')) return 'usage';
+  if (path.startsWith('/skywriter/alerts')) return 'alerts';
   if (path.startsWith('/skywriter/backups')) return 'backups';
   if (path.startsWith('/skywriter/recovery')) return 'recovery';
   if (path.startsWith('/skywriter/upgrades')) return 'upgrades';
@@ -216,6 +217,7 @@ async function renderOverview(shell, navCtx) {
     const supportedFeatures = Array.isArray(capabilities.supportedFeatures) ? capabilities.supportedFeatures : [];
     const features = supportedFeatures.length ? supportedFeatures : (Array.isArray(capabilities.features) ? capabilities.features : []);
     const controlPlane = skywriterControlPlaneSummary(overview.controlPlane);
+    const observability = overview.observability && typeof overview.observability === 'object' ? overview.observability : null;
     shell.setHeader({
       title: t('pages.skywriter.overview.title'),
       subtitle: t('pages.skywriter.overview.subtitle'),
@@ -270,6 +272,18 @@ async function renderOverview(shell, navCtx) {
             <dt class="col-sm-3 col-lg-2">${escapeHtml(t('pages.skywriter.overview.controlPlaneFencing'))}</dt><dd class="col-sm-9 col-lg-4">${skywriterEscape(controlPlane.fencingStateLabel || '-')}${controlPlane.fencingReasonLabel ? ` (${skywriterEscape(controlPlane.fencingReasonLabel)})` : ''}</dd>
           </dl>
           ${controlPlane.writeBlocked ? renderAlert({ tone: 'danger', icon: 'bi-shield-exclamation', contentHtml: escapeHtml(t('pages.skywriter.overview.controlPlaneBlocked')) }) : ''}
+        </div>
+      </section>` : ''}
+      ${observability ? `<section class="tt-card mb-3" data-skywriter-overview-observability>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-bell me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.overview.observabilityTitle'))}`, actionsHtml: `<a class="small" href="#/skywriter/alerts">${escapeHtml(t('pages.skywriter.overview.viewAlerts'))}</a>` })}
+        <div class="tt-card-body">
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+            ${badge(tOptional(`pages.skywriter.alerts.healthStatus.${observability.status}`) ?? observability.status, observability.status === 'critical' ? 'danger' : (observability.status === 'warning' ? 'warning' : 'success'))}
+            ${badge(escapeHtml(t('pages.skywriter.alerts.healthOpen', { count: String(observability.alerts?.open ?? 0) })), 'danger')}
+            ${badge(escapeHtml(t('pages.skywriter.alerts.healthAcknowledged', { count: String(observability.alerts?.acknowledged ?? 0) })), 'warning')}
+            ${badge(escapeHtml(t('pages.skywriter.alerts.healthSuppressed', { count: String(observability.alerts?.suppressed ?? 0) })), 'secondary')}
+          </div>
+          ${Array.isArray(observability.warnings) && observability.warnings.length ? `<ul class="small mb-0 ps-3">${observability.warnings.slice(0, 5).map((row) => `<li>${skywriterEscape(row)}</li>`).join('')}</ul>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.alerts.noWarnings'))}</div>`}
         </div>
       </section>` : ''}
       <section class="tt-card tt-table-card" data-skywriter-overview-operations>
@@ -4304,6 +4318,303 @@ async function renderRecovery(shell) {
   try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.recovery.loadFailed')); }
 }
 
+function alertsDomainLabel(prefix, value, fallback = '') {
+  const translated = value ? tOptional(`domain.skywriter.${prefix}.${value}`) : null;
+  return translated ?? (fallback || skywriterStateLabel(value));
+}
+
+function alertRuleModalValues(rule = null) {
+  if (!rule) {
+    return {
+      name: '', description: '', scope: 'tenant', scopeId: '', siteId: '', metric: 'host_not_ready', severity: 'warning',
+      comparator: 'gte', threshold: 1, durationSeconds: 0, notificationRoles: '',
+      suppressDuringMaintenance: true, createIncident: false, createTask: false, enabled: true,
+    };
+  }
+  return {
+    name: rule.name || '', description: rule.description || '', scope: rule.scope || 'tenant', scopeId: rule.scopeId || '',
+    siteId: rule.siteId || '', metric: rule.metric || 'host_not_ready', severity: rule.severity || 'warning',
+    comparator: rule.comparator || 'gte', threshold: rule.threshold ?? 1, durationSeconds: rule.durationSeconds ?? 0,
+    notificationRoles: (rule.notificationRoles || []).join(', '),
+    suppressDuringMaintenance: rule.suppressDuringMaintenance !== false, createIncident: rule.createIncident === true,
+    createTask: rule.createTask === true, enabled: rule.enabled !== false,
+  };
+}
+
+async function openAlertRuleModal(rule = null, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t(rule ? 'pages.skywriter.alerts.editRule' : 'pages.skywriter.alerts.createRule'),
+      formName: 'skywriter_alert_rule',
+      values: alertRuleModalValues(rule),
+      submitLabel: t('pages.skywriter.alerts.saveRule'),
+      onSubmit: async (payload) => {
+        const body = {
+          name: String(payload.name || '').trim(), description: String(payload.description || '').trim(),
+          scope: payload.scope || 'tenant', scopeId: String(payload.scopeId || '').trim(), siteId: payload.siteId || '',
+          metric: payload.metric || 'host_not_ready', comparator: payload.comparator || 'gte',
+          threshold: Number(payload.threshold ?? 1), durationSeconds: Number(payload.durationSeconds ?? 0),
+          severity: payload.severity || 'warning', enabled: Boolean(payload.enabled),
+          suppressDuringMaintenance: Boolean(payload.suppressDuringMaintenance),
+          createIncident: Boolean(payload.createIncident), createTask: Boolean(payload.createTask),
+          notificationRoles: String(payload.notificationRoles || '').split(/[,\n]/).map((item) => item.trim()).filter(Boolean),
+        };
+        return rule ? dataSource.updateSkywriterAlertRule(rule.id, body) : dataSource.createSkywriterAlertRule(body);
+      },
+    });
+    if (!result) return;
+    toast(t(rule ? 'pages.skywriter.alerts.ruleUpdated' : 'pages.skywriter.alerts.ruleCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.alerts.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+function alertResourceHtml(alert) {
+  const type = String(alert.resourceType || '');
+  const id = String(alert.resourceId || '');
+  const name = String(alert.resourceName || id || '-');
+  let href = '';
+  if (type === 'host') href = `#/skywriter/hosts/${encodeURIComponent(id)}`;
+  else if (type === 'site') href = `#/skywriter/sites/${encodeURIComponent(id)}`;
+  else if (type === 'site_cell') href = `#/skywriter/site-cells/${encodeURIComponent(id)}`;
+  else if (type === 'storage_pool') href = '#/skywriter/storage';
+  else if (type === 'virtual_machine') href = '#/skywriter/virtual-machines';
+  else if (type === 'replication_policy' || type === 'restore_point') href = '#/skywriter/backups';
+  const label = href ? `<a class="fw-semibold" href="${href}">${skywriterEscape(name)}</a>` : `<span class="fw-semibold">${skywriterEscape(name)}</span>`;
+  const links = [];
+  if (alert.planId) links.push(`<a class="small" href="#/skywriter/plans/${encodeURIComponent(alert.planId)}">${escapeHtml(t('pages.skywriter.alerts.viewPlan'))}</a>`);
+  if (alert.incidentId) links.push(`<span class="small tt-mono">${escapeHtml(t('pages.skywriter.alerts.incidentShort', { id: alert.incidentId }))}</span>`);
+  if (alert.taskId) links.push(`<span class="small tt-mono">${escapeHtml(t('pages.skywriter.alerts.taskShort', { id: alert.taskId }))}</span>`);
+  if (alert.ciId) links.push(`<span class="small">${escapeHtml(t('pages.skywriter.alerts.ciShort', { id: alert.ciId }))}</span>`);
+  if (alert.serviceId) links.push(`<span class="small">${escapeHtml(t('pages.skywriter.alerts.serviceShort', { id: alert.serviceId }))}</span>`);
+  return `<div>${label}<div class="small text-body-secondary">${skywriterEscape(type || '-')} · <span class="tt-mono">${skywriterEscape(id)}</span></div>${links.length ? `<div class="mt-1 d-flex flex-wrap gap-2">${links.join(' ')}</div>` : ''}</div>`;
+}
+
+function capacityHealthHtml(health) {
+  if (!health || typeof health !== 'object') return '';
+  const summary = health.summary || {};
+  const alerts = health.alerts || {};
+  const warnings = Array.isArray(health.warnings) ? health.warnings : [];
+  const quotas = Array.isArray(health.quotas) ? health.quotas : [];
+  const pools = Array.isArray(health.storagePools) ? health.storagePools : [];
+  const hosts = Array.isArray(health.hosts) ? health.hosts : [];
+  const status = String(health.status || 'ok');
+  const tone = status === 'critical' ? 'danger' : (status === 'warning' ? 'warning' : 'success');
+  const icon = status === 'ok' ? 'bi-check-circle' : 'bi-exclamation-triangle';
+  return `<section class="tt-card mb-3" data-skywriter-capacity-health>
+    ${renderCardHead({ titleHtml: `<i class="bi bi-heart-pulse me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.alerts.healthTitle'))}`, subtitleHtml: escapeHtml(t('pages.skywriter.alerts.healthSubtitle')) })}
+    <div class="tt-card-body">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        ${badge(tOptional(`pages.skywriter.alerts.healthStatus.${status}`) ?? status, tone, icon)}
+        ${badge(escapeHtml(t('pages.skywriter.alerts.healthOpen', { count: String(alerts.open ?? 0) })), 'danger')}
+        ${badge(escapeHtml(t('pages.skywriter.alerts.healthAcknowledged', { count: String(alerts.acknowledged ?? 0) })), 'warning')}
+        ${badge(escapeHtml(t('pages.skywriter.alerts.healthSuppressed', { count: String(alerts.suppressed ?? 0) })), 'secondary')}
+        ${Number(summary.openCriticalAlerts ?? 0) > 0 ? badge(escapeHtml(t('pages.skywriter.alerts.healthCritical', { count: String(summary.openCriticalAlerts) })), 'danger') : ''}
+      </div>
+      ${warnings.length ? `<ul class="small mb-3 ps-3" data-skywriter-health-warnings>${warnings.map((row) => `<li>${skywriterEscape(row)}</li>`).join('')}</ul>` : `<p class="small text-body-secondary mb-3">${escapeHtml(t('pages.skywriter.alerts.noWarnings'))}</p>`}
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <h3 class="h6">${escapeHtml(t('pages.skywriter.alerts.quotasTitle'))} (${quotas.length})</h3>
+          ${quotas.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-health-quotas>
+            <thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.alerts.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.alerts.colUsage'))}</th></tr></thead>
+            <tbody>${quotas.map((row) => `<tr data-skywriter-health-quota-row="${skywriterEscape(row.id)}"><td>${skywriterEscape(row.name)}<div class="small text-body-secondary">${skywriterEscape(row.resourceType)}</div></td><td class="text-end">${skywriterEscape(String(row.currentUsage))} / ${skywriterEscape(String(row.limitValue))}<div>${row.exceeded ? badge(t('pages.skywriter.alerts.exceeded'), 'danger') : (row.nearLimit ? badge(t('pages.skywriter.alerts.nearLimit'), 'warning') : `<span class="small text-body-secondary">${skywriterEscape(String(row.usagePercent))}%</span>`)}</div></td></tr>`).join('')}</tbody>
+          </table></div>` : `<p class="small text-body-secondary">${escapeHtml(t('pages.skywriter.alerts.noQuotas'))}</p>`}
+        </div>
+        <div class="col-lg-4">
+          <h3 class="h6">${escapeHtml(t('pages.skywriter.alerts.poolsTitle'))} (${pools.length})</h3>
+          ${pools.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-health-pools>
+            <thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.alerts.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.alerts.colUsage'))}</th></tr></thead>
+            <tbody>${pools.map((row) => `<tr data-skywriter-health-pool-row="${skywriterEscape(row.id)}"><td>${skywriterEscape(row.name)}<div class="small text-body-secondary">${skywriterEscape(String(row.allocatedGiB))} / ${skywriterEscape(String(row.capacityGiB))} GiB</div></td><td class="text-end">${row.exceeded ? badge(t('pages.skywriter.alerts.exceeded'), 'danger') : (row.nearLimit ? badge(t('pages.skywriter.alerts.nearLimit'), 'warning') : `<span class="small text-body-secondary">${skywriterEscape(String(row.usagePercent))}%</span>`)}</td></tr>`).join('')}</tbody>
+          </table></div>` : `<p class="small text-body-secondary">${escapeHtml(t('pages.skywriter.alerts.noPools'))}</p>`}
+        </div>
+        <div class="col-lg-4">
+          <h3 class="h6">${escapeHtml(t('pages.skywriter.alerts.hostsTitle'))} (${hosts.length})</h3>
+          ${hosts.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-health-hosts>
+            <thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.alerts.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.alerts.colAllocation'))}</th></tr></thead>
+            <tbody>${hosts.slice(0, 12).map((row) => `<tr data-skywriter-health-host-row="${skywriterEscape(row.id)}"><td><a href="#/skywriter/hosts/${encodeURIComponent(row.id)}">${skywriterEscape(row.name)}</a><div class="small text-body-secondary">${skywriterEscape(row.state)}</div></td><td class="text-end small">CPU ${skywriterEscape(String(row.cpuPercent))}%<div class="text-body-secondary">Mem ${skywriterEscape(String(row.memoryPercent))}%</div></td></tr>`).join('')}</tbody>
+          </table></div>` : `<p class="small text-body-secondary">${escapeHtml(t('pages.skywriter.alerts.noHosts'))}</p>`}
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+async function renderAlerts(shell) {
+  const filters = { status: '', severity: '', search: '' };
+  const load = async () => {
+    const [ruleResult, alertResult, healthResult] = await Promise.allSettled([
+      dataSource.listSkywriterAlertRules({}),
+      dataSource.listSkywriterAlerts(filters),
+      dataSource.getSkywriterHealth(),
+    ]);
+    if (ruleResult.status === 'rejected') throw ruleResult.reason;
+    if (alertResult.status === 'rejected') throw alertResult.reason;
+    const ruleData = ruleResult.value || {};
+    const alertData = alertResult.value || {};
+    const health = healthResult.status === 'fulfilled' ? (healthResult.value || {}) : {};
+    const rules = Array.isArray(ruleData.items) ? ruleData.items : [];
+    const alerts = Array.isArray(alertData.items) ? alertData.items : [];
+    const rulePerms = ruleData.permissions || {};
+    const alertPerms = alertData.permissions || {};
+    const canManageRules = Boolean(rulePerms.canManage);
+    const canEvaluate = Boolean(rulePerms.canEvaluate);
+    const canScan = Boolean(rulePerms.canScan);
+    const canAcknowledge = Boolean(alertPerms.canAcknowledge || canManageRules);
+    const canResolve = Boolean(alertPerms.canResolve || canManageRules);
+    const canSuppress = Boolean(alertPerms.canSuppress || canManageRules);
+    const statusOptions = Array.isArray(store.state.meta?.skywriterAlertStatuses) ? store.state.meta.skywriterAlertStatuses : (ruleData.options?.statuses || []);
+    const severityOptions = Array.isArray(store.state.meta?.skywriterAlertSeverities) ? store.state.meta.skywriterAlertSeverities : (ruleData.options?.severities || []);
+    shell.setHeader({
+      title: t('pages.skywriter.alerts.title'),
+      subtitle: t('pages.skywriter.alerts.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canScan ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-scan-health><i class="bi bi-cpu me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.alerts.runScan'))}</button>` : ''}${canEvaluate ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-evaluate-health><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.alerts.evaluateNow'))}</button>` : ''}${rulePerms.canCreate ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-create-alert-rule><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.alerts.createRule'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-alerts-page>
+      ${capacityHealthHtml(health)}
+      <section class="tt-card tt-table-card mb-3" data-skywriter-alerts>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-bell me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.alerts.alertsTitle'))} (${alerts.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.alerts.alertsSubtitle')) })}
+        <div class="tt-card-body">
+          <form class="row g-2 align-items-end mb-3" data-skywriter-alert-filter-form>
+            <div class="col-md-5"><label class="form-label small mb-1" for="skywriter-alert-search">${escapeHtml(t('pages.skywriter.alerts.searchLabel'))}</label><input class="form-control form-control-sm" id="skywriter-alert-search" name="search" maxlength="160" value="${skywriterEscape(filters.search)}" placeholder="${escapeHtml(t('pages.skywriter.alerts.searchPlaceholder'))}"></div>
+            <div class="col-md-3"><label class="form-label small mb-1" for="skywriter-alert-status-filter">${escapeHtml(t('pages.skywriter.colStatus'))}</label><select class="form-select form-select-sm" id="skywriter-alert-status-filter" name="status"><option value="">${escapeHtml(t('pages.skywriter.alerts.allStatuses'))}</option>${statusOptions.map((row) => `<option value="${skywriterEscape(row.id)}"${filters.status === row.id ? ' selected' : ''}>${skywriterEscape(alertsDomainLabel('alertStatus', row.id, row.label))}</option>`).join('')}</select></div>
+            <div class="col-md-2"><label class="form-label small mb-1" for="skywriter-alert-severity-filter">${escapeHtml(t('pages.skywriter.alerts.colSeverity'))}</label><select class="form-select form-select-sm" id="skywriter-alert-severity-filter" name="severity"><option value="">${escapeHtml(t('pages.skywriter.alerts.allSeverities'))}</option>${severityOptions.map((row) => `<option value="${skywriterEscape(row.id)}"${filters.severity === row.id ? ' selected' : ''}>${skywriterEscape(alertsDomainLabel('alertSeverity', row.id, row.label))}</option>`).join('')}</select></div>
+            <div class="col-md-2 d-flex gap-2"><button type="submit" class="btn btn-outline-primary btn-sm">${escapeHtml(t('pages.skywriter.upgrades.applyFilters'))}</button><button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-clear-alert-filters>${escapeHtml(t('pages.skywriter.upgrades.clearFilters'))}</button></div>
+          </form>
+          ${alerts.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-alerts-table>
+            <thead><tr>
+              <th scope="col">${escapeHtml(t('pages.skywriter.alerts.colSeverity'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.alerts.colAlert'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.alerts.colResource'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.alerts.colValue'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.alerts.colSeen'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+            </tr></thead>
+            <tbody>${alerts.map((alert) => {
+              const access = alert.access || {};
+              const status = String(alert.status || 'open');
+              const ack = (access.acknowledge === true || canAcknowledge) && ['pending', 'open'].includes(status);
+              const resolve = (access.resolve === true || canResolve) && status !== 'resolved';
+              const suppress = (access.suppress === true || canSuppress) && status !== 'resolved';
+              return `<tr data-skywriter-alert-row="${skywriterEscape(alert.id)}" data-skywriter-alert-status="${skywriterEscape(status)}">
+                <td>${skywriterStatusBadge(alert.severity || 'warning', alertsDomainLabel('alertSeverity', alert.severity, alert.severityLabel))}</td>
+                <td>${skywriterStatusBadge(status, alertsDomainLabel('alertStatus', status, alert.statusLabel))}${alert.resolutionReason ? `<div class="small text-body-secondary">${skywriterEscape(alert.resolutionReason)}</div>` : ''}${alert.suppressionReason ? `<div class="small text-body-secondary">${skywriterEscape(alert.suppressionReason)}</div>` : ''}${alert.suppressedUntil ? `<div class="small text-body-secondary">${skywriterEscape(skywriterDate(alert.suppressedUntil))}</div>` : ''}</td>
+                <td><span class="fw-semibold">${skywriterEscape(alert.ruleName || alert.ruleId || '')}</span><div class="small">${skywriterEscape(alert.summary || '')}</div><div class="small text-body-secondary">${skywriterEscape(alertsDomainLabel('alertMetric', alert.metric, alert.metricLabel))}</div></td>
+                <td>${alertResourceHtml(alert)}</td>
+                <td class="text-end small">${skywriterEscape(String(alert.value))} <span class="text-body-secondary">${skywriterEscape(alert.comparatorLabel || alert.comparator || '')} ${skywriterEscape(String(alert.threshold))}</span></td>
+                <td class="small text-body-secondary">${skywriterEscape(skywriterDate(alert.firstSeen))}<div>${skywriterEscape(skywriterDate(alert.lastSeen))}</div></td>
+                <td class="text-end text-nowrap">
+                  ${ack ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-ack-alert="${skywriterEscape(alert.id)}">${escapeHtml(t('pages.skywriter.alerts.acknowledge'))}</button>` : ''}
+                  ${suppress ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-suppress-alert="${skywriterEscape(alert.id)}">${escapeHtml(t('pages.skywriter.alerts.snooze'))}</button>` : ''}
+                  ${resolve ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-resolve-alert="${skywriterEscape(alert.id)}">${escapeHtml(t('pages.skywriter.alerts.resolve'))}</button>` : ''}
+                </td>
+              </tr>`;
+            }).join('')}</tbody>
+          </table></div>` : renderEmptyState({ icon: 'bi-bell', contentHtml: escapeHtml(t('pages.skywriter.alerts.noAlerts')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card" data-skywriter-alert-rules>
+        ${renderCardHead({
+          titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.alerts.rulesTitle'))} (${rules.length})`,
+          subtitleHtml: escapeHtml(t('pages.skywriter.alerts.rulesSubtitle')),
+          actionsHtml: rulePerms.canCreate ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-alert-rule-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.alerts.createRule'))}</button>` : '',
+        })}
+        <div class="tt-card-body">${rules.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-alert-rules-table>
+          <thead><tr>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.alerts.colScope'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.alerts.colCondition'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.alerts.colSeverity'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.alerts.colProjection'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+            <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+          </tr></thead>
+          <tbody>${rules.map((rule) => {
+            const access = rule.access || {};
+            const canEdit = access.update === true || Boolean(rulePerms.canManage);
+            const canDelete = access.delete === true || Boolean(rulePerms.canManage);
+            return `<tr data-skywriter-alert-rule-row="${skywriterEscape(rule.id)}">
+              <td><span class="fw-semibold">${skywriterEscape(rule.name)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(rule.id)}</div></td>
+              <td>${skywriterEscape(alertsDomainLabel('alertScope', rule.scope, rule.scopeLabel))}${rule.siteName ? `<div class="small text-body-secondary">${skywriterEscape(rule.siteName)}</div>` : ''}</td>
+              <td>${skywriterEscape(alertsDomainLabel('alertMetric', rule.metric, rule.metricLabel))}<div class="small text-body-secondary">${skywriterEscape(rule.comparatorLabel || rule.comparator)} ${skywriterEscape(String(rule.threshold))}${Number(rule.durationSeconds) > 0 ? ` · ${escapeHtml(t('pages.skywriter.alerts.durationShort', { seconds: String(rule.durationSeconds) }))}` : ''}</div></td>
+              <td>${skywriterStatusBadge(rule.severity, alertsDomainLabel('alertSeverity', rule.severity, rule.severityLabel))}</td>
+              <td class="small">${rule.createIncident ? badge(t('pages.skywriter.alerts.incidentBadge'), 'info') : ''} ${rule.createTask ? badge(t('pages.skywriter.alerts.taskBadge'), 'info') : ''} ${rule.suppressDuringMaintenance ? badge(t('pages.skywriter.alerts.maintenanceSuppression'), 'secondary') : ''}${(rule.notificationRoles || []).length ? `<div class="text-body-secondary mt-1">${skywriterEscape(rule.notificationRoles.join(', '))}</div>` : ''}</td>
+              <td>${rule.enabled ? badge(t('pages.skywriter.enabled'), 'success') : badge(t('pages.skywriter.disabled'), 'secondary')}</td>
+              <td class="text-end text-nowrap">
+                ${canEdit ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-edit-alert-rule="${skywriterEscape(rule.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button>` : ''}
+                ${canDelete ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-alert-rule="${skywriterEscape(rule.id)}" data-skywriter-rule-name="${skywriterEscape(rule.name || rule.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>` : renderEmptyState({ icon: 'bi-sliders', contentHtml: escapeHtml(t('pages.skywriter.alerts.noRules')) })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    [shell.actionsEl.querySelector('[data-skywriter-create-alert-rule]'), shell.contentEl.querySelector('[data-skywriter-create-alert-rule-card]')].filter(Boolean).forEach((button) => button.addEventListener('click', () => openAlertRuleModal(null, reload)));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-alert-rule]').forEach((button) => {
+      const rule = rules.find((row) => row.id === button.dataset.skywriterEditAlertRule);
+      if (rule) button.addEventListener('click', () => openAlertRuleModal(rule, reload));
+    });
+    const evaluateButton = [shell.actionsEl.querySelector('[data-skywriter-evaluate-health]'), shell.contentEl.querySelector('[data-skywriter-evaluate-health]')].find(Boolean);
+    evaluateButton?.addEventListener('click', async () => {
+      evaluateButton.disabled = true;
+      try {
+        const result = await dataSource.evaluateSkywriterHealth({});
+        toast(t('pages.skywriter.alerts.evaluated', { opened: String(result.opened ?? 0), updated: String(result.updated ?? 0), resolved: String(result.resolved ?? 0) }), { type: 'success', title: t('pages.skywriter.title') });
+        await reload();
+      } catch (error) {
+        evaluateButton.disabled = false;
+        toast(error?.message || t('pages.skywriter.alerts.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    });
+    const scanButton = [shell.actionsEl.querySelector('[data-skywriter-scan-health]'), shell.contentEl.querySelector('[data-skywriter-scan-health]')].find(Boolean);
+    scanButton?.addEventListener('click', async () => {
+      scanButton.disabled = true;
+      try {
+        await dataSource.scanSkywriterHealth({});
+        toast(t('pages.skywriter.alerts.scanQueued'), { type: 'info', title: t('pages.skywriter.title') });
+        await reload();
+      } catch (error) {
+        scanButton.disabled = false;
+        toast(error?.message || t('pages.skywriter.alerts.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-ack-alert]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await dataSource.acknowledgeSkywriterAlert(button.dataset.skywriterAckAlert, {}); toast(t('pages.skywriter.alerts.acknowledged'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.alerts.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    }));
+    shell.contentEl.querySelectorAll('[data-skywriter-suppress-alert]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await dataSource.suppressSkywriterAlert(button.dataset.skywriterSuppressAlert, { durationSeconds: 3600, reason: 'Snoozed for 1 hour from Alerts page' }); toast(t('pages.skywriter.alerts.snoozed'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.alerts.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    }));
+    shell.contentEl.querySelectorAll('[data-skywriter-resolve-alert]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await dataSource.resolveSkywriterAlert(button.dataset.skywriterResolveAlert, { reason: 'Resolved from Alerts page' }); toast(t('pages.skywriter.alerts.resolved'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.alerts.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    }));
+    shell.contentEl.querySelectorAll('[data-skywriter-delete-alert-rule]').forEach((button) => button.addEventListener('click', async () => {
+      const ok = await confirmDialog({ title: t('pages.skywriter.alerts.deleteRuleTitle'), message: t('pages.skywriter.alerts.deleteRuleMessage', { name: button.dataset.skywriterRuleName || button.dataset.skywriterDeleteAlertRule }), confirmLabel: t('pages.skywriter.delete'), variant: 'danger' });
+      if (!ok) return;
+      button.disabled = true;
+      try { await dataSource.deleteSkywriterAlertRule(button.dataset.skywriterDeleteAlertRule); toast(t('pages.skywriter.alerts.ruleDeleted'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.alerts.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    }));
+    shell.contentEl.querySelector('[data-skywriter-alert-filter-form]')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      filters.search = String(form.elements.search?.value || '').trim();
+      filters.status = String(form.elements.status?.value || '');
+      filters.severity = String(form.elements.severity?.value || '');
+      reload();
+    });
+    shell.contentEl.querySelector('[data-skywriter-clear-alert-filters]')?.addEventListener('click', () => {
+      filters.search = ''; filters.status = ''; filters.severity = ''; reload();
+    });
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.alerts.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.alerts.loadFailed')); }
+}
+
 function renderPlaceholder(shell, sectionKey) {
   const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
   shell.setHeader({
@@ -4366,6 +4677,7 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (path === '/skywriter/networks') await renderNetworks(shell);
     else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
     else if (path === '/skywriter/usage') await renderUsage(shell);
+    else if (path === '/skywriter/alerts') await renderAlerts(shell);
     else if (path === '/skywriter/backups') await renderBackups(shell);
     else if (path === '/skywriter/recovery') await renderRecovery(shell);
     else if (path === '/skywriter/upgrades') await renderUpgrades(shell);

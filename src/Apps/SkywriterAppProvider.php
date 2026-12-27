@@ -18,6 +18,7 @@ use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterAlertRuleDTO;
 use TinyTickets\Dto\SkywriterBackupPolicyDTO;
 use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
 use TinyTickets\Dto\SkywriterRestorePointDTO;
@@ -41,6 +42,7 @@ use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterSiteCellService;
 use TinyTickets\Services\SkywriterRecoveryService;
+use TinyTickets\Services\SkywriterObservabilityService;
 use TinyTickets\Services\SkywriterUpgradeService;
 use TinyTickets\Settings\AppSettingsDefinition;
 use TinyTickets\Support\StreamHttpTransport;
@@ -89,6 +91,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_restore_points.json',
             'skywriter_recovery_plans.json',
             'skywriter_recovery_runs.json',
+            'skywriter_alert_rules.json',
+            'skywriter_alerts.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -188,6 +192,14 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'recovery.failback_completed' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['runId', 'kind', 'status', 'planId', 'approvalId']],
             'recovery.restore_completed' => ['skywriter_recovery_plan', 'recoveryPlanId', 'planName', ['runId', 'kind', 'status', 'planId', 'approvalId']],
             'recovery.fencing_applied' => ['skywriter_site', 'siteId', 'siteId', ['fenced', 'fencingEpoch', 'fencingReason']],
+            'alert_rule.created' => ['skywriter_alert_rule', 'ruleId', 'ruleName', ['scope', 'scopeId', 'siteId', 'metric', 'comparator', 'threshold', 'durationSeconds', 'severity', 'enabled']],
+            'alert_rule.updated' => ['skywriter_alert_rule', 'ruleId', 'ruleName', ['scope', 'scopeId', 'siteId', 'metric', 'comparator', 'threshold', 'durationSeconds', 'severity', 'enabled']],
+            'alert_rule.deleted' => ['skywriter_alert_rule', 'ruleId', 'ruleName', ['scope', 'scopeId', 'siteId', 'metric', 'severity']],
+            'alert.opened' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'scope', 'siteId', 'resourceType', 'resourceId', 'resourceName', 'metric', 'value', 'threshold', 'comparator', 'severity', 'status', 'summary', 'incidentId', 'taskId', 'planId', 'ciId', 'serviceId']],
+            'alert.acknowledged' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'resourceType', 'resourceId']],
+            'alert.suppressed' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'suppressionReason', 'suppressedUntil']],
+            'alert.resolved' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'resolutionReason']],
+            'alert.escalated' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'resourceType', 'resourceId', 'summary']],
             'virtual_machine.migration_started' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState']],
             'virtual_machine.migrated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
             'virtual_machine.evacuated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
@@ -298,7 +310,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -455,6 +467,38 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->userNotificationService ?? null,
             static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null
         );
+
+        $app->skywriterObservabilityService = new SkywriterObservabilityService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->readOnly,
+            $app->userNotificationService ?? null,
+            static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null,
+            static fn (string $tenantId): mixed => $app->tenantsRepo->find($tenantId),
+            static function (string $tenantId, array $roles) use ($app): array {
+                $ids = [];
+                foreach ($app->usersRepo->forTenant($tenantId) as $user) {
+                    if (!$user->active) continue;
+                    $matched = false;
+                    foreach ($roles as $role) {
+                        if (method_exists($user, 'hasRole') && $user->hasRole((string) $role)) { $matched = true; break; }
+                        foreach (($user->assignments ?? []) as $assignment) {
+                            if ((string) ($assignment->role ?? '') === (string) $role) { $matched = true; break 2; }
+                        }
+                    }
+                    if ($matched) $ids[] = $user->id;
+                }
+                return array_values(array_unique($ids));
+            },
+            static fn (AuthContextDTO $ctx, array $input): array => $app->ticketService->create($ctx, $input),
+            static fn (AuthContextDTO $ctx, array $input): array => $app->taskService->create($ctx, $input),
+            static fn (): mixed => $app->assetsRepo ?? null
+        );
+        $app->skywriterService->setObservabilityService($app->skywriterObservabilityService);
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
         }
@@ -690,6 +734,17 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveHealingPolicy(SkywriterHealingPolicyDTO::fromArray($row));
                 },
+            ),
+            'skywriterAlertRules' => new AppTransferSection(
+                name: 'skywriterAlertRules', phase: 'transactions', fullOnly: true, idPrefix: 'swar', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterAlertRuleDTO $row): array => $row->toArray(), $app->skywriterRepo->alertRulesForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    if (($raw['scope'] ?? '') === 'project') $raw['scopeId'] = $raw['scopeId'] !== '' ? ($ctx->maps['project'][$raw['scopeId']] ?? '') : '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveAlertRule(SkywriterAlertRuleDTO::fromArray($row)); },
             ),
             'skywriterBackupPolicies' => new AppTransferSection(
                 name: 'skywriterBackupPolicies', phase: 'transactions', fullOnly: true, idPrefix: 'swbp', setTenantId: true,

@@ -31466,6 +31466,342 @@ test('Skywriter self-healing policies validate, evaluate drift within safety bou
 });
 
 
+
+echo "\nSkywriter observability, alert lifecycle, capacity health and incident projection\n";
+
+test('Skywriter observability validates alert rules, evaluates thresholds/duration/maintenance/auto-resolve with dedupe, projects incidents/tasks, supports capacity health, job scan, tenant/platform/read-only/export/delete boundaries', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Observability ' . $tag, 'slug' => 'skywriter-observability-' . $tag,
+        'supportEmail' => 'sky.obs.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Observability Viewer ' . $tag, 'email' => 'sky.obs.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $tenantOperator = $app->userService->create($ctx, [
+        'name' => 'Observability Tenant Op ' . $tag, 'email' => 'sky.obs.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $tenantOperatorCtx = $app->auth->contextForUser($tenantOperator, $tenant->id);
+
+    $skyConfig = $app->itsm->get('skywriter', []);
+    foreach (['alertScopes', 'alertComparators', 'alertMetrics', 'alertStatuses', 'alertSeverities', 'observability'] as $key) ok(isset($skyConfig[$key]), '#108 config present: ' . $key);
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    foreach (['alertScopes', 'alertComparators', 'alertMetrics', 'alertStatuses', 'observability'] as $key) ok(array_key_exists($key, $metadata), '#108 service metadata exposed: ' . $key);
+    $contextMeta = $app->metaService->build($ctx);
+    foreach (['skywriterAlertScopes', 'skywriterAlertComparators', 'skywriterAlertMetrics', 'skywriterAlertStatuses', 'skywriterAlertSeverities', 'skywriterObservabilityLimits'] as $key) ok(array_key_exists($key, $contextMeta), '#108 context metadata exposed: ' . $key);
+    ok($app->forms->has('skywriter_alert_rule'), '#108 alert rule form auto-discovered');
+    foreach (['skywriter_alert_rule', 'skywriter_alert', 'skywriter_health'] as $objectType) ok($app->authorizationPolicies->hasObjectType($objectType), 'observability policy object type registered: ' . $objectType);
+    foreach (['acknowledge', 'resolve', 'suppress'] as $op) ok(array_key_exists($op, $app->authorizationPolicies->objectType('skywriter_alert')['operations'] ?? []), 'alert policy operation: ' . $op);
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['alert_rule.created', 'alert_rule.updated', 'alert_rule.deleted', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), '#108 event declared in manifest: ' . $eventType);
+    }
+
+    // Platform/tenant fixtures.
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Observability Site ' . $tag, 'location' => 'Munich']);
+    $siteId = (string) $site['id'];
+    $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'Observability Cluster ' . $tag, 'siteId' => $siteId]);
+    $clusterId = (string) $cluster['id'];
+    $host = $app->skywriterService->createHost($ctx, ['name' => 'Observability Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostname' => 'obs-' . $tag . '.example', 'cpuCores' => 4, 'memoryGiB' => 16]);
+    $hostId = (string) $host['id'];
+    $app->skywriterService->enrollHost($ctx, $hostId);
+    $app->skywriterService->transitionHost($ctx, $hostId, ['state' => 'available']);
+    $app->skywriterService->transitionHost($ctx, $hostId, ['state' => 'ready']);
+    $siteCell = $app->skywriterSiteCellService->createSiteCell($ctx, ['siteId' => $siteId, 'name' => 'Observability Cell ' . $tag, 'role' => 'primary']);
+    $cellId = (string) ($siteCell['id'] ?? '');
+    $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'Obs Storage ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph']);
+    $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'Obs Pool ' . $tag, 'storageClusterId' => (string) $storageCluster['id'], 'capacityGiB' => 10]);
+    $poolId = (string) $pool['id'];
+    $network = $app->skywriterService->createNetwork($ctx, ['name' => 'Obs Net ' . $tag, 'siteId' => $siteId, 'vlan' => 361]);
+    $networkId = (string) $network['id'];
+    $volume = $app->skywriterService->createVolume($ctx, ['name' => 'Obs Volume ' . $tag, 'storagePoolId' => $poolId, 'siteId' => $siteId, 'sizeGiB' => 9]);
+    $volumeId = (string) $volume['id'];
+    $vm = $app->skywriterService->createVm($ctx, [
+        'name' => 'Obs VM ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $hostId,
+        'cpuCores' => 2, 'memoryGiB' => 4, 'firmware' => 'uefi',
+        'disks' => [['sizeGiB' => 5, 'storagePoolId' => $poolId, 'bus' => 'virtio']],
+        'nics' => [['networkId' => $networkId, 'model' => 'virtio']],
+    ]);
+    $vmId = (string) $vm['id'];
+    $quota = $app->skywriterService->createQuota($ctx, ['name' => 'Obs vCPU Quota ' . $tag, 'resourceType' => 'vcpu', 'limitValue' => 1]);
+    $quotaId = (string) $quota['id'];
+    $asset = $app->assetService->create($ctx, [
+        'name' => 'Obs VM CI ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'high',
+        'customFields' => ['serviceId' => 'svc-obs-' . $tag],
+    ]);
+    $assetId = (string) ($asset instanceof \TinyTickets\Dto\AssetDTO ? $asset->id : $asset['id']);
+    $vmRow = $app->skywriterRepo->findVm($tenant->id, $vmId);
+    if ($vmRow !== null) { $vmRow->state = 'error'; $vmRow->observedState = 'failed'; $vmRow->lastError = 'Simulated guest boot failure'; $vmRow->ciId = $assetId; $app->skywriterRepo->saveVm($vmRow); }
+    $hostRow = $app->skywriterRepo->findHost($hostId);
+    if ($hostRow !== null) { $hostRow->ciId = $assetId; $app->skywriterRepo->saveHost($hostRow); }
+    $replication = new \TinyTickets\Dto\SkywriterReplicationPolicyDTO(
+        id: 'swrpl_obs_' . $tag, tenantId: $tenant->id, name: 'Obs replication ' . $tag, scope: 'tenant', sourceSiteId: $siteId,
+        targetSiteIds: [$siteId], resourceTypes: ['virtual_machines'], rpoSeconds: 600, lastLagSeconds: 1200, status: 'lagging', createdAt: '2026-12-27T10:00:00Z', updatedAt: '2026-12-27T10:00:00Z',
+    );
+    // Use a valid distinct target site for the fixture policy.
+    $site2 = $app->skywriterService->createSite($ctx, ['name' => 'Observability Site B ' . $tag, 'location' => 'Nuremberg']);
+    $site2Id = (string) $site2['id'];
+    $replication->targetSiteIds = [$site2Id];
+    $app->skywriterRepo->saveReplicationPolicy($replication);
+    $restorePoint = new \TinyTickets\Dto\SkywriterRestorePointDTO(
+        id: 'swrp_obs_' . $tag, tenantId: $tenant->id, backupPolicyId: '', scope: 'tenant', scopeId: '', siteId: $siteId,
+        resourceTypes: ['volumes'], provider: 'local', externalId: 'obs-ext-' . $tag, manifestChecksum: hash('sha256', 'obs-' . $tag), sizeBytes: 1024,
+        manifest: ['siteId' => $siteId], status: 'succeeded', verificationStatus: 'verified', verifiedAt: '2026-12-27T10:00:00Z',
+        generatedAt: '2026-12-27T10:00:00Z', expiresAt: \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 2 * 86400),
+        immutable: true, offsite: false, createdAt: '2026-12-27T10:00:00Z', updatedAt: '2026-12-27T10:00:00Z',
+    );
+    $app->skywriterRepo->saveRestorePoint($restorePoint);
+
+    $obs = $app->skywriterObservabilityService;
+    $platformRule = [
+        'name' => 'Host not ready ' . $tag, 'description' => 'Critical host health', 'scope' => 'platform', 'scopeId' => '', 'siteId' => $siteId,
+        'metric' => 'host_not_ready', 'comparator' => 'gte', 'threshold' => 1, 'durationSeconds' => 0, 'severity' => 'critical',
+        'enabled' => true, 'suppressDuringMaintenance' => true, 'createIncident' => true, 'createTask' => true,
+        'notificationRoles' => ['app:skywriter:tenant_operator'],
+    ];
+    // Validation and permissions.
+    foreach ([
+        [['name' => 'X'], 'name'],
+        [['scope' => 'galaxy'], 'scope'],
+        [['scope' => 'site', 'scopeId' => 'sws_missing'], 'scopeId'],
+        [['metric' => 'cpu_chaos'], 'metric'],
+        [['comparator' => 'approx'], 'comparator'],
+        [['threshold' => 'abc'], 'threshold'],
+        [['durationSeconds' => -1], 'durationSeconds'],
+        [['durationSeconds' => 999999], 'durationSeconds'],
+        [['severity' => 'apocalyptic'], 'severity'],
+        [['notificationRoles' => ['bad role with spaces']], 'notificationRoles'],
+    ] as [$override, $field]) {
+        $bad = expectHttp(fn () => $obs->createAlertRule($ctx, array_merge($platformRule, ['name' => 'Bad ' . $field . ' ' . $tag], $override)), 422, 'validation_failed');
+        ok(isset($bad->details['fields'][$field]), 'alert rule validation reports ' . $field);
+    }
+    expectHttp(fn () => $obs->createAlertRule($viewerCtx, $platformRule), 403, 'forbidden');
+    expectHttp(fn () => $obs->createAlertRule($tenantOperatorCtx, $platformRule), 403, 'forbidden');
+    same(0, count($obs->listAlertRules($ctx, ['search' => $tag])['items'] ?? []), 'rejected rules persist nothing');
+    $rule = $obs->createAlertRule($ctx, $platformRule);
+    $ruleId = (string) $rule['id'];
+    $tenantRule = $obs->createAlertRule($tenantOperatorCtx, [
+        'name' => 'VM failed tenant ' . $tag, 'scope' => 'tenant', 'scopeId' => '', 'siteId' => $siteId,
+        'metric' => 'vm_failed', 'comparator' => 'gte', 'threshold' => 1, 'durationSeconds' => 0, 'severity' => 'warning',
+        'enabled' => true, 'suppressDuringMaintenance' => true, 'createIncident' => false, 'createTask' => false,
+        'notificationRoles' => [],
+    ]);
+    $tenantRuleId = (string) $tenantRule['id'];
+    // Additional metric rules.
+    $quotaRule = $obs->createAlertRule($ctx, [
+        'name' => 'Quota high ' . $tag, 'scope' => 'tenant', 'scopeId' => '', 'metric' => 'quota_usage_percent',
+        'comparator' => 'gte', 'threshold' => 90, 'durationSeconds' => 0, 'severity' => 'warning', 'enabled' => true,
+    ]);
+    $poolRule = $obs->createAlertRule($ctx, [
+        'name' => 'Pool high ' . $tag, 'scope' => 'tenant', 'scopeId' => '', 'metric' => 'storage_pool_usage_percent',
+        'comparator' => 'gte', 'threshold' => 80, 'durationSeconds' => 0, 'severity' => 'warning', 'enabled' => true,
+    ]);
+    $rpoRule = $obs->createAlertRule($ctx, [
+        'name' => 'RPO breach ' . $tag, 'scope' => 'tenant', 'scopeId' => '', 'metric' => 'backup_rpo_breach',
+        'comparator' => 'gt', 'threshold' => 600, 'durationSeconds' => 0, 'severity' => 'warning', 'enabled' => true,
+    ]);
+    $expiryRule = $obs->createAlertRule($ctx, [
+        'name' => 'Restore expiring ' . $tag, 'scope' => 'tenant', 'scopeId' => '', 'metric' => 'restore_point_expiring_days',
+        'comparator' => 'lt', 'threshold' => 7, 'durationSeconds' => 0, 'severity' => 'warning', 'enabled' => true,
+    ]);
+    $staleRule = $obs->createAlertRule($ctx, [
+        'name' => 'Heartbeat stale ' . $tag, 'scope' => 'platform', 'scopeId' => '', 'siteId' => $siteId,
+        'metric' => 'site_heartbeat_stale', 'comparator' => 'gte', 'threshold' => 300, 'durationSeconds' => 0,
+        'severity' => 'warning', 'enabled' => true,
+    ]);
+    // Pending duration rule.
+    $pendingRule = $obs->createAlertRule($ctx, [
+        'name' => 'VM failed pending ' . $tag, 'scope' => 'tenant', 'scopeId' => '', 'siteId' => $siteId,
+        'metric' => 'vm_failed', 'comparator' => 'gte', 'threshold' => 1, 'durationSeconds' => 60,
+        'severity' => 'info', 'enabled' => true,
+    ]);
+    $pendingRuleId = (string) $pendingRule['id'];
+
+    // Set host not ready and evaluate; critical platform rule opens, links CI/service and creates incident/task.
+    $hostRow = $app->skywriterRepo->findHost($hostId);
+    ok($hostRow !== null);
+    $hostRow->state = 'available';
+    $app->skywriterRepo->saveHost($hostRow);
+    $eval = $obs->evaluate($ctx, []);
+    ok(($eval['opened'] ?? 0) >= 5, 'evaluation opens host/vm/quota/pool/rpo/expiry/stale alerts: ' . json_encode(['opened' => $eval['opened'] ?? null, 'pending' => $eval['pending'] ?? null]));
+    $platformAlerts = $app->skywriterRepo->platformAlerts();
+    $hostAlert = null;
+    foreach ($platformAlerts as $row) if ($row->ruleId === $ruleId && $row->resourceId === $hostId) { $hostAlert = $row; break; }
+    ok($hostAlert !== null, 'host alert created');
+    same('open', $hostAlert?->status);
+    same('critical', $hostAlert?->severity);
+    ok(($hostAlert?->incidentId ?? '') !== '', 'optional incident created for alert');
+    ok(($hostAlert?->taskId ?? '') !== '', 'optional task created for alert');
+    same($assetId, $hostAlert?->ciId, 'alert carries CI linkage');
+    same('svc-obs-' . $tag, $hostAlert?->serviceId, 'alert resolves service linkage from CI metadata');
+    $tenantAlerts = $app->skywriterRepo->alertsForTenant($tenant->id);
+    $vmAlert = null;
+    foreach ($tenantAlerts as $row) if ($row->ruleId === $tenantRuleId) { $vmAlert = $row; break; }
+    ok($vmAlert !== null, 'tenant VM alert created');
+    same($assetId, $vmAlert?->ciId);
+    same('svc-obs-' . $tag, $vmAlert?->serviceId);
+    $pendingAlert = null;
+    foreach ($tenantAlerts as $row) if ($row->ruleId === $pendingRuleId) { $pendingAlert = $row; break; }
+    ok($pendingAlert !== null && $pendingAlert->status === 'pending', 'duration rule creates pending alert first');
+    // Notification delivered to configured role users.
+    $notifications = $app->userNotificationService->listFor($tenantOperatorCtx, 50);
+    $notifTypes = array_map(static fn ($row): string => (string) ($row['type'] ?? ''), is_array($notifications['items'] ?? null) ? $notifications['items'] : $notifications);
+    ok(in_array('skywriter_alert_opened', $notifTypes, true), 'configured role user notified of opened alert');
+
+    // Dedupe on repeated evaluation and incident/task idempotency.
+    $ticketCountBefore = count($app->ticketsRepo->forTenant($tenant->id));
+    $secondEval = $obs->evaluate($ctx, []);
+    same(1, count(array_filter($app->skywriterRepo->platformAlerts(), static fn ($a): bool => $a->ruleId === $ruleId && $a->resourceId === $hostId)), 'repeated evaluation dedupes by fingerprint');
+    same($ticketCountBefore, count($app->ticketsRepo->forTenant($tenant->id)), 'repeated evaluation does not duplicate incident');
+    same($hostAlert->incidentId, $app->skywriterRepo->findPlatformAlert($hostAlert->id)?->incidentId, 'incident link stable');
+    same(0, $secondEval['opened'], 'no new alerts opened on repeated evaluation');
+
+    // Pending duration matures into open.
+    $pendingAlert = $app->skywriterRepo->findAlert($tenant->id, $pendingAlert->id);
+    ok($pendingAlert !== null);
+    $pendingAlert->firstSeen = \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), -120);
+    $app->skywriterRepo->saveAlert($pendingAlert);
+    $obs->evaluate($ctx, []);
+    same('open', $app->skywriterRepo->findAlert($tenant->id, $pendingAlert->id)?->status, 'pending alert opens after duration');
+
+    // Acknowledge/resolve/suppress lifecycle with permissions and tenant isolation.
+    expectHttp(fn () => $obs->acknowledgeAlert($viewerCtx, $vmAlert->id, []), 403, 'forbidden');
+    $ack = $obs->acknowledgeAlert($tenantOperatorCtx, $vmAlert->id, []);
+    same('acknowledged', $ack['status'] ?? null);
+    same($tenantOperator->id, $app->skywriterRepo->findAlert($tenant->id, $vmAlert->id)?->acknowledgedBy);
+    same(true, $obs->acknowledgeAlert($tenantOperatorCtx, $vmAlert->id, [])['idempotentReplay'] ?? null, 'acknowledge replay idempotent');
+    $snoozed = $obs->suppressAlert($tenantOperatorCtx, $vmAlert->id, ['durationSeconds' => 3600, 'reason' => 'Snoozed in test']);
+    same('suppressed', $snoozed['status'] ?? null);
+    ok(($snoozed['suppressedUntil'] ?? '') !== '', 'suppression sets expiry');
+    expectHttp(fn () => $obs->suppressAlert($tenantOperatorCtx, $vmAlert->id, ['durationSeconds' => 1]), 422, 'validation_failed');
+    $resolved = $obs->resolveAlert($tenantOperatorCtx, $vmAlert->id, ['reason' => 'guest repaired']);
+    same('resolved', $resolved['status'] ?? null);
+    same('guest repaired', $resolved['resolutionReason'] ?? null);
+    // Platform alerts require platform authority.
+    expectHttp(fn () => $obs->acknowledgeAlert($tenantOperatorCtx, $hostAlert->id, []), 403, 'forbidden');
+    $adminAck = $obs->acknowledgeAlert($ctx, $hostAlert->id, []);
+    same('acknowledged', $adminAck['status'] ?? null);
+    $adminResolved = $obs->resolveAlert($ctx, $hostAlert->id, ['reason' => 'operator resolved']);
+    same('resolved', $adminResolved['status'] ?? null);
+    // Resolve/disable alert rule auto-resolves active alerts.
+    $obs->updateAlertRule($ctx, $tenantRuleId, ['enabled' => false]);
+    $obs->evaluate($ctx, []);
+    same('resolved', $app->skywriterRepo->findAlert($tenant->id, $vmAlert->id)?->status);
+    $obs->deleteAlertRule($ctx, $tenantRuleId);
+
+    // Maintenance suppression and auto-resolve/reopen with stable incident dedupe.
+    $hostRow = $app->skywriterRepo->findHost($hostId);
+    $hostRow->state = 'maintenance';
+    $app->skywriterRepo->saveHost($hostRow);
+    $obs->evaluate($ctx, []);
+    $hostAlertAfter = $app->skywriterRepo->findPlatformAlert($hostAlert->id);
+    same('suppressed', $hostAlertAfter?->status, 'maintenance suppresses host alert');
+    same('maintenance_window', $hostAlertAfter?->suppressionReason);
+    expectHttp(fn () => $obs->resolveAlert($viewerCtx, $hostAlert->id, ['reason' => 'nope']), 403, 'forbidden');
+    $incidentIdBefore = $hostAlertAfter?->incidentId;
+    $ticketCount = count($app->ticketsRepo->forTenant($tenant->id));
+    $hostRow->state = 'available';
+    $app->skywriterRepo->saveHost($hostRow);
+    $obs->evaluate($ctx, []);
+    $hostAlertOpen = $app->skywriterRepo->findPlatformAlert($hostAlert->id);
+    same('open', $hostAlertOpen?->status, 'maintenance suppression clears and alert reopens');
+    same($incidentIdBefore, $hostAlertOpen?->incidentId, 'reopened alert keeps same incident link');
+    same($ticketCount, count($app->ticketsRepo->forTenant($tenant->id)), 'reopened alert does not duplicate incident');
+    $hostRow->state = 'ready';
+    $app->skywriterRepo->saveHost($hostRow);
+    $obs->evaluate($ctx, []);
+    same('resolved', $app->skywriterRepo->findPlatformAlert($hostAlert->id)?->status, 'condition clearing auto-resolves alert');
+    same('condition_cleared', $app->skywriterRepo->findPlatformAlert($hostAlert->id)?->resolutionReason);
+
+    // Capacity health projection and warnings.
+    $health = $obs->health($ctx);
+    ok(in_array($health['status'] ?? '', ['warning', 'critical'], true), 'capacity health reflects warnings');
+    ok(in_array('Quota Obs vCPU Quota ' . $tag . ' is exceeded.', $health['warnings'] ?? [], true) || count(array_filter($health['warnings'] ?? [], static fn (string $w): bool => str_contains($w, 'Quota'))) > 0, 'quota warning present');
+    ok(count(array_filter($health['quotas'] ?? [], static fn (array $q): bool => ($q['exceeded'] ?? false) === true)) >= 1, 'quota health marks exceeded');
+    ok(count(array_filter($health['storagePools'] ?? [], static fn (array $p): bool => ($p['nearLimit'] ?? false) === true)) >= 1, 'storage pool health marks near limit');
+    ok(count(array_filter($health['hosts'] ?? [], static fn (array $h): bool => ($h['nearLimit'] ?? true) === false || ($h['nearLimit'] ?? true) === true)) >= 1, 'host capacity rows present');
+    ok(count(array_filter($health['replication'] ?? [], static fn (array $r): bool => ($r['rpoBreached'] ?? false) === true)) >= 1, 'replication RPO breach projected');
+    ok((int) ($health['summary']['expiringRestorePoints'] ?? 0) >= 1, 'expiring restore point projected');
+    // Filter alerts and search rules.
+    $listResolved = $obs->listAlerts($ctx, ['status' => 'resolved']);
+    ok(count($listResolved['items'] ?? []) >= 1, 'alert status filter works');
+    ok(count($obs->listAlertRules($ctx, ['search' => 'Host not ready ' . $tag])['items'] ?? []) >= 1, 'rule search works');
+
+    // Durable health scan job and callback trigger (callback via direct service call safe).
+    $queued = $obs->queueHealthScan($tenantOperatorCtx, ['idempotencyKey' => 'obs-scan-' . $tag]);
+    same(true, $queued['queued'] ?? null);
+    ok(($queued['job']['id'] ?? '') !== '', 'health scan job queued');
+    $dispatched = $app->jobService->dispatchOnce('obs-worker', 10, 60, [\TinyTickets\Services\SkywriterObservabilityService::JOB_TYPE], $tenant->id);
+    same(1, $dispatched['succeeded'] ?? 0, 'health scan job processed: ' . json_encode($dispatched));
+    same('succeeded', $app->jobRepository->find((string) $queued['job']['id'])?->status, 'health scan job succeeded');
+    expectHttp(fn () => $obs->queueHealthScan($viewerCtx, []), 403, 'forbidden');
+    $callbackEval = $obs->evaluateFromCallback($ctx, 'host', $hostId, $siteId);
+    ok(isset($callbackEval['evaluatedRules']), 'callback evaluation returns bounded summary');
+
+    // Audit/events projections with no secrets.
+    foreach (['alert_rule.created', 'alert_rule.updated', 'alert_rule.deleted', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated'] as $action) {
+        $log = $app->skywriterService->auditLog($ctx, ['action' => $action, 'limit' => 5]);
+        ok((int) ($log['total'] ?? 0) >= 1, '#108 audit projection present: ' . $action);
+    }
+    $rawAudit = (string) json_encode($app->skywriterService->auditLog($ctx, ['limit' => 200]));
+    ok(!str_contains($rawAudit, 'PRIVATE KEY') && !str_contains($rawAudit, 'Simulated guest boot failure secret'), 'alert audit contains no secret/raw log payload');
+
+    // Tenant isolation, read-only and export/clone/delete.
+    $tenantB = $app->tenantService->create($adminCtx, ['name' => 'Skywriter Observability B ' . $tag, 'slug' => 'skywriter-observability-b-' . $tag, 'supportEmail' => 'sky.obs.b.' . $tag . '@example.test', 'timezone' => 'UTC']);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+    // tenantRuleId was deleted above; use quotaRule (tenant scope) for isolation checks.
+    $quotaRuleId = (string) $quotaRule['id'];
+    expectHttp(fn () => $obs->showAlertRule($ctxB, $quotaRuleId), 404, 'skywriter_alert_rule_not_found');
+    expectHttp(fn () => $obs->showAlert($ctxB, $vmAlert->id), 404, 'skywriter_alert_not_found');
+    same(0, count(array_filter($obs->listAlertRules($ctxB, ['search' => $tag])['items'] ?? [], static fn (array $r): bool => ($r['scope'] ?? '') !== 'platform')), 'tenant B sees no tenant A alert rules');
+    $roConfig = $config; $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    ok(isset($roApp->skywriterObservabilityService->health($roCtx)['status']), 'read-only can read capacity health');
+    ok(isset($roApp->skywriterObservabilityService->listAlerts($roCtx, [])['items']), 'read-only can list alerts');
+    expectHttp(fn () => $roApp->skywriterObservabilityService->createAlertRule($roCtx, ['name' => 'RO rule ' . $tag]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterObservabilityService->acknowledgeAlert($roCtx, $vmAlert->id, []), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterObservabilityService->evaluate($roCtx, []), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterObservabilityService->resolveAlert($roCtx, $vmAlert->id, ['reason' => 'ro']), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterObservabilityService->suppressAlert($roCtx, $vmAlert->id, ['durationSeconds' => 60]), 403, 'read_only');
+
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    $sections = $bundle['sections'] ?? [];
+    ok(isset($sections['skywriterAlertRules']) && count($sections['skywriterAlertRules']) >= 1, 'tenant alert rules exported');
+    ok(!array_key_exists('skywriterAlerts', $sections) && !array_key_exists('skywriter_alerts', $sections), 'operational alerts excluded from export');
+    $exportedRuleIds = array_column($sections['skywriterAlertRules'], 'id');
+    ok(!in_array($ruleId, $exportedRuleIds, true), 'platform alert rule excluded from tenant export');
+    $cloneSlug = 'obs-clone-' . $tag;
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Observability Clone ' . $tag, 'slug' => $cloneSlug]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneId !== '' && count($app->skywriterRepo->alertRulesForTenant($cloneId)) >= 1, 'clone keeps tenant alert rules');
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => $cloneSlug]);
+
+    // Cleanup platform records and verify cascade deletion.
+    foreach ($app->skywriterRepo->platformAlertRules() as $row) if ($row->id === $ruleId || $row->id === (string) $staleRule['id']) $app->skywriterRepo->deletePlatformAlertRule($row->id);
+    foreach ($app->skywriterRepo->platformAlerts() as $row) if ($row->ruleId === $ruleId || $row->ruleId === (string) $staleRule['id']) $app->skywriterRepo->deletePlatformAlert($row->id);
+    $app->skywriterRepo->deleteSiteCell($cellId);
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->alertRulesForTenant($tenant->id), 'cascade deletion purges tenant alert rules');
+    same([], $app->skywriterRepo->alertsForTenant($tenant->id), 'cascade deletion purges tenant alerts');
+    $app->skywriterRepo->deleteVolume($tenant->id, $volumeId);
+    $app->skywriterRepo->deleteNetwork($networkId);
+    $app->skywriterRepo->deleteStoragePool($poolId);
+    $app->skywriterRepo->deleteStorageCluster((string) $storageCluster['id']);
+    $app->skywriterRepo->deleteHost($hostId);
+    $app->skywriterRepo->deleteCluster($clusterId);
+    $app->skywriterRepo->deleteSite($siteId);
+    $app->skywriterRepo->deleteSite($site2Id);
+});
+
 echo "\nSkywriter rolling upgrades, canary/batch rollouts, drain integration and rollback\n";
 
 test('Skywriter rolling upgrades validate rollouts/preflight/compatibility/windows, execute canary/batch/manual rollouts with drain migration, throttle failures, approve/pause/abort/rollback, enforce permissions/read-only/isolation and export/delete boundaries', function () use ($app, &$adminCtx, $config, $root): void {

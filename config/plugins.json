@@ -1026,7 +1026,15 @@
         "recovery.failover_completed",
         "recovery.failback_completed",
         "recovery.restore_completed",
-        "recovery.fencing_applied"
+        "recovery.fencing_applied",
+        "alert_rule.created",
+        "alert_rule.updated",
+        "alert_rule.deleted",
+        "alert.opened",
+        "alert.acknowledged",
+        "alert.suppressed",
+        "alert.resolved",
+        "alert.escalated"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

@@ -259,6 +259,7 @@ use TinyTickets\Services\SlaPolicyService;
 use TinyTickets\Services\SlaAlertService;
 use TinyTickets\Services\SlaCheckJobHandler;
 use TinyTickets\Services\SkywriterPlanJobHandler;
+use TinyTickets\Services\SkywriterObservabilityJobHandler;
 use TinyTickets\Services\RoutingRuleService;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\SlaService;
@@ -841,11 +842,17 @@ final class App
         if (isset($this->skywriterPlanService) && $this->skywriterPlanService instanceof \TinyTickets\Services\SkywriterPlanService) {
             $this->jobHandlers->register(new SkywriterPlanJobHandler($this->skywriterPlanService));
         }
+        if (isset($this->skywriterObservabilityService) && $this->skywriterObservabilityService instanceof \TinyTickets\Services\SkywriterObservabilityService) {
+            $this->jobHandlers->register(new SkywriterObservabilityJobHandler($this->skywriterObservabilityService));
+        }
         $this->jobService = new JobService($this->jobRepository, $this->jobHandlers, $this->tenantsRepo);
         $this->webhooks->setJobService($this->jobService);
         $this->reportSubscriptions->setJobService($this->jobService);
         if (isset($this->skywriterPlanService) && $this->skywriterPlanService instanceof \TinyTickets\Services\SkywriterPlanService) {
             $this->skywriterPlanService->setJobService($this->jobService);
+        }
+        if (isset($this->skywriterObservabilityService) && $this->skywriterObservabilityService instanceof \TinyTickets\Services\SkywriterObservabilityService) {
+            $this->skywriterObservabilityService->setJobService($this->jobService);
         }
         $this->tenantTransferService = new TenantTransferService($this);
         $this->tenantBackupService = new TenantBackupService($this->tenantTransferService, $this->tenantService, $this->tenantStorageService);

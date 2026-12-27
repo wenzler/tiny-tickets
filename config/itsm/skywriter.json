@@ -2916,6 +2916,125 @@
       "maxRpoSeconds": 604800,
       "maxRtoSeconds": 604800,
       "maxReplicationTargets": 8
+    },
+    "alertScopes": [
+      {
+        "id": "platform",
+        "label": "Platform"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      },
+      {
+        "id": "project",
+        "label": "Project"
+      }
+    ],
+    "alertComparators": [
+      {
+        "id": "gt",
+        "label": "Greater than"
+      },
+      {
+        "id": "gte",
+        "label": "Greater than or equal"
+      },
+      {
+        "id": "lt",
+        "label": "Less than"
+      },
+      {
+        "id": "lte",
+        "label": "Less than or equal"
+      },
+      {
+        "id": "eq",
+        "label": "Equal"
+      }
+    ],
+    "alertMetrics": [
+      {
+        "id": "site_heartbeat_stale",
+        "label": "Site heartbeat age (seconds)"
+      },
+      {
+        "id": "host_not_ready",
+        "label": "Host not ready"
+      },
+      {
+        "id": "provider_unhealthy",
+        "label": "Provider unhealthy"
+      },
+      {
+        "id": "vm_failed",
+        "label": "Virtual machine failed"
+      },
+      {
+        "id": "quota_usage_percent",
+        "label": "Quota usage percent"
+      },
+      {
+        "id": "storage_pool_usage_percent",
+        "label": "Storage pool usage percent"
+      },
+      {
+        "id": "backup_rpo_breach",
+        "label": "Replication lag (seconds)"
+      },
+      {
+        "id": "restore_point_expiring_days",
+        "label": "Restore point expires in days"
+      },
+      {
+        "id": "secret_expiring_days",
+        "label": "Secret reference expires in days"
+      },
+      {
+        "id": "failed_plan_count",
+        "label": "Failed plan count"
+      },
+      {
+        "id": "failed_rollout_count",
+        "label": "Failed rollout count"
+      }
+    ],
+    "alertStatuses": [
+      {
+        "id": "pending",
+        "label": "Pending"
+      },
+      {
+        "id": "open",
+        "label": "Open"
+      },
+      {
+        "id": "acknowledged",
+        "label": "Acknowledged"
+      },
+      {
+        "id": "resolved",
+        "label": "Resolved"
+      },
+      {
+        "id": "suppressed",
+        "label": "Suppressed"
+      }
+    ],
+    "observability": {
+      "maxRulesPerTenant": 50,
+      "maxPlatformRules": 100,
+      "maxAlertsPerTenant": 1000,
+      "maxPlatformAlerts": 500,
+      "maxDurationSeconds": 86400,
+      "defaultSuppressSeconds": 3600,
+      "maxSuppressSeconds": 604800,
+      "maxNotificationRoles": 10,
+      "maxScanRules": 200
     }
   }
 }

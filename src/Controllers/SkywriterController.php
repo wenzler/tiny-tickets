@@ -10,6 +10,7 @@ use TinyTickets\Services\AuthService;
 use TinyTickets\Services\SkywriterControlPlaneService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterRecoveryService;
+use TinyTickets\Services\SkywriterObservabilityService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterSiteCellService;
@@ -27,6 +28,7 @@ final class SkywriterController
         private readonly ?SkywriterHealingService $healing = null,
         private readonly ?SkywriterUpgradeService $upgrades = null,
         private readonly ?SkywriterRecoveryService $recovery = null,
+        private readonly ?SkywriterObservabilityService $observability = null,
     ) {
     }
 
@@ -34,6 +36,12 @@ final class SkywriterController
     {
         if ($this->healing === null) throw new \TinyTickets\Core\HttpException(503, 'healing_service_unavailable', 'Skywriter self-healing orchestration is not available.');
         return $this->healing;
+    }
+
+    private function observabilityService(): SkywriterObservabilityService
+    {
+        if ($this->observability === null) throw new \TinyTickets\Core\HttpException(503, 'observability_service_unavailable', 'Skywriter observability is not available.');
+        return $this->observability;
     }
 
     private function recoveryService(): SkywriterRecoveryService
@@ -1232,6 +1240,84 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->healingService()->showAction($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function alertRules(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->listAlertRules($ctx, $this->query($request, ['scope', 'metric', 'search', 'q']))]);
+    }
+
+    public function createAlertRule(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->createAlertRule($ctx, $request->json())], 201);
+    }
+
+    public function showAlertRule(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->showAlertRule($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateAlertRule(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->updateAlertRule($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteAlertRule(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->deleteAlertRule($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function alerts(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->listAlerts($ctx, $this->query($request, ['status', 'severity', 'metric', 'ruleId', 'siteId', 'search', 'q']))]);
+    }
+
+    public function showAlert(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->showAlert($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function acknowledgeAlert(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->acknowledgeAlert($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function resolveAlert(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->resolveAlert($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function suppressAlert(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->suppressAlert($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function health(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->health($ctx)]);
+    }
+
+    public function evaluateHealth(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->evaluate($ctx, $request->json())]);
+    }
+
+    public function scanHealth(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->observabilityService()->queueHealthScan($ctx, $request->json())], 202);
     }
 
     public function backupPolicies(Request $request): Response

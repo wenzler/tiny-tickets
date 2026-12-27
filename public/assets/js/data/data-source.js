@@ -996,6 +996,19 @@ export class HttpDataSource {
   async setSkywriterHealingKillSwitch(payload = {}) { return (await this.http.post('/skywriter/healing/kill-switch', payload)).data; }
   async listSkywriterHealingActions(params = {}) { return (await this.http.get('/skywriter/healing-actions', params)).data; }
   async getSkywriterHealingAction(id) { return (await this.http.get(`/skywriter/healing-actions/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterAlertRules(params = {}) { return (await this.http.get('/skywriter/alert-rules', params)).data; }
+  async getSkywriterAlertRule(id) { return (await this.http.get(`/skywriter/alert-rules/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterAlertRule(payload) { return (await this.http.post('/skywriter/alert-rules', payload)).data; }
+  async updateSkywriterAlertRule(id, payload) { return (await this.http.patch(`/skywriter/alert-rules/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterAlertRule(id) { return (await this.http.delete(`/skywriter/alert-rules/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterAlerts(params = {}) { return (await this.http.get('/skywriter/alerts', params)).data; }
+  async getSkywriterAlert(id) { return (await this.http.get(`/skywriter/alerts/${encodeURIComponent(id)}`)).data; }
+  async acknowledgeSkywriterAlert(id, payload = {}) { return (await this.http.post(`/skywriter/alerts/${encodeURIComponent(id)}/acknowledge`, payload)).data; }
+  async resolveSkywriterAlert(id, payload = {}) { return (await this.http.post(`/skywriter/alerts/${encodeURIComponent(id)}/resolve`, payload)).data; }
+  async suppressSkywriterAlert(id, payload = {}) { return (await this.http.post(`/skywriter/alerts/${encodeURIComponent(id)}/suppress`, payload)).data; }
+  async getSkywriterHealth() { return (await this.http.get('/skywriter/health')).data; }
+  async evaluateSkywriterHealth(payload = {}) { return (await this.http.post('/skywriter/health/evaluate', payload)).data; }
+  async scanSkywriterHealth(payload = {}) { return (await this.http.post('/skywriter/health/scan', payload)).data; }
   async listSkywriterBackupPolicies(params = {}) { return (await this.http.get('/skywriter/backup-policies', params)).data; }
   async getSkywriterBackupPolicy(id) { return (await this.http.get(`/skywriter/backup-policies/${encodeURIComponent(id)}`)).data; }
   async createSkywriterBackupPolicy(payload) { return (await this.http.post('/skywriter/backup-policies', payload)).data; }

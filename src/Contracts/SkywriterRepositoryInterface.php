@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TinyTickets\Contracts;
 
+use TinyTickets\Dto\SkywriterAlertDTO;
+use TinyTickets\Dto\SkywriterAlertRuleDTO;
 use TinyTickets\Dto\SkywriterBackupPolicyDTO;
 use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
 use TinyTickets\Dto\SkywriterRestorePointDTO;
@@ -102,6 +104,43 @@ interface SkywriterRepositoryInterface
 
     public function deleteRollout(string $tenantId, string $id): void;
 
+
+
+    /** @return SkywriterAlertRuleDTO[] */
+    public function platformAlertRules(): array;
+
+    public function findPlatformAlertRule(string $id): ?SkywriterAlertRuleDTO;
+
+    public function savePlatformAlertRule(SkywriterAlertRuleDTO $rule): void;
+
+    public function deletePlatformAlertRule(string $id): void;
+
+    /** @return SkywriterAlertRuleDTO[] */
+    public function alertRulesForTenant(string $tenantId): array;
+
+    public function findAlertRule(string $tenantId, string $id): ?SkywriterAlertRuleDTO;
+
+    public function saveAlertRule(SkywriterAlertRuleDTO $rule): void;
+
+    public function deleteAlertRule(string $tenantId, string $id): void;
+
+    /** @return SkywriterAlertDTO[] */
+    public function platformAlerts(): array;
+
+    public function findPlatformAlert(string $id): ?SkywriterAlertDTO;
+
+    public function savePlatformAlert(SkywriterAlertDTO $alert, int $maxStored = 500): void;
+
+    public function deletePlatformAlert(string $id): void;
+
+    /** @return SkywriterAlertDTO[] */
+    public function alertsForTenant(string $tenantId): array;
+
+    public function findAlert(string $tenantId, string $id): ?SkywriterAlertDTO;
+
+    public function saveAlert(SkywriterAlertDTO $alert, int $maxStored = 1000): void;
+
+    public function deleteAlert(string $tenantId, string $id): void;
 
     /** @return SkywriterBackupPolicyDTO[] */
     public function platformBackupPolicies(): array;
