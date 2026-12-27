@@ -44,7 +44,7 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'operationTypes' => [
                 'site.provision', 'site.update', 'site.delete', 'site.sync',
                 'host.discover', 'host.enroll', 'host.provision', 'host.sync', 'host.reimage', 'host.retire',
-                'host.drain', 'host.evict', 'host.resume', 'host.replace', 'host.fence', 'host.unfence',
+                'host.drain', 'host.evict', 'host.resume', 'host.replace', 'host.fence', 'host.unfence', 'host.upgrade', 'host.rollback',
                 'virtual_machine.migrate', 'virtual_machine.evict', 'cluster.rebalance',
                 'storage.cluster.create', 'storage.cluster.update', 'storage.cluster.delete',
                 'storage.pool.create', 'storage.pool.update', 'storage.pool.delete',
@@ -180,8 +180,9 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $desiredGeneration = max(1, (int) ($request['desiredGeneration'] ?? 1));
         $input = is_array($request['input'] ?? null) ? $request['input'] : [];
         $simulate = strtolower(trim((string) ($input['simulate'] ?? '')));
-        $simulateFailure = in_array($simulate, ['fail', 'failure', 'offline', 'stale_epoch', 'stale_generation', 'precheck_fail', 'capacity_shortage'], true);
+        $simulateFailure = in_array($simulate, ['fail', 'failure', 'offline', 'stale_epoch', 'stale_generation', 'precheck_fail', 'capacity_shortage', 'rollback_fail'], true);
         $simulateTimeout = in_array($simulate, ['timeout', 'running'], true);
+        $simulateHealthFail = $simulate === 'health_fail';
         $simulationError = match ($simulate) {
             'offline' => ['code' => 'provider_offline', 'message' => 'Simulated provider offline state.'],
             'stale_epoch' => ['code' => 'stale_leader_epoch', 'message' => 'Simulated stale leader epoch rejection.'],
@@ -215,7 +216,8 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             $type === 'host.resume', $type === 'host.unfence' => 'available',
             $type === 'host.sync' && in_array($requestedHostState, $hostStates, true) => $requestedHostState,
             $type === 'host.sync' => 'available',
-            $type === 'host.provision', $type === 'host.reimage' => 'ready',
+            $type === 'host.provision', $type === 'host.reimage', $type === 'host.upgrade' => $simulateHealthFail ? 'maintenance' : 'ready',
+            $type === 'host.rollback' => 'ready',
             $type === 'cluster.rebalance' => 'ready',
             default => 'ready',
         };
@@ -275,6 +277,12 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
                 ]],
                 'storagePools' => ['default'],
             ]);
+        }
+        if (in_array($type, ['host.upgrade', 'host.rollback'], true)) {
+            $observedFacts['imageId'] = trim((string) ($input['imageId'] ?? ''));
+            $observedFacts['hostConfigId'] = trim((string) ($input['hostConfigId'] ?? ''));
+            $observedFacts['health'] = $simulateHealthFail ? 'degraded' : ($simulateFailure ? 'failed' : 'healthy');
+            $observedFacts['version'] = $simulateHealthFail ? 'degraded' : 'upgraded';
         }
         $observedGeneration = ($simulateFailure || $simulateTimeout) ? max(0, $desiredGeneration - 1) : $desiredGeneration;
         $observed = [

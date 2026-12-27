@@ -22,6 +22,7 @@ use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterPlanDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterRolloutDTO;
 use TinyTickets\Dto\SkywriterSiteCellDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
 use TinyTickets\Dto\SkywriterSiteSnapshotDTO;
@@ -86,6 +87,15 @@ interface SkywriterRepositoryInterface
     public function saveCluster(SkywriterClusterDTO $cluster): void;
 
     public function deleteCluster(string $id): void;
+
+    /** @return SkywriterRolloutDTO[] */
+    public function rolloutsForTenant(string $tenantId): array;
+
+    public function findRollout(string $tenantId, string $id): ?SkywriterRolloutDTO;
+
+    public function saveRollout(SkywriterRolloutDTO $rollout): void;
+
+    public function deleteRollout(string $tenantId, string $id): void;
 
     /** @return SkywriterHealingPolicyDTO[] */
     public function healingPoliciesForTenant(string $tenantId): array;

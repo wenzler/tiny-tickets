@@ -2074,14 +2074,15 @@
         "Skywriter stage 1 local/mock demo fixtures (fleet/ILA hosts/storage/network/VM shells/approval/secret refs/usage/quotas), demo operator/approver accounts and integrated mock-provider verification/docs closure (#99)",
         "durable multi-step plans with DAG validation, side-effect-free dry-run preview, shared approval parents, plan leases/epochs, deterministic step operations/idempotency keys, durable job resume/timeouts, fenced callbacks, retries, pause/resume/cancel, compensation/rollback, typed plan events/audit/notifications and Plans UI/forms/i18n (#101)",
         "host maintenance windows/drain/evacuate/resume/replace, VM live/cold migrate/evacuate, cluster rebalance, capacity/anti-affinity/window/policy/approval/feature gates, stale hostEpoch callback rejection, CMDB CI placement/provenance sync, host maintenance/VM migration UI/forms and offline bin/migrate-skywriter-host-maintenance (#104)",
-        "policy-bounded self-healing policies/actions, deterministic drift/failure reconciliation, dedupe/cooldown/window/blast-radius/maintenance/shadow/kill-switch controls, typed auto-restart/recreate/evacuate/escalation/approval paths, bounded action history, Healing UI/forms and scoped export/delete (#105)"
+        "policy-bounded self-healing policies/actions, deterministic drift/failure reconciliation, dedupe/cooldown/window/blast-radius/maintenance/shadow/kill-switch controls, typed auto-restart/recreate/evacuate/escalation/approval paths, bounded action history, Healing UI/forms and scoped export/delete (#105)",
+        "rolling upgrades/image-config rollout plans with preflight compatibility/window/capacity validation, canary/rolling/manual-batch/concurrency-capped durable plans, drain integration, health gates/failure thresholds, approvals, pause/resume/abort/rollback and Upgrades UI/forms (#106)"
       ],
       "doesNotOwn": [
         "external Skywriter control-plane/site-cell/host-agent/bootstrap/console implementation (#92-#99)",
         "real libvirt/Ceph/OVN/PXE/Redfish calls or autonomous reconciliation",
         "secret values (external OpenBao/Vault/Docker/Kubernetes providers; refs only)",
         "charging/invoicing/billing implementation (usage metering only; charging disabled in stage 1)",
-        "unimplemented M2 rolling upgrades/multi-site/DR/CMDB correlation/guest provisioning, real data-plane live migration/fencing execution and external real-time self-healing controllers/ML heuristics (the #104/#105 core contracts use the deterministic local mock provider)",
+        "unimplemented M2 multi-site/DR/CMDB correlation/guest provisioning, real data-plane live migration/fencing/rolling-upgrade execution and external real-time self-healing controllers/ML heuristics (the #104/#105/#106 core contracts use the deterministic local mock provider)",
         "external Skywriter repository/registry build and CI image publishing (#92 contract only; images live in the separate repository)"
       ],
       "entities": [
@@ -2246,6 +2247,12 @@
           "contractVersion": "1",
           "source": "src/Dto/SkywriterUsageRollupDTO.php",
           "storage": "tenant bounded rollup document skywriter_usage_rollups.json (exported/cloned with references remapped)"
+        },
+        {
+          "name": "SkywriterRolloutDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterRolloutDTO.php",
+          "storage": "tenant app document skywriter_rollouts.json"
         }
       ],
       "interfaces": [
@@ -5288,7 +5295,7 @@
       "label": "Skywriter stage 2/M2 resilience, multi-site operations, DR and production hardening",
       "status": "partial",
       "componentId": "skywriter",
-      "summary": "Stage 2/M2 contract in GitHub milestone 14 (#100-#119, DEC-079/DEC-081/DEC-082/DEC-083/DEC-084/DEC-085/DEC-086; #100, #101, #102, #103, #104 and #105 implemented, remaining #106-#119 planned/not implemented): single evolving provider contract/capability handshake and M2 vocabularies (no v1/v2 compatibility fallback before explicit end-user release; persisted format changes use offline migrations; implemented in #100), durable multi-step plans/compensation/dry-run previews and orchestration (implemented in #101), site cells/signed desired snapshots/offline autonomy/multi-site relay topology (implemented in #102), control-plane HA/leader epochs/fencing/failover readiness metadata/settings/readiness/callbacks/leases/site-host fencing/runbook (implemented in #103), host maintenance/drain/evacuate/live-cold migration/rebalance/host replacement/fencing (implemented in #104), policy-bounded self-healing/drift reconciliation (implemented in #105), rolling upgrades/image-config rollouts, cross-site backup/replication/DR plans/restore validation, observability/stale-site alerting/capacity health/incident projection, production enrollment/PKI/rotation security gates, data-driven metered billing/showback/invoice-draft contracts (disabled by default), optional async ILA/host packaging/backup adapter contracts, CMDB correlation/provenance and CI lifecycle sync (#118), curated guest image/template catalog with per-VM cloud-init seed provisioning and optional local/CI image helper (#119), and integrated mock verification/demo/docs closure. Core stays dependency-free; external Skywriter OCI services remain separate over scoped HTTP/mTLS/token APIs; no multi-master/active-active cross-region DB claims.",
+      "summary": "Stage 2/M2 contract in GitHub milestone 14 (#100-#119, DEC-079/DEC-081/DEC-082/DEC-083/DEC-084/DEC-085/DEC-086/DEC-087; #100, #101, #102, #103, #104, #105 and #106 implemented, remaining #107-#119 planned/not implemented): single evolving provider contract/capability handshake and M2 vocabularies (no v1/v2 compatibility fallback before explicit end-user release; persisted format changes use offline migrations; implemented in #100), durable multi-step plans/compensation/dry-run previews and orchestration (implemented in #101), site cells/signed desired snapshots/offline autonomy/multi-site relay topology (implemented in #102), control-plane HA/leader epochs/fencing/failover readiness metadata/settings/readiness/callbacks/leases/site-host fencing/runbook (implemented in #103), host maintenance/drain/evacuate/live-cold migration/rebalance/host replacement/fencing (implemented in #104), policy-bounded self-healing/drift reconciliation (implemented in #105), rolling upgrades/image-config rollouts (implemented in #106), cross-site backup/replication/DR plans/restore validation, observability/stale-site alerting/capacity health/incident projection, production enrollment/PKI/rotation security gates, data-driven metered billing/showback/invoice-draft contracts (disabled by default), optional async ILA/host packaging/backup adapter contracts, CMDB correlation/provenance and CI lifecycle sync (#118), curated guest image/template catalog with per-VM cloud-init seed provisioning and optional local/CI image helper (#119), and integrated mock verification/demo/docs closure. Core stays dependency-free; external Skywriter OCI services remain separate over scoped HTTP/mTLS/token APIs; no multi-master/active-active cross-region DB claims.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5317,7 +5324,11 @@
         "src/Apps/SkywriterAppProvider.php",
         "config/itsm/skywriter.json",
         "services/skywriter/common.py",
-        "docs/skywriter.md"
+        "docs/skywriter.md",
+        "src/Dto/SkywriterRolloutDTO.php",
+        "src/Services/SkywriterUpgradeService.php",
+        "config/forms/skywriter_image_rollout.json",
+        "config/forms/skywriter_config_rollout.json"
       ],
       "issues": [
         "#77",
@@ -9842,7 +9853,39 @@
         "Operators can define scoped healing policies, evaluate drift/failure signals, pause/resume policies or set the global kill switch, and inspect bounded action history/why actions were suppressed/executed/escalated/awaited approval",
         "Provider observed/heartbeat/operation failure callbacks can trigger automatic bounded restarts/evacuations under policy without failing ingestion; duplicate callbacks inside cooldown and flapping resources cannot create duplicate operations/incidents",
         "Tenant overrides export/clone with project remapping while platform policies and operational action history stay out of tenant bundles; read-only/tenant isolation/permission boundaries are enforced",
-        "Typed operations/plans/approvals/audit/events remain the only execution/notification surface with no secrets/raw logs; external watchdog controllers, arbitrary commands, ML heuristics and auto-approval of high-risk actions remain explicitly out of scope and #106-#119 remain planned"
+        "Typed operations/plans/approvals/audit/events remain the only execution/notification surface with no secrets/raw logs; external watchdog controllers, arbitrary commands, ML heuristics and auto-approval of high-risk actions remain explicitly out of scope and #106 rolling upgrades implemented in DEC-087 / #107-#119 remain planned"
+      ]
+    },
+    {
+      "id": "DEC-087",
+      "title": "Implement Skywriter rolling upgrades and image/config rollout plans (#106)",
+      "status": "accepted",
+      "date": "2026-12-27",
+      "context": "Stage 2 slice #106 required policy-bounded host image/configuration rollout plans with preflight compatibility/capacity/window validation, canary/rolling/manual-batch execution, drain/migration integration, health gates/failure thresholds, approvals, pause/resume/abort/rollback and an Upgrades UI without embedding external host-agent/OS/package/image upgrade execution or workflow engines in core.",
+      "decision": "Add SkywriterRolloutDTO and operational-only tenant skywriter_rollouts.json (excluded from exports, purged on tenant deletion) while targets remain platform fleet records. Add data-driven upgradeStrategies/rolloutScopes/rolloutOrderings/rolloutStatuses/rollouts limits, host.upgrade/host.rollback operation types and upgrade_host/rollback_host step kinds; local provider health_fail/rollback_fail simulations and safe observed image/config/health facts. Implement SkywriterUpgradeService create/preview/list/show/pause/resume/approve/abort/rollback/delete with preflight target/scope/activity/format/provider-version/host-agent-version/window/drain-capacity validation, deterministic ordering and concurrency/availability-capped batching, per-batch durable rolling_upgrade plans with optional #104 drain/migrate steps, health-gate/failure-threshold handling, batchApproval/requireApproval/shared plan-gate approvals, explicit rollback_not_supported/rollback_failed outcomes and safe rollout.* events/audit/notifications. Add skywriter_rollout policy with app:skywriter:host.manage/platform fleet constraints and app:skywriter:approve, routes /api/skywriter/rollouts*, /host-images/{id}/rollouts[/preview], /host-configs/{id}/rollouts[/preview], forms skywriter_image_rollout.json/skywriter_config_rollout.json, sentence-case Upgrades list/detail UI with preview/preflight/batches/hosts/actions, en/de/ru keys, OpenAPI/docs/tests.",
+      "rationale": "A validated rollout wrapper over existing durable plans, host mobility/drain primitives and typed provider operations gives operators controlled rolling upgrades with explicit health gates, approvals, audit and failure/rollback honesty while keeping external upgrade execution and scheduling outside Tiny Tickets core.",
+      "alternatives": [
+        "Execute host upgrades directly in core or via arbitrary shell/SSH commands",
+        "Allow unbounded concurrent upgrades or unvalidated targets/windows/capacity",
+        "Silently report rollback success when the provider does not support rollback",
+        "Add external workflow/scheduler dependencies or runtime persisted-format shims"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Operators can create/preview and execute canary/rolling/manual-batch host image/config rollouts with preflight compatibility/window/capacity checks, deterministic batching, optional drain migration, health gates and failure thresholds",
+        "Approvals (rollout flag, batch gate and shared plan gate), pause/resume/abort/rollback, explicit rollback failure, hostEpoch/leader-epoch fencing, tenant isolation/read-only and operational export/delete boundaries are enforced with safe audit/events",
+        "Local mock scenarios and PHP/DOM tests cover success/failure/health pause/rollback success-failure/incompatible image-config-agent/window refusal, while external host-agent/OS/package/image upgrade execution, core self-upgrade, zero-downtime guarantees and multi-site/DR cutover remain out of scope; #107-#119 remain planned"
       ]
     }
   ]

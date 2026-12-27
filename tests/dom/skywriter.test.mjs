@@ -173,7 +173,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/healing', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/upgrades', '/skywriter/upgrades/:id', '/skywriter/healing', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
     assert.ok(paths.includes(expected), `module registers route ${expected}`);
   }
   assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
@@ -188,7 +188,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   const sidebar = document.createElement('nav');
   sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
   const labels = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.textContent.trim());
-  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Healing', 'Approvals', 'Audit log']);
+  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Upgrades', 'Healing', 'Approvals', 'Audit log']);
   assert.ok(sidebar.querySelector('[data-skywriter-nav="overview"].active'));
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="fleet"]').querySelector('.tt-tree-label').textContent.trim(), 'Fleet');
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="resources"]').querySelector('.tt-tree-label').textContent.trim(), 'Resources');
@@ -1855,4 +1855,182 @@ test('Skywriter healing page renders policies/actions, kill switch, evaluate, po
   confirm.querySelector('[data-confirm]').click();
   await waitFor(() => calls.delete.length === 1);
   assert.equal(calls.delete[0], 'swhp_1');
+});
+
+test('Skywriter upgrades page lists rollouts, previews and creates image rollouts with form payload mapping', async () => {
+  const imageForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_image_rollout.json', import.meta.url), 'utf8'));
+  const calls = { list: [], preview: [], create: [], approve: [], pause: [], resume: [], abort: [], rollback: [], delete: [] };
+  let rollout = {
+    id: 'swro_1', name: 'Fleet image 2.0', sourceType: 'host_image', sourceId: 'swi_1', sourceName: 'Ubuntu host image',
+    targetImageId: 'swi_1', targetImageName: 'Ubuntu host image', strategy: 'canary', strategyLabel: 'Canary',
+    ordering: 'name', orderingLabel: 'Host name', drainPolicy: 'migrate_live', drainPolicyLabel: 'Live migrate',
+    status: 'paused', pausedReason: 'batch_approval', scope: 'hosts', hostIds: ['swh_1', 'swh_2'], batchSize: 1, canaryCount: 1,
+    maxConcurrent: 1, maxUnavailable: 1, currentBatch: 1, totalBatches: 2, successCount: 1, failedCount: 0, rolledBackCount: 0,
+    hosts: [
+      { hostId: 'swh_1', hostName: 'KVM host 1', batch: 0, status: 'healthy', attempts: 1, operationId: 'swop_1', error: '' },
+      { hostId: 'swh_2', hostName: 'KVM host 2', batch: 1, status: 'pending', attempts: 0, operationId: '', error: '' },
+    ],
+    batches: [
+      { index: 0, hostIds: ['swh_1'], status: 'succeeded', planId: 'swplan_1' },
+      { index: 1, hostIds: ['swh_2'], status: 'pending', planId: '' },
+    ],
+    preflight: [
+      { check: 'image', status: 'ok', message: 'Target image is active.' },
+      { check: 'host_agent:swh_1', status: 'failed', message: 'Host agent too old.' },
+    ],
+    planId: 'swplan_1', createdAt: '2026-12-27T10:00:00Z', updatedAt: '2026-12-27T10:05:00Z',
+    access: { read: true, create: true, update: true, pause: true, resume: true, abort: true, rollback: true, approve: true, delete: true },
+    permissions: { canManage: true, canApprove: true },
+  };
+  store.state.meta.skywriterHostImages = [{ id: 'swi_1', name: 'Ubuntu host image' }];
+  store.state.meta.skywriterHostConfigs = [{ id: 'swhc_1', name: 'Default host config' }];
+  store.state.meta.skywriterRolloutScopes = [{ id: 'site', label: 'Site' }, { id: 'cluster', label: 'Cluster' }, { id: 'hosts', label: 'Selected hosts' }];
+  store.state.meta.skywriterRolloutOrderings = [{ id: 'name', label: 'Host name' }, { id: 'least_used', label: 'Least loaded' }];
+  store.state.meta.skywriterRolloutStatuses = [{ id: 'paused', label: 'Paused' }, { id: 'succeeded', label: 'Succeeded' }];
+  store.state.meta.skywriterUpgradeStrategies = [{ id: 'rolling', label: 'Rolling' }, { id: 'canary', label: 'Canary' }, { id: 'manual_batches', label: 'Manual batches' }];
+  store.state.meta.skywriterDrainPolicies = [{ id: 'migrate_live', label: 'Live migrate' }, { id: 'migrate_cold', label: 'Cold migrate' }];
+  store.state.meta.skywriterMigrationModes = [{ id: 'live', label: 'Live migration' }, { id: 'cold', label: 'Cold migration' }];
+  store.state.meta.skywriterMaintenanceWindowModes = [{ id: 'immediate', label: 'Immediate' }, { id: 'scheduled', label: 'Scheduled' }];
+  store.state.meta.skywriterHostImageFormats = [{ id: 'qcow2', label: 'qcow2' }, { id: 'iso', label: 'ISO' }];
+
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_image_rollout' ? imageForm : siteForm),
+    listSkywriterRollouts: async (params) => {
+      calls.list.push(params);
+      return { items: [rollout], total: 1, filters: params, permissions: { canManage: true, canPause: true, canRollback: true, canApprove: true }, options: { strategies: store.state.meta.skywriterUpgradeStrategies } };
+    },
+    getSkywriterRollout: async (id) => ({ ...rollout, id }),
+    previewSkywriterImageRollout: async (id, payload) => {
+      calls.preview.push({ id, payload });
+      return {
+        preview: true, id: '', name: payload.name, sourceId: id, strategy: payload.strategy, status: 'planned',
+        hostIds: ['swh_1', 'swh_2'], batches: [{ index: 0 }, { index: 1 }], requiresApproval: false,
+        preflight: [{ check: 'image', status: 'ok', message: 'Target image is active.' }, { check: 'drain_capacity:swh_1', status: 'ok', message: 'Drain plan is feasible.' }],
+      };
+    },
+    createSkywriterImageRollout: async (id, payload) => {
+      calls.create.push({ id, payload });
+      rollout = { ...rollout, ...payload, id: 'swro_2', sourceId: id, status: 'succeeded', pausedReason: '', currentBatch: 2, successCount: 2 };
+      return rollout;
+    },
+    approveSkywriterRollout: async (id, payload) => { calls.approve.push({ id, payload }); rollout = { ...rollout, status: 'succeeded', pausedReason: '', currentBatch: 2, successCount: 2 }; return rollout; },
+    pauseSkywriterRollout: async (id, payload) => { calls.pause.push({ id, payload }); rollout = { ...rollout, status: 'paused', pausedReason: payload.reason || 'paused_by_operator' }; return rollout; },
+    resumeSkywriterRollout: async (id, payload) => { calls.resume.push({ id, payload }); rollout = { ...rollout, status: 'succeeded', pausedReason: '' }; return rollout; },
+    abortSkywriterRollout: async (id, payload) => { calls.abort.push({ id, payload }); rollout = { ...rollout, status: 'aborted', error: payload.reason || 'Aborted' }; return rollout; },
+    rollbackSkywriterRollout: async (id, payload) => { calls.rollback.push({ id, payload }); rollout = { ...rollout, status: 'rolled_back', rolledBackCount: 2 }; return rollout; },
+    deleteSkywriterRollout: async (id) => { calls.delete.push(id); return { id, deleted: true }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/upgrades', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-upgrades-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="upgrades"].active') !== null, true);
+  const row = page.querySelector('[data-skywriter-rollout-row="swro_1"]');
+  assert.ok(row);
+  assert.match(row.textContent, /Fleet image 2.0/);
+  assert.match(row.textContent, /Awaiting batch approval/);
+  assert.ok(row.querySelector('[data-skywriter-rollout-approve="swro_1"]'));
+
+  // Preview inside create modal validates and maps fields without saving.
+  document.querySelector('[data-skywriter-create-image-rollout]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="imageId"]'));
+  modal.querySelector('select[name="imageId"]').value = 'swi_1';
+  modal.querySelector('input[name="name"]').value = 'Rolling image test';
+  modal.querySelector('select[name="strategy"]').value = 'rolling';
+  modal.querySelector('select[name="scope"]').value = 'hosts';
+  modal.querySelector('select[name="windowMode"]').value = 'scheduled';
+  const startAt = modal.querySelector('input[name="startAt"]');
+  const endAt = modal.querySelector('input[name="endAt"]');
+  startAt.value = '2030-01-01T00:00:00Z';
+  endAt.value = '2030-01-01T01:00:00Z';
+  modal.querySelector('button[data-skywriter-preview-rollout]').click();
+  await waitFor(() => calls.preview.length === 1);
+  assert.equal(calls.preview[0].id, 'swi_1');
+  assert.equal(calls.preview[0].payload.name, 'Rolling image test');
+  assert.equal(calls.preview[0].payload.scope, 'hosts');
+  assert.equal(calls.preview[0].payload.maintenanceWindow.mode, 'scheduled');
+  assert.equal(calls.preview[0].payload.maintenanceWindow.startAt, '2030-01-01T00:00:00Z');
+  await waitFor(() => modal.querySelector('[data-skywriter-rollout-preview]'));
+  assert.match(modal.querySelector('[data-skywriter-rollout-preview]').textContent, /2 target host/);
+  assert.equal(calls.create.length, 0, 'preview does not create');
+
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.create.length === 1);
+  assert.equal(calls.create[0].id, 'swi_1');
+  assert.equal(calls.create[0].payload.name, 'Rolling image test');
+  assert.equal(calls.create[0].payload.batchSize, 1);
+  assert.equal(calls.create[0].payload.drain, false);
+  assert.deepEqual(calls.create[0].payload.maintenanceWindow, { mode: 'scheduled', startAt: '2030-01-01T00:00:00Z', endAt: '2030-01-01T01:00:00Z', timezone: 'UTC' });
+  await waitFor(() => !document.querySelector('.modal.show'));
+});
+
+test('Skywriter rollout detail shows preflight, batches, hosts and binds approve/pause/resume/rollback/abort actions', async () => {
+  const calls = { approve: [], pause: [], resume: [], rollback: [], abort: [] };
+  let rollout = {
+    id: 'swro_detail', name: 'Detail rollout', sourceType: 'host_config', sourceId: 'swhc_1', sourceName: 'Default host config',
+    targetImageId: 'swi_1', targetImageName: 'Ubuntu host image', targetHostConfigId: 'swhc_1', targetHostConfigName: 'Default host config',
+    strategy: 'rolling', strategyLabel: 'Rolling', ordering: 'least_used', orderingLabel: 'Least loaded',
+    drain: true, drainPolicy: 'migrate_cold', drainPolicyLabel: 'Cold migrate', drainMode: 'cold',
+    status: 'paused', pausedReason: 'batch_approval', scope: 'site', siteId: 'sws_1', hostIds: ['swh_1', 'swh_2'],
+    batchSize: 1, canaryCount: 1, maxConcurrent: 1, maxUnavailable: 1, failureThresholdCount: 1, failureThresholdPercent: 25, healthCheckGraceSeconds: 45,
+    requireApproval: true, batchApproval: true, rollbackOnFailure: true, currentBatch: 1, totalBatches: 2, successCount: 1, failedCount: 0, rolledBackCount: 0,
+    planId: 'swplan_9', currentPlanStatus: 'succeeded',
+    hosts: [
+      { hostId: 'swh_1', hostName: 'KVM host 1', batch: 0, status: 'healthy', attempts: 1, operationId: 'swop_1', error: '' },
+      { hostId: 'swh_2', hostName: 'KVM host 2', batch: 1, status: 'pending', attempts: 0, operationId: '', error: '' },
+    ],
+    batches: [{ index: 0, hostIds: ['swh_1'], status: 'succeeded', planId: 'swplan_9' }, { index: 1, hostIds: ['swh_2'], status: 'pending', planId: '' }],
+    preflight: [
+      { check: 'image', status: 'ok', message: 'Image qcow2 is active.' },
+      { check: 'drain_capacity:swh_1', status: 'failed', message: 'No migration target for host 1.' },
+    ],
+    createdAt: '2026-12-27T10:00:00Z', startedAt: '2026-12-27T10:01:00Z', updatedAt: '2026-12-27T10:05:00Z', requestedByName: 'Dana Demo',
+    access: { read: true, create: true, update: true, pause: true, resume: true, abort: true, rollback: true, approve: true, delete: true },
+  };
+  stubDataSource({
+    getSkywriterRollout: async (id) => ({ ...rollout, id }),
+    approveSkywriterRollout: async (id, payload) => { calls.approve.push({ id, payload }); rollout = { ...rollout, status: 'succeeded', pausedReason: '', currentBatch: 2, successCount: 2 }; return rollout; },
+    pauseSkywriterRollout: async (id, payload) => { calls.pause.push({ id, payload }); rollout = { ...rollout, status: 'paused', pausedReason: payload.reason || 'paused_by_operator' }; return rollout; },
+    resumeSkywriterRollout: async (id, payload) => { calls.resume.push({ id, payload }); rollout = { ...rollout, status: 'succeeded', pausedReason: '' }; return rollout; },
+    rollbackSkywriterRollout: async (id, payload) => { calls.rollback.push({ id, payload }); rollout = { ...rollout, status: 'rolled_back', rolledBackCount: 2 }; return rollout; },
+    abortSkywriterRollout: async (id, payload) => { calls.abort.push({ id, payload }); rollout = { ...rollout, status: 'aborted', error: payload.reason || 'Aborted' }; return rollout; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/upgrades/swro_detail', query: {}, isCurrent: () => true });
+  const detail = await waitFor(() => document.querySelector('[data-skywriter-rollout-detail="swro_detail"]'));
+  assert.match(detail.querySelector('[data-skywriter-rollout-summary]').textContent, /Default host config/);
+  assert.match(detail.querySelector('[data-skywriter-rollout-summary]').textContent, /Cold migrate \/ Cold migration/);
+  assert.match(detail.querySelector('[data-skywriter-rollout-progress]').textContent, /Batch 1 of 2/);
+  assert.match(detail.querySelector('[data-skywriter-rollout-preflight]').textContent, /No migration target for host 1/);
+  assert.ok(detail.querySelector('[data-skywriter-rollout-preflight-check="drain_capacity:swh_1"]'));
+  assert.ok(detail.querySelector('[data-skywriter-rollout-batch-row="1"]'));
+  assert.ok(detail.querySelector('[data-skywriter-rollout-host-row="swh_2"]'));
+  assert.ok(detail.querySelector('[data-skywriter-rollout-host-row="swh_1"] a[href="#/skywriter/operations/swop_1"]'));
+
+  // Approve batch gate.
+  document.querySelector('[data-skywriter-rollout-approve="swro_detail"]').click();
+  await waitFor(() => calls.approve.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-rollout-summary]').textContent.includes('Succeeded'));
+
+  // Rollback with confirmation, then handle succeeded/failed status and abort after pause.
+  await waitFor(() => document.querySelector('[data-skywriter-rollout-rollback="swro_detail"]'));
+  document.querySelector('[data-skywriter-rollout-rollback="swro_detail"]').click();
+  let confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.rollback.length === 1);
+  assert.equal(calls.rollback[0].id, 'swro_detail');
+  await waitFor(() => document.querySelector('[data-skywriter-rollout-summary]').textContent.includes('Rolled back'));
+
+  // Simulate a running rollout for pause + abort flow on the same detail route.
+  rollout = { ...rollout, status: 'running', pausedReason: '', currentBatch: 0, successCount: 0 };
+  await renderSkywriterPage({ path: '/skywriter/upgrades/swro_detail', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-skywriter-rollout-pause="swro_detail"]'));
+  document.querySelector('[data-skywriter-rollout-pause="swro_detail"]').click();
+  await waitFor(() => calls.pause.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-rollout-resume="swro_detail"]'));
+  document.querySelector('[data-skywriter-rollout-abort="swro_detail"]').click();
+  confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.abort.length === 1);
+  assert.equal(calls.abort[0].id, 'swro_detail');
 });

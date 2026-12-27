@@ -996,6 +996,18 @@ export class HttpDataSource {
   async setSkywriterHealingKillSwitch(payload = {}) { return (await this.http.post('/skywriter/healing/kill-switch', payload)).data; }
   async listSkywriterHealingActions(params = {}) { return (await this.http.get('/skywriter/healing-actions', params)).data; }
   async getSkywriterHealingAction(id) { return (await this.http.get(`/skywriter/healing-actions/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterRollouts(params = {}) { return (await this.http.get('/skywriter/rollouts', params)).data; }
+  async getSkywriterRollout(id) { return (await this.http.get(`/skywriter/rollouts/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterImageRollout(imageId, payload) { return (await this.http.post(`/skywriter/host-images/${encodeURIComponent(imageId)}/rollouts`, payload)).data; }
+  async previewSkywriterImageRollout(imageId, payload) { return (await this.http.post(`/skywriter/host-images/${encodeURIComponent(imageId)}/rollouts/preview`, payload)).data; }
+  async createSkywriterConfigRollout(configId, payload) { return (await this.http.post(`/skywriter/host-configs/${encodeURIComponent(configId)}/rollouts`, payload)).data; }
+  async previewSkywriterConfigRollout(configId, payload) { return (await this.http.post(`/skywriter/host-configs/${encodeURIComponent(configId)}/rollouts/preview`, payload)).data; }
+  async pauseSkywriterRollout(id, payload = {}) { return (await this.http.post(`/skywriter/rollouts/${encodeURIComponent(id)}/pause`, payload)).data; }
+  async resumeSkywriterRollout(id, payload = {}) { return (await this.http.post(`/skywriter/rollouts/${encodeURIComponent(id)}/resume`, payload)).data; }
+  async approveSkywriterRollout(id, payload = {}) { return (await this.http.post(`/skywriter/rollouts/${encodeURIComponent(id)}/approve`, payload)).data; }
+  async abortSkywriterRollout(id, payload = {}) { return (await this.http.post(`/skywriter/rollouts/${encodeURIComponent(id)}/abort`, payload)).data; }
+  async rollbackSkywriterRollout(id, payload = {}) { return (await this.http.post(`/skywriter/rollouts/${encodeURIComponent(id)}/rollback`, payload)).data; }
+  async deleteSkywriterRollout(id) { return (await this.http.delete(`/skywriter/rollouts/${encodeURIComponent(id)}`)).data; }
   async listSkywriterHostImages(params = {}) { return (await this.http.get('/skywriter/host-images', params)).data; }
   async getSkywriterHostImage(id) { return (await this.http.get(`/skywriter/host-images/${encodeURIComponent(id)}`)).data; }
   async createSkywriterHostImage(payload) { return (await this.http.post('/skywriter/host-images', payload)).data; }

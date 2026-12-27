@@ -358,7 +358,9 @@ final class RoutePolicyCatalog
                 $candidates = ['drawer'];
             }
         } elseif (str_starts_with($path, '/api/skywriter')) {
-            if (str_starts_with($path, '/api/skywriter/healing-actions')) {
+            if (str_starts_with($path, '/api/skywriter/rollouts') || str_contains($path, '/rollouts')) {
+                $candidates = ['skywriter_rollout'];
+            } elseif (str_starts_with($path, '/api/skywriter/healing-actions')) {
                 $candidates = ['skywriter_healing_action'];
             } elseif (str_starts_with($path, '/api/skywriter/healing') || str_starts_with($path, '/api/skywriter/healing-policies')) {
                 $candidates = ['skywriter_healing_policy'];
@@ -869,6 +871,18 @@ final class RoutePolicyCatalog
             'DELETE /api/skywriter/secret-refs/{id}' => ['deactivate'],
             'GET /api/skywriter/usage' => ['read'],
             'GET /api/skywriter/usage/{id}' => ['read'],
+            'GET /api/skywriter/rollouts' => ['read'],
+            'GET /api/skywriter/rollouts/{id}' => ['read'],
+            'POST /api/skywriter/rollouts/{id}/pause' => ['pause'],
+            'POST /api/skywriter/rollouts/{id}/resume' => ['resume'],
+            'POST /api/skywriter/rollouts/{id}/approve' => ['approve'],
+            'POST /api/skywriter/rollouts/{id}/abort' => ['abort'],
+            'POST /api/skywriter/rollouts/{id}/rollback' => ['rollback'],
+            'DELETE /api/skywriter/rollouts/{id}' => ['delete'],
+            'POST /api/skywriter/host-images/{id}/rollouts/preview' => ['create'],
+            'POST /api/skywriter/host-configs/{id}/rollouts/preview' => ['create'],
+            'POST /api/skywriter/host-images/{id}/rollouts' => ['create'],
+            'POST /api/skywriter/host-configs/{id}/rollouts' => ['create'],
             'GET /api/skywriter/healing/status' => ['read'],
             'POST /api/skywriter/healing/kill-switch' => ['kill_switch'],
             'POST /api/skywriter/healing/evaluate' => ['evaluate'],

@@ -18,6 +18,7 @@ use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterRolloutDTO;
 use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
@@ -35,6 +36,7 @@ use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterSiteCellService;
+use TinyTickets\Services\SkywriterUpgradeService;
 use TinyTickets\Settings\AppSettingsDefinition;
 use TinyTickets\Support\StreamHttpTransport;
 
@@ -76,6 +78,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_usage_rollups.json',
             'skywriter_healing_policies.json',
             'skywriter_healing_actions.json',
+            'skywriter_rollouts.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -137,6 +140,21 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'healing.action_executed' => ['skywriter_healing_action', 'actionId', 'resourceName', ['policyId', 'policyName', 'resourceType', 'resourceId', 'siteId', 'trigger', 'action', 'status', 'reason', 'planId', 'operationId', 'approvalId', 'incidentId', 'evaluationId']],
             'healing.suppressed' => ['skywriter_healing_action', 'actionId', 'resourceName', ['policyId', 'policyName', 'resourceType', 'resourceId', 'siteId', 'trigger', 'action', 'status', 'reason', 'evaluationId']],
             'healing.escalated' => ['skywriter_healing_action', 'actionId', 'resourceName', ['policyId', 'policyName', 'resourceType', 'resourceId', 'siteId', 'trigger', 'action', 'status', 'reason', 'incidentId', 'evaluationId']],
+            'rollout.created' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['sourceType', 'sourceId', 'strategy', 'status', 'siteId', 'planId', 'totalBatches']],
+            'rollout.approval_requested' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['sourceType', 'strategy', 'status', 'siteId', 'planId']],
+            'rollout.approved' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['strategy', 'status', 'siteId', 'planId', 'currentBatch']],
+            'rollout.started' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['strategy', 'status', 'siteId', 'planId', 'totalBatches']],
+            'rollout.batch_started' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'batch', 'batchHostIds']],
+            'rollout.batch_completed' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'batch', 'successCount', 'failedCount']],
+            'rollout.batch_failed' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'batch', 'failedHosts', 'error']],
+            'rollout.paused' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'reason', 'batch', 'nextBatch']],
+            'rollout.resumed' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'currentBatch']],
+            'rollout.aborted' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'error']],
+            'rollout.completed' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'successCount', 'failedCount', 'totalBatches']],
+            'rollout.failed' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'successCount', 'failedCount', 'error', 'failureReason']],
+            'rollout.rolled_back' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'rolledBackCount', 'failedCount']],
+            'rollout.rollback_failed' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId', 'planId', 'rolledBackCount', 'error', 'failureReason']],
+            'rollout.deleted' => ['skywriter_rollout', 'rolloutId', 'rolloutName', ['status', 'siteId']],
             'virtual_machine.migration_started' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState']],
             'virtual_machine.migrated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
             'virtual_machine.evacuated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
@@ -247,7 +265,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -383,6 +401,16 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null
         );
         $app->skywriterService->setHealingService($app->skywriterHealingService);
+        $app->skywriterUpgradeService = new SkywriterUpgradeService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->readOnly,
+            $app->userNotificationService ?? null
+        );
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
         }

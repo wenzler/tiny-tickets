@@ -63,11 +63,12 @@ final class SkywriterPolicies
     public const CONTROL_PLANE_OPERATIONS = ['read', 'manage', 'refresh', 'failover', 'fence', 'unfence'];
     public const HEALING_POLICY_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'pause', 'resume', 'evaluate', 'kill_switch'];
     public const HEALING_ACTION_OPERATIONS = ['read'];
+    public const ROLLOUT_OPERATIONS = ['read', 'create', 'update', 'manage', 'pause', 'resume', 'abort', 'rollback', 'approve', 'delete'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
     public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'];
-    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
     {
@@ -457,6 +458,14 @@ final class SkywriterPolicies
             self::ROLE_SITE_OPERATOR => ['read'],
             self::ROLE_TENANT_OPERATOR => ['read'],
             self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $rolloutGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::ROLLOUT_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::ROLLOUT_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read', 'approve'],
             self::ROLE_VIEWER => ['read'],
         ];
         $healingScopeConstraint = static function ($ctx, $obj, $operation = null): bool {
@@ -933,6 +942,28 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => $controlPlaneGrants,
             ],
+            'skywriter_rollout' => [
+                'label' => 'Skywriter rollout',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:host.manage'],
+                    'update' => ['permission' => 'app:skywriter:host.manage'],
+                    'manage' => ['permission' => 'app:skywriter:host.manage'],
+                    'pause' => ['permission' => 'app:skywriter:host.manage'],
+                    'resume' => ['permission' => 'app:skywriter:host.manage'],
+                    'abort' => ['permission' => 'app:skywriter:host.manage'],
+                    'rollback' => ['permission' => 'app:skywriter:host.manage'],
+                    'delete' => ['permission' => 'app:skywriter:host.manage'],
+                    'approve' => ['permission' => 'app:skywriter:approve'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read'], 'check' => $fleetReadConstraint],
+                    ['operations' => ['create', 'update', 'manage', 'pause', 'resume', 'abort', 'rollback', 'delete'], 'check' => $fleetConstraint],
+                ],
+                'roleGrants' => $rolloutGrants,
+            ],
             'skywriter_healing_policy' => [
                 'label' => 'Skywriter healing policy',
                 'allowMasterOverride' => true,
@@ -1069,6 +1100,7 @@ final class SkywriterPolicies
                     'manage_site_cells' => ['permission' => 'app:skywriter:site.manage'],
                     'manage_control_plane' => ['permission' => 'app:skywriter:site.manage'],
                     'manage_healing' => ['permission' => 'app:skywriter:healing.manage'],
+                    'manage_rollouts' => ['permission' => 'app:skywriter:host.manage'],
                     'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],
                     'approve' => ['permission' => 'app:skywriter:approve'],
                     'view_audit' => ['permission' => 'app:skywriter:view'],
@@ -1076,7 +1108,7 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => [
                     self::ROLE_PLATFORM_ADMIN => self::WORKSPACE_OPERATIONS,
-                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'provider_health'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'provider_health'],
                     self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'provider_health'],
                     self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'provider_health'],
                     self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],

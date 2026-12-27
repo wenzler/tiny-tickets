@@ -404,6 +404,16 @@
         "id": "cluster.rebalance",
         "label": "Rebalance cluster",
         "resourceType": "cluster"
+      },
+      {
+        "id": "host.upgrade",
+        "label": "Upgrade host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.rollback",
+        "label": "Roll back host upgrade",
+        "resourceType": "host"
       }
     ],
     "operationStatuses": [
@@ -1805,6 +1815,18 @@
         "label": "Rebalance cluster",
         "operationType": "cluster.rebalance",
         "resourceType": "cluster"
+      },
+      {
+        "id": "upgrade_host",
+        "label": "Upgrade host",
+        "operationType": "host.upgrade",
+        "resourceType": "host"
+      },
+      {
+        "id": "rollback_host",
+        "label": "Roll back host upgrade",
+        "operationType": "host.rollback",
+        "resourceType": "host"
       }
     ],
     "siteCellStates": [
@@ -2581,6 +2603,85 @@
       "maxWindowSeconds": 86400,
       "maxActionsPerWindowLimit": 100,
       "maxResourcesPerActionLimit": 50
-    }
+    },
+    "rolloutOrderings": [
+      {
+        "id": "name",
+        "label": "Host name"
+      },
+      {
+        "id": "least_used",
+        "label": "Least loaded"
+      },
+      {
+        "id": "most_used",
+        "label": "Most loaded"
+      }
+    ],
+    "rollouts": {
+      "maxTargetsPerRollout": 100,
+      "maxBatches": 50,
+      "maxConcurrentLimit": 20,
+      "defaultHealthCheckGraceSeconds": 30,
+      "maxFailureThresholdCount": 50,
+      "maxFailureThresholdPercent": 100,
+      "defaultBatchSize": 1
+    },
+    "rolloutStatuses": [
+      {
+        "id": "planned",
+        "label": "Planned"
+      },
+      {
+        "id": "preflight_failed",
+        "label": "Preflight failed"
+      },
+      {
+        "id": "awaiting_approval",
+        "label": "Awaiting approval"
+      },
+      {
+        "id": "paused",
+        "label": "Paused"
+      },
+      {
+        "id": "running",
+        "label": "Running"
+      },
+      {
+        "id": "succeeded",
+        "label": "Succeeded"
+      },
+      {
+        "id": "failed",
+        "label": "Failed"
+      },
+      {
+        "id": "aborted",
+        "label": "Aborted"
+      },
+      {
+        "id": "rolling_back",
+        "label": "Rolling back"
+      },
+      {
+        "id": "rolled_back",
+        "label": "Rolled back"
+      }
+    ],
+    "rolloutScopes": [
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "cluster",
+        "label": "Cluster"
+      },
+      {
+        "id": "hosts",
+        "label": "Selected hosts"
+      }
+    ]
   }
 }

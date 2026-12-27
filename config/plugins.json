@@ -988,7 +988,22 @@
         "healing.action_proposed",
         "healing.action_executed",
         "healing.suppressed",
-        "healing.escalated"
+        "healing.escalated",
+        "rollout.created",
+        "rollout.approval_requested",
+        "rollout.approved",
+        "rollout.started",
+        "rollout.batch_started",
+        "rollout.batch_completed",
+        "rollout.batch_failed",
+        "rollout.paused",
+        "rollout.resumed",
+        "rollout.aborted",
+        "rollout.completed",
+        "rollout.failed",
+        "rollout.rolled_back",
+        "rollout.rollback_failed",
+        "rollout.deleted"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

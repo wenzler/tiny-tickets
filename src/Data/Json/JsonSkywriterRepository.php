@@ -25,6 +25,7 @@ use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterPlanDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterRolloutDTO;
 use TinyTickets\Dto\SkywriterSiteCellDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
 use TinyTickets\Dto\SkywriterSiteSnapshotDTO;
@@ -63,6 +64,7 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const VMS_FILE = 'skywriter_vms.json';
     public const HEALING_POLICIES_FILE = 'skywriter_healing_policies.json';
     public const HEALING_ACTIONS_FILE = 'skywriter_healing_actions.json';
+    public const ROLLOUTS_FILE = 'skywriter_rollouts.json';
     public const TEMPLATES_FILE = 'skywriter_templates.json';
     public const ISOS_FILE = 'skywriter_isos.json';
     public const CONSOLE_SESSIONS_FILE = 'skywriter_console_sessions.json';
@@ -305,6 +307,35 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteCluster(string $id): void
     {
         $this->deleteFleetRow('clusters', $id);
+    }
+
+    /** @return SkywriterRolloutDTO[] */
+    public function rolloutsForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::ROLLOUTS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterRolloutDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterRolloutDTO $a, SkywriterRolloutDTO $b): int => strcmp($b->createdAt, $a->createdAt) ?: strcmp($b->id, $a->id));
+        return $out;
+    }
+
+    public function findRollout(string $tenantId, string $id): ?SkywriterRolloutDTO
+    {
+        foreach ($this->rolloutsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveRollout(SkywriterRolloutDTO $rollout): void
+    {
+        $this->saveTenantRow($rollout->tenantId, self::ROLLOUTS_FILE, $rollout->id, $rollout->toArray());
+    }
+
+    public function deleteRollout(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::ROLLOUTS_FILE, trim($id));
     }
 
     public function healingPoliciesForTenant(string $tenantId): array

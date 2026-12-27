@@ -47,7 +47,7 @@ final class SkywriterProviderContract
     ];
 
     /** @var string[] */
-    public const SIMULATION_MODES = ['fail', 'offline', 'stale_epoch', 'stale_generation', 'timeout', 'precheck_fail', 'capacity_shortage'];
+    public const SIMULATION_MODES = ['fail', 'offline', 'stale_epoch', 'stale_generation', 'timeout', 'precheck_fail', 'capacity_shortage', 'health_fail', 'rollback_fail'];
 
     public const HEADER_CONTRACT_VERSION = 'X-Skywriter-Contract-Version';
     public const HEADER_CORRELATION_ID = 'X-Correlation-Id';

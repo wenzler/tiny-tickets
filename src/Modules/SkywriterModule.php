@@ -25,7 +25,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
@@ -70,6 +70,18 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->post('/api/skywriter/hosts/{id}/fence', fn (Request $r, array $p) => $controller->fenceHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/unfence', fn (Request $r, array $p) => $controller->unfenceHost($r, $p));
         $router->post('/api/skywriter/clusters/{id}/rebalance', fn (Request $r, array $p) => $controller->rebalanceCluster($r, $p));
+        $router->get('/api/skywriter/rollouts', fn (Request $r) => $controller->rollouts($r));
+        $router->get('/api/skywriter/rollouts/{id}', fn (Request $r, array $p) => $controller->showRollout($r, $p));
+        $router->post('/api/skywriter/rollouts/{id}/pause', fn (Request $r, array $p) => $controller->pauseRollout($r, $p));
+        $router->post('/api/skywriter/rollouts/{id}/resume', fn (Request $r, array $p) => $controller->resumeRollout($r, $p));
+        $router->post('/api/skywriter/rollouts/{id}/approve', fn (Request $r, array $p) => $controller->approveRollout($r, $p));
+        $router->post('/api/skywriter/rollouts/{id}/abort', fn (Request $r, array $p) => $controller->abortRollout($r, $p));
+        $router->post('/api/skywriter/rollouts/{id}/rollback', fn (Request $r, array $p) => $controller->rollbackRollout($r, $p));
+        $router->delete('/api/skywriter/rollouts/{id}', fn (Request $r, array $p) => $controller->deleteRollout($r, $p));
+        $router->post('/api/skywriter/host-images/{id}/rollouts/preview', fn (Request $r, array $p) => $controller->previewImageRollout($r, $p));
+        $router->post('/api/skywriter/host-configs/{id}/rollouts/preview', fn (Request $r, array $p) => $controller->previewConfigRollout($r, $p));
+        $router->post('/api/skywriter/host-images/{id}/rollouts', fn (Request $r, array $p) => $controller->createImageRollout($r, $p));
+        $router->post('/api/skywriter/host-configs/{id}/rollouts', fn (Request $r, array $p) => $controller->createConfigRollout($r, $p));
         $router->get('/api/skywriter/host-images', fn (Request $r, array $p = []) => $controller->hostImages($r));
         $router->post('/api/skywriter/host-images', fn (Request $r, array $p = []) => $controller->createHostImage($r));
         $router->get('/api/skywriter/host-images/{id}', fn (Request $r, array $p) => $controller->showHostImage($r, $p));
@@ -333,6 +345,10 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterHealingActions'] = $meta['skywriter']['healingActions'] ?? [];
         $meta['skywriterHealingActionStatuses'] = $meta['skywriter']['healingActionStatuses'] ?? [];
         $meta['skywriterHealingEscalationTargets'] = $meta['skywriter']['healingEscalationTargets'] ?? [];
+        $meta['skywriterRolloutScopes'] = $meta['skywriter']['rolloutScopes'] ?? [];
+        $meta['skywriterRolloutOrderings'] = $meta['skywriter']['rolloutOrderings'] ?? [];
+        $meta['skywriterRolloutStatuses'] = $meta['skywriter']['rolloutStatuses'] ?? [];
+        $meta['skywriterRolloutLimits'] = $meta['skywriter']['rollouts'] ?? [];
         $meta['skywriterBackupStates'] = $meta['skywriter']['backupStates'] ?? [];
         $meta['skywriterReplicationStates'] = $meta['skywriter']['replicationStates'] ?? [];
         $meta['skywriterRecoveryStates'] = $meta['skywriter']['recoveryStates'] ?? [];

@@ -49,6 +49,15 @@ const STATUS_TONES = {
   down: 'danger',
   online: 'success',
   offline: 'warning',
+  planned: 'secondary',
+  preflight_failed: 'danger',
+  awaiting_approval: 'warning',
+  paused: 'warning',
+  aborted: 'dark',
+  rolling_back: 'warning',
+  rolled_back: 'success',
+  skipped: 'dark',
+  rollback_failed: 'danger',
 };
 
 export function skywriterStatusTone(status) {
@@ -67,6 +76,9 @@ export function skywriterStatusBadge(status, label = '') {
     released: 'bi-unlock', deleted: 'bi-trash', enabled: 'bi-check-circle', disabled: 'bi-slash-circle',
     ready: 'bi-check-circle', degraded: 'bi-exclamation-triangle', no_leader: 'bi-x-octagon',
     quorum_loss: 'bi-x-octagon', fenced: 'bi-shield-lock', unfenced: 'bi-shield-check',
+    planned: 'bi-calendar', preflight_failed: 'bi-exclamation-triangle', awaiting_approval: 'bi-hourglass-split',
+    paused: 'bi-pause-circle', aborted: 'bi-slash-circle', rolling_back: 'bi-arrow-counterclockwise',
+    rolled_back: 'bi-arrow-counterclockwise', skipped: 'bi-skip-forward',
   };
   return badge(label || key || '-', skywriterStatusTone(key), icons[key] || null);
 }

@@ -10,7 +10,9 @@ use TinyTickets\Services\AuthService;
 use TinyTickets\Services\SkywriterControlPlaneService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
+use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterSiteCellService;
+use TinyTickets\Services\SkywriterUpgradeService;
 
 /** Skywriter app API facade (thin HTTP layer over SkywriterService). */
 final class SkywriterController
@@ -21,7 +23,21 @@ final class SkywriterController
         private readonly ?SkywriterPlanService $plans = null,
         private readonly ?SkywriterSiteCellService $siteCells = null,
         private readonly ?SkywriterControlPlaneService $controlPlane = null,
+        private readonly ?SkywriterHealingService $healing = null,
+        private readonly ?SkywriterUpgradeService $upgrades = null,
     ) {
+    }
+
+    private function healingService(): SkywriterHealingService
+    {
+        if ($this->healing === null) throw new \TinyTickets\Core\HttpException(503, 'healing_service_unavailable', 'Skywriter self-healing orchestration is not available.');
+        return $this->healing;
+    }
+
+    private function upgradeService(): SkywriterUpgradeService
+    {
+        if ($this->upgrades === null) throw new \TinyTickets\Core\HttpException(503, 'upgrade_service_unavailable', 'Skywriter rollout orchestration is not available.');
+        return $this->upgrades;
     }
 
     private function controlPlaneService(): SkywriterControlPlaneService
@@ -1136,6 +1152,150 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->planService()->rollbackPlan($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function healingStatus(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->status($ctx)]);
+    }
+
+    public function healingKillSwitch(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->setKillSwitch($ctx, $request->json())]);
+    }
+
+    public function healingPolicies(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->listPolicies($ctx, $this->query($request, ['scope', 'mode', 'search', 'q']))]);
+    }
+
+    public function createHealingPolicy(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->createPolicy($ctx, $request->json())], 201);
+    }
+
+    public function showHealingPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->showPolicy($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateHealingPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->updatePolicy($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteHealingPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->deletePolicy($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function pauseHealingPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->pausePolicy($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function resumeHealingPolicy(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->resumePolicy($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function evaluateHealing(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->evaluate($ctx, $request->json())]);
+    }
+
+    public function healingActions(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->listActions($ctx, $this->query($request, ['policyId', 'status', 'resourceType', 'resourceId', 'trigger', 'search', 'q', 'limit', 'offset']))]);
+    }
+
+    public function showHealingAction(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->healingService()->showAction($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function rollouts(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->listRollouts($ctx, $this->query($request, ['status', 'strategy', 'search', 'q']))]);
+    }
+
+    public function showRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->showRollout($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function createImageRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->createImageRollout($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function createConfigRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->createConfigRollout($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function previewImageRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->previewImageRollout($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function previewConfigRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->previewConfigRollout($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function pauseRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->pauseRollout($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function resumeRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->resumeRollout($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function approveRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->approveRollout($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function abortRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->abortRollout($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function rollbackRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->rollbackRollout($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteRollout(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->upgradeService()->deleteRollout($ctx, (string) ($params['id'] ?? ''))]);
     }
 
     public function observations(Request $request): Response

@@ -12,10 +12,10 @@ import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { renderAlert, renderCardHead, renderEmptyState, renderLinkStatCard, renderLoadingCard } from '../ui/components.js';
 import { renderErrorPage, pageErrorHtml, renderPluginLoadError, errorStatus } from '../ui/page-error.js';
 import { renderSkywriterSidebar } from '../ui/plugin-sidebar.js';
-import { t } from '../i18n/messages.js';
+import { t, tOptional } from '../i18n/messages.js';
 import {
   skywriterDate, skywriterEscape, skywriterOperationTypeLabel, skywriterProviderHealthSummary,
-  skywriterProviderModeLabel, skywriterSafeJson, skywriterSiteLabel, skywriterStateLabel, skywriterStatusBadge,
+  skywriterProviderModeLabel, skywriterSafeJson, skywriterSiteLabel, skywriterStateLabel, skywriterStatusBadge, skywriterStatusTone,
   skywriterControlPlaneSummary,
 } from '../ui/skywriter-widgets.js';
 
@@ -50,6 +50,7 @@ function activeKeyForPath(path) {
   if (path.startsWith('/skywriter/operations')) return 'operations';
   if (path.startsWith('/skywriter/plans')) return 'plans';
   if (path.startsWith('/skywriter/usage')) return 'usage';
+  if (path.startsWith('/skywriter/upgrades')) return 'upgrades';
   if (path.startsWith('/skywriter/healing')) return 'healing';
   if (path.startsWith('/skywriter/approvals')) return 'approvals';
   if (path.startsWith('/skywriter/audit-log')) return 'audit-log';
@@ -3267,6 +3268,517 @@ async function renderSiteCellDetail(shell, cellId) {
   try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); }
 }
 
+function rolloutStatusLabel(status, fallback = '') {
+  const translated = tOptional(`domain.skywriter.rolloutStatus.${String(status || '')}`);
+  return translated ?? (fallback || skywriterStateLabel(status));
+}
+
+function rolloutStatusBadge(status, fallback = '') {
+  return skywriterStatusBadge(status, rolloutStatusLabel(status, fallback));
+}
+
+function rolloutAccessFor(permissions, rollout) {
+  const access = rollout?.access || {};
+  const canManage = Boolean(permissions?.canManage);
+  return {
+    manage: access.create === true || access.update === true || canManage,
+    pause: access.pause === true || (canManage && access.pause !== false),
+    resume: access.resume === true || (canManage && access.resume !== false),
+    abort: access.abort === true || (canManage && access.abort !== false),
+    rollback: access.rollback === true || (canManage && access.rollback !== false),
+    approve: access.approve === true || (permissions?.canApprove === true && access.approve !== false),
+    delete: access.delete === true || (canManage && access.delete !== false),
+  };
+}
+
+function rolloutWindowFromForm(payload) {
+  const window = { mode: payload.windowMode || 'immediate', timezone: payload.timezone || 'UTC' };
+  if (payload.startAt) window.startAt = payload.startAt;
+  if (payload.endAt) window.endAt = payload.endAt;
+  if (payload.durationSeconds !== null && payload.durationSeconds !== undefined && payload.durationSeconds !== '') {
+    window.durationSeconds = Number(payload.durationSeconds);
+  }
+  return window;
+}
+
+function rolloutBodyFromForm(payload, kind) {
+  const sourceId = String(kind === 'image' ? (payload.imageId || '') : (payload.hostConfigId || '')).trim();
+  const body = {
+    name: String(payload.name || '').trim(),
+    description: String(payload.description || '').trim(),
+    strategy: payload.strategy || 'rolling',
+    scope: payload.scope || 'site',
+    siteId: payload.siteId || '',
+    clusterId: payload.clusterId || '',
+    hostIds: Array.isArray(payload.hostIds) ? payload.hostIds : [],
+    ordering: payload.ordering || 'name',
+    batchSize: Number(payload.batchSize ?? 1),
+    canaryCount: Number(payload.canaryCount ?? 1),
+    maxConcurrent: Number(payload.maxConcurrent ?? 1),
+    maxUnavailable: Number(payload.maxUnavailable ?? 1),
+    failureThresholdCount: Number(payload.failureThresholdCount ?? 0),
+    failureThresholdPercent: Number(payload.failureThresholdPercent ?? 0),
+    healthCheckGraceSeconds: Number(payload.healthCheckGraceSeconds ?? 30),
+    drain: Boolean(payload.drain),
+    drainPolicy: payload.drainPolicy || 'migrate_live',
+    drainMode: payload.drainMode || 'live',
+    maxDowntimeSeconds: Number(payload.maxDowntimeSeconds ?? 0),
+    maintenanceWindow: rolloutWindowFromForm(payload),
+    minProviderApiVersion: String(payload.minProviderApiVersion || '').trim(),
+    minHostAgentVersion: String(payload.minHostAgentVersion || '').trim(),
+    requiredImageFormat: payload.requiredImageFormat || '',
+    batchApproval: Boolean(payload.batchApproval),
+    requireApproval: Boolean(payload.requireApproval),
+    rollbackOnFailure: Boolean(payload.rollbackOnFailure),
+  };
+  if (kind === 'config') body.targetImageId = payload.targetImageId || '';
+  return { sourceId, body };
+}
+
+function rolloutPreviewHtml(preview) {
+  const checks = Array.isArray(preview?.preflight) ? preview.preflight : [];
+  const targets = Array.isArray(preview?.hostIds) ? preview.hostIds.length : 0;
+  const batches = Array.isArray(preview?.batches) ? preview.batches.length : 0;
+  const checksHtml = checks.length
+    ? `<ul class="mb-0 ps-3">${checks.map((check) => `<li>${badge(check.status === 'ok' ? t('pages.skywriter.upgrades.preflightOk') : t('pages.skywriter.upgrades.preflightFailed'), check.status === 'ok' ? 'success' : 'danger')} ${skywriterEscape(check.message || check.check || '')}</li>`).join('')}</ul>`
+    : `<p class="mb-0">${escapeHtml(t('pages.skywriter.upgrades.noPreflight'))}</p>`;
+  return `<div class="alert alert-info small mb-3" data-skywriter-rollout-preview>
+    <div class="fw-semibold mb-1">${escapeHtml(t('pages.skywriter.upgrades.previewTitle'))}</div>
+    <div class="mb-2">${escapeHtml(t('pages.skywriter.upgrades.previewSummary', { targets: String(targets), batches: String(batches) }))}</div>
+    ${preview?.requiresApproval ? `<div class="mb-2">${badge(t('pages.skywriter.upgrades.approvalRequired'), 'warning')}</div>` : ''}
+    ${checksHtml}
+  </div>`;
+}
+
+function rolloutPreviewErrorHtml(error) {
+  const preflight = Array.isArray(error?.details?.preflight) ? error.details.preflight : [];
+  const failures = Array.isArray(error?.details?.failures) ? error.details.failures : [];
+  const list = preflight.length
+    ? `<ul class="mb-0 ps-3">${preflight.map((check) => `<li>${badge(check.status === 'ok' ? t('pages.skywriter.upgrades.preflightOk') : t('pages.skywriter.upgrades.preflightFailed'), check.status === 'ok' ? 'success' : 'danger')} ${skywriterEscape(check.message || check.check || '')}</li>`).join('')}</ul>`
+    : (failures.length ? `<div>${escapeHtml(failures.join(', '))}</div>` : '');
+  return `<div class="alert alert-danger small mb-3" data-skywriter-rollout-preview>${escapeHtml(error?.message || t('pages.skywriter.upgrades.actionFailed'))}${list}</div>`;
+}
+
+function rolloutDefaultValues() {
+  return {
+    name: '', description: '', strategy: 'rolling', scope: 'site', siteId: '', clusterId: '', ordering: 'name', hostIds: [],
+    batchSize: 1, canaryCount: 1, maxConcurrent: 1, maxUnavailable: 1,
+    failureThresholdCount: 0, failureThresholdPercent: 0, healthCheckGraceSeconds: 30,
+    drain: false, drainPolicy: 'migrate_live', drainMode: 'live', maxDowntimeSeconds: 0,
+    windowMode: 'immediate', startAt: '', endAt: '', durationSeconds: null, timezone: 'UTC',
+    minProviderApiVersion: '', minHostAgentVersion: '', requiredImageFormat: '',
+    batchApproval: false, requireApproval: false, rollbackOnFailure: false,
+  };
+}
+
+async function openRolloutModal(kind, done = null) {
+  try {
+    const isImage = kind === 'image';
+    const result = await openFormModal({
+      title: t(isImage ? 'pages.skywriter.upgrades.createImageTitle' : 'pages.skywriter.upgrades.createConfigTitle'),
+      formName: isImage ? 'skywriter_image_rollout' : 'skywriter_config_rollout',
+      values: rolloutDefaultValues(),
+      submitLabel: t('pages.skywriter.upgrades.createRollout'),
+      onRenderer: (renderer, controller) => {
+        const footer = controller.el.querySelector('[data-modal-footer]');
+        const submit = controller.el.querySelector('[data-modal-submit]');
+        if (!footer || !submit) return;
+        const previewButton = document.createElement('button');
+        previewButton.type = 'button';
+        previewButton.className = 'btn btn-outline-primary me-auto';
+        previewButton.dataset.skywriterPreviewRollout = '1';
+        previewButton.textContent = t('pages.skywriter.upgrades.previewRollout');
+        footer.insertBefore(previewButton, footer.firstChild);
+        const resultHost = document.createElement('div');
+        resultHost.dataset.skywriterRolloutPreviewHost = '1';
+        const formHost = controller.el.querySelector('[data-form-host]');
+        if (formHost) formHost.parentNode.insertBefore(resultHost, formHost);
+        previewButton.addEventListener('click', async () => {
+          if (!renderer.validate()) return;
+          const { sourceId, body } = rolloutBodyFromForm(renderer.getValues(), kind);
+          previewButton.disabled = true;
+          try {
+            const preview = isImage
+              ? await dataSource.previewSkywriterImageRollout(sourceId, body)
+              : await dataSource.previewSkywriterConfigRollout(sourceId, body);
+            resultHost.innerHTML = rolloutPreviewHtml(preview);
+            toast(t('pages.skywriter.upgrades.previewReady'), { type: 'info', title: t('pages.skywriter.title') });
+          } catch (error) {
+            resultHost.innerHTML = rolloutPreviewErrorHtml(error);
+            toast(error?.message || t('pages.skywriter.upgrades.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+          } finally {
+            previewButton.disabled = false;
+          }
+        });
+      },
+      onSubmit: async (payload) => {
+        const { sourceId, body } = rolloutBodyFromForm(payload, kind);
+        return isImage
+          ? dataSource.createSkywriterImageRollout(sourceId, body)
+          : dataSource.createSkywriterConfigRollout(sourceId, body);
+      },
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.upgrades.rolloutCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.upgrades.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+function rolloutInlineActionsHtml(rollout, permissions) {
+  const access = rolloutAccessFor(permissions, rollout);
+  const status = String(rollout.status || '');
+  const buttons = [];
+  if (access.approve && (status === 'awaiting_approval' || (status === 'paused' && rollout.pausedReason === 'batch_approval'))) {
+    buttons.push(`<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-rollout-approve="${skywriterEscape(rollout.id)}">${escapeHtml(t('pages.skywriter.upgrades.approve'))}</button>`);
+  }
+  if (access.pause && ['planned', 'running'].includes(status)) {
+    buttons.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-rollout-pause="${skywriterEscape(rollout.id)}">${escapeHtml(t('pages.skywriter.upgrades.pause'))}</button>`);
+  }
+  if (access.resume && status === 'paused' && rollout.pausedReason !== 'batch_approval') {
+    buttons.push(`<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-rollout-resume="${skywriterEscape(rollout.id)}">${escapeHtml(t('pages.skywriter.upgrades.resume'))}</button>`);
+  }
+  if (access.abort && ['planned', 'running', 'paused', 'awaiting_approval'].includes(status)) {
+    buttons.push(`<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-rollout-abort="${skywriterEscape(rollout.id)}" data-skywriter-rollout-name="${skywriterEscape(rollout.name || rollout.id)}">${escapeHtml(t('pages.skywriter.upgrades.abort'))}</button>`);
+  }
+  if (access.rollback && ['succeeded', 'failed', 'paused'].includes(status)) {
+    buttons.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-rollout-rollback="${skywriterEscape(rollout.id)}" data-skywriter-rollout-name="${skywriterEscape(rollout.name || rollout.id)}">${escapeHtml(t('pages.skywriter.upgrades.rollback'))}</button>`);
+  }
+  if (access.delete && !['running', 'paused', 'awaiting_approval', 'rolling_back'].includes(status)) {
+    buttons.push(`<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-rollout-delete="${skywriterEscape(rollout.id)}" data-skywriter-rollout-name="${skywriterEscape(rollout.name || rollout.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>`);
+  }
+  return buttons.join(' ');
+}
+
+function bindRolloutActions(root, reload, afterDelete = null) {
+  const runAction = (selector, action, successKey) => {
+    root.querySelectorAll(selector).forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await action(button);
+          toast(t(successKey), { type: 'success', title: t('pages.skywriter.title') });
+          await reload();
+        } catch (error) {
+          button.disabled = false;
+          toast(error?.message || t('pages.skywriter.upgrades.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        }
+      });
+    });
+  };
+  runAction('[data-skywriter-rollout-approve]', (button) => dataSource.approveSkywriterRollout(button.dataset.skywriterRolloutApprove, { action: 'approve' }), 'pages.skywriter.upgrades.approved');
+  runAction('[data-skywriter-rollout-pause]', (button) => dataSource.pauseSkywriterRollout(button.dataset.skywriterRolloutPause, { reason: 'Paused from Upgrades page' }), 'pages.skywriter.upgrades.paused');
+  runAction('[data-skywriter-rollout-resume]', (button) => dataSource.resumeSkywriterRollout(button.dataset.skywriterRolloutResume, {}), 'pages.skywriter.upgrades.resumed');
+  root.querySelectorAll('[data-skywriter-rollout-abort]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: t('pages.skywriter.upgrades.abortTitle'),
+        message: t('pages.skywriter.upgrades.abortMessage', { name: button.dataset.skywriterRolloutName || button.dataset.skywriterRolloutAbort }),
+        confirmLabel: t('pages.skywriter.upgrades.abort'), variant: 'danger',
+      });
+      if (!ok) return;
+      button.disabled = true;
+      try {
+        await dataSource.abortSkywriterRollout(button.dataset.skywriterRolloutAbort, { reason: 'Aborted from Upgrades page' });
+        toast(t('pages.skywriter.upgrades.aborted'), { type: 'success', title: t('pages.skywriter.title') });
+        await reload();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriter.upgrades.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    });
+  });
+  root.querySelectorAll('[data-skywriter-rollout-rollback]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: t('pages.skywriter.upgrades.rollbackTitle'),
+        message: t('pages.skywriter.upgrades.rollbackMessage', { name: button.dataset.skywriterRolloutName || button.dataset.skywriterRolloutRollback }),
+        confirmLabel: t('pages.skywriter.upgrades.rollback'), variant: 'warning',
+      });
+      if (!ok) return;
+      button.disabled = true;
+      try {
+        await dataSource.rollbackSkywriterRollout(button.dataset.skywriterRolloutRollback, { reason: 'Rollback requested from Skywriter UI' });
+        toast(t('pages.skywriter.upgrades.rolledBack'), { type: 'success', title: t('pages.skywriter.title') });
+        await reload();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriter.upgrades.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    });
+  });
+  root.querySelectorAll('[data-skywriter-rollout-delete]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: t('pages.skywriter.upgrades.deleteTitle'),
+        message: t('pages.skywriter.upgrades.deleteMessage', { name: button.dataset.skywriterRolloutName || button.dataset.skywriterRolloutDelete }),
+        confirmLabel: t('pages.skywriter.delete'), variant: 'danger',
+      });
+      if (!ok) return;
+      button.disabled = true;
+      try {
+        await dataSource.deleteSkywriterRollout(button.dataset.skywriterRolloutDelete);
+        toast(t('pages.skywriter.upgrades.deleted'), { type: 'success', title: t('pages.skywriter.title') });
+        if (typeof afterDelete === 'function') afterDelete();
+        else await reload();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriter.upgrades.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    });
+  });
+}
+
+async function renderUpgrades(shell) {
+  const filters = { status: '', strategy: '', search: '' };
+  const load = async () => {
+    const data = await dataSource.listSkywriterRollouts(filters);
+    const items = Array.isArray(data.items) ? data.items : [];
+    const permissions = data.permissions || {};
+    const canManage = Boolean(permissions.canManage);
+    const statusOptions = Array.isArray(store.state.meta?.skywriterRolloutStatuses) ? store.state.meta.skywriterRolloutStatuses : [];
+    const strategyOptions = Array.isArray(data.options?.strategies) ? data.options.strategies : (Array.isArray(store.state.meta?.skywriterUpgradeStrategies) ? store.state.meta.skywriterUpgradeStrategies : []);
+    shell.setHeader({
+      title: t('pages.skywriter.upgrades.title'),
+      subtitle: t('pages.skywriter.upgrades.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-image-rollout><i class="bi bi-disc me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.newImageRollout'))}</button><button type="button" class="btn btn-primary btn-sm" data-skywriter-create-config-rollout><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.newConfigRollout'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-upgrades-page>
+      <section class="tt-card mb-3" data-skywriter-rollout-filters>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-funnel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.filter'))}` })}
+        <div class="tt-card-body">
+          <form class="row g-2 align-items-end" data-skywriter-rollout-filter-form>
+            <div class="col-md-5">
+              <label class="form-label small mb-1" for="skywriter-rollout-search">${escapeHtml(t('pages.skywriter.upgrades.searchLabel'))}</label>
+              <input class="form-control form-control-sm" id="skywriter-rollout-search" name="search" maxlength="160" value="${skywriterEscape(filters.search)}" placeholder="${escapeHtml(t('pages.skywriter.upgrades.searchPlaceholder'))}">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-1" for="skywriter-rollout-status-filter">${escapeHtml(t('pages.skywriter.colStatus'))}</label>
+              <select class="form-select form-select-sm" id="skywriter-rollout-status-filter" name="status">
+                <option value="">${escapeHtml(t('pages.skywriter.upgrades.allStatuses'))}</option>
+                ${statusOptions.map((row) => `<option value="${skywriterEscape(row.id)}"${filters.status === row.id ? ' selected' : ''}>${skywriterEscape(rolloutStatusLabel(row.id, row.label))}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small mb-1" for="skywriter-rollout-strategy-filter">${escapeHtml(t('pages.skywriter.upgrades.colStrategy'))}</label>
+              <select class="form-select form-select-sm" id="skywriter-rollout-strategy-filter" name="strategy">
+                <option value="">${escapeHtml(t('pages.skywriter.upgrades.allStrategies'))}</option>
+                ${strategyOptions.map((row) => `<option value="${skywriterEscape(row.id)}"${filters.strategy === row.id ? ' selected' : ''}>${skywriterEscape(tOptional(`domain.skywriter.upgradeStrategy.${row.id}`) ?? row.label ?? row.id)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+              <button type="submit" class="btn btn-outline-primary btn-sm">${escapeHtml(t('pages.skywriter.upgrades.applyFilters'))}</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-clear-rollout-filters>${escapeHtml(t('pages.skywriter.upgrades.clearFilters'))}</button>
+            </div>
+          </form>
+        </div>
+      </section>
+      <section class="tt-card tt-table-card" data-skywriter-rollouts>
+        ${renderCardHead({
+          titleHtml: `<i class="bi bi-arrow-up-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.title'))} (${items.length})`,
+          subtitleHtml: escapeHtml(t('pages.skywriter.upgrades.listSubtitle')),
+          actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-image-rollout-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.newImageRollout'))}</button>` : '',
+        })}
+        <div class="tt-card-body">
+          ${items.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-rollouts-table>
+            <thead><tr>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.upgrades.colSource'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.upgrades.colStrategy'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.upgrades.colProgress'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.colCreated'))}</th>
+              <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+            </tr></thead>
+            <tbody>${items.map((rollout) => `<tr data-skywriter-rollout-row="${skywriterEscape(rollout.id || '')}">
+              <td><a class="fw-semibold" href="#/skywriter/upgrades/${encodeURIComponent(rollout.id || '')}">${skywriterEscape(rollout.name || rollout.id || '')}</a><div class="small text-body-secondary tt-mono">${skywriterEscape(rollout.id || '')}</div></td>
+              <td>${skywriterEscape(rollout.sourceName || rollout.sourceId || '-')}<div class="small text-body-secondary">${skywriterEscape(rollout.sourceType === 'host_image' ? t('pages.skywriter.upgrades.hostImage') : t('pages.skywriter.upgrades.hostConfig'))}</div></td>
+              <td>${skywriterEscape(tOptional(`domain.skywriter.upgradeStrategy.${rollout.strategy}`) ?? rollout.strategyLabel ?? rollout.strategy ?? '-')}</td>
+              <td>${rolloutStatusBadge(rollout.status, rollout.statusLabel)}${rollout.pausedReason ? `<div class="small text-body-secondary">${skywriterEscape(tOptional(`pages.skywriter.upgrades.reason.${rollout.pausedReason}`) ?? rollout.pausedReason)}</div>` : ''}${rollout.error ? `<div class="small text-danger">${skywriterEscape(rollout.error)}</div>` : ''}</td>
+              <td class="text-end">${skywriterEscape(String(rollout.currentBatch ?? 0))}/${skywriterEscape(String(rollout.totalBatches ?? 0))}<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.upgrades.countsShort', { success: String(rollout.successCount ?? 0), failed: String(rollout.failedCount ?? 0), rolledBack: String(rollout.rolledBackCount ?? 0) }))}</div></td>
+              <td class="small text-body-secondary">${skywriterEscape(skywriterDate(rollout.createdAt))}</td>
+              <td class="text-end text-nowrap"><a class="btn btn-outline-secondary btn-sm" href="#/skywriter/upgrades/${encodeURIComponent(rollout.id || '')}">${escapeHtml(t('pages.skywriter.viewDetails'))}</a> ${rolloutInlineActionsHtml(rollout, permissions)}</td>
+            </tr>`).join('')}</tbody>
+          </table></div>` : renderEmptyState({ icon: 'bi-arrow-up-circle', contentHtml: escapeHtml(t('pages.skywriter.upgrades.empty')), actionsHtml: canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-create-image-rollout-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.newImageRollout'))}</button>` : '' })}
+        </div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.actionsEl.querySelector('[data-skywriter-create-image-rollout]')?.addEventListener('click', () => openRolloutModal('image', async (created) => {
+      if (created?.id) window.location.hash = `#/skywriter/upgrades/${encodeURIComponent(created.id)}`; else await reload();
+    }));
+    shell.actionsEl.querySelector('[data-skywriter-create-config-rollout]')?.addEventListener('click', () => openRolloutModal('config', async (created) => {
+      if (created?.id) window.location.hash = `#/skywriter/upgrades/${encodeURIComponent(created.id)}`; else await reload();
+    }));
+    shell.contentEl.querySelectorAll('[data-skywriter-create-image-rollout-card]').forEach((button) => button.addEventListener('click', () => openRolloutModal('image', async (created) => {
+      if (created?.id) window.location.hash = `#/skywriter/upgrades/${encodeURIComponent(created.id)}`; else await reload();
+    })));
+    shell.contentEl.querySelector('[data-skywriter-rollout-filter-form]')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      filters.search = String(form.elements.search?.value || '').trim();
+      filters.status = String(form.elements.status?.value || '');
+      filters.strategy = String(form.elements.strategy?.value || '');
+      reload();
+    });
+    shell.contentEl.querySelector('[data-skywriter-clear-rollout-filters]')?.addEventListener('click', () => {
+      filters.search = ''; filters.status = ''; filters.strategy = '';
+      reload();
+    });
+    bindRolloutActions(shell.contentEl, reload);
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); }
+}
+
+function rolloutPreflightHtml(preflight) {
+  const checks = Array.isArray(preflight) ? preflight : [];
+  if (!checks.length) return renderEmptyState({ icon: 'bi-shield-check', contentHtml: escapeHtml(t('pages.skywriter.upgrades.noPreflight')) });
+  return `<div class="list-group list-group-flush" data-skywriter-rollout-preflight>${checks.map((check) => `<div class="list-group-item px-0 py-2 d-flex justify-content-between gap-3 align-items-start" data-skywriter-rollout-preflight-check="${skywriterEscape(check.check || '')}">
+    <div class="small">${skywriterEscape(check.message || check.check || '')}</div>
+    ${badge(check.status === 'ok' ? t('pages.skywriter.upgrades.preflightOk') : t('pages.skywriter.upgrades.preflightFailed'), check.status === 'ok' ? 'success' : 'danger')}
+  </div>`).join('')}</div>`;
+}
+
+function rolloutHostsTableHtml(hosts) {
+  const rows = Array.isArray(hosts) ? hosts : [];
+  if (!rows.length) return renderEmptyState({ icon: 'bi-hdd-rack', contentHtml: escapeHtml(t('pages.skywriter.upgrades.noHosts')) });
+  return `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-rollout-hosts-table>
+    <thead><tr>
+      <th scope="col">${escapeHtml(t('pages.skywriter.upgrades.colHost'))}</th>
+      <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.upgrades.colBatch'))}</th>
+      <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+      <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.upgrades.colAttempts'))}</th>
+      <th scope="col">${escapeHtml(t('pages.skywriter.upgrades.colOperation'))}</th>
+      <th scope="col">${escapeHtml(t('pages.skywriter.site.lastError'))}</th>
+    </tr></thead>
+    <tbody>${rows.map((row) => `<tr data-skywriter-rollout-host-row="${skywriterEscape(row.hostId || '')}">
+      <td><a class="fw-semibold" href="#/skywriter/hosts/${encodeURIComponent(row.hostId || '')}">${skywriterEscape(row.hostName || row.hostId || '-')}</a><div class="small text-body-secondary tt-mono">${skywriterEscape(row.hostId || '')}</div></td>
+      <td class="text-end">${skywriterEscape(String(Number(row.batch ?? 0) + 1))}</td>
+      <td>${skywriterStatusBadge(row.status || 'pending', tOptional(`pages.skywriter.upgrades.hostStatus.${row.status || 'pending'}`) ?? undefined)}</td>
+      <td class="text-end">${skywriterEscape(String(row.attempts ?? 0))}</td>
+      <td>${row.operationId ? `<a class="tt-mono small" href="#/skywriter/operations/${encodeURIComponent(row.operationId)}">${skywriterEscape(row.operationId)}</a>` : '-'}</td>
+      <td class="small text-danger">${skywriterEscape(row.error || '-')}</td>
+    </tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+function rolloutBatchesTableHtml(batches) {
+  const rows = Array.isArray(batches) ? batches : [];
+  if (!rows.length) return renderEmptyState({ icon: 'bi-layers', contentHtml: escapeHtml(t('pages.skywriter.upgrades.noBatches')) });
+  return `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-rollout-batches-table>
+    <thead><tr>
+      <th scope="col">${escapeHtml(t('pages.skywriter.upgrades.colBatch'))}</th>
+      <th scope="col">${escapeHtml(t('pages.skywriter.upgrades.colTargets'))}</th>
+      <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+      <th scope="col">${escapeHtml(t('pages.skywriter.upgrades.colPlan'))}</th>
+    </tr></thead>
+    <tbody>${rows.map((batch) => `<tr data-skywriter-rollout-batch-row="${skywriterEscape(String(batch.index ?? ''))}">
+      <td>${skywriterEscape(String(Number(batch.index ?? 0) + 1))}</td>
+      <td class="small tt-mono">${skywriterEscape((Array.isArray(batch.hostIds) ? batch.hostIds : []).join(', ') || '-')}</td>
+      <td>${skywriterStatusBadge(batch.status || 'pending', tOptional(`pages.skywriter.upgrades.batchStatus.${batch.status || 'pending'}`) ?? undefined)}</td>
+      <td>${batch.planId ? `<a class="small tt-mono" href="#/skywriter/plans/${encodeURIComponent(batch.planId)}">${skywriterEscape(batch.planId)}</a>` : '-'}</td>
+    </tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+async function renderRolloutDetail(shell, rolloutId) {
+  const load = async () => {
+    const rollout = await dataSource.getSkywriterRollout(rolloutId);
+    const access = rolloutAccessFor({}, rollout);
+    const status = String(rollout.status || '');
+    const pausedReason = String(rollout.pausedReason || '');
+    const canApprove = access.approve && (status === 'awaiting_approval' || (status === 'paused' && pausedReason === 'batch_approval'));
+    const canPause = access.pause && ['planned', 'running'].includes(status);
+    const canResume = access.resume && status === 'paused' && pausedReason !== 'batch_approval';
+    const canAbort = access.abort && ['planned', 'running', 'paused', 'awaiting_approval'].includes(status);
+    const canRollback = access.rollback && ['succeeded', 'failed', 'paused'].includes(status);
+    const canDelete = access.delete && !['running', 'paused', 'awaiting_approval', 'rolling_back'].includes(status);
+    const strategyLabel = tOptional(`domain.skywriter.upgradeStrategy.${rollout.strategy}`) ?? rollout.strategyLabel ?? rollout.strategy ?? '-';
+    shell.setHeader({
+      title: `${t('pages.skywriter.upgrades.detailTitle')}: ${rollout.name || rollout.id || ''}`,
+      subtitle: t('pages.skywriter.upgrades.subtitle'),
+      actionsHtml: `<a class="btn btn-outline-secondary btn-sm" href="#/skywriter/upgrades">${escapeHtml(t('pages.skywriter.upgrades.backToUpgrades'))}</a>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>
+        ${canApprove ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-rollout-approve="${skywriterEscape(rollout.id)}">${escapeHtml(t('pages.skywriter.upgrades.approve'))}</button>` : ''}
+        ${canPause ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-rollout-pause="${skywriterEscape(rollout.id)}">${escapeHtml(t('pages.skywriter.upgrades.pause'))}</button>` : ''}
+        ${canResume ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-rollout-resume="${skywriterEscape(rollout.id)}">${escapeHtml(t('pages.skywriter.upgrades.resume'))}</button>` : ''}
+        ${canRollback ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-rollout-rollback="${skywriterEscape(rollout.id)}" data-skywriter-rollout-name="${skywriterEscape(rollout.name || rollout.id || '')}">${escapeHtml(t('pages.skywriter.upgrades.rollback'))}</button>` : ''}
+        ${canAbort ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-rollout-abort="${skywriterEscape(rollout.id)}" data-skywriter-rollout-name="${skywriterEscape(rollout.name || rollout.id || '')}">${escapeHtml(t('pages.skywriter.upgrades.abort'))}</button>` : ''}
+        ${canDelete ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-rollout-delete="${skywriterEscape(rollout.id)}" data-skywriter-rollout-name="${skywriterEscape(rollout.name || rollout.id || '')}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-rollout-detail="${skywriterEscape(rollout.id || '')}">
+      <div class="row g-3 mb-3">
+        <div class="col-lg-7">
+          <section class="tt-card h-100" data-skywriter-rollout-summary>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-up-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.summary'))}` })}
+            <div class="tt-card-body">
+              <dl class="row small mb-0">
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.colStatus'))}</dt><dd class="col-8">${rolloutStatusBadge(rollout.status, rollout.statusLabel)}${pausedReason ? ` <span class="small text-body-secondary">${skywriterEscape(tOptional(`pages.skywriter.upgrades.reason.${pausedReason}`) ?? pausedReason)}</span>` : ''}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colSource'))}</dt><dd class="col-8">${skywriterEscape(rollout.sourceName || rollout.sourceId || '-')} <span class="small text-body-secondary">(${skywriterEscape(rollout.sourceType === 'host_image' ? t('pages.skywriter.upgrades.hostImage') : t('pages.skywriter.upgrades.hostConfig'))})</span></dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colTargetImage'))}</dt><dd class="col-8">${skywriterEscape(rollout.targetImageName || rollout.targetImageId || '-')}</dd>
+                ${rollout.targetHostConfigName ? `<dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colTargetConfig'))}</dt><dd class="col-8">${skywriterEscape(rollout.targetHostConfigName)}</dd>` : ''}
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colStrategy'))}</dt><dd class="col-8">${skywriterEscape(strategyLabel)} · ${skywriterEscape(tOptional(`domain.skywriter.rolloutScope.${rollout.scope}`) ?? (rollout.scope || '-'))} · ${skywriterEscape(tOptional(`domain.skywriter.rolloutOrdering.${rollout.ordering}`) ?? (rollout.orderingLabel ?? rollout.ordering ?? '-'))}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.colSite'))}</dt><dd class="col-8">${rollout.siteId ? `<a href="#/skywriter/sites/${encodeURIComponent(rollout.siteId)}">${skywriterEscape(rollout.siteId)}</a>` : '-'}${rollout.clusterId ? ` / ${skywriterEscape(rollout.clusterId)}` : ''}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.limits'))}</dt><dd class="col-8">${escapeHtml(t('pages.skywriter.upgrades.limitsValue', { batch: String(rollout.batchSize ?? 1), canary: String(rollout.canaryCount ?? 1), concurrent: String(rollout.maxConcurrent ?? 1), unavailable: String(rollout.maxUnavailable ?? 1) }))}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.thresholds'))}</dt><dd class="col-8">${escapeHtml(t('pages.skywriter.upgrades.thresholdsValue', { count: String(rollout.failureThresholdCount ?? 0), percent: String(rollout.failureThresholdPercent ?? 0), grace: String(rollout.healthCheckGraceSeconds ?? 30) }))}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.drain'))}</dt><dd class="col-8">${rollout.drain ? `${escapeHtml(tOptional(`domain.skywriter.drainPolicy.${rollout.drainPolicy}`) ?? rollout.drainPolicyLabel ?? rollout.drainPolicy ?? '')} / ${skywriterEscape(tOptional(`domain.skywriter.migrationMode.${rollout.drainMode}`) ?? (rollout.drainMode || ''))}` : escapeHtml(t('pages.skywriter.upgrades.no'))}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.gates'))}</dt><dd class="col-8">${rollout.requireApproval ? badge(t('pages.skywriter.upgrades.approvalRequired'), 'warning') : ''}${rollout.batchApproval ? badge(t('pages.skywriter.upgrades.batchApproval'), 'warning') : ''}${rollout.rollbackOnFailure ? badge(t('pages.skywriter.upgrades.rollbackOnFailure'), 'info') : ''}${!rollout.requireApproval && !rollout.batchApproval && !rollout.rollbackOnFailure ? escapeHtml(t('pages.skywriter.upgrades.no')) : ''}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colPlan'))}</dt><dd class="col-8">${rollout.planId ? `<a class="small tt-mono" href="#/skywriter/plans/${encodeURIComponent(rollout.planId)}">${skywriterEscape(rollout.planId)}</a>${rollout.currentPlanStatus ? ` ${badge(rollout.currentPlanStatus, skywriterStatusTone(rollout.currentPlanStatus))}` : ''}` : '-'}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.site.lastError'))}</dt><dd class="col-8 text-danger">${skywriterEscape(rollout.error || '-')}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.colCreated'))}</dt><dd class="col-8">${skywriterEscape(skywriterDate(rollout.createdAt))}${rollout.requestedByName ? ` · ${skywriterEscape(rollout.requestedByName)}` : ''}</dd>
+              </dl>
+            </div>
+          </section>
+        </div>
+        <div class="col-lg-5">
+          <section class="tt-card h-100" data-skywriter-rollout-progress>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-graph-up me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.progressTitle'))}` })}
+            <div class="tt-card-body">
+              <div class="d-flex justify-content-between small mb-1"><span>${escapeHtml(t('pages.skywriter.upgrades.batchProgress', { current: String(rollout.currentBatch ?? 0), total: String(rollout.totalBatches ?? 0) }))}</span><span>${skywriterEscape(String((rollout.hostIds || []).length))} ${escapeHtml(t('pages.skywriter.upgrades.colTargets'))}</span></div>
+              <div class="progress mb-3" role="progressbar" aria-label="${escapeHtml(t('pages.skywriter.upgrades.progressTitle'))}" aria-valuenow="${skywriterEscape(String(rollout.totalBatches ? Math.round((Number(rollout.currentBatch || 0) / Number(rollout.totalBatches)) * 100) : 0))}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${rollout.totalBatches ? Math.min(100, Math.round((Number(rollout.currentBatch || 0) / Number(rollout.totalBatches)) * 100)) : 0}%"></div></div>
+              <dl class="row small mb-0">
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.upgrades.successful'))}</dt><dd class="col-6">${skywriterEscape(String(rollout.successCount ?? 0))}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.upgrades.failed'))}</dt><dd class="col-6">${skywriterEscape(String(rollout.failedCount ?? 0))}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.upgrades.rolledBackCount'))}</dt><dd class="col-6">${skywriterEscape(String(rollout.rolledBackCount ?? 0))}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.upgrades.startedAt'))}</dt><dd class="col-6">${skywriterEscape(skywriterDate(rollout.startedAt))}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.upgrades.completedAt'))}</dt><dd class="col-6">${skywriterEscape(skywriterDate(rollout.completedAt))}</dd>
+              </dl>
+            </div>
+          </section>
+        </div>
+      </div>
+      <section class="tt-card mb-3" data-skywriter-rollout-preflight-card>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-shield-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.preflightTitle'))}` })}
+        <div class="tt-card-body">${rolloutPreflightHtml(rollout.preflight)}</div>
+      </section>
+      <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+          <section class="tt-card h-100" data-skywriter-rollout-batches>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-layers me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.batchesTitle'))} (${Array.isArray(rollout.batches) ? rollout.batches.length : 0})` })}
+            <div class="tt-card-body">${rolloutBatchesTableHtml(rollout.batches)}</div>
+          </section>
+        </div>
+        <div class="col-lg-7">
+          <section class="tt-card h-100" data-skywriter-rollout-hosts>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-rack me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.upgrades.hostsTitle'))} (${Array.isArray(rollout.hosts) ? rollout.hosts.length : 0})` })}
+            <div class="tt-card-body">${rolloutHostsTableHtml(rollout.hosts)}</div>
+          </section>
+        </div>
+      </div>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    bindRolloutActions(shell.actionsEl, reload, () => { window.location.hash = '#/skywriter/upgrades'; });
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); }
+}
+
 function renderPlaceholder(shell, sectionKey) {
   const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
   shell.setHeader({
@@ -3314,11 +3826,13 @@ export async function renderSkywriterPage(ctx = {}) {
     const hostMatch = /^\/skywriter\/hosts\/([^/]+)$/.exec(path);
     const operationMatch = /^\/skywriter\/operations\/([^/]+)$/.exec(path);
     const planMatch = /^\/skywriter\/plans\/([^/]+)$/.exec(path);
+    const rolloutMatch = /^\/skywriter\/upgrades\/([^/]+)$/.exec(path);
     const siteCellMatch = /^\/skywriter\/site-cells\/([^/]+)$/.exec(path);
     if (siteCellMatch) await renderSiteCellDetail(shell, decodeURIComponent(siteCellMatch[1]));
     else if (siteMatch) await renderSiteDetail(shell, decodeURIComponent(siteMatch[1]));
     else if (hostMatch) await renderHostDetail(shell, decodeURIComponent(hostMatch[1]));
     else if (operationMatch) await renderOperationDetail(shell, decodeURIComponent(operationMatch[1]));
+    else if (rolloutMatch) await renderRolloutDetail(shell, decodeURIComponent(rolloutMatch[1]));
     else if (planMatch) await renderPlanDetail(shell, decodeURIComponent(planMatch[1]));
     else if (path === '/skywriter/sites') await renderSites(shell, ctx);
     else if (path === '/skywriter/site-cells') await renderSiteCells(shell);
@@ -3327,6 +3841,7 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (path === '/skywriter/networks') await renderNetworks(shell);
     else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
     else if (path === '/skywriter/usage') await renderUsage(shell);
+    else if (path === '/skywriter/upgrades') await renderUpgrades(shell);
     else if (path === '/skywriter/healing') await renderHealing(shell);
     else if (path === '/skywriter/approvals') await renderApprovals(shell);
     else if (path === '/skywriter/operations') await renderOperations(shell);

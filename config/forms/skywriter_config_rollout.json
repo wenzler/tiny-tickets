@@ -1,0 +1,456 @@
+{
+  "id": "skywriter_config_rollout",
+  "title": {
+    "en": "Host configuration rollout",
+    "de": "Host-Konfigurations-Rollout",
+    "ru": "Развёртывание конфигурации хоста"
+  },
+  "description": {
+    "en": "Create a policy-bounded rolling, canary or manual-batch host configuration rollout with preflight checks, optional drain/migration, health gates, approval and rollback.",
+    "de": "Erstellt ein richtliniengebundenes Rolling-, Canary- oder manuelles Batch-Host-Konfigurations-Rollout mit Vorprüfungen, optionalem Entleeren/Migrieren, Gesundheitsprüfungen, Freigabe und Rollback.",
+    "ru": "Создать развёртывание конфигурации хоста (rolling/canary/вручную) в рамках политики с предпроверками, осушением/миграцией, проверками здоровья, согласованием и откатом."
+  },
+  "submitLabel": {
+    "en": "Start configuration rollout",
+    "de": "Konfigurations-Rollout starten",
+    "ru": "Запустить развёртывание конфигурации"
+  },
+  "fields": [
+    {
+      "name": "hostConfigId",
+      "label": {
+        "en": "Host configuration",
+        "de": "Host-Konfiguration",
+        "ru": "Конфигурация хоста"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterHostConfigs",
+      "emptyOption": {
+        "en": "Select host configuration",
+        "de": "Host-Konfiguration auswählen",
+        "ru": "Выберите конфигурацию хоста"
+      }
+    },
+    {
+      "name": "targetImageId",
+      "label": {
+        "en": "Target image override",
+        "de": "Ziel-Image-Überschreibung",
+        "ru": "Переопределение целевого образа"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterHostImages",
+      "emptyOption": {
+        "en": "Use configuration image",
+        "de": "Image aus Konfiguration verwenden",
+        "ru": "Использовать образ из конфигурации"
+      }
+    },
+    {
+      "name": "name",
+      "label": {
+        "en": "Rollout name",
+        "de": "Rollout-Name",
+        "ru": "Название развёртывания"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "strategy",
+      "label": {
+        "en": "Strategy",
+        "de": "Strategie",
+        "ru": "Стратегия"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterUpgradeStrategies",
+      "default": "rolling"
+    },
+    {
+      "name": "scope",
+      "label": {
+        "en": "Target scope",
+        "de": "Zielbereich",
+        "ru": "Целевая область"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterRolloutScopes",
+      "default": "site"
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site filter",
+        "de": "Standortfilter",
+        "ru": "Фильтр площадки"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Optional site",
+        "de": "Optionaler Standort",
+        "ru": "Необязательная площадка"
+      }
+    },
+    {
+      "name": "clusterId",
+      "label": {
+        "en": "Cluster filter",
+        "de": "Clusterfilter",
+        "ru": "Фильтр кластера"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterClusters",
+      "emptyOption": {
+        "en": "Optional cluster",
+        "de": "Optionaler Cluster",
+        "ru": "Необязательный кластер"
+      }
+    },
+    {
+      "name": "ordering",
+      "label": {
+        "en": "Host ordering",
+        "de": "Host-Reihenfolge",
+        "ru": "Порядок хостов"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterRolloutOrderings",
+      "default": "name"
+    },
+    {
+      "name": "hostIds",
+      "label": {
+        "en": "Target hosts (for hosts scope)",
+        "de": "Zielhosts (für Host-Bereich)",
+        "ru": "Целевые хосты (для области хостов)"
+      },
+      "type": "multiselect-table",
+      "col": 12,
+      "required": false,
+      "optionsSource": "skywriterHosts",
+      "help": {
+        "en": "Leave blank for site/cluster scope; required for selected-host scope.",
+        "de": "Leer lassen für Standort-/Clusterbereich; erforderlich für ausgewählten Hostbereich.",
+        "ru": "Оставьте пустым для площадки/кластера; обязательно для выбранных хостов."
+      }
+    },
+    {
+      "name": "batchSize",
+      "label": {
+        "en": "Batch size",
+        "de": "Batch-Größe",
+        "ru": "Размер пакета"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 1,
+      "max": 100,
+      "default": 1
+    },
+    {
+      "name": "canaryCount",
+      "label": {
+        "en": "Canary hosts",
+        "de": "Canary-Hosts",
+        "ru": "Хосты канарейки"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 1,
+      "max": 100,
+      "default": 1
+    },
+    {
+      "name": "maxConcurrent",
+      "label": {
+        "en": "Max concurrent",
+        "de": "Max. gleichzeitig",
+        "ru": "Макс. одновременно"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 1,
+      "max": 20,
+      "default": 1
+    },
+    {
+      "name": "maxUnavailable",
+      "label": {
+        "en": "Max unavailable",
+        "de": "Max. nicht verfügbar",
+        "ru": "Макс. недоступно"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 1,
+      "max": 100,
+      "default": 1
+    },
+    {
+      "name": "failureThresholdCount",
+      "label": {
+        "en": "Failure threshold count",
+        "de": "Fehlerschwelle Anzahl",
+        "ru": "Порог сбоев (количество)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 0,
+      "max": 50,
+      "default": 0
+    },
+    {
+      "name": "failureThresholdPercent",
+      "label": {
+        "en": "Failure threshold percent",
+        "de": "Fehlerschwelle Prozent",
+        "ru": "Порог сбоев (процент)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 0,
+      "max": 100,
+      "default": 0
+    },
+    {
+      "name": "healthCheckGraceSeconds",
+      "label": {
+        "en": "Health check grace (seconds)",
+        "de": "Schonfrist Gesundheitsprüfung (Sekunden)",
+        "ru": "Задержка проверки здоровья (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 0,
+      "max": 3600,
+      "default": 30
+    },
+    {
+      "name": "drain",
+      "label": {
+        "en": "Drain and migrate before upgrade",
+        "de": "Vor Upgrade entleeren und migrieren",
+        "ru": "Осушить и мигрировать перед обновлением"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "required": false
+    },
+    {
+      "name": "drainPolicy",
+      "label": {
+        "en": "Drain policy",
+        "de": "Entleerungsrichtlinie",
+        "ru": "Политика осушения"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterDrainPolicies",
+      "default": "migrate_live"
+    },
+    {
+      "name": "drainMode",
+      "label": {
+        "en": "Migration mode",
+        "de": "Migrationsmodus",
+        "ru": "Режим миграции"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterMigrationModes",
+      "default": "live"
+    },
+    {
+      "name": "maxDowntimeSeconds",
+      "label": {
+        "en": "Max downtime (seconds)",
+        "de": "Max. Ausfallzeit (Sekunden)",
+        "ru": "Макс. простой (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 0,
+      "max": 86400,
+      "default": 0
+    },
+    {
+      "name": "windowMode",
+      "label": {
+        "en": "Maintenance window mode",
+        "de": "Wartungsfenstermodus",
+        "ru": "Режим окна обслуживания"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterMaintenanceWindowModes",
+      "default": "immediate"
+    },
+    {
+      "name": "startAt",
+      "label": {
+        "en": "Window start (UTC ISO)",
+        "de": "Fensterbeginn (UTC ISO)",
+        "ru": "Начало окна (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40
+    },
+    {
+      "name": "endAt",
+      "label": {
+        "en": "Window end (UTC ISO)",
+        "de": "Fensterende (UTC ISO)",
+        "ru": "Конец окна (UTC ISO)"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40
+    },
+    {
+      "name": "durationSeconds",
+      "label": {
+        "en": "Duration (seconds)",
+        "de": "Dauer (Sekunden)",
+        "ru": "Длительность (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 2592000
+    },
+    {
+      "name": "timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "default": "UTC"
+    },
+    {
+      "name": "minProviderApiVersion",
+      "label": {
+        "en": "Minimum provider API version",
+        "de": "Minimale Provider-API-Version",
+        "ru": "Минимальная версия API провайдера"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60
+    },
+    {
+      "name": "minHostAgentVersion",
+      "label": {
+        "en": "Minimum host agent version",
+        "de": "Minimale Host-Agent-Version",
+        "ru": "Минимальная версия агента хоста"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60
+    },
+    {
+      "name": "requiredImageFormat",
+      "label": {
+        "en": "Required image format",
+        "de": "Erforderliches Image-Format",
+        "ru": "Требуемый формат образа"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterHostImageFormats",
+      "emptyOption": {
+        "en": "Any format",
+        "de": "Beliebiges Format",
+        "ru": "Любой формат"
+      }
+    },
+    {
+      "name": "batchApproval",
+      "label": {
+        "en": "Pause between batches",
+        "de": "Pause zwischen Batches",
+        "ru": "Пауза между пакетами"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "required": false
+    },
+    {
+      "name": "requireApproval",
+      "label": {
+        "en": "Require rollout approval",
+        "de": "Rollout-Freigabe erforderlich",
+        "ru": "Требовать согласование развёртывания"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "required": false
+    },
+    {
+      "name": "rollbackOnFailure",
+      "label": {
+        "en": "Roll back on failure",
+        "de": "Bei Fehler zurückrollen",
+        "ru": "Откат при ошибке"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "required": false
+    }
+  ]
+}
