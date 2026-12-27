@@ -38,6 +38,7 @@ function cleanPath(ctx) {
 }
 
 function activeKeyForPath(path) {
+  if (path.startsWith('/skywriter/site-cells')) return 'site-cells';
   if (path.startsWith('/skywriter/sites')) return 'sites';
   if (path.startsWith('/skywriter/hosts')) return 'hosts';
   if (path.startsWith('/skywriter/virtual-machines')) return 'virtual-machines';
@@ -322,7 +323,15 @@ async function renderSites(shell, navCtx) {
 
 async function renderSiteDetail(shell, siteId) {
   const load = async () => {
-    const site = await dataSource.getSkywriterSite(siteId);
+    const [siteResult, cellsResult, snapshotsResult] = await Promise.allSettled([
+      dataSource.getSkywriterSite(siteId),
+      dataSource.listSkywriterSiteCells({ siteId }),
+      dataSource.listSkywriterSiteSnapshots(siteId),
+    ]);
+    if (siteResult.status === 'rejected') throw siteResult.reason;
+    const site = siteResult.value;
+    const siteCells = cellsResult.status === 'fulfilled' && Array.isArray(cellsResult.value?.items) ? cellsResult.value.items : [];
+    const siteSnapshots = snapshotsResult.status === 'fulfilled' && Array.isArray(snapshotsResult.value?.items) ? snapshotsResult.value.items : [];
     const canManage = canOperation('skywriter_site', 'manage', site, { capabilityFallback: [] });
     const canOperate = canOperation('skywriter_operation', 'create', null, { capabilityFallback: ['app:skywriter:operation.manage'] });
     const operations = Array.isArray(site.operations) ? site.operations : [];
@@ -366,6 +375,32 @@ async function renderSiteDetail(shell, siteId) {
           </section>
         </div>
       </div>
+      <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+          <section class="tt-card h-100" data-skywriter-site-cells-card>
+            ${renderCardHead({
+              titleHtml: `<i class="bi bi-broadcast me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.title'))} (${siteCells.length})`,
+              subtitleHtml: escapeHtml(t('pages.skywriter.siteCells.subtitle')),
+              actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-site-cell data-skywriter-site-id="${skywriterEscape(site.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.add'))}</button>` : '',
+            })}
+            <div class="tt-card-body">
+              ${siteCells.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.siteCells.autonomy'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${siteCells.map((cell) => `<tr data-skywriter-site-cell-row="${skywriterEscape(cell.id)}"><td><span class="fw-semibold">${skywriterEscape(cell.name)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(cell.id)}</div></td><td>${skywriterStatusBadge(cell.status, cell.statusLabel || skywriterStateLabel(cell.status))}</td><td>${cell.autonomy?.autonomyActive ? badge(t('pages.skywriter.siteCells.autonomyActive'), 'warning') : badge(cell.autonomy?.autonomyBlockedReason || t('pages.skywriter.siteCells.autonomyInactive'), 'secondary')}</td><td class="text-end"><a class="btn btn-outline-secondary btn-sm" href="#/skywriter/site-cells/${encodeURIComponent(cell.id)}">${escapeHtml(t('pages.skywriter.viewDetails'))}</a></td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-broadcast', contentHtml: escapeHtml(t('pages.skywriter.siteCells.empty')) })}
+            </div>
+          </section>
+        </div>
+        <div class="col-lg-6">
+          <section class="tt-card h-100" data-skywriter-site-snapshots-card>
+            ${renderCardHead({
+              titleHtml: `<i class="bi bi-file-earmark-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteSnapshots.title'))} (${siteSnapshots.length})`,
+              subtitleHtml: escapeHtml(t('pages.skywriter.siteSnapshots.subtitle')),
+              actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-generate-site-snapshot="${skywriterEscape(site.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteSnapshots.generate'))}</button>` : '',
+            })}
+            <div class="tt-card-body">
+              ${siteSnapshots.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colGeneration'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colDigest'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colExpires'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${siteSnapshots.map((snapshot) => `<tr data-skywriter-site-snapshot-row="${skywriterEscape(snapshot.id)}"><td class="fw-semibold">${skywriterEscape(String(snapshot.generation ?? ''))}</td><td class="tt-mono small" title="${skywriterEscape(snapshot.digest || '')}">${skywriterEscape((snapshot.digest || '').slice(0, 12))}...</td><td>${snapshot.expired ? badge(t('pages.skywriter.siteSnapshots.expired'), 'danger') : badge(snapshot.statusLabel || skywriterStateLabel(snapshot.status || 'active'), snapshot.status === 'active' ? 'success' : 'secondary')}</td><td class="small">${skywriterEscape(skywriterDate(snapshot.validUntil))}</td><td class="text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-verify-site-snapshot="${skywriterEscape(snapshot.id)}" data-skywriter-snapshot-site="${skywriterEscape(site.id)}">${escapeHtml(t('pages.skywriter.siteSnapshots.verify'))}</button></td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-file-earmark-lock', contentHtml: escapeHtml(t('pages.skywriter.siteSnapshots.empty')) })}
+            </div>
+          </section>
+        </div>
+      </div>
       <section class="tt-card tt-table-card" data-skywriter-site-operations>
         ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.site.operations'))} (${operations.length})` })}
         <div class="tt-card-body">${operations.length ? operationsTableHtml(operations) : renderEmptyState({ icon: 'bi-arrow-repeat', contentHtml: escapeHtml(t('pages.skywriter.site.noOperations')) })}</div>
@@ -399,6 +434,21 @@ async function renderSiteDetail(shell, siteId) {
         button.disabled = false;
         toast(error?.message || t('pages.skywriter.operationFailed'), { type: 'danger', title: t('pages.skywriter.title') });
       }
+    });
+    shell.contentEl.querySelector('[data-skywriter-add-site-cell]')?.addEventListener('click', (event) => openSiteCellModal(null, event.currentTarget.dataset.skywriterSiteId || site.id, load));
+    shell.contentEl.querySelector('[data-skywriter-generate-site-snapshot]')?.addEventListener('click', () => openSiteSnapshotModal(site.id, load));
+    shell.contentEl.querySelectorAll('[data-skywriter-verify-site-snapshot]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await dataSource.verifySkywriterSiteSnapshot(button.dataset.skywriterSnapshotSite, button.dataset.skywriterVerifySiteSnapshot, {});
+          toast(t('pages.skywriter.siteSnapshots.verified'), { type: 'success', title: t('pages.skywriter.title') });
+        } catch (error) {
+          toast(error?.message || t('pages.skywriter.siteSnapshots.verifyFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        } finally {
+          button.disabled = false;
+        }
+      });
     });
     bindOperationActions(shell, load);
   };
@@ -2513,6 +2563,306 @@ function bindPlanActions(shell, plan, reload) {
   shell.actionsEl.querySelector('[data-skywriter-plan-reject]')?.addEventListener('click', () => openPlanApprovalModal({ ...plan, approvalPreset: 'reject' }, reload));
 }
 
+function normalizeSiteCellPayload(payload) {
+  const body = {
+    name: String(payload?.name || '').trim(),
+    siteId: String(payload?.siteId || '').trim(),
+    role: String(payload?.role || 'primary'),
+    protocol: String(payload?.protocol || 'https_mtls'),
+    autonomyMode: String(payload?.autonomyMode || 'full'),
+    maxOfflineSeconds: Number(payload?.maxOfflineSeconds ?? 900),
+    agentVersion: String(payload?.agentVersion || '').trim(),
+    upstreamCellId: String(payload?.upstreamCellId || '').trim(),
+    snapshotTargets: Array.isArray(payload?.snapshotTargets) ? payload.snapshotTargets.map(String) : [],
+    allowedSharedScopes: Array.isArray(payload?.allowedSharedScopes) ? payload.allowedSharedScopes.map(String) : [],
+    capabilities: Array.isArray(payload?.capabilities) ? payload.capabilities.map(String) : [],
+    secretRefIds: Array.isArray(payload?.secretRefIds) ? payload.secretRefIds.map(String) : [],
+  };
+  return body;
+}
+
+async function openSiteCellModal(cell = null, presetSiteId = '', done = null) {
+  try {
+    const values = cell ? {
+      name: cell.name || '', siteId: cell.siteId || '', role: cell.role || 'primary', protocol: cell.protocol || 'https_mtls',
+      autonomyMode: cell.autonomyMode || 'full', maxOfflineSeconds: cell.maxOfflineSeconds ?? 900,
+      agentVersion: cell.agentVersion || '', upstreamCellId: cell.upstreamCellId || '',
+      snapshotTargets: Array.isArray(cell.snapshotTargets) ? cell.snapshotTargets : [],
+      allowedSharedScopes: Array.isArray(cell.allowedSharedScopes) ? cell.allowedSharedScopes : [],
+      capabilities: Array.isArray(cell.capabilities) ? cell.capabilities : [],
+      secretRefIds: Array.isArray(cell.secretRefIds) ? cell.secretRefIds : [],
+    } : { siteId: presetSiteId, role: 'primary', protocol: 'https_mtls', autonomyMode: 'full', maxOfflineSeconds: 900, snapshotTargets: [], allowedSharedScopes: [], capabilities: [], secretRefIds: [] };
+    const result = await openFormModal({
+      title: cell ? t('pages.skywriter.siteCells.editTitle') : t('pages.skywriter.siteCells.createTitle'),
+      formName: 'skywriter_site_cell',
+      values,
+      submitLabel: cell ? t('pages.skywriter.siteCells.save') : t('pages.skywriter.siteCells.create'),
+      onSubmit: async (payload) => {
+        const body = normalizeSiteCellPayload(payload);
+        return cell ? dataSource.updateSkywriterSiteCell(cell.id, body) : dataSource.createSkywriterSiteCell(body);
+      },
+    });
+    if (!result) return;
+    toast(t(cell ? 'pages.skywriter.siteCells.updated' : 'pages.skywriter.siteCells.created'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.siteCells.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+async function openSiteSnapshotModal(siteId, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.siteSnapshots.generateTitle'),
+      formName: 'skywriter_site_snapshot',
+      values: { generation: '', validForSeconds: 86400, signingAlgorithm: 'mock-sha256', signingKeyId: 'local-mock-site-snapshot-v1' },
+      submitLabel: t('pages.skywriter.siteSnapshots.generate'),
+      onSubmit: async (payload) => {
+        const body = {
+          validForSeconds: Number(payload.validForSeconds ?? 86400),
+          signingAlgorithm: String(payload.signingAlgorithm || 'mock-sha256'),
+          signingKeyId: String(payload.signingKeyId || '').trim(),
+        };
+        if (payload.generation !== '' && payload.generation !== null && payload.generation !== undefined) {
+          body.generation = Number(payload.generation);
+        }
+        return dataSource.createSkywriterSiteSnapshot(siteId, body);
+      },
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.siteSnapshots.generated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.siteSnapshots.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+function cellAutonomySummary(cell) {
+  const autonomy = cell?.autonomy || {};
+  if (autonomy.autonomyActive) return badge(t('pages.skywriter.siteCells.autonomyActive'), 'warning');
+  return badge(t(`pages.skywriter.siteCells.reason.${autonomy.autonomyBlockedReason || 'online_no_autonomy'}`), 'secondary');
+}
+
+async function renderSiteCells(shell) {
+  const load = async () => {
+    const data = await dataSource.listSkywriterSiteCells({});
+    const items = Array.isArray(data.items) ? data.items : [];
+    const canManage = Boolean(data.permissions?.canManageSiteCells);
+    shell.setHeader({
+      title: t('pages.skywriter.siteCells.title'),
+      subtitle: t('pages.skywriter.siteCells.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-add-site-cell><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.add'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<section class="tt-card tt-table-card" data-skywriter-site-cells>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-broadcast me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.title'))} (${items.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.siteCells.subtitle')) })}
+      <div class="tt-card-body">${items.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-site-cells-table>
+        <thead><tr>
+          <th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th>
+          <th scope="col">${escapeHtml(t('pages.skywriter.colSite'))}</th>
+          <th scope="col">${escapeHtml(t('pages.skywriter.siteCells.colRole'))}</th>
+          <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+          <th scope="col">${escapeHtml(t('pages.skywriter.siteCells.autonomy'))}</th>
+          <th scope="col">${escapeHtml(t('pages.skywriter.siteCells.colSnapshot'))}</th>
+          <th scope="col">${escapeHtml(t('pages.skywriter.siteCells.colHeartbeat'))}</th>
+          <th scope="col">${escapeHtml(t('pages.skywriter.siteCells.colRelay'))}</th>
+          <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+        </tr></thead>
+        <tbody>${items.map((cell) => `<tr data-skywriter-site-cell-row="${skywriterEscape(cell.id || '')}">
+          <td><a class="fw-semibold" href="#/skywriter/site-cells/${encodeURIComponent(cell.id || '')}">${skywriterEscape(cell.name || cell.id)}</a><div class="small text-body-secondary tt-mono">${skywriterEscape(cell.id || '')}</div></td>
+          <td>${cell.siteId ? `<a href="#/skywriter/sites/${encodeURIComponent(cell.siteId)}">${skywriterEscape(cell.siteName || cell.siteId)}</a>` : '-'}</td>
+          <td>${skywriterEscape(cell.roleLabel || skywriterStateLabel(cell.role || ''))}</td>
+          <td>${skywriterStatusBadge(cell.status || 'pending', cell.statusLabel || skywriterStateLabel(cell.status || 'pending'))}</td>
+          <td>${cellAutonomySummary(cell)}</td>
+          <td>${cell.lastSnapshotGeneration ? `<span class="fw-semibold">#${skywriterEscape(String(cell.lastSnapshotGeneration))}</span><div class="small text-body-secondary tt-mono" title="${skywriterEscape(cell.lastSnapshotDigest || '')}">${skywriterEscape((cell.lastSnapshotDigest || '').slice(0, 10))}</div>` : '-'}</td>
+          <td class="small text-body-secondary">${skywriterEscape(skywriterDate(cell.lastHeartbeatAt))}${cell.lastHeartbeatAt ? `<div>${escapeHtml(t('pages.skywriter.siteCells.offlineSeconds', { seconds: String(cell.autonomy?.offlineSeconds ?? 0) }))}</div>` : ''}</td>
+          <td class="small text-body-secondary">${cell.relayHops ? escapeHtml(t('pages.skywriter.siteCells.relayHops', { hops: String(cell.relayHops) })) : escapeHtml(t('pages.skywriter.siteCells.direct'))}${cell.lastRelayStatus ? `<div>${skywriterEscape(cell.lastRelayStatus)}</div>` : ''}</td>
+          <td class="text-end"><a class="btn btn-outline-secondary btn-sm" href="#/skywriter/site-cells/${encodeURIComponent(cell.id || '')}">${escapeHtml(t('pages.skywriter.viewDetails'))}</a></td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : renderEmptyState({ icon: 'bi-broadcast', contentHtml: escapeHtml(t('pages.skywriter.siteCells.empty')), actionsHtml: canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-add-site-cell><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.add'))}</button>` : '' })}</div>
+    </section>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    [shell.actionsEl.querySelector('[data-skywriter-add-site-cell]'), shell.contentEl.querySelector('[data-skywriter-add-site-cell]')].filter(Boolean).forEach((button) => {
+      button.addEventListener('click', () => openSiteCellModal(null, '', async (created) => {
+        if (created?.id) window.location.hash = `#/skywriter/site-cells/${encodeURIComponent(created.id)}`;
+        else await reload();
+      }));
+    });
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); }
+}
+
+async function renderSiteCellDetail(shell, cellId) {
+  const load = async () => {
+    const cell = await dataSource.getSkywriterSiteCell(cellId);
+    const snapshotsResult = await Promise.allSettled([dataSource.listSkywriterSiteSnapshots(cell.siteId)]);
+    const snapshots = snapshotsResult[0].status === 'fulfilled' && Array.isArray(snapshotsResult[0].value?.items) ? snapshotsResult[0].value.items : [];
+    const canManage = Boolean(cell.permissions?.canManage || cell.access?.manage);
+    const status = String(cell.status || 'pending');
+    const autonomy = cell.autonomy || {};
+    const actionButton = (key, action, labelKey, tone = 'outline-primary') => `<button type="button" class="btn ${tone} btn-sm" data-skywriter-site-cell-action="${key}" data-skywriter-site-cell-id="${skywriterEscape(cell.id)}">${escapeHtml(t(labelKey))}</button>`;
+    const actions = [
+      canManage && status === 'pending' ? actionButton('enroll', 'enroll', 'pages.skywriter.siteCells.enroll', 'outline-success') : '',
+      canManage && status !== 'revoked' ? actionButton('rotate', 'rotate', 'pages.skywriter.siteCells.rotate') : '',
+      canManage && !['pending', 'revoked'].includes(status) ? actionButton('refresh', 'refresh', 'pages.skywriter.siteCells.refreshStatus') : '',
+      canManage && !['pending', 'revoked'].includes(status) ? actionButton('sync', 'sync', 'pages.skywriter.siteCells.syncSnapshot') : '',
+      canManage && !['pending', 'revoked'].includes(status) ? actionButton('heartbeat-offline', 'heartbeat-offline', 'pages.skywriter.siteCells.simulateOffline', 'outline-warning') : '',
+      canManage && !['pending', 'revoked'].includes(status) ? actionButton('heartbeat-online', 'heartbeat-online', 'pages.skywriter.siteCells.simulateRecovery', 'outline-success') : '',
+      canManage && status !== 'revoked' ? actionButton('edit', 'edit', 'pages.skywriter.edit') : '',
+      canManage && status !== 'revoked' ? actionButton('revoke', 'revoke', 'pages.skywriter.siteCells.revoke', 'outline-danger') : '',
+    ].filter(Boolean).join('');
+    shell.setHeader({
+      title: `${t('pages.skywriter.siteCells.cellTitle')}: ${cell.name || cell.id}`,
+      subtitle: t('pages.skywriter.siteCells.subtitle'),
+      actionsHtml: `<a class="btn btn-outline-secondary btn-sm" href="#/skywriter/site-cells">${escapeHtml(t('pages.skywriter.siteCells.back'))}</a>${actions}`,
+    });
+    const snapshot = cell.lastSnapshot || null;
+    shell.contentEl.innerHTML = `<div data-skywriter-site-cell-detail="${skywriterEscape(cell.id)}">
+      <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+          <section class="tt-card h-100" data-skywriter-site-cell-summary>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-broadcast me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.summary'))}` })}
+            <div class="tt-card-body">
+              <dl class="row small mb-0">
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.colName'))}</dt><dd class="col-7 fw-semibold">${skywriterEscape(cell.name || cell.id)}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.colStatus'))}</dt><dd class="col-7">${skywriterStatusBadge(status, cell.statusLabel || skywriterStateLabel(status))}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.colRole'))}</dt><dd class="col-7">${skywriterEscape(cell.roleLabel || cell.role || '-')}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.colSite'))}</dt><dd class="col-7">${cell.siteId ? `<a href="#/skywriter/sites/${encodeURIComponent(cell.siteId)}">${skywriterEscape(cell.siteName || cell.siteId)}</a>` : '-'}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.colProtocol'))}</dt><dd class="col-7">${skywriterEscape(cell.protocolLabel || cell.protocol || '-')}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.colAgent'))}</dt><dd class="col-7">${skywriterEscape(cell.agentVersion || '-')}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.colRotation'))}</dt><dd class="col-7">${skywriterEscape(String(cell.rotationSerial ?? 0))}${cell.rotatedAt ? ` <span class="small text-body-secondary">(${skywriterEscape(skywriterDate(cell.rotatedAt))})</span>` : ''}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.colCapabilities'))}</dt><dd class="col-7">${Array.isArray(cell.capabilities) && cell.capabilities.length ? cell.capabilities.map((cap) => badge(String(cap), 'info')).join(' ') : '-'}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.colSharedScopes'))}</dt><dd class="col-7">${Array.isArray(cell.scopeLabels) && cell.scopeLabels.length ? skywriterEscape(cell.scopeLabels.join(', ')) : '-'}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.colSecrets'))}</dt><dd class="col-7 tt-mono small">${Array.isArray(cell.secretRefIds) && cell.secretRefIds.length ? skywriterEscape(cell.secretRefIds.join(', ')) : '-'}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.site.lastError'))}</dt><dd class="col-7 text-danger">${skywriterEscape(cell.lastError || '-')}</dd>
+              </dl>
+            </div>
+          </section>
+        </div>
+        <div class="col-lg-6">
+          <section class="tt-card h-100" data-skywriter-site-cell-autonomy>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.autonomyTitle'))}` })}
+            <div class="tt-card-body">
+              <div class="d-flex flex-wrap gap-2 align-items-center mb-2">${autonomy.autonomyActive ? badge(t('pages.skywriter.siteCells.autonomyActive'), 'warning') : badge(t('pages.skywriter.siteCells.autonomyInactive'), 'secondary')} ${badge(cell.autonomyModeLabel || cell.autonomyMode || '-', 'info')}</div>
+              <dl class="row small mb-0">
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.maxOffline'))}</dt><dd class="col-6">${skywriterEscape(String(cell.maxOfflineSeconds ?? 0))}s</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.offlineDuration'))}</dt><dd class="col-6">${autonomy.offlineSeconds === null || autonomy.offlineSeconds === undefined ? '-' : `${skywriterEscape(String(autonomy.offlineSeconds))}s`}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.heartbeatStale'))}</dt><dd class="col-6">${autonomy.heartbeatStale ? escapeHtml(t('pages.skywriter.siteCells.yes')) : escapeHtml(t('pages.skywriter.siteCells.no'))}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.autonomyReason'))}</dt><dd class="col-6">${skywriterEscape(autonomy.autonomyBlockedReason || '-')}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.colHeartbeat'))}</dt><dd class="col-6">${skywriterEscape(skywriterDate(cell.lastHeartbeatAt))}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.lastReconcile'))}</dt><dd class="col-6">${skywriterEscape(skywriterDate(cell.lastLocalReconcileAt))}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.bufferedEvents'))}</dt><dd class="col-6">${skywriterEscape(String(cell.bufferedEvents ?? 0))}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.relayStatus'))}</dt><dd class="col-6">${skywriterEscape(cell.lastRelayStatus || '-')}</dd>
+                <dt class="col-6">${escapeHtml(t('pages.skywriter.siteCells.relayLag'))}</dt><dd class="col-6">${cell.relayLagSeconds === null || cell.relayLagSeconds === undefined ? '-' : `${skywriterEscape(String(cell.relayLagSeconds))}s`}</dd>
+              </dl>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+          <section class="tt-card h-100" data-skywriter-site-cell-snapshot>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.snapshotTitle'))}` })}
+            <div class="tt-card-body">
+              ${snapshot ? `<dl class="row small mb-0">
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteSnapshots.colGeneration'))}</dt><dd class="col-7 fw-semibold">${skywriterEscape(String(snapshot.generation ?? cell.lastSnapshotGeneration ?? ''))}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteSnapshots.colDigest'))}</dt><dd class="col-7 tt-mono text-break small">${skywriterEscape(snapshot.digest || cell.lastSnapshotDigest || '-')}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.colStatus'))}</dt><dd class="col-7">${snapshot.expired ? badge(t('pages.skywriter.siteSnapshots.expired'), 'danger') : badge(snapshot.statusLabel || skywriterStateLabel(snapshot.status || 'active'), snapshot.status === 'active' ? 'success' : 'secondary')}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteSnapshots.colIssued'))}</dt><dd class="col-7">${skywriterEscape(skywriterDate(snapshot.issuedAt || cell.lastSnapshotIssuedAt))}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteSnapshots.colExpires'))}</dt><dd class="col-7">${skywriterEscape(skywriterDate(snapshot.validUntil || cell.lastSnapshotValidUntil))}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteSnapshots.colKey'))}</dt><dd class="col-7">${skywriterEscape([snapshot.signingKeyId, snapshot.signingAlgorithm].filter(Boolean).join(' / ') || '-')}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.relayLag'))}</dt><dd class="col-7">${cell.relayLagSeconds === null || cell.relayLagSeconds === undefined ? '-' : `${skywriterEscape(String(cell.relayLagSeconds))}s`}</dd>
+              </dl>` : renderEmptyState({ icon: 'bi-file-earmark-lock', contentHtml: escapeHtml(t('pages.skywriter.siteCells.noSnapshot')) })}
+            </div>
+          </section>
+        </div>
+        <div class="col-lg-6">
+          <section class="tt-card h-100" data-skywriter-site-cell-relay>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.relayTitle'))}` })}
+            <div class="tt-card-body">
+              <dl class="row small mb-0">
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.upstream'))}</dt><dd class="col-7">${cell.upstreamCellId ? `<a href="#/skywriter/site-cells/${encodeURIComponent(cell.upstreamCellId)}">${skywriterEscape(cell.upstreamCellId)}</a>` : '-'}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.relayPath'))}</dt><dd class="col-7">${Array.isArray(cell.relayPath) && cell.relayPath.length ? skywriterEscape(cell.relayPath.join(' -> ')) : '-'}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.relayHopsLabel'))}</dt><dd class="col-7">${skywriterEscape(String(cell.relayHops ?? 0))}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.snapshotTargets'))}</dt><dd class="col-7">${Array.isArray(cell.snapshotTargets) && cell.snapshotTargets.length ? skywriterEscape(cell.snapshotTargets.join(', ')) : '-'}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.downstream'))}</dt><dd class="col-7">${Array.isArray(cell.downstreamCellIds) && cell.downstreamCellIds.length ? skywriterEscape(cell.downstreamCellIds.join(', ')) : '-'}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.lastRelaySnapshot'))}</dt><dd class="col-7 tt-mono small">${skywriterEscape(cell.lastRelaySnapshotId || '-')}${cell.lastRelayGeneration ? ` (#${skywriterEscape(String(cell.lastRelayGeneration))})` : ''}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.siteCells.lastRelayAck'))}</dt><dd class="col-7">${skywriterEscape(skywriterDate(cell.lastRelayAcknowledgedAt))}</dd>
+              </dl>
+            </div>
+          </section>
+        </div>
+      </div>
+      <section class="tt-card tt-table-card" data-skywriter-site-cell-snapshots>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-list-ul me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteSnapshots.title'))} (${snapshots.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.siteSnapshots.subtitle')) })}
+        <div class="tt-card-body">${snapshots.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colGeneration'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colDigest'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colExpires'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${snapshots.map((row) => `<tr data-skywriter-site-snapshot-row="${skywriterEscape(row.id)}"><td class="fw-semibold">${skywriterEscape(String(row.generation ?? ''))}</td><td class="tt-mono small" title="${skywriterEscape(row.digest || '')}">${skywriterEscape((row.digest || '').slice(0, 12))}...</td><td>${row.expired ? badge(t('pages.skywriter.siteSnapshots.expired'), 'danger') : badge(row.statusLabel || skywriterStateLabel(row.status || 'active'), row.status === 'active' ? 'success' : 'secondary')}</td><td class="small">${skywriterEscape(skywriterDate(row.validUntil))}</td><td class="text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-verify-site-snapshot="${skywriterEscape(row.id)}" data-skywriter-snapshot-site="${skywriterEscape(cell.siteId)}">${escapeHtml(t('pages.skywriter.siteSnapshots.verify'))}</button></td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-file-earmark-lock', contentHtml: escapeHtml(t('pages.skywriter.siteSnapshots.empty')) })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    const runAction = (button, action, successKey) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await action();
+          toast(t(successKey), { type: 'success', title: t('pages.skywriter.title') });
+          await reload();
+        } catch (error) {
+          button.disabled = false;
+          toast(error?.message || t('pages.skywriter.siteCells.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        }
+      });
+    };
+    shell.actionsEl.querySelectorAll('[data-skywriter-site-cell-action]').forEach((button) => {
+      const action = button.dataset.skywriterSiteCellAction;
+      if (action === 'edit') {
+        button.addEventListener('click', () => openSiteCellModal(cell, '', reload));
+      } else if (action === 'revoke') {
+        button.addEventListener('click', async () => {
+          const ok = await confirmDialog({ title: t('pages.skywriter.siteCells.revokeTitle'), message: t('pages.skywriter.siteCells.revokeMessage', { name: cell.name || cell.id }), confirmLabel: t('pages.skywriter.siteCells.revoke'), variant: 'danger' });
+          if (!ok) return;
+          button.disabled = true;
+          try {
+            await dataSource.revokeSkywriterSiteCell(cell.id, { reason: 'Revoked from Skywriter UI' });
+            toast(t('pages.skywriter.siteCells.revoked'), { type: 'success', title: t('pages.skywriter.title') });
+            await reload();
+          } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.siteCells.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+        });
+      } else if (action === 'enroll') {
+        runAction(button, () => dataSource.enrollSkywriterSiteCell(cell.id, {}), 'pages.skywriter.siteCells.enrolled');
+      } else if (action === 'rotate') {
+        runAction(button, () => dataSource.rotateSkywriterSiteCell(cell.id, {}), 'pages.skywriter.siteCells.rotated');
+      } else if (action === 'refresh') {
+        runAction(button, () => dataSource.refreshSkywriterSiteCell(cell.id, {}), 'pages.skywriter.siteCells.refreshed');
+      } else if (action === 'sync') {
+        runAction(button, () => dataSource.syncSkywriterSiteCell(cell.id, {}), 'pages.skywriter.siteCells.synced');
+      } else if (action === 'heartbeat-offline') {
+        const now = new Date().toISOString();
+        runAction(button, () => dataSource.heartbeatSkywriterSiteCell(cell.id, { status: 'offline', observedAt: now, lastLocalReconcileAt: now, bufferedEvents: 5, lastRelayStatus: 'buffered', relayLagSeconds: 30 }), 'pages.skywriter.siteCells.heartbeatSent');
+      } else if (action === 'heartbeat-online') {
+        const now = new Date().toISOString();
+        runAction(button, () => dataSource.heartbeatSkywriterSiteCell(cell.id, { status: 'online', observedAt: now, lastLocalReconcileAt: now, bufferedEvents: 0, lastRelayStatus: 'clear', relayLagSeconds: 0 }), 'pages.skywriter.siteCells.heartbeatSent');
+      }
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-verify-site-snapshot]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await dataSource.verifySkywriterSiteSnapshot(button.dataset.skywriterSnapshotSite, button.dataset.skywriterVerifySiteSnapshot, {});
+          toast(t('pages.skywriter.siteSnapshots.verified'), { type: 'success', title: t('pages.skywriter.title') });
+        } catch (error) {
+          toast(error?.message || t('pages.skywriter.siteSnapshots.verifyFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); }
+}
+
 function renderPlaceholder(shell, sectionKey) {
   const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
   shell.setHeader({
@@ -2560,11 +2910,14 @@ export async function renderSkywriterPage(ctx = {}) {
     const hostMatch = /^\/skywriter\/hosts\/([^/]+)$/.exec(path);
     const operationMatch = /^\/skywriter\/operations\/([^/]+)$/.exec(path);
     const planMatch = /^\/skywriter\/plans\/([^/]+)$/.exec(path);
-    if (siteMatch) await renderSiteDetail(shell, decodeURIComponent(siteMatch[1]));
+    const siteCellMatch = /^\/skywriter\/site-cells\/([^/]+)$/.exec(path);
+    if (siteCellMatch) await renderSiteCellDetail(shell, decodeURIComponent(siteCellMatch[1]));
+    else if (siteMatch) await renderSiteDetail(shell, decodeURIComponent(siteMatch[1]));
     else if (hostMatch) await renderHostDetail(shell, decodeURIComponent(hostMatch[1]));
     else if (operationMatch) await renderOperationDetail(shell, decodeURIComponent(operationMatch[1]));
     else if (planMatch) await renderPlanDetail(shell, decodeURIComponent(planMatch[1]));
     else if (path === '/skywriter/sites') await renderSites(shell, ctx);
+    else if (path === '/skywriter/site-cells') await renderSiteCells(shell);
     else if (path === '/skywriter/hosts') await renderHosts(shell, ctx);
     else if (path === '/skywriter/storage') await renderStorage(shell);
     else if (path === '/skywriter/networks') await renderNetworks(shell);

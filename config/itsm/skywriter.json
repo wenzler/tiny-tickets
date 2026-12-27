@@ -1720,6 +1720,103 @@
         "color": "dark"
       }
     ],
+    "siteCellTransitions": {
+      "pending": ["enrolled", "revoked"],
+      "enrolled": ["online", "degraded", "offline", "revoked"],
+      "online": ["degraded", "offline", "revoked"],
+      "degraded": ["online", "offline", "revoked"],
+      "offline": ["online", "degraded", "revoked"],
+      "revoked": []
+    },
+    "siteCellRoles": [
+      {
+        "id": "primary",
+        "label": "Primary"
+      },
+      {
+        "id": "relay",
+        "label": "Relay"
+      }
+    ],
+    "siteCellProtocols": [
+      {
+        "id": "https_mtls",
+        "label": "HTTPS with mTLS"
+      },
+      {
+        "id": "local_mock",
+        "label": "Local mock"
+      }
+    ],
+    "siteCellAutonomyModes": [
+      {
+        "id": "full",
+        "label": "Full"
+      },
+      {
+        "id": "limited",
+        "label": "Limited"
+      },
+      {
+        "id": "observe",
+        "label": "Observe only"
+      }
+    ],
+    "siteCellSharedScopes": [
+      {
+        "id": "site_metadata",
+        "label": "Site metadata"
+      },
+      {
+        "id": "hosts",
+        "label": "Hosts"
+      },
+      {
+        "id": "storage",
+        "label": "Storage"
+      },
+      {
+        "id": "networks",
+        "label": "Networks"
+      },
+      {
+        "id": "virtual_machines",
+        "label": "Virtual machines"
+      }
+    ],
+    "siteCellSnapshotAlgorithms": [
+      {
+        "id": "mock-sha256",
+        "label": "Deterministic mock SHA-256"
+      },
+      {
+        "id": "ed25519",
+        "label": "Ed25519"
+      },
+      {
+        "id": "ecdsa-p256",
+        "label": "ECDSA P-256"
+      }
+    ],
+    "siteCells": {
+      "maxRelayHops": 4,
+      "minOfflineSeconds": 30,
+      "defaultOfflineSeconds": 900,
+      "maxOfflineSeconds": 2592000,
+      "maxSnapshotTargets": 20,
+      "maxSnapshotsPerSite": 50,
+      "snapshotTtlSeconds": 86400,
+      "maxSnapshotTtlSeconds": 2592000,
+      "maxManifestBytes": 16384,
+      "maxMetadataBytes": 2048,
+      "maxSecretRefs": 20,
+      "maxCapabilities": 32,
+      "defaultProtocol": "https_mtls",
+      "defaultAutonomyMode": "full",
+      "defaultSigningAlgorithm": "mock-sha256",
+      "defaultSigningKeyId": "local-mock-site-snapshot-v1",
+      "heartbeatFutureSkewSeconds": 300
+    },
     "leaderStates": [
       {
         "id": "leader",

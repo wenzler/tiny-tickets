@@ -358,7 +358,11 @@ final class RoutePolicyCatalog
                 $candidates = ['drawer'];
             }
         } elseif (str_starts_with($path, '/api/skywriter')) {
-            if (str_starts_with($path, '/api/skywriter/sites')) {
+            if (str_starts_with($path, '/api/skywriter/site-cells')) {
+                $candidates = ['skywriter_site_cell'];
+            } elseif (str_starts_with($path, '/api/skywriter/sites') && str_contains($path, '/snapshots')) {
+                $candidates = ['skywriter_site_snapshot'];
+            } elseif (str_starts_with($path, '/api/skywriter/sites')) {
                 $candidates = ['skywriter_site'];
             } elseif (str_starts_with($path, '/api/skywriter/clusters')) {
                 $candidates = ['skywriter_cluster'];

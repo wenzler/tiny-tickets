@@ -26741,6 +26741,10 @@ test('Skywriter provider seam: local mock deterministic contract and hardened HT
         }
         public function getOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'succeeded']; }
         public function cancelOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'cancelled']; }
+        public function enrollSiteCell(array $request): array { return ['accepted' => true, 'provider' => 'stub', 'cellId' => $request['cellId'] ?? '', 'status' => 'enrolled', 'protocol' => 'https_mtls', 'rotationSerial' => 1]; }
+        public function getSiteCellStatus(array $scope): array { return ['provider' => 'stub', 'cellId' => $scope['cellId'] ?? '', 'siteId' => $scope['siteId'] ?? '', 'status' => 'online', 'observedAt' => \TinyTickets\Support\Dates::now()]; }
+        public function getDesiredSnapshot(array $scope): array { return ['provider' => 'stub', 'siteId' => $scope['siteId'] ?? '', 'generation' => $scope['generation'] ?? 1, 'digest' => hash('sha256', 'stub'), 'signature' => 'stub', 'signatureAlgorithm' => 'mock-sha256', 'signingKeyRef' => 'stub', 'signingKeyId' => 'stub', 'issuedAt' => $scope['issuedAt'] ?? \TinyTickets\Support\Dates::now(), 'validUntil' => $scope['validUntil'] ?? \TinyTickets\Support\Dates::now()]; }
+        public function acknowledgeRelay(array $request): array { return ['accepted' => true, 'provider' => 'stub']; }
     };
     $tenant = $app->tenantService->create($adminCtx, [
         'name' => 'Skywriter HTTP Mode ' . bin2hex(random_bytes(3)), 'slug' => 'skywriter-http-' . bin2hex(random_bytes(3)),
@@ -29523,6 +29527,10 @@ test('Skywriter plans preview without side effects, validate DAGs and execute de
         public function createOperation(array $request): array { return ['id' => 'stub_op', 'status' => 'succeeded']; }
         public function getOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'succeeded']; }
         public function cancelOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'cancelled']; }
+        public function enrollSiteCell(array $request): array { return ['accepted' => true, 'provider' => 'stub', 'cellId' => $request['cellId'] ?? '', 'status' => 'enrolled', 'protocol' => 'https_mtls', 'rotationSerial' => 1]; }
+        public function getSiteCellStatus(array $scope): array { return ['provider' => 'stub', 'cellId' => $scope['cellId'] ?? '', 'siteId' => $scope['siteId'] ?? '', 'status' => 'online', 'observedAt' => \TinyTickets\Support\Dates::now()]; }
+        public function getDesiredSnapshot(array $scope): array { return ['provider' => 'stub', 'siteId' => $scope['siteId'] ?? '', 'generation' => $scope['generation'] ?? 1, 'digest' => hash('sha256', 'stub'), 'signature' => 'stub', 'signatureAlgorithm' => 'mock-sha256', 'signingKeyRef' => 'stub', 'signingKeyId' => 'stub', 'issuedAt' => $scope['issuedAt'] ?? \TinyTickets\Support\Dates::now(), 'validUntil' => $scope['validUntil'] ?? \TinyTickets\Support\Dates::now()]; }
+        public function acknowledgeRelay(array $request): array { return ['accepted' => true, 'provider' => 'stub']; }
     };
     $gatedService = new \TinyTickets\Services\SkywriterService(
         $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), $app->itsm, $app->workspacePlugins,
@@ -29781,6 +29789,452 @@ test('Skywriter plans enforce approvals, callback/lease/epoch fencing, pause/res
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
     same([], $app->skywriterRepo->plansForTenant($tenant->id));
     $app->skywriterRepo->deleteSite($siteId);
+});
+
+
+echo "\nSkywriter stage 2 site cells, signed snapshots, autonomy and relay topology\n";
+
+test('Skywriter site cells validate lifecycle, topology, permissions, read-only, provider feature gate and export exclusion', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Cells ' . $tag, 'slug' => 'skywriter-cells-' . $tag,
+        'supportEmail' => 'sky.cells.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Sky Cell Operator ' . $tag, 'email' => 'sky.cell.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Sky Cell Viewer ' . $tag, 'email' => 'sky.cell.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $siteA = $app->skywriterService->createSite($ctx, ['name' => 'Cell Site A ' . $tag, 'location' => 'Frankfurt']);
+    $siteB = $app->skywriterService->createSite($ctx, ['name' => 'Cell Site B ' . $tag, 'location' => 'Leeds']);
+    $siteAId = (string) $siteA['id'];
+    $siteBId = (string) $siteB['id'];
+    $secretRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Site Cell Enrollment Ref ' . $tag, 'provider' => 'openbao', 'purpose' => 'site_join', 'scope' => 'platform',
+        'path' => 'skywriter/platform/site-cell-' . $tag, 'key' => 'join_locator',
+    ]);
+    $secretRefId = (string) $secretRef['id'];
+
+    same(['pending', 'enrolled', 'online', 'degraded', 'offline', 'revoked'], \TinyTickets\Dto\SkywriterSiteCellDTO::STATUSES);
+    same(['primary', 'relay'], array_column($app->itsm->get('skywriter', [])['siteCellRoles'] ?? [], 'id'));
+    foreach (['siteCellTransitions', 'siteCellRoles', 'siteCellProtocols', 'siteCellAutonomyModes', 'siteCellSharedScopes', 'siteCellSnapshotAlgorithms', 'siteCells'] as $key) {
+        ok(isset($app->itsm->get('skywriter', [])[$key]), 'site-cell config present: ' . $key);
+    }
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    ok(!empty($metadata['siteCellRoles']) && !empty($metadata['siteCellAutonomyModes']) && !empty($metadata['siteCells']), 'site-cell metadata options exposed');
+    $contextMeta = $app->metaService->build($ctx);
+    ok(!empty($contextMeta['skywriterSiteCellRoles']) && !empty($contextMeta['skywriterSiteCellAutonomyModes']), 'site-cell form metadata exposed');
+    foreach (['skywriter_site_cell', 'skywriter_site_snapshot'] as $objectType) {
+        ok($app->authorizationPolicies->hasObjectType($objectType), 'site-cell policy object registered: ' . $objectType);
+    }
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['site_cell.created', 'site_cell.enrolled', 'site_cell.rotated', 'site_cell.revoked', 'site.snapshot_generated', 'site.snapshot_verified'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), 'site-cell event declared in manifest: ' . $eventType);
+    }
+    ok($app->forms->has('skywriter_site_cell') && $app->forms->has('skywriter_site_snapshot'), 'site-cell and site-snapshot forms auto-discovered');
+
+    // Secret-like input and unknown references are rejected.
+    $secretErr = expectHttp(fn () => $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteAId, 'name' => 'Bad Secret Cell', 'enrollmentToken' => 'secret-token-' . $tag,
+    ]), 422, 'validation_failed');
+    ok(isset($secretErr->details['fields']['secretValue']), 'token value input rejected');
+    $keyErr = expectHttp(fn () => $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteAId, 'name' => 'Bad Key Cell', 'privateKey' => '-----BEGIN PRIVATE KEY-----',
+    ]), 422, 'validation_failed');
+    ok(isset($keyErr->details['fields']['secretValue']), 'private key input rejected');
+    $unknownSite = expectHttp(fn () => $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => 'sws_missing_' . $tag, 'name' => 'Unknown Site Cell',
+    ]), 422, 'validation_failed');
+    ok(isset($unknownSite->details['fields']['siteId']));
+    $missingUpstream = expectHttp(fn () => $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteBId, 'name' => 'Bad Relay Cell', 'role' => 'relay', 'upstreamCellId' => 'swcell_missing_' . $tag,
+    ]), 422, 'validation_failed');
+    ok(isset($missingUpstream->details['fields']['upstreamCellId']));
+    $relayNoUpstream = expectHttp(fn () => $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteBId, 'name' => 'Relay Without Upstream', 'role' => 'relay',
+    ]), 422, 'validation_failed');
+    ok(isset($relayNoUpstream->details['fields']['upstreamCellId']));
+
+    // Create primary + relay cells, v1 contract metadata, and no secret values in storage.
+    $primary = $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteAId, 'name' => 'Site A Primary ' . $tag, 'role' => 'primary',
+        'protocol' => 'https_mtls', 'autonomyMode' => 'full', 'maxOfflineSeconds' => 120,
+        'capabilities' => ['plans', 'site_cells'], 'allowedSharedScopes' => ['site_metadata', 'virtual_machines'],
+        'secretRefIds' => [$secretRefId], 'agentVersion' => 'site-cell-2.0',
+    ]);
+    $primaryId = (string) ($primary['id'] ?? '');
+    ok(str_starts_with($primaryId, 'swcell_'));
+    same('pending', $primary['status'] ?? null);
+    same('primary', $primary['role'] ?? null);
+    same('Pending', $primary['statusLabel'] ?? null);
+    same(\TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, $primary['apiContractVersion'] ?? null);
+    same([$secretRefId], $primary['secretRefIds'] ?? null);
+    $fleetRaw = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
+    ok(str_contains($fleetRaw, $primaryId) && !str_contains($fleetRaw, 'join_locator') && !str_contains($fleetRaw, 'secret-token-' . $tag), 'site cell persists only safe metadata and secret-ref identifier');
+    $duplicate = expectHttp(fn () => $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteAId, 'name' => 'Duplicate Primary ' . $tag, 'role' => 'primary',
+    ]), 409, 'site_cell_exists');
+    same($primaryId, $duplicate->details['cellId'] ?? null);
+    $relay = $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteAId, 'name' => 'Site A Relay ' . $tag, 'role' => 'relay', 'upstreamCellId' => $primaryId,
+        'capabilities' => ['site_cells'], 'allowedSharedScopes' => ['hosts'],
+    ]);
+    $relayId = (string) ($relay['id'] ?? '');
+    same(1, $relay['relayHops'] ?? null);
+    same([$primaryId, $relayId], $relay['relayPath'] ?? null);
+    // Cycles, self-targets and forward loops are rejected.
+    expectHttp(fn () => $app->skywriterSiteCellService->updateSiteCell($ctx, $primaryId, ['upstreamCellId' => $relayId]), 409, 'relay_cycle');
+    expectHttp(fn () => $app->skywriterSiteCellService->updateSiteCell($ctx, $relayId, ['snapshotTargets' => [$primaryId]]), 409, 'relay_cycle');
+    expectHttp(fn () => $app->skywriterSiteCellService->updateSiteCell($ctx, $primaryId, ['snapshotTargets' => [$primaryId]]), 409, 'relay_cycle');
+    $updatedPrimary = $app->skywriterSiteCellService->updateSiteCell($ctx, $primaryId, ['snapshotTargets' => [$relayId], 'autonomyMode' => 'limited']);
+    same([$relayId], $updatedPrimary['snapshotTargets'] ?? null);
+    same([$relayId], $updatedPrimary['downstreamCellIds'] ?? null);
+    same('limited', $updatedPrimary['autonomyMode'] ?? null);
+    $independentCell = $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteBId, 'name' => 'Independent target cycle cell ' . $tag,
+    ]);
+    $independentId = (string) $independentCell['id'];
+    $app->skywriterSiteCellService->updateSiteCell($ctx, $primaryId, ['snapshotTargets' => [$relayId, $independentId]]);
+    expectHttp(fn () => $app->skywriterSiteCellService->updateSiteCell($ctx, $independentId, ['snapshotTargets' => [$primaryId]]), 409, 'relay_cycle');
+    $app->skywriterSiteCellService->revokeSiteCell($ctx, $independentId);
+    $app->skywriterSiteCellService->updateSiteCell($ctx, $primaryId, ['snapshotTargets' => [$relayId]]);
+    // Hop limit: maxRelayHops=4.
+    $chain = [$relayId];
+    for ($i = 2; $i <= 4; $i++) {
+        $node = $app->skywriterSiteCellService->createSiteCell($ctx, [
+            'siteId' => $siteAId, 'name' => 'Relay Chain ' . $i . ' ' . $tag, 'role' => 'relay', 'upstreamCellId' => $chain[$i - 2],
+        ]);
+        $chain[] = (string) $node['id'];
+    }
+    expectHttp(fn () => $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteAId, 'name' => 'Relay Chain Too Deep ' . $tag, 'role' => 'relay', 'upstreamCellId' => $chain[3],
+    ]), 409, 'relay_hop_limit');
+
+    // Permissions and redacted tenant projections.
+    expectHttp(fn () => $app->skywriterSiteCellService->createSiteCell($operatorCtx, [
+        'siteId' => $siteBId, 'name' => 'Operator Cell ' . $tag,
+    ]), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterSiteCellService->enrollSiteCell($operatorCtx, $primaryId), 403, 'forbidden');
+    $viewerList = $app->skywriterSiteCellService->listSiteCells($viewerCtx);
+    ok(($viewerList['total'] ?? 0) >= 1, 'tenant viewer can read site-cell health');
+    $viewerCell = $app->skywriterSiteCellService->showSiteCell($viewerCtx, $primaryId);
+    ok(!array_key_exists('secretRefIds', $viewerCell) && in_array('secretRefIds', $viewerCell['redactedFields'] ?? [], true), 'viewer projection redacts secret refs and actor metadata');
+    ok(!array_key_exists('createdBy', $viewerCell), 'viewer projection redacts createdBy');
+    expectHttp(fn () => $app->skywriterSiteCellService->revokeSiteCell($viewerCtx, $primaryId), 403, 'forbidden');
+
+    // Lifecycle: enroll, refresh, rotate, idempotent enroll, revoke and revoked guards.
+    $enrolled = $app->skywriterSiteCellService->enrollSiteCell($ctx, $primaryId, ['agentVersion' => 'site-cell-2.1']);
+    same('enrolled', $enrolled['status'] ?? null);
+    same(1, $enrolled['rotationSerial'] ?? null);
+    same('site-cell-2.1', $enrolled['agentVersion'] ?? null);
+    $replayEnroll = $app->skywriterSiteCellService->enrollSiteCell($ctx, $primaryId);
+    same(true, $replayEnroll['idempotentReplay'] ?? null, 'second enroll is idempotent metadata replay');
+    $rotated = $app->skywriterSiteCellService->rotateSiteCell($ctx, $primaryId);
+    same(2, $rotated['rotationSerial'] ?? null);
+    ok(($rotated['rotatedAt'] ?? '') !== '', 'rotation timestamp recorded');
+    same('2', (string) ($app->skywriterRepo->findSiteCell($primaryId)?->rotationSerial), 'rotation serial persisted');
+    $revokeTarget = $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteBId, 'name' => 'Revocable Cell ' . $tag,
+    ]);
+    $revokeTargetId = (string) $revokeTarget['id'];
+    $revoked = $app->skywriterSiteCellService->revokeSiteCell($ctx, $revokeTargetId, ['reason' => 'Test revocation']);
+    same('revoked', $revoked['status'] ?? null);
+    ok(($revoked['revokedAt'] ?? '') !== '', 'revocation timestamp recorded');
+    $replayRevoke = $app->skywriterSiteCellService->revokeSiteCell($ctx, $revokeTargetId);
+    same(true, $replayRevoke['idempotentReplay'] ?? null);
+    expectHttp(fn () => $app->skywriterSiteCellService->enrollSiteCell($ctx, $revokeTargetId), 409, 'site_cell_revoked');
+    expectHttp(fn () => $app->skywriterSiteCellService->rotateSiteCell($ctx, $revokeTargetId), 409, 'site_cell_revoked');
+    expectHttp(fn () => $app->skywriterSiteCellService->updateSiteCell($ctx, $revokeTargetId, ['name' => 'No Update']), 409, 'site_cell_revoked');
+    expectHttp(fn () => $app->skywriterSiteCellService->heartbeatSiteCell($ctx, $revokeTargetId, ['status' => 'online']), 409, 'site_cell_revoked');
+    expectHttp(fn () => $app->skywriterSiteCellService->syncSiteCell($ctx, $revokeTargetId, []), 409, 'site_cell_revoked');
+    // Site deletion guard while platform cells exist.
+    expectHttp(fn () => $app->skywriterService->deleteSite($ctx, $siteAId), 409, 'skywriter_site_in_use');
+
+    $auditActions = array_column($app->skywriterService->auditLog($ctx)['items'], 'action');
+    foreach (['site_cell.created', 'site_cell.updated', 'site_cell.enrolled', 'site_cell.rotated', 'site_cell.revoked'] as $action) {
+        ok(in_array($action, $auditActions, true), 'site-cell audit projection present: ' . $action);
+    }
+
+    // Platform records excluded from tenant export; read-only allows reads but blocks mutations.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(!array_key_exists('skywriterSiteCells', $bundle['sections']) && !array_key_exists('skywriterSiteSnapshots', $bundle['sections']), 'platform site cells/snapshots are not tenant-export sections');
+    ok(!str_contains((string) json_encode($bundle['sections']), $primaryId), 'platform site-cell identifiers excluded from tenant bundle');
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($operator, $tenant->id);
+    same($primaryId, $roApp->skywriterSiteCellService->showSiteCell($roCtx, $primaryId)['id'] ?? null, 'read-only deployment can read site cells');
+    expectHttp(fn () => $roApp->skywriterSiteCellService->createSiteCell($roCtx, [
+        'siteId' => $siteBId, 'name' => 'Read-only Cell',
+    ]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterSiteCellService->enrollSiteCell($roCtx, $primaryId), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterSiteCellService->revokeSiteCell($roCtx, $primaryId), 403, 'read_only');
+
+    // Provider feature gate rejects site_cells operations when provider does not advertise them.
+    $stub = new class implements \TinyTickets\Contracts\SkywriterProviderInterface {
+        public function capabilities(): array { return ['provider' => 'stub', 'apiVersion' => 'v1', 'providerApiVersion' => \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, 'supportedFeatures' => ['observability'], 'features' => ['sites']]; }
+        public function health(): array { return ['status' => 'ok']; }
+        public function syncDesired(array $snapshot): array { return ['accepted' => true]; }
+        public function getObserved(array $scope): array { return ['items' => []]; }
+        public function createOperation(array $request): array { return ['id' => 'stub_op', 'status' => 'succeeded']; }
+        public function getOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'succeeded']; }
+        public function cancelOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'cancelled']; }
+        public function enrollSiteCell(array $request): array { return ['accepted' => true]; }
+        public function getSiteCellStatus(array $scope): array { return ['status' => 'online']; }
+        public function getDesiredSnapshot(array $scope): array { return []; }
+        public function acknowledgeRelay(array $request): array { return ['accepted' => true]; }
+    };
+    $gatedService = new \TinyTickets\Services\SkywriterService(
+        $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), $app->itsm, $app->workspacePlugins,
+        $app->appSettings, $app->authorization, $app->domainEvents, $app->domainAuditService, false,
+        static fn (array $settings): \TinyTickets\Contracts\SkywriterProviderInterface => $stub
+    );
+    $gatedCells = new \TinyTickets\Services\SkywriterSiteCellService(
+        $app->skywriterRepo, $gatedService, $app->itsm, $app->workspacePlugins, $app->authorization, $app->domainEvents, false
+    );
+    $app->skywriterService->saveSettings($ctx, [
+        'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example', 'allowedHosts' => ['skywriter.example'],
+    ]);
+    $featureErr = expectHttp(fn () => $gatedCells->createSiteCell($ctx, ['siteId' => $siteBId, 'name' => 'Gated Cell ' . $tag]), 502, 'provider_feature_unsupported');
+    same('site_cells', $featureErr->details['feature'] ?? null);
+    $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => []]);
+
+    foreach ($app->skywriterRepo->siteCells() as $cell) {
+        if ($cell->siteId === $siteAId || $cell->siteId === $siteBId) {
+            $app->skywriterRepo->deleteSiteCell($cell->id);
+        }
+    }
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    $app->skywriterRepo->deleteSite($siteAId);
+    $app->skywriterRepo->deleteSite($siteBId);
+});
+
+test('Skywriter signed site snapshots validate digest/expiry/generation/replay, autonomy, relay acknowledgement and provider heartbeat fencing', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $contract = new \TinyTickets\Services\SkywriterProviderContract();
+    same(\TinyTickets\Services\SkywriterProviderContract::snapshotDigest(['b' => 2, 'a' => 1]), \TinyTickets\Services\SkywriterProviderContract::snapshotDigest(['a' => 1, 'b' => 2]), 'canonical snapshot digest is key-order independent');
+    $local = new \TinyTickets\Services\LocalSkywriterProvider();
+    $localCaps = $local->capabilities();
+    ok(in_array('site_cell', $localCaps['resourceTypes'] ?? [], true), 'local provider advertises site_cell resource type');
+    $localEnroll = $local->enrollSiteCell(['cellId' => 'swcell_test', 'siteId' => 'sws_test', 'rotationSerial' => 2]);
+    same(true, $localEnroll['accepted'] ?? null);
+    same(2, $localEnroll['rotationSerial'] ?? null);
+    $localStatus = $local->getSiteCellStatus(['cellId' => 'swcell_test', 'siteId' => 'sws_test', 'status' => 'degraded']);
+    same('degraded', $localStatus['status'] ?? null);
+    $manifest = ['siteId' => 'sws_test', 'generation' => 1, 'resources' => ['a' => 1]];
+    $localSnapshot = $local->getDesiredSnapshot(['siteId' => 'sws_test', 'generation' => 1, 'manifest' => $manifest, 'issuedAt' => '2026-12-27T10:00:00Z', 'validUntil' => '2026-12-28T10:00:00Z']);
+    same(\TinyTickets\Services\SkywriterProviderContract::snapshotDigest($manifest), $localSnapshot['digest'] ?? null);
+    same('mock-sha256', $localSnapshot['signatureAlgorithm'] ?? null);
+    ok(!str_contains((string) json_encode($localSnapshot), 'PRIVATE KEY') && !str_contains((string) json_encode($localSnapshot), 'secret'), 'local snapshot metadata contains no key material');
+    same(true, $local->acknowledgeRelay(['cellId' => 'swcell_test', 'snapshotId' => 'swssnap_test'])['accepted'] ?? null);
+
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Snapshots ' . $tag, 'slug' => 'skywriter-snapshots-' . $tag,
+        'supportEmail' => 'sky.snap.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Snapshot Site ' . $tag, 'location' => 'Lab']);
+    $siteId = (string) $site['id'];
+    $siteB = $app->skywriterService->createSite($ctx, ['name' => 'Snapshot Site B ' . $tag, 'location' => 'Lab']);
+    $siteBId = (string) $siteB['id'];
+
+    $primary = $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteId, 'name' => 'Snapshot Primary ' . $tag, 'autonomyMode' => 'full', 'maxOfflineSeconds' => 120,
+    ]);
+    $primaryId = (string) $primary['id'];
+    $relay = $app->skywriterSiteCellService->createSiteCell($ctx, [
+        'siteId' => $siteId, 'name' => 'Snapshot Relay ' . $tag, 'role' => 'relay', 'upstreamCellId' => $primaryId,
+    ]);
+    $relayId = (string) $relay['id'];
+    $app->skywriterSiteCellService->updateSiteCell($ctx, $primaryId, ['snapshotTargets' => [$relayId]]);
+    $app->skywriterSiteCellService->enrollSiteCell($ctx, $primaryId);
+    $app->skywriterSiteCellService->enrollSiteCell($ctx, $relayId);
+
+    // Generate and verify a signed desired snapshot.
+    $snap1 = $app->skywriterSiteCellService->createSiteSnapshot($ctx, $siteId, ['metadata' => ['changeTicket' => 'CHG-' . $tag]]);
+    $snap1Id = (string) ($snap1['id'] ?? '');
+    ok(str_starts_with($snap1Id, 'swssnap_'));
+    same(1, $snap1['generation'] ?? null);
+    same(64, strlen((string) ($snap1['digest'] ?? '')));
+    same('active', $snap1['status'] ?? null);
+    same(false, $snap1['expired'] ?? null);
+    ok(($snap1['signature'] ?? '') !== '' && ($snap1['signingKeyRef'] ?? '') !== '' && ($snap1['signingKeyId'] ?? '') !== '', 'snapshot signature metadata present');
+    ok(!array_key_exists('privateKey', $snap1) && !str_contains((string) json_encode($snap1), 'PRIVATE KEY'), 'snapshot API never exposes key material');
+    same(2, $snap1['resourceCounts']['siteCells'] ?? null, 'snapshot manifest counts site cells');
+    $verified = $app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, $snap1Id);
+    same(true, $verified['verified'] ?? null);
+    same($snap1['digest'], $verified['computedDigest'] ?? null);
+    expectHttp(fn () => $app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, $snap1Id, ['digest' => str_repeat('f', 64)]), 409, 'snapshot_digest_mismatch');
+    expectHttp(fn () => $app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, $snap1Id, ['manifest' => ['tampered' => true]]), 409, 'snapshot_digest_mismatch');
+    expectHttp(fn () => $app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, $snap1Id, ['signature' => 'tampered-signature']), 409, 'snapshot_signature_invalid');
+    expectHttp(fn () => $app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, $snap1Id, ['siteId' => $siteBId]), 409, 'snapshot_site_mismatch');
+    $expiredOffsetNow = \TinyTickets\Support\Dates::now();
+    expectHttp(fn () => $app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, $snap1Id, [
+        'issuedAt' => \TinyTickets\Support\Dates::addSeconds($expiredOffsetNow, -3600),
+        'validUntil' => \TinyTickets\Support\Dates::addSeconds($expiredOffsetNow, -60),
+    ]), 409, 'snapshot_expired');
+    expectHttp(fn () => $app->skywriterSiteCellService->createSiteSnapshot($ctx, $siteId, ['generation' => 1]), 409, 'snapshot_stale');
+    expectHttp(fn () => $app->skywriterSiteCellService->createSiteSnapshot($ctx, $siteId, ['simulate' => 'tamper']), 409, 'snapshot_digest_mismatch');
+    expectHttp(fn () => $app->skywriterSiteCellService->createSiteSnapshot($ctx, $siteId, ['simulate' => 'stale_generation']), 409, 'snapshot_stale');
+
+    // Sync gen1, reject replay/stale/generation mismatch/expired, then supersede.
+    expectHttp(fn () => $app->skywriterSiteCellService->syncSiteCell($ctx, $primaryId, ['snapshotId' => 'swssnap_missing']), 404, 'skywriter_site_snapshot_not_found');
+    $synced = $app->skywriterSiteCellService->syncSiteCell($ctx, $primaryId, ['snapshotId' => $snap1Id, 'digest' => $snap1['digest'], 'generation' => 1]);
+    same($snap1Id, $synced['lastSnapshotId'] ?? null);
+    same(1, $synced['lastSnapshotGeneration'] ?? null);
+    same('active', $synced['autonomy']['snapshotState'] ?? null);
+    expectHttp(fn () => $app->skywriterSiteCellService->syncSiteCell($ctx, $primaryId, ['snapshotId' => $snap1Id]), 409, 'snapshot_replayed');
+    expectHttp(fn () => $app->skywriterSiteCellService->syncSiteCell($ctx, $primaryId, ['snapshotId' => $snap1Id, 'digest' => str_repeat('0', 64)]), 409, 'snapshot_digest_mismatch');
+    expectHttp(fn () => $app->skywriterSiteCellService->syncSiteCell($ctx, $primaryId, ['snapshotId' => $snap1Id, 'generation' => 99]), 409, 'snapshot_generation_mismatch');
+    $now = \TinyTickets\Support\Dates::now();
+    $expiredSnap = $app->skywriterSiteCellService->createSiteSnapshot($ctx, $siteId, [
+        'generation' => 2, 'issuedAt' => \TinyTickets\Support\Dates::addSeconds($now, -3600),
+        'validUntil' => \TinyTickets\Support\Dates::addSeconds($now, -60),
+    ]);
+    same(true, $expiredSnap['expired'] ?? null);
+    expectHttp(fn () => $app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, (string) $expiredSnap['id']), 409, 'snapshot_expired');
+    expectHttp(fn () => $app->skywriterSiteCellService->syncSiteCell($ctx, $primaryId, ['snapshotId' => (string) $expiredSnap['id']]), 409, 'snapshot_expired');
+    $snap3 = $app->skywriterSiteCellService->createSiteSnapshot($ctx, $siteId, ['generation' => 3]);
+    $snap3Id = (string) $snap3['id'];
+    same('superseded', $app->skywriterRepo->findSiteSnapshot($snap1Id)?->status, 'older active snapshot superseded');
+    expectHttp(fn () => $app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, $snap1Id), 409, 'snapshot_stale');
+    expectHttp(fn () => $app->skywriterSiteCellService->syncSiteCell($ctx, $primaryId, ['snapshotId' => $snap1Id]), 409, 'snapshot_stale');
+    $synced3 = $app->skywriterSiteCellService->syncSiteCell($ctx, $primaryId, ['snapshotId' => $snap3Id]);
+    same(3, $synced3['lastSnapshotGeneration'] ?? null);
+    same($snap3Id, $synced3['lastSnapshot']['id'] ?? null);
+
+    // Relay acknowledgement validates topology and records lag/ack metadata.
+    $relayAck = $app->skywriterSiteCellService->relayAckSiteCell($ctx, $relayId, [
+        'snapshotId' => $snap3Id, 'sourceCellId' => $primaryId, 'relayLagSeconds' => 15,
+    ]);
+    same('acknowledged', $relayAck['lastRelayStatus'] ?? null);
+    same(3, $relayAck['lastRelayGeneration'] ?? null);
+    same($snap3Id, $relayAck['lastRelaySnapshotId'] ?? null);
+    same(15, $relayAck['relayLagSeconds'] ?? null);
+    ok(($relayAck['lastRelayAcknowledgedAt'] ?? '') !== '');
+    $unrelatedCell = $app->skywriterSiteCellService->createSiteCell($ctx, ['siteId' => $siteBId, 'name' => 'Unrelated Cell ' . $tag]);
+    $unrelatedId = (string) $unrelatedCell['id'];
+    $app->skywriterSiteCellService->enrollSiteCell($ctx, $unrelatedId);
+    expectHttp(fn () => $app->skywriterSiteCellService->relayAckSiteCell($ctx, $relayId, [
+        'snapshotId' => $snap3Id, 'sourceCellId' => $unrelatedId,
+    ]), 409, 'relay_topology_invalid');
+
+    // Offline autonomy projection, stale heartbeat rejection and recovery.
+    $base = \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), -120);
+    $online = $app->skywriterSiteCellService->heartbeatSiteCell($ctx, $primaryId, [
+        'status' => 'online', 'observedAt' => \TinyTickets\Support\Dates::addSeconds($base, 10),
+        'lastLocalReconcileAt' => \TinyTickets\Support\Dates::addSeconds($base, 9), 'bufferedEvents' => 0,
+        'lastRelayStatus' => 'clear', 'relayLagSeconds' => 0,
+    ]);
+    same('online', $online['status'] ?? null);
+    same(false, $online['autonomy']['autonomyActive'] ?? null);
+    same('online_no_autonomy', $online['autonomy']['autonomyBlockedReason'] ?? null);
+    expectHttp(fn () => $app->skywriterSiteCellService->heartbeatSiteCell($ctx, $primaryId, [
+        'status' => 'offline', 'observedAt' => \TinyTickets\Support\Dates::addSeconds($base, 10),
+    ]), 409, 'stale_heartbeat');
+    $offline = $app->skywriterSiteCellService->heartbeatSiteCell($ctx, $primaryId, [
+        'status' => 'offline', 'observedAt' => \TinyTickets\Support\Dates::addSeconds($base, 20),
+        'lastLocalReconcileAt' => \TinyTickets\Support\Dates::addSeconds($base, 19), 'bufferedEvents' => 7,
+        'lastRelayStatus' => 'buffered', 'relayLagSeconds' => 42, 'lastError' => 'WAN path down',
+    ]);
+    same('offline', $offline['status'] ?? null);
+    same(true, $offline['autonomy']['autonomyActive'] ?? null);
+    same(7, $offline['bufferedEvents'] ?? null);
+    same('buffered', $offline['lastRelayStatus'] ?? null);
+    same(42, $offline['relayLagSeconds'] ?? null);
+    same('WAN path down', $offline['lastError'] ?? null);
+    $recovered = $app->skywriterSiteCellService->heartbeatSiteCell($ctx, $primaryId, [
+        'status' => 'online', 'observedAt' => \TinyTickets\Support\Dates::addSeconds($base, 30),
+        'lastLocalReconcileAt' => \TinyTickets\Support\Dates::addSeconds($base, 29), 'bufferedEvents' => 0,
+        'lastRelayStatus' => 'replayed', 'relayLagSeconds' => 0,
+    ]);
+    same('online', $recovered['status'] ?? null);
+    same(false, $recovered['autonomy']['autonomyActive'] ?? null);
+    same(null, $recovered['lastError'] ?? null);
+    $refreshed = $app->skywriterSiteCellService->refreshSiteCellStatus($ctx, $primaryId);
+    same('online', $refreshed['status'] ?? null);
+    ok(($refreshed['lastHeartbeatAt'] ?? '') > ($recovered['lastHeartbeatAt'] ?? ''), 'provider status refresh updates heartbeat');
+
+    // Threshold-based autonomy on the second site cell: old heartbeat exceeds maxOfflineSeconds.
+    $app->skywriterSiteCellService->updateSiteCell($ctx, $unrelatedId, ['maxOfflineSeconds' => 30]);
+    $cellBId = $unrelatedId;
+    $snapB = $app->skywriterSiteCellService->createSiteSnapshot($ctx, $siteBId, []);
+    $app->skywriterSiteCellService->syncSiteCell($ctx, $cellBId, ['snapshotId' => (string) $snapB['id']]);
+    $oldHeartbeat = \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), -120);
+    $staleCell = $app->skywriterSiteCellService->heartbeatSiteCell($ctx, $cellBId, [
+        'status' => 'online', 'observedAt' => $oldHeartbeat,
+    ]);
+    same(true, $staleCell['autonomy']['heartbeatStale'] ?? null);
+    same(true, $staleCell['autonomy']['autonomyActive'] ?? null);
+    ok(($staleCell['autonomy']['offlineSeconds'] ?? 0) >= 100, 'offline duration exceeds threshold');
+    $freshCell = $app->skywriterSiteCellService->heartbeatSiteCell($ctx, $cellBId, [
+        'status' => 'online', 'observedAt' => \TinyTickets\Support\Dates::now(),
+    ]);
+    same(false, $freshCell['autonomy']['heartbeatStale'] ?? null);
+    same(false, $freshCell['autonomy']['autonomyActive'] ?? null);
+
+    // Provider heartbeat callback updates site-cell status with stale/duplicate fencing and secret sanitization.
+    $credential = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Site cell heartbeat worker ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.heartbeat'],
+    ]);
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => (string) $credential['clientId'], 'clientSecret' => (string) $credential['clientSecret']]);
+    $bearer = (string) $issued['token'];
+    $heartbeatCall = function (array $body, string $idem) use ($app, $bearer): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
+        $request = new \TinyTickets\Core\Request('POST', '/api/skywriter/provider/heartbeat', [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+    $cbAt = \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), 5);
+    [$status, $hbResult] = $heartbeatCall([
+        'siteId' => $siteId, 'cellId' => $primaryId, 'status' => 'offline', 'observedAt' => $cbAt,
+        'details' => ['lastLocalReconcileAt' => \TinyTickets\Support\Dates::addSeconds($cbAt, -1), 'bufferedEvents' => 3, 'lastRelayStatus' => 'buffered', 'secretToken' => 'hb-secret-' . $tag],
+    ], 'cell-hb-' . $tag);
+    same(200, $status, 'provider heartbeat callback updates site cell: ' . json_encode($hbResult));
+    same($primaryId, $hbResult['data']['siteCell']['cellId'] ?? null);
+    same('offline', $hbResult['data']['siteCell']['status'] ?? null);
+    same(true, $hbResult['data']['siteCell']['autonomyActive'] ?? null);
+    same('offline', $app->skywriterRepo->findSiteCell($primaryId)?->status);
+    ok(!str_contains((string) json_encode($app->skywriterRepo->findSiteCell($primaryId)?->toArray()), 'hb-secret-' . $tag), 'heartbeat secret details never stored');
+    [$status, $staleHb] = $heartbeatCall([
+        'siteId' => $siteId, 'cellId' => $primaryId, 'status' => 'online', 'observedAt' => $recovered['lastHeartbeatAt'],
+    ], 'cell-hb-stale-' . $tag);
+    same(409, $status);
+    same('stale_heartbeat', $staleHb['error']['code'] ?? null, 'stale provider heartbeat rejected');
+    $rawFleet = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
+    ok(!str_contains($rawFleet, 'PRIVATE KEY') && !str_contains($rawFleet, 'hb-secret-' . $tag), 'platform fleet contains no key material or heartbeat secrets');
+
+    $auditActions = array_column($app->skywriterService->auditLog($ctx)['items'], 'action');
+    foreach (['site_cell.created', 'site_cell.enrolled', 'site_cell.synced', 'site_cell.relay_acknowledged', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_generated', 'site.snapshot_superseded', 'site.snapshot_verified'] as $action) {
+        ok(in_array($action, $auditActions, true), 'site snapshot/autonomy audit projection present: ' . $action);
+    }
+
+    foreach ($app->skywriterRepo->siteCells() as $cell) {
+        if ($cell->siteId === $siteId || $cell->siteId === $siteBId) {
+            $app->skywriterRepo->deleteSiteCell($cell->id);
+        }
+    }
+    foreach ($app->skywriterRepo->siteSnapshots() as $snapshot) {
+        if ($snapshot->siteId === $siteId || $snapshot->siteId === $siteBId) {
+            $app->skywriterRepo->deleteSiteSnapshot($snapshot->siteId, $snapshot->id);
+        }
+    }
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    $app->skywriterRepo->deleteSite($siteId);
+    $app->skywriterRepo->deleteSite($siteBId);
 });
 
 

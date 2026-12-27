@@ -943,7 +943,21 @@
         "plan.step_compensating",
         "plan.step_compensated",
         "plan.step_cancelled",
-        "plan.step_updated"
+        "plan.step_updated",
+        "site_cell.created",
+        "site_cell.updated",
+        "site_cell.enrolled",
+        "site_cell.rotated",
+        "site_cell.revoked",
+        "site_cell.heartbeat",
+        "site_cell.status_changed",
+        "site_cell.autonomy_changed",
+        "site_cell.synced",
+        "site_cell.relay_acknowledged",
+        "site_cell.relay_changed",
+        "site.snapshot_generated",
+        "site.snapshot_superseded",
+        "site.snapshot_verified"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

@@ -1,0 +1,78 @@
+{
+  "id": "skywriter_site_snapshot",
+  "title": {
+    "en": "Skywriter site snapshot",
+    "de": "Skywriter-Standort-Snapshot",
+    "ru": "Снимок площадки Skywriter"
+  },
+  "description": {
+    "en": "Generate signed desired-snapshot metadata for a site. Only metadata, digest and signature references are stored; signing keys stay external.",
+    "de": "Erzeugen Sie signierte Metadaten für den gewünschten Standort-Snapshot. Nur Metadaten, Digest und Signaturreferenzen werden gespeichert; Signaturschlüssel bleiben extern.",
+    "ru": "Создайте подписанные метаданные желаемого снимка площадки. Сохраняются только метаданные, дайджест и ссылки на подпись; ключи подписи остаются внешними."
+  },
+  "submitLabel": {
+    "en": "Generate snapshot",
+    "de": "Snapshot erzeugen",
+    "ru": "Создать снимок"
+  },
+  "fields": [
+    {
+      "name": "generation",
+      "label": {
+        "en": "Generation (optional)",
+        "de": "Generation (optional)",
+        "ru": "Поколение (необязательно)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 1,
+      "max": 1000000000,
+      "help": {
+        "en": "Leave blank to use the next monotonically increasing generation.",
+        "de": "Leer lassen, um die nächste monoton steigende Generation zu verwenden.",
+        "ru": "Оставьте пустым, чтобы использовать следующее монотонно возрастающее поколение."
+      }
+    },
+    {
+      "name": "validForSeconds",
+      "label": {
+        "en": "Valid for (seconds)",
+        "de": "Gültig für (Sekunden)",
+        "ru": "Срок действия (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 2592000,
+      "default": 86400
+    },
+    {
+      "name": "signingAlgorithm",
+      "label": {
+        "en": "Signing algorithm",
+        "de": "Signaturalgorithmus",
+        "ru": "Алгоритм подписи"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterSiteCellSnapshotAlgorithms",
+      "default": "mock-sha256"
+    },
+    {
+      "name": "signingKeyId",
+      "label": {
+        "en": "Signing key reference ID",
+        "de": "Referenz-ID des Signaturschlüssels",
+        "ru": "Идентификатор ссылки на ключ подписи"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "default": "local-mock-site-snapshot-v1"
+    }
+  ]
+}

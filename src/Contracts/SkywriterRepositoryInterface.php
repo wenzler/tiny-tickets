@@ -19,7 +19,9 @@ use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterPlanDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterSiteCellDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
+use TinyTickets\Dto\SkywriterSiteSnapshotDTO;
 use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterStorageClusterDTO;
@@ -48,6 +50,26 @@ interface SkywriterRepositoryInterface
     public function saveSite(SkywriterSiteDTO $site): void;
 
     public function deleteSite(string $id): void;
+
+    /** @return SkywriterSiteCellDTO[] */
+    public function siteCells(): array;
+
+    public function findSiteCell(string $id): ?SkywriterSiteCellDTO;
+
+    public function saveSiteCell(SkywriterSiteCellDTO $cell): void;
+
+    public function deleteSiteCell(string $id): void;
+
+    /** @return SkywriterSiteSnapshotDTO[] newest generation first */
+    public function siteSnapshots(string $siteId = ''): array;
+
+    public function findSiteSnapshot(string $id): ?SkywriterSiteSnapshotDTO;
+
+    public function findSiteSnapshotForSite(string $siteId, string $id): ?SkywriterSiteSnapshotDTO;
+
+    public function saveSiteSnapshot(SkywriterSiteSnapshotDTO $snapshot, int $maxPerSite = 50): void;
+
+    public function deleteSiteSnapshot(string $siteId, string $id): void;
 
     /** @return SkywriterClusterDTO[] */
     public function clusters(): array;

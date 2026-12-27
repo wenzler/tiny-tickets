@@ -1132,7 +1132,7 @@ final class SkywriterPlanService
             }
         }
         if (isset($window['startAt'], $window['endAt'])) {
-            $diff = Dates::diffMs($window['endAt'], $window['startAt']);
+            $diff = Dates::diffMs($window['startAt'], $window['endAt']);
             if ($diff <= 0) {
                 $errors['maintenanceWindow.endAt'] = 'The maintenance window end must be after its start.';
             } elseif ($diff > 7 * 86400 * 1000) {

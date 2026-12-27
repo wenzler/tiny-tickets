@@ -8,6 +8,8 @@ export default {
     { path: '/skywriter', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/sites', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/sites/:id', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
+    { path: '/skywriter/site-cells', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
+    { path: '/skywriter/site-cells/:id', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/hosts', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/hosts/:id', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },
     { path: '/skywriter/virtual-machines', load: () => import('../pages/skywriter.js'), exportName: 'renderSkywriterPage', permissions: ['app:skywriter:view'] },

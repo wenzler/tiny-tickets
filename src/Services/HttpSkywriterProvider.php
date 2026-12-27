@@ -111,6 +111,44 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
         return $this->request('POST', '/api/v1/operations/' . rawurlencode($operationId) . '/cancel', [], [], ['idempotent' => true]);
     }
 
+    public function enrollSiteCell(array $request): array
+    {
+        $options = ['idempotent' => true];
+        foreach (SkywriterProviderContract::headerOptions($this->requestContext($request)) as $key => $value) {
+            $options[$key] = $value;
+        }
+        return $this->request('POST', '/api/v1/site-cells/enroll', [], $request, $options);
+    }
+
+    public function getSiteCellStatus(array $scope): array
+    {
+        $query = [];
+        foreach (['cellId', 'siteId'] as $key) {
+            if (isset($scope[$key]) && is_scalar($scope[$key]) && trim((string) $scope[$key]) !== '') {
+                $query[$key] = trim((string) $scope[$key]);
+            }
+        }
+        return $this->request('GET', '/api/v1/site-cells/status', $query, null, SkywriterProviderContract::headerOptions($scope));
+    }
+
+    public function getDesiredSnapshot(array $scope): array
+    {
+        $options = ['idempotent' => true];
+        foreach (SkywriterProviderContract::headerOptions($this->requestContext($scope)) as $key => $value) {
+            $options[$key] = $value;
+        }
+        return $this->request('POST', '/api/v1/site-cells/desired-snapshot', [], $scope, $options);
+    }
+
+    public function acknowledgeRelay(array $request): array
+    {
+        $options = ['idempotent' => true];
+        foreach (SkywriterProviderContract::headerOptions($this->requestContext($request)) as $key => $value) {
+            $options[$key] = $value;
+        }
+        return $this->request('POST', '/api/v1/site-cells/relay-ack', [], $request, $options);
+    }
+
     /**
      * @param array<string, mixed> $query
      * @param array<string, mixed>|null $body

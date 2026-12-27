@@ -58,11 +58,13 @@ final class SkywriterPolicies
     public const USAGE_OPERATIONS = ['read', 'ingest'];
     public const OPERATION_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'];
     public const PLAN_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry', 'rollback', 'pause', 'resume', 'approve'];
+    public const SITE_CELL_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'enroll', 'rotate', 'revoke', 'heartbeat', 'refresh', 'sync', 'relay_ack'];
+    public const SITE_SNAPSHOT_OPERATIONS = ['read', 'create', 'verify', 'delete', 'manage'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
     public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'];
-    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
     {
@@ -177,6 +179,27 @@ final class SkywriterPolicies
             'siteId' => (string) ($operation['siteId'] ?? ''),
             'type' => (string) ($operation['type'] ?? ''),
             'status' => (string) ($operation['status'] ?? 'queued'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function siteCellObject(array $cell): array
+    {
+        return [
+            'id' => (string) ($cell['id'] ?? 'site_cell'),
+            'siteId' => (string) ($cell['siteId'] ?? ''),
+            'status' => (string) ($cell['status'] ?? 'pending'),
+            'scope' => 'platform',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function siteSnapshotObject(array $snapshot): array
+    {
+        return [
+            'id' => (string) ($snapshot['id'] ?? 'site_snapshot'),
+            'siteId' => (string) ($snapshot['siteId'] ?? ''),
+            'scope' => 'platform',
         ];
     }
 
@@ -385,6 +408,22 @@ final class SkywriterPolicies
             self::ROLE_SITE_OPERATOR => ['read', 'create', 'manage', 'cancel', 'retry', 'rollback', 'pause', 'resume'],
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'manage', 'cancel', 'retry', 'rollback', 'pause', 'resume'],
             self::ROLE_APPROVER => ['read', 'approve'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $siteCellGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::SITE_CELL_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::SITE_CELL_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $siteSnapshotGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::SITE_SNAPSHOT_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::SITE_SNAPSHOT_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
         ];
         $objectTypes = [
@@ -777,6 +816,47 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => $operationGrants,
             ],
+            'skywriter_site_cell' => [
+                'label' => 'Skywriter site cell',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:site.manage'],
+                    'update' => ['permission' => 'app:skywriter:site.manage'],
+                    'delete' => ['permission' => 'app:skywriter:site.manage'],
+                    'manage' => ['permission' => 'app:skywriter:site.manage'],
+                    'enroll' => ['permission' => 'app:skywriter:site.manage'],
+                    'rotate' => ['permission' => 'app:skywriter:site.manage'],
+                    'revoke' => ['permission' => 'app:skywriter:site.manage'],
+                    'heartbeat' => ['permission' => 'app:skywriter:site.manage'],
+                    'refresh' => ['permission' => 'app:skywriter:site.manage'],
+                    'sync' => ['permission' => 'app:skywriter:site.manage'],
+                    'relay_ack' => ['permission' => 'app:skywriter:site.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read'], 'check' => $siteReadConstraint],
+                    ['operations' => ['create', 'update', 'delete', 'manage', 'enroll', 'rotate', 'revoke', 'heartbeat', 'refresh', 'sync', 'relay_ack'], 'check' => $siteConstraint],
+                ],
+                'roleGrants' => $siteCellGrants,
+            ],
+            'skywriter_site_snapshot' => [
+                'label' => 'Skywriter site snapshot',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:site.manage'],
+                    'verify' => ['permission' => 'app:skywriter:view'],
+                    'delete' => ['permission' => 'app:skywriter:site.manage'],
+                    'manage' => ['permission' => 'app:skywriter:site.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read', 'verify'], 'check' => $siteReadConstraint],
+                    ['operations' => ['create', 'delete', 'manage'], 'check' => $siteConstraint],
+                ],
+                'roleGrants' => $siteSnapshotGrants,
+            ],
             'skywriter_plan' => [
                 'label' => 'Skywriter plan',
                 'allowMasterOverride' => true,
@@ -883,6 +963,7 @@ final class SkywriterPolicies
                     'manage_vms' => ['permission' => 'app:skywriter:vm.manage'],
                     'console_use' => ['permission' => 'app:skywriter:console.use'],
                     'manage_plans' => ['permission' => 'app:skywriter:plan.manage'],
+                    'manage_site_cells' => ['permission' => 'app:skywriter:site.manage'],
                     'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],
                     'approve' => ['permission' => 'app:skywriter:approve'],
                     'view_audit' => ['permission' => 'app:skywriter:view'],
@@ -890,7 +971,7 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => [
                     self::ROLE_PLATFORM_ADMIN => self::WORKSPACE_OPERATIONS,
-                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'provider_health'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'provider_health'],
                     self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'provider_health'],
                     self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'provider_health'],
                     self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],

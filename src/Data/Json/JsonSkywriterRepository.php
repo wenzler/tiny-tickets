@@ -22,7 +22,9 @@ use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterPlanDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterSiteCellDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
+use TinyTickets\Dto\SkywriterSiteSnapshotDTO;
 use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterStorageClusterDTO;
@@ -126,6 +128,125 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
             $doc['items'] = array_values(array_filter(
                 $items,
                 static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)
+            ));
+        }, self::DEFAULT_DOC);
+    }
+
+    public function siteCells(): array
+    {
+        $cells = [];
+        foreach ($this->fleetRows('site_cells') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $cells[] = SkywriterSiteCellDTO::fromArray($row);
+            }
+        }
+        usort($cells, static fn (SkywriterSiteCellDTO $a, SkywriterSiteCellDTO $b): int => strnatcasecmp($a->name . ' ' . $a->id, $b->name . ' ' . $b->id));
+        return $cells;
+    }
+
+    public function findSiteCell(string $id): ?SkywriterSiteCellDTO
+    {
+        $id = trim($id);
+        if ($id === '') {
+            return null;
+        }
+        foreach ($this->siteCells() as $cell) {
+            if ($cell->id === $id) {
+                return $cell;
+            }
+        }
+        return null;
+    }
+
+    public function saveSiteCell(SkywriterSiteCellDTO $cell): void
+    {
+        $this->saveFleetRow('site_cells', $cell->id, $cell->toArray());
+    }
+
+    public function deleteSiteCell(string $id): void
+    {
+        $this->deleteFleetRow('site_cells', $id);
+    }
+
+    public function siteSnapshots(string $siteId = ''): array
+    {
+        $siteId = trim($siteId);
+        $snapshots = [];
+        foreach ($this->fleetRows('site_snapshots') as $row) {
+            if (($row['id'] ?? '') !== '' && ($siteId === '' || (string) ($row['siteId'] ?? '') === $siteId)) {
+                $snapshots[] = SkywriterSiteSnapshotDTO::fromArray($row);
+            }
+        }
+        usort($snapshots, static fn (SkywriterSiteSnapshotDTO $a, SkywriterSiteSnapshotDTO $b): int => [$b->generation, $b->createdAt, $b->id] <=> [$a->generation, $a->createdAt, $a->id]);
+        return $snapshots;
+    }
+
+    public function findSiteSnapshot(string $id): ?SkywriterSiteSnapshotDTO
+    {
+        $id = trim($id);
+        if ($id === '') {
+            return null;
+        }
+        foreach ($this->siteSnapshots() as $snapshot) {
+            if ($snapshot->id === $id) {
+                return $snapshot;
+            }
+        }
+        return null;
+    }
+
+    public function findSiteSnapshotForSite(string $siteId, string $id): ?SkywriterSiteSnapshotDTO
+    {
+        $snapshot = $this->findSiteSnapshot($id);
+        return $snapshot !== null && $snapshot->siteId === trim($siteId) ? $snapshot : null;
+    }
+
+    public function saveSiteSnapshot(SkywriterSiteSnapshotDTO $snapshot, int $maxPerSite = 50): void
+    {
+        $maxPerSite = max(1, min(500, $maxPerSite));
+        $this->platformControl->mutateControl(self::FLEET_FILE, static function (array &$doc) use ($snapshot, $maxPerSite): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['site_snapshots'] ?? null) ? $doc['site_snapshots'] : [];
+            $row = $snapshot->toArray();
+            $replaced = false;
+            foreach ($items as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $snapshot->id) {
+                    $items[$index] = $row;
+                    $replaced = true;
+                    break;
+                }
+            }
+            if (!$replaced) {
+                $items[] = $row;
+            }
+            $siteRows = array_values(array_filter(
+                $items,
+                static fn (mixed $item): bool => is_array($item) && (string) ($item['siteId'] ?? '') === $snapshot->siteId
+            ));
+            if (count($siteRows) > $maxPerSite) {
+                usort($siteRows, static fn (array $a, array $b): int => [(int) ($b['generation'] ?? 0), (string) ($b['createdAt'] ?? ''), (string) ($b['id'] ?? '')] <=> [(int) ($a['generation'] ?? 0), (string) ($a['createdAt'] ?? ''), (string) ($a['id'] ?? '')]);
+                $keep = array_slice($siteRows, 0, $maxPerSite);
+                $keepIds = array_flip(array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $keep));
+                $items = array_values(array_filter(
+                    $items,
+                    static fn (mixed $item): bool => !is_array($item)
+                        || (string) ($item['siteId'] ?? '') !== $snapshot->siteId
+                        || isset($keepIds[(string) ($item['id'] ?? '')])
+                ));
+            }
+            $doc['site_snapshots'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    public function deleteSiteSnapshot(string $siteId, string $id): void
+    {
+        $siteId = trim($siteId);
+        $id = trim($id);
+        $this->platformControl->mutateControl(self::FLEET_FILE, static function (array &$doc) use ($siteId, $id): void {
+            $items = is_array($doc['site_snapshots'] ?? null) ? $doc['site_snapshots'] : [];
+            $doc['site_snapshots'] = array_values(array_filter(
+                $items,
+                static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id && ($siteId === '' || (string) ($item['siteId'] ?? '') === $siteId))
             ));
         }, self::DEFAULT_DOC);
     }

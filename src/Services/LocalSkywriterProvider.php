@@ -52,7 +52,7 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
                 'template.create', 'template.update', 'template.convert', 'template.delete', 'template.clone',
                 'operation.sync',
             ],
-            'resourceTypes' => ['site', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool', 'console_session'],
+            'resourceTypes' => ['site', 'site_cell', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool', 'console_session'],
             'supportsSecrets' => false,
             'billingEnabled' => false,
         ];
@@ -322,5 +322,102 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $operation['completedAt'] = Dates::now();
         $this->operations[$operationId] = $operation;
         return $operation + ['cancelled' => true];
+    }
+
+    public function enrollSiteCell(array $request): array
+    {
+        $cellId = trim((string) ($request['cellId'] ?? ''));
+        $siteId = trim((string) ($request['siteId'] ?? ''));
+        if ($cellId === '' || $siteId === '') {
+            return ['accepted' => false, 'provider' => 'local', 'error' => 'cellId and siteId are required'];
+        }
+        $action = strtolower(trim((string) ($request['action'] ?? 'enroll')));
+        $rotationSerial = max(1, (int) ($request['rotationSerial'] ?? 1));
+        $protocol = trim((string) ($request['protocol'] ?? 'https_mtls')) ?: 'https_mtls';
+        return [
+            'accepted' => true,
+            'provider' => 'local',
+            'cellId' => $cellId,
+            'siteId' => $siteId,
+            'status' => $action === 'rotate' ? (string) ($request['status'] ?? 'enrolled') : 'enrolled',
+            'protocol' => $protocol,
+            'providerApiVersion' => SkywriterProviderContract::PROVIDER_API_VERSION,
+            'supportedFeatures' => SkywriterProviderContract::FEATURES,
+            'rotationSerial' => $rotationSerial,
+            'signingKeyRef' => 'local-mock:site-cell-signing:v1',
+            'action' => $action,
+            'handledAt' => Dates::now(),
+        ];
+    }
+
+    public function getSiteCellStatus(array $scope): array
+    {
+        $cellId = trim((string) ($scope['cellId'] ?? ''));
+        $siteId = trim((string) ($scope['siteId'] ?? ''));
+        $requestedStatus = strtolower(trim((string) ($scope['status'] ?? 'online')));
+        $status = in_array($requestedStatus, ['online', 'degraded', 'offline', 'enrolled'], true) ? $requestedStatus : 'online';
+        return [
+            'provider' => 'local',
+            'cellId' => $cellId,
+            'siteId' => $siteId,
+            'status' => $status,
+            'observedAt' => Dates::now(),
+            'localMock' => true,
+        ];
+    }
+
+    public function getDesiredSnapshot(array $scope): array
+    {
+        $siteId = trim((string) ($scope['siteId'] ?? ''));
+        $generation = max(1, (int) ($scope['generation'] ?? 1));
+        $manifest = is_array($scope['manifest'] ?? null) ? $scope['manifest'] : [];
+        $digest = SkywriterProviderContract::snapshotDigest($manifest);
+        $simulate = strtolower(trim((string) ($scope['simulate'] ?? '')));
+        if ($simulate === 'tamper') {
+            $digest = str_repeat('0', 64);
+        } elseif ($simulate === 'stale_generation') {
+            $generation = max(1, $generation - 1);
+        }
+        $issuedAt = trim((string) ($scope['issuedAt'] ?? '')) ?: Dates::now();
+        $validUntil = trim((string) ($scope['validUntil'] ?? ''));
+        if ($validUntil === '') {
+            $validUntil = Dates::addSeconds($issuedAt, 86400);
+        }
+        $keyId = trim((string) ($scope['signingKeyId'] ?? '')) ?: 'local-mock-site-snapshot-v1';
+        $algorithm = trim((string) ($scope['signingAlgorithm'] ?? '')) ?: 'mock-sha256';
+        $signature = hash('sha256', 'local-mock-site-snapshot|' . $keyId . '|' . $digest . '|' . $issuedAt . '|' . $validUntil);
+        $resourceCounts = is_array($scope['resourceCounts'] ?? null) ? $scope['resourceCounts'] : [];
+        return [
+            'provider' => 'local',
+            'siteId' => $siteId,
+            'generation' => $generation,
+            'digest' => $digest,
+            'signature' => $signature,
+            'signatureAlgorithm' => $algorithm,
+            'signingKeyRef' => 'local-mock:site-snapshot:' . $keyId,
+            'signingKeyId' => $keyId,
+            'issuedAt' => $issuedAt,
+            'validUntil' => $validUntil,
+            'resourceCounts' => $resourceCounts,
+            'generatedAt' => Dates::now(),
+        ];
+    }
+
+    public function acknowledgeRelay(array $request): array
+    {
+        $cellId = trim((string) ($request['cellId'] ?? ''));
+        $snapshotId = trim((string) ($request['snapshotId'] ?? ''));
+        if ($cellId === '' || $snapshotId === '') {
+            return ['accepted' => false, 'provider' => 'local', 'error' => 'cellId and snapshotId are required'];
+        }
+        return [
+            'accepted' => true,
+            'provider' => 'local',
+            'cellId' => $cellId,
+            'sourceCellId' => trim((string) ($request['sourceCellId'] ?? '')),
+            'snapshotId' => $snapshotId,
+            'generation' => max(1, (int) ($request['generation'] ?? 1)),
+            'acknowledgedAt' => Dates::now(),
+        ];
     }
 }

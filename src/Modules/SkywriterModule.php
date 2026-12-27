@@ -25,13 +25,28 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
         $router->get('/api/skywriter/sites/{id}', fn (Request $r, array $p) => $controller->showSite($r, $p));
         $router->patch('/api/skywriter/sites/{id}', fn (Request $r, array $p) => $controller->updateSite($r, $p));
         $router->delete('/api/skywriter/sites/{id}', fn (Request $r, array $p) => $controller->deleteSite($r, $p));
+        $router->get('/api/skywriter/sites/{id}/snapshots', fn (Request $r, array $p) => $controller->siteSnapshots($r, $p));
+        $router->post('/api/skywriter/sites/{id}/snapshots', fn (Request $r, array $p) => $controller->createSiteSnapshot($r, $p));
+        $router->get('/api/skywriter/sites/{id}/snapshots/{snapshotId}', fn (Request $r, array $p) => $controller->showSiteSnapshot($r, $p));
+        $router->post('/api/skywriter/sites/{id}/snapshots/{snapshotId}/verify', fn (Request $r, array $p) => $controller->verifySiteSnapshot($r, $p));
+        $router->get('/api/skywriter/site-cells', fn (Request $r, array $p = []) => $controller->siteCells($r));
+        $router->post('/api/skywriter/site-cells', fn (Request $r, array $p = []) => $controller->createSiteCell($r));
+        $router->get('/api/skywriter/site-cells/{id}', fn (Request $r, array $p) => $controller->showSiteCell($r, $p));
+        $router->patch('/api/skywriter/site-cells/{id}', fn (Request $r, array $p) => $controller->updateSiteCell($r, $p));
+        $router->post('/api/skywriter/site-cells/{id}/enroll', fn (Request $r, array $p) => $controller->enrollSiteCell($r, $p));
+        $router->post('/api/skywriter/site-cells/{id}/rotate', fn (Request $r, array $p) => $controller->rotateSiteCell($r, $p));
+        $router->post('/api/skywriter/site-cells/{id}/revoke', fn (Request $r, array $p) => $controller->revokeSiteCell($r, $p));
+        $router->post('/api/skywriter/site-cells/{id}/heartbeat', fn (Request $r, array $p) => $controller->heartbeatSiteCell($r, $p));
+        $router->post('/api/skywriter/site-cells/{id}/refresh', fn (Request $r, array $p) => $controller->refreshSiteCellStatus($r, $p));
+        $router->post('/api/skywriter/site-cells/{id}/sync', fn (Request $r, array $p) => $controller->syncSiteCell($r, $p));
+        $router->post('/api/skywriter/site-cells/{id}/relay-ack', fn (Request $r, array $p) => $controller->relayAckSiteCell($r, $p));
         $router->get('/api/skywriter/clusters', fn (Request $r, array $p = []) => $controller->clusters($r));
         $router->post('/api/skywriter/clusters', fn (Request $r, array $p = []) => $controller->createCluster($r));
         $router->get('/api/skywriter/clusters/{id}', fn (Request $r, array $p) => $controller->showCluster($r, $p));
@@ -242,6 +257,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterSecretProviders'] = $meta['skywriter']['secretProviders'] ?? [];
         $meta['skywriterSecretPurposes'] = $meta['skywriter']['secretPurposes'] ?? [];
         $meta['skywriterSecretScopes'] = $meta['skywriter']['secretScopes'] ?? [];
+        $meta['skywriterSecretRefs'] = $meta['skywriter']['secretRefs'] ?? [];
         $meta['skywriterMetrics'] = $meta['skywriter']['metrics'] ?? [];
         $meta['skywriterUsageResourceTypes'] = $meta['skywriter']['usageResourceTypes'] ?? [];
         $meta['skywriterUsageSources'] = $meta['skywriter']['usageSources'] ?? [];
@@ -255,6 +271,14 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterPlanStepKinds'] = $meta['skywriter']['planStepKinds'] ?? [];
         $meta['skywriterPlanTypes'] = $meta['skywriter']['planTypes'] ?? [];
         $meta['skywriterPlanLimits'] = $meta['skywriter']['plans'] ?? [];
+        $meta['skywriterSiteCells'] = $meta['skywriter']['siteCellList'] ?? [];
+        $meta['skywriterSiteSnapshots'] = $meta['skywriter']['siteSnapshots'] ?? [];
+        $meta['skywriterSiteCellRoles'] = $meta['skywriter']['siteCellRoles'] ?? [];
+        $meta['skywriterSiteCellProtocols'] = $meta['skywriter']['siteCellProtocols'] ?? [];
+        $meta['skywriterSiteCellAutonomyModes'] = $meta['skywriter']['siteCellAutonomyModes'] ?? [];
+        $meta['skywriterSiteCellSharedScopes'] = $meta['skywriter']['siteCellSharedScopes'] ?? [];
+        $meta['skywriterSiteCellSnapshotAlgorithms'] = $meta['skywriter']['siteCellSnapshotAlgorithms'] ?? [];
+        $meta['skywriterSiteCellLimits'] = $meta['skywriter']['siteCells'] ?? [];
         $meta['skywriterResourceTypes'] = $meta['skywriter']['resourceTypes'] ?? [];
         $meta['skywriterOperationTypes'] = $meta['skywriter']['operationTypes'] ?? [];
         $meta['skywriterSiteCellStates'] = $meta['skywriter']['siteCellStates'] ?? [];

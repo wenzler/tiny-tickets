@@ -1,0 +1,176 @@
+{
+  "id": "skywriter_site_cell",
+  "title": {
+    "en": "Skywriter site cell",
+    "de": "Skywriter-Standortzelle",
+    "ru": "Ячейка площадки Skywriter"
+  },
+  "description": {
+    "en": "Register platform-managed site-cell metadata, autonomy policy and relay topology. Certificate, key and token values are never stored; reference secret metadata by identifier only.",
+    "de": "Registrieren Sie plattformverwaltete Standortzellen-Metadaten, Autonomierichtlinien und Relay-Topologie. Zertifikat-, Schlüssel- und Tokenwerte werden nie gespeichert; referenzieren Sie Geheimnis-Metadaten nur per Kennung.",
+    "ru": "Зарегистрируйте управляемые платформой метаданные ячейки площадки, политику автономии и топологию ретрансляции. Значения сертификатов, ключей и токенов никогда не сохраняются; ссылайтесь на метаданные секретов только по идентификатору."
+  },
+  "submitLabel": {
+    "en": "Save site cell",
+    "de": "Standortzelle speichern",
+    "ru": "Сохранить ячейку площадки"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterSites"
+    },
+    {
+      "name": "role",
+      "label": {
+        "en": "Cell role",
+        "de": "Zellrolle",
+        "ru": "Роль ячейки"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterSiteCellRoles",
+      "default": "primary"
+    },
+    {
+      "name": "protocol",
+      "label": {
+        "en": "Protocol",
+        "de": "Protokoll",
+        "ru": "Протокол"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterSiteCellProtocols",
+      "default": "https_mtls"
+    },
+    {
+      "name": "autonomyMode",
+      "label": {
+        "en": "Autonomy mode",
+        "de": "Autonomiemodus",
+        "ru": "Режим автономии"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterSiteCellAutonomyModes",
+      "default": "full"
+    },
+    {
+      "name": "maxOfflineSeconds",
+      "label": {
+        "en": "Maximum offline window (seconds)",
+        "de": "Maximales Offline-Fenster (Sekunden)",
+        "ru": "Максимальное окно автономии (секунды)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 30,
+      "max": 2592000,
+      "default": 900
+    },
+    {
+      "name": "agentVersion",
+      "label": {
+        "en": "Agent version",
+        "de": "Agent-Version",
+        "ru": "Версия агента"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60
+    },
+    {
+      "name": "upstreamCellId",
+      "label": {
+        "en": "Upstream site cell",
+        "de": "Übergeordnete Standortzelle",
+        "ru": "Вышестоящая ячейка площадки"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterSiteCells",
+      "emptyOption": {
+        "en": "No upstream relay",
+        "de": "Kein übergeordnetes Relay",
+        "ru": "Без вышестоящей ретрансляции"
+      }
+    },
+    {
+      "name": "snapshotTargets",
+      "label": {
+        "en": "Snapshot distribution targets",
+        "de": "Ziele der Snapshot-Verteilung",
+        "ru": "Цели распространения снимков"
+      },
+      "type": "checkbox-group",
+      "col": 6,
+      "optionsSource": "skywriterSiteCells"
+    },
+    {
+      "name": "allowedSharedScopes",
+      "label": {
+        "en": "Allowed shared resource scopes",
+        "de": "Erlaubte gemeinsame Ressourcenbereiche",
+        "ru": "Разрешённые общие области ресурсов"
+      },
+      "type": "checkbox-group",
+      "col": 6,
+      "optionsSource": "skywriterSiteCellSharedScopes"
+    },
+    {
+      "name": "capabilities",
+      "label": {
+        "en": "Advertised provider capabilities",
+        "de": "Gemeldete Provider-Fähigkeiten",
+        "ru": "Заявленные возможности провайдера"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "skywriterProviderFeatures"
+    },
+    {
+      "name": "secretRefIds",
+      "label": {
+        "en": "Secret reference identifiers",
+        "de": "Geheimnisreferenz-Kennungen",
+        "ru": "Идентификаторы ссылок на секреты"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "skywriterSecretRefs",
+      "help": {
+        "en": "Only metadata identifiers are linked; secret values remain external and are never stored.",
+        "de": "Nur Metadaten-Kennungen werden verknüpft; Geheimniswerte bleiben extern und werden nie gespeichert.",
+        "ru": "Связываются только идентификаторы метаданных; значения секретов остаются внешними и никогда не сохраняются."
+      }
+    }
+  ]
+}

@@ -500,6 +500,7 @@ export function skywriterSidebarBodyHtml({ active = 'overview' } = {}) {
     { key: 'fleet', label: t('pages.skywriter.nav.fleet'), icon: 'bi-hdd-rack', links: [
       { key: 'overview', href: '#/skywriter', label: t('pages.skywriter.nav.overview'), icon: 'bi-speedometer2' },
       { key: 'sites', href: '#/skywriter/sites', label: t('pages.skywriter.nav.sites'), icon: 'bi-geo-alt' },
+      { key: 'site-cells', href: '#/skywriter/site-cells', label: t('pages.skywriter.nav.siteCells'), icon: 'bi-broadcast' },
       { key: 'hosts', href: '#/skywriter/hosts', label: t('pages.skywriter.nav.hosts'), icon: 'bi-hdd-rack' },
       { key: 'virtual-machines', href: '#/skywriter/virtual-machines', label: t('pages.skywriter.nav.virtualMachines'), icon: 'bi-pc-display' },
     ] },
@@ -599,7 +600,8 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   }
   if (id === 'skywriter') {
     let active = 'overview';
-    if (path.startsWith('/skywriter/sites')) active = 'sites';
+    if (path.startsWith('/skywriter/site-cells')) active = 'site-cells';
+    else if (path.startsWith('/skywriter/sites')) active = 'sites';
     else if (path.startsWith('/skywriter/hosts')) active = 'hosts';
     else if (path.startsWith('/skywriter/virtual-machines')) active = 'virtual-machines';
     else if (path.startsWith('/skywriter/storage')) active = 'storage';

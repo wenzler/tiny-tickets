@@ -30,6 +30,7 @@ use TinyTickets\Services\HttpSkywriterProvider;
 use TinyTickets\Services\LocalSkywriterProvider;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
+use TinyTickets\Services\SkywriterSiteCellService;
 use TinyTickets\Settings\AppSettingsDefinition;
 use TinyTickets\Support\StreamHttpTransport;
 
@@ -84,6 +85,20 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'site.created' => ['skywriter_site', 'siteId', 'siteName', ['status', 'location', 'desiredGeneration', 'observedGeneration']],
             'site.updated' => ['skywriter_site', 'siteId', 'siteName', ['status', 'location', 'desiredGeneration', 'observedGeneration']],
             'site.deleted' => ['skywriter_site', 'siteId', 'siteName', ['status', 'desiredGeneration', 'observedGeneration']],
+            'site_cell.created' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'role', 'status', 'protocol', 'autonomyMode', 'maxOfflineSeconds', 'upstreamCellId', 'rotationSerial']],
+            'site_cell.updated' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'role', 'status', 'protocol', 'autonomyMode', 'maxOfflineSeconds', 'upstreamCellId', 'rotationSerial']],
+            'site_cell.enrolled' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'role', 'status', 'protocol', 'rotationSerial', 'signingKeyRef', 'enrolledAt']],
+            'site_cell.rotated' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'status', 'rotationSerial', 'rotatedAt']],
+            'site_cell.revoked' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'status', 'revokedAt']],
+            'site_cell.heartbeat' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'status', 'observedAt', 'lastLocalReconcileAt', 'bufferedEvents', 'lastRelayStatus', 'relayLagSeconds', 'autonomyActive', 'fromProvider']],
+            'site_cell.status_changed' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'previousStatus', 'status', 'observedAt', 'autonomyActive']],
+            'site_cell.autonomy_changed' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'previousAutonomyActive', 'autonomyActive', 'observedAt', 'status']],
+            'site_cell.synced' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'lastSnapshotId', 'lastSnapshotGeneration', 'snapshotId', 'generation', 'digest', 'keyId', 'algorithm']],
+            'site_cell.relay_acknowledged' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'sourceCellId', 'snapshotId', 'generation', 'digest', 'acknowledgedAt', 'relayLagSeconds']],
+            'site_cell.relay_changed' => ['skywriter_site_cell', 'cellId', 'cellName', ['siteId', 'upstreamCellId', 'snapshotTargets']],
+            'site.snapshot_generated' => ['skywriter_site_snapshot', 'snapshotId', 'siteId', ['siteId', 'generation', 'digest', 'status', 'signingAlgorithm', 'signingKeyId', 'issuedAt', 'validUntil']],
+            'site.snapshot_superseded' => ['skywriter_site_snapshot', 'snapshotId', 'siteId', ['siteId', 'generation', 'digest', 'status', 'supersededBySnapshotId']],
+            'site.snapshot_verified' => ['skywriter_site_snapshot', 'snapshotId', 'siteId', ['siteId', 'generation', 'digest', 'cellId', 'verifiedAt']],
             'cluster.created' => ['skywriter_cluster', 'clusterId', 'clusterName', ['siteId', 'status', 'desiredGeneration']],
             'cluster.updated' => ['skywriter_cluster', 'clusterId', 'clusterName', ['siteId', 'status', 'desiredGeneration']],
             'cluster.deleted' => ['skywriter_cluster', 'clusterId', 'clusterName', ['siteId', 'status', 'desiredGeneration']],
@@ -195,7 +210,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -295,6 +310,16 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->approvalService
         );
         $app->skywriterService->setPlanService($app->skywriterPlanService);
+        $app->skywriterSiteCellService = new SkywriterSiteCellService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->readOnly
+        );
+        $app->skywriterService->setSiteCellService($app->skywriterSiteCellService);
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
         }

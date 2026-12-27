@@ -1097,6 +1097,21 @@ export class HttpDataSource {
   async cancelSkywriterPlan(id) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/cancel`, {})).data; }
   async retrySkywriterPlan(id, payload = {}) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/retry`, payload)).data; }
   async rollbackSkywriterPlan(id, payload = {}) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/rollback`, payload)).data; }
+  async listSkywriterSiteCells(params = {}) { return (await this.http.get('/skywriter/site-cells', params)).data; }
+  async getSkywriterSiteCell(id) { return (await this.http.get(`/skywriter/site-cells/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterSiteCell(payload) { return (await this.http.post('/skywriter/site-cells', payload)).data; }
+  async updateSkywriterSiteCell(id, payload) { return (await this.http.patch(`/skywriter/site-cells/${encodeURIComponent(id)}`, payload)).data; }
+  async enrollSkywriterSiteCell(id, payload = {}) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/enroll`, payload)).data; }
+  async rotateSkywriterSiteCell(id, payload = {}) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/rotate`, payload)).data; }
+  async revokeSkywriterSiteCell(id, payload = {}) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/revoke`, payload)).data; }
+  async heartbeatSkywriterSiteCell(id, payload) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/heartbeat`, payload)).data; }
+  async refreshSkywriterSiteCell(id, payload = {}) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/refresh`, payload)).data; }
+  async syncSkywriterSiteCell(id, payload = {}) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/sync`, payload)).data; }
+  async relayAckSkywriterSiteCell(id, payload) { return (await this.http.post(`/skywriter/site-cells/${encodeURIComponent(id)}/relay-ack`, payload)).data; }
+  async listSkywriterSiteSnapshots(siteId) { return (await this.http.get(`/skywriter/sites/${encodeURIComponent(siteId)}/snapshots`)).data; }
+  async getSkywriterSiteSnapshot(siteId, snapshotId) { return (await this.http.get(`/skywriter/sites/${encodeURIComponent(siteId)}/snapshots/${encodeURIComponent(snapshotId)}`)).data; }
+  async createSkywriterSiteSnapshot(siteId, payload = {}) { return (await this.http.post(`/skywriter/sites/${encodeURIComponent(siteId)}/snapshots`, payload)).data; }
+  async verifySkywriterSiteSnapshot(siteId, snapshotId, payload = {}) { return (await this.http.post(`/skywriter/sites/${encodeURIComponent(siteId)}/snapshots/${encodeURIComponent(snapshotId)}/verify`, payload)).data; }
   async listSkywriterObservations(params = {}) { return (await this.http.get('/skywriter/observations', params)).data; }
   async getSkywriterObservation(id) { return (await this.http.get(`/skywriter/observations/${encodeURIComponent(id)}`)).data; }
   async getSkywriterAuditLog(params = {}) { return (await this.http.get('/skywriter/audit-log', params)).data; }

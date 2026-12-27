@@ -9,6 +9,7 @@ use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
+use TinyTickets\Services\SkywriterSiteCellService;
 
 /** Skywriter app API facade (thin HTTP layer over SkywriterService). */
 final class SkywriterController
@@ -17,6 +18,7 @@ final class SkywriterController
         private readonly SkywriterService $skywriter,
         private readonly AuthService $auth,
         private readonly ?SkywriterPlanService $plans = null,
+        private readonly ?SkywriterSiteCellService $siteCells = null,
     ) {
     }
 
@@ -27,6 +29,14 @@ final class SkywriterController
             throw new \TinyTickets\Core\HttpException(503, 'plan_service_unavailable', 'Skywriter plan orchestration is not available.');
         }
         return $plans;
+    }
+
+    private function siteCellService(): SkywriterSiteCellService
+    {
+        if ($this->siteCells === null) {
+            throw new \TinyTickets\Core\HttpException(503, 'site_cell_service_unavailable', 'Skywriter site-cell orchestration is not available.');
+        }
+        return $this->siteCells;
     }
 
     public function overview(Request $request): Response
@@ -63,6 +73,96 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->skywriter->deleteSite($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function siteSnapshots(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->listSiteSnapshots($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function createSiteSnapshot(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->createSiteSnapshot($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function showSiteSnapshot(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->showSiteSnapshot($ctx, (string) ($params['id'] ?? ''), (string) ($params['snapshotId'] ?? ''))]);
+    }
+
+    public function verifySiteSnapshot(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->verifySiteSnapshot($ctx, (string) ($params['id'] ?? ''), (string) ($params['snapshotId'] ?? ''), $request->json())]);
+    }
+
+    public function siteCells(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->listSiteCells($ctx, $this->query($request, ['siteId', 'status', 'role', 'search', 'q']))]);
+    }
+
+    public function createSiteCell(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->createSiteCell($ctx, $request->json())], 201);
+    }
+
+    public function showSiteCell(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->showSiteCell($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateSiteCell(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->updateSiteCell($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function enrollSiteCell(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->enrollSiteCell($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function rotateSiteCell(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->rotateSiteCell($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function revokeSiteCell(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->revokeSiteCell($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function heartbeatSiteCell(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->heartbeatSiteCell($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function refreshSiteCellStatus(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->refreshSiteCellStatus($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function syncSiteCell(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->syncSiteCell($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function relayAckSiteCell(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->siteCellService()->relayAckSiteCell($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
     public function clusters(Request $request): Response

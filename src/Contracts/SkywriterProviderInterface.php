@@ -47,4 +47,37 @@ interface SkywriterProviderInterface
 
     /** @return array<string, mixed> */
     public function cancelOperation(string $operationId): array;
+
+    /**
+     * Enroll/rotate a site-cell identity and return bounded enrollment metadata
+     * (never certificate/key/token values).
+     *
+     * @param array<string, mixed> $request
+     * @return array<string, mixed>
+     */
+    public function enrollSiteCell(array $request): array;
+
+    /**
+     * Fetch a bounded site-cell status summary.
+     *
+     * @param array<string, mixed> $scope
+     * @return array<string, mixed>
+     */
+    public function getSiteCellStatus(array $scope): array;
+
+    /**
+     * Fetch or sign the desired snapshot metadata for a site.
+     *
+     * @param array<string, mixed> $scope
+     * @return array<string, mixed>
+     */
+    public function getDesiredSnapshot(array $scope): array;
+
+    /**
+     * Acknowledge relay snapshot distribution metadata.
+     *
+     * @param array<string, mixed> $request
+     * @return array<string, mixed>
+     */
+    public function acknowledgeRelay(array $request): array;
 }

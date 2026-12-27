@@ -54,6 +54,34 @@ final class SkywriterProviderContract
     public const HEADER_IDEMPOTENCY_KEY = 'X-Idempotency-Key';
     public const HEADER_LEADER_EPOCH = 'X-Skywriter-Leader-Epoch';
 
+    /** Canonical JSON for signed site desired snapshots (sorted object keys, list order preserved). */
+    public static function canonicalJson(mixed $value): string
+    {
+        return json_encode(self::canonicalize($value), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+
+    /** SHA-256 digest of a canonical site snapshot manifest. */
+    public static function snapshotDigest(array $manifest): string
+    {
+        return hash('sha256', self::canonicalJson($manifest));
+    }
+
+    private static function canonicalize(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return (is_bool($value) || is_int($value) || is_float($value) || is_string($value) || $value === null) ? $value : null;
+        }
+        if (array_is_list($value)) {
+            return array_map(static fn (mixed $entry): mixed => self::canonicalize($entry), $value);
+        }
+        ksort($value, SORT_STRING);
+        $out = [];
+        foreach ($value as $key => $entry) {
+            $out[(string) $key] = self::canonicalize($entry);
+        }
+        return $out;
+    }
+
     /**
      * Validate a provider capabilities payload against the current contract.
      *

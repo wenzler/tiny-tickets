@@ -70,6 +70,7 @@ final class SkywriterService
     }
 
     private ?SkywriterPlanService $plans = null;
+    private ?SkywriterSiteCellService $siteCells = null;
 
     public function setPlanService(SkywriterPlanService $plans): void
     {
@@ -79,6 +80,16 @@ final class SkywriterService
     public function planService(): ?SkywriterPlanService
     {
         return $this->plans;
+    }
+
+    public function setSiteCellService(SkywriterSiteCellService $siteCells): void
+    {
+        $this->siteCells = $siteCells;
+    }
+
+    public function providerClient(AuthContextDTO $ctx): SkywriterProviderInterface
+    {
+        return $this->providerFor($ctx);
     }
 
     /** @return array<string, mixed> */
@@ -236,6 +247,13 @@ final class SkywriterService
             'planTypes' => $this->config()['planTypes'] ?? [],
             'plans' => $this->config()['plans'] ?? [],
             'planStates' => $this->config()['planStates'] ?? [],
+            'siteCells' => $this->config()['siteCells'] ?? [],
+            'siteCellTransitions' => $this->config()['siteCellTransitions'] ?? [],
+            'siteCellRoles' => $this->config()['siteCellRoles'] ?? [],
+            'siteCellProtocols' => $this->config()['siteCellProtocols'] ?? [],
+            'siteCellAutonomyModes' => $this->config()['siteCellAutonomyModes'] ?? [],
+            'siteCellSharedScopes' => $this->config()['siteCellSharedScopes'] ?? [],
+            'siteCellSnapshotAlgorithms' => $this->config()['siteCellSnapshotAlgorithms'] ?? [],
             'planStepStates' => $this->config()['planStepStates'] ?? [],
             'planStepKinds' => $this->config()['planStepKinds'] ?? [],
             'siteCellStates' => $this->config()['siteCellStates'] ?? [],
@@ -249,6 +267,8 @@ final class SkywriterService
             'recoveryStates' => $this->config()['recoveryStates'] ?? [],
             'alertSeverities' => $this->config()['alertSeverities'] ?? [],
             'sites' => [],
+            'siteCellList' => [],
+            'siteSnapshots' => [],
             'clusters' => [],
             'hosts' => [],
             'hostImages' => [],
@@ -289,6 +309,17 @@ final class SkywriterService
                     'label' => $site->name . ($site->location !== '' ? ' - ' . $site->location : ''),
                     'status' => $site->status,
                 ];
+            }
+            foreach ($this->repo->siteCells() as $cell) {
+                $row = ['id' => $cell->id, 'name' => $cell->name, 'siteId' => $cell->siteId, 'role' => $cell->role, 'status' => $cell->status, 'label' => $cell->name];
+                if (SkywriterPolicies::siteMutable($ctx)) {
+                    $row['autonomyMode'] = $cell->autonomyMode;
+                    $row['upstreamCellId'] = $cell->upstreamCellId;
+                }
+                $options['siteCellList'][] = $row;
+            }
+            foreach ($this->repo->siteSnapshots() as $snapshot) {
+                $options['siteSnapshots'][] = ['id' => $snapshot->id, 'name' => 'gen ' . $snapshot->generation . ' ' . $snapshot->siteId, 'siteId' => $snapshot->siteId, 'generation' => $snapshot->generation, 'status' => $snapshot->status, 'label' => 'Generation ' . $snapshot->generation . ' - ' . $snapshot->siteId];
             }
             foreach ($this->repo->clusters() as $cluster) {
                 $options['clusters'][] = [
@@ -385,6 +416,8 @@ final class SkywriterService
         $sites = $this->repo->sites();
         $operations = $this->repo->operationsForTenant($tenantId);
         $plans = $this->repo->plansForTenant($tenantId);
+        $siteCells = $this->repo->siteCells();
+        $siteSnapshots = $this->repo->siteSnapshots();
         $observations = $this->repo->observationsForTenant($tenantId);
         $settings = $this->appSettings->read($tenantId, self::SETTINGS_ID);
         $provider = $this->providerFor($ctx);
@@ -431,6 +464,10 @@ final class SkywriterService
                 'plans' => count($plans),
                 'activePlans' => count(array_filter($plans, static fn (SkywriterPlanDTO $plan): bool => in_array($plan->status, ['planned', 'awaiting_approval', 'leased', 'running', 'paused', 'rolling_back'], true))),
                 'failedPlans' => count(array_filter($plans, static fn (SkywriterPlanDTO $plan): bool => $plan->status === 'failed')),
+                'siteCells' => count($siteCells),
+                'onlineSiteCells' => count(array_filter($siteCells, static fn ($cell): bool => $cell->status === 'online')),
+                'offlineSiteCells' => count(array_filter($siteCells, static fn ($cell): bool => $cell->status === 'offline')),
+                'siteSnapshots' => count($siteSnapshots),
                 'observations' => count($observations),
             ],
             'provider' => [
@@ -448,6 +485,7 @@ final class SkywriterService
                 'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
                 'canOperate' => $this->authorization->can($ctx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenantId]),
                 'canManagePlans' => $this->authorization->can($ctx, 'skywriter_plan', 'create', ['id' => 'new', 'tenantId' => $tenantId]),
+                'canManageSiteCells' => SkywriterPolicies::siteMutable($ctx),
                 'canManageSettings' => $this->authorization->can($ctx, 'skywriter_settings', 'manage', SkywriterPolicies::settingsObject($tenantId)),
                 'canViewAudit' => $this->authorization->can($ctx, 'skywriter_audit_log', 'read', SkywriterPolicies::settingsObject($tenantId)),
             ],
@@ -664,6 +702,14 @@ final class SkywriterService
             if ($config->siteId === $site->id) {
                 throw HttpException::conflict('Update host configurations before deleting this Skywriter site.', 'skywriter_site_in_use');
             }
+        }
+        foreach ($this->repo->siteCells() as $cell) {
+            if ($cell->siteId === $site->id) {
+                throw HttpException::conflict('Remove or revoke site cells before deleting this Skywriter site.', 'skywriter_site_in_use');
+            }
+        }
+        if ($this->repo->siteSnapshots($site->id) !== []) {
+            throw HttpException::conflict('Remove site snapshots before deleting this Skywriter site.', 'skywriter_site_in_use');
         }
         $operation = $this->recordOperation($ctx, [
             'type' => 'site.delete',
@@ -5768,7 +5814,7 @@ final class SkywriterService
             'operations' => $this->applyProviderOperationCallback($ctx, $safePayload),
             'plans' => $this->applyProviderPlanCallback($ctx, $safePayload),
             'usage' => $this->applyProviderUsageCallback($ctx, $safePayload, $callbackConfig),
-            'heartbeat' => $this->applyProviderHeartbeatCallback($safePayload),
+            'heartbeat' => $this->applyProviderHeartbeatCallback($ctx, $safePayload),
             default => throw HttpException::notFound('Unknown Skywriter provider callback.'),
         };
         $result['receiptId'] = $receiptId;
@@ -6099,11 +6145,15 @@ final class SkywriterService
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
-    private function applyProviderHeartbeatCallback(array $payload): array
+    private function applyProviderHeartbeatCallback(AuthContextDTO $ctx, array $payload): array
     {
         $siteId = $this->optionalString($payload, 'siteId', '');
         if (strlen($siteId) > 160) {
             throw HttpException::validation(['siteId' => 'Site identifier must be 160 characters or fewer.']);
+        }
+        $cellId = $this->optionalString($payload, 'cellId', '');
+        if (strlen($cellId) > 120) {
+            throw HttpException::validation(['cellId' => 'Site-cell identifier must be 120 characters or fewer.']);
         }
         $status = $this->optionalString($payload, 'status', 'ok');
         if (strlen($status) > 80) {
@@ -6117,13 +6167,34 @@ final class SkywriterService
         if (strlen((string) json_encode($details, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > 8192) {
             throw HttpException::validation(['details' => 'Heartbeat details are too large.']);
         }
-        return [
+        $safeExtra = [];
+        foreach (['cellId', 'lastLocalReconcileAt', 'bufferedEvents', 'lastRelayStatus', 'relayLagSeconds', 'lastError'] as $key) {
+            if (array_key_exists($key, $payload)) {
+                $safeExtra[$key] = $payload[$key];
+            }
+        }
+        $cellSummary = null;
+        if ($this->siteCells !== null) {
+            $heartbeatPayload = [
+                'siteId' => $siteId,
+                'cellId' => $cellId !== '' ? $cellId : $this->optionalString($payload, 'cellId', ''),
+                'status' => $status,
+                'observedAt' => $observedAt,
+                'details' => $details,
+            ] + $safeExtra;
+            $cellSummary = $this->siteCells->applyProviderHeartbeat($ctx, $heartbeatPayload);
+        }
+        $result = [
             'accepted' => true,
             'siteId' => $siteId,
             'status' => $status,
             'observedAt' => $observedAt,
             'serverTime' => Dates::now(),
         ];
+        if (is_array($cellSummary)) {
+            $result['siteCell'] = $cellSummary;
+        }
+        return $result;
     }
 
     /** @param array<string, mixed> $payload */

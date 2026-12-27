@@ -21,6 +21,8 @@ const settingsForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skyw
 const hostForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_host.json', import.meta.url), 'utf8'));
 const secretRefForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_secret_ref.json', import.meta.url), 'utf8'));
 const planForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_plan.json', import.meta.url), 'utf8'));
+const siteCellForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site_cell.json', import.meta.url), 'utf8'));
+const siteSnapshotForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site_snapshot.json', import.meta.url), 'utf8'));
 const skywriterManifest = pluginsJson.apps.find((app) => app.id === 'skywriter');
 
 const originalMethods = {};
@@ -60,6 +62,15 @@ function baseMeta() {
     skywriterOperationTypes: [{ id: 'operation.sync', label: 'Sync operation' }, { id: 'site.failover', label: 'Fail over site' }],
     skywriterPlanStates: [{ id: 'running', label: 'Running' }, { id: 'paused', label: 'Paused' }],
     skywriterPlanStepStates: [{ id: 'pending', label: 'Pending' }, { id: 'succeeded', label: 'Succeeded' }, { id: 'running', label: 'Running' }, { id: 'compensated', label: 'Compensated' }],
+    skywriterSiteCells: [{ id: 'swcell_1', name: 'Primary cell', siteId: 'sws_1' }, { id: 'swcell_2', name: 'Relay cell', siteId: 'sws_1' }],
+    skywriterSiteCellRoles: [{ id: 'primary', label: 'Primary' }, { id: 'relay', label: 'Relay' }],
+    skywriterSiteCellProtocols: [{ id: 'https_mtls', label: 'HTTPS with mTLS' }, { id: 'local_mock', label: 'Local mock' }],
+    skywriterSiteCellAutonomyModes: [{ id: 'full', label: 'Full' }, { id: 'limited', label: 'Limited' }, { id: 'observe', label: 'Observe only' }],
+    skywriterSiteCellSharedScopes: [{ id: 'site_metadata', label: 'Site metadata' }, { id: 'hosts', label: 'Hosts' }],
+    skywriterSiteCellSnapshotAlgorithms: [{ id: 'mock-sha256', label: 'Deterministic mock SHA-256' }],
+    skywriterProviderFeatures: [{ id: 'plans', label: 'Plans' }, { id: 'site_cells', label: 'Site cells' }],
+    skywriterSecretRefs: [{ id: 'swsec_1', name: 'Site join ref' }],
+    skywriterSiteSnapshots: [],
     skywriterSecretProviders: [{ id: 'openbao', label: 'OpenBao' }, { id: 'vault', label: 'Vault' }, { id: 'docker_secret', label: 'Docker secret' }, { id: 'kubernetes_secret', label: 'Kubernetes secret' }, { id: 'dev_file', label: 'Dev file' }],
     skywriterSecretPurposes: [{ id: 'bmc', label: 'BMC' }, { id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
     skywriterSecretScopes: [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'host', label: 'Host' }, { id: 'tenant', label: 'Tenant' }],
@@ -162,7 +173,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
     assert.ok(paths.includes(expected), `module registers route ${expected}`);
   }
   assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
@@ -177,7 +188,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   const sidebar = document.createElement('nav');
   sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
   const labels = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.textContent.trim());
-  assert.deepEqual(labels, ['Overview', 'Sites', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Approvals', 'Audit log']);
+  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Approvals', 'Audit log']);
   assert.ok(sidebar.querySelector('[data-skywriter-nav="overview"].active'));
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="fleet"]').querySelector('.tt-tree-label').textContent.trim(), 'Fleet');
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="resources"]').querySelector('.tt-tree-label').textContent.trim(), 'Resources');
@@ -1326,4 +1337,145 @@ test('Skywriter plans page previews, creates, renders timeline and calls plan li
   assert.equal(document.querySelector('[data-page-actions] [data-skywriter-plan-pause]'), null);
   assert.equal(document.querySelector('[data-page-actions] [data-skywriter-plan-cancel]'), null);
   assert.equal(document.querySelector('[data-page-actions] [data-skywriter-plan-rollback]'), null);
+});
+
+test('Skywriter site cells page lists, creates, shows autonomy/relay state and performs lifecycle and snapshot actions', async () => {
+  const createdCells = [];
+  const cellActions = [];
+  const snapshotCreates = [];
+  const snapshotVerifies = [];
+  let currentCell = {
+    id: 'swcell_1', siteId: 'sws_1', siteName: 'Frankfurt DC 1', name: 'Primary cell', role: 'primary', roleLabel: 'Primary',
+    status: 'pending', statusLabel: 'Pending', protocol: 'https_mtls', protocolLabel: 'HTTPS with mTLS', agentVersion: 'site-cell-2.1',
+    apiVersion: 'v1', apiContractVersion: 'v1-2026.12', autonomyMode: 'full', autonomyModeLabel: 'Full', maxOfflineSeconds: 120,
+    upstreamCellId: '', snapshotTargets: ['swcell_2'], allowedSharedScopes: ['site_metadata'], scopeLabels: ['Site metadata'],
+    capabilities: ['plans', 'site_cells'], capabilityLabels: ['Plans', 'Site cells'], secretRefIds: ['swsec_1'],
+    rotationSerial: 1, rotatedAt: '2026-12-27T10:00:00Z', lastHeartbeatAt: '2026-12-27T10:01:00Z',
+    lastSnapshotId: '', lastSnapshotGeneration: 0, lastSnapshotDigest: '', lastSnapshot: null,
+    lastLocalReconcileAt: '2026-12-27T10:00:50Z', bufferedEvents: 0, lastRelayStatus: 'clear', relayLagSeconds: 0,
+    lastRelaySnapshotId: '', lastRelayGeneration: 0, lastRelayAcknowledgedAt: null, lastError: null,
+    relayPath: ['swcell_1'], relayHops: 0, downstreamCellIds: ['swcell_2'],
+    autonomy: { offlineSeconds: 20, heartbeatStale: false, autonomyActive: false, autonomyBlockedReason: 'not_enrolled', snapshotExpired: false, snapshotState: 'missing', canReconcileLocally: false },
+    permissions: { canManage: true }, access: { read: true, manage: true },
+    createdAt: '2026-12-27T10:00:00Z', updatedAt: '2026-12-27T10:01:00Z',
+  };
+  let snapshots = [{
+    id: 'swssnap_1', siteId: 'sws_1', siteName: 'Frankfurt DC 1', generation: 1, digest: 'a'.repeat(64),
+    status: 'active', statusLabel: 'Active', expired: false, issuedAt: '2026-12-27T10:00:00Z', validUntil: '2026-12-28T10:00:00Z',
+    signingKeyId: 'mock-key-1', signingAlgorithm: 'mock-sha256', resourceCounts: { hosts: 1 },
+  }];
+
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_site_cell' ? siteCellForm : (name === 'skywriter_site_snapshot' ? siteSnapshotForm : siteForm)),
+    getSkywriterSite: async () => ({ ...baseSite(), operations: [], latestObservation: null }),
+    listSkywriterSiteCells: async () => ({ items: [currentCell], total: 1, filters: {}, permissions: { canManageSiteCells: true } }),
+    createSkywriterSiteCell: async (payload) => { createdCells.push(payload); return { id: 'swcell_new', ...payload, status: 'pending', role: 'primary' }; },
+    getSkywriterSiteCell: async () => currentCell,
+    updateSkywriterSiteCell: async (id, payload) => { cellActions.push({ action: 'update', id, payload }); currentCell = { ...currentCell, ...payload }; return currentCell; },
+    enrollSkywriterSiteCell: async (id) => { cellActions.push({ action: 'enroll', id }); currentCell = { ...currentCell, status: 'enrolled', statusLabel: 'Enrolled', autonomy: { ...currentCell.autonomy, autonomyBlockedReason: 'online_no_autonomy' } }; return currentCell; },
+    rotateSkywriterSiteCell: async (id) => { cellActions.push({ action: 'rotate', id }); currentCell = { ...currentCell, rotationSerial: 2, rotatedAt: '2026-12-27T10:05:00Z' }; return currentCell; },
+    refreshSkywriterSiteCell: async (id) => { cellActions.push({ action: 'refresh', id }); currentCell = { ...currentCell, status: 'online', statusLabel: 'Online', lastHeartbeatAt: '2026-12-27T10:06:00Z', autonomy: { ...currentCell.autonomy, autonomyActive: false, autonomyBlockedReason: 'online_no_autonomy' } }; return currentCell; },
+    syncSkywriterSiteCell: async (id, payload) => { cellActions.push({ action: 'sync', id, payload }); currentCell = { ...currentCell, lastSnapshotId: 'swssnap_1', lastSnapshotGeneration: 1, lastSnapshotDigest: 'a'.repeat(64), lastSnapshot: snapshots[0], autonomy: { ...currentCell.autonomy, autonomyBlockedReason: 'online_no_autonomy' } }; return currentCell; },
+    heartbeatSkywriterSiteCell: async (id, payload) => {
+      cellActions.push({ action: 'heartbeat', id, payload });
+      currentCell = { ...currentCell, status: payload.status, statusLabel: payload.status === 'offline' ? 'Offline' : 'Online', lastHeartbeatAt: payload.observedAt, bufferedEvents: payload.bufferedEvents ?? 0, lastRelayStatus: payload.lastRelayStatus || '', autonomy: { ...currentCell.autonomy, autonomyActive: payload.status === 'offline', autonomyBlockedReason: payload.status === 'offline' ? '' : 'online_no_autonomy' } };
+      return currentCell;
+    },
+    revokeSkywriterSiteCell: async (id) => { cellActions.push({ action: 'revoke', id }); currentCell = { ...currentCell, status: 'revoked', statusLabel: 'Revoked' }; return currentCell; },
+    listSkywriterSiteSnapshots: async () => ({ items: snapshots, total: snapshots.length, siteId: 'sws_1', permissions: { canManage: true } }),
+    createSkywriterSiteSnapshot: async (siteId, payload) => { snapshotCreates.push({ siteId, payload }); return { id: 'swssnap_2', siteId, generation: 2, digest: 'b'.repeat(64), status: 'active', validUntil: '2026-12-28T10:00:00Z', expired: false }; },
+    verifySkywriterSiteSnapshot: async (siteId, snapshotId, payload) => { snapshotVerifies.push({ siteId, snapshotId, payload }); return { verified: true, snapshotId }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/site-cells', query: {}, isCurrent: () => true });
+  const list = await waitFor(() => document.querySelector('[data-skywriter-site-cells]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="site-cells"].active') !== null, true);
+  const row = list.querySelector('[data-skywriter-site-cell-row="swcell_1"]');
+  assert.ok(row);
+  assert.match(row.textContent, /Primary cell/);
+  assert.match(row.textContent, /Pending/);
+  assert.match(row.textContent, /Not enrolled/);
+
+  // Create site-cell modal maps checkbox groups, numeric fields and topology fields to the API payload.
+  document.querySelector('[data-page-actions] [data-skywriter-add-site-cell]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="name"]').value = 'Leeds Site Cell';
+  modal.querySelector('select[name="siteId"]').value = 'sws_1';
+  modal.querySelector('select[name="role"]').value = 'relay';
+  modal.querySelector('input[name="maxOfflineSeconds"]').value = '300';
+  modal.querySelector('select[name="upstreamCellId"]').value = 'swcell_1';
+  modal.querySelector('input[name="capabilities"][value="site_cells"]').checked = true;
+  modal.querySelector('input[name="allowedSharedScopes"][value="hosts"]').checked = true;
+  modal.querySelector('input[name="secretRefIds"][value="swsec_1"]').checked = true;
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdCells.length === 1);
+  assert.equal(createdCells[0].name, 'Leeds Site Cell');
+  assert.equal(createdCells[0].role, 'relay');
+  assert.equal(createdCells[0].maxOfflineSeconds, 300);
+  assert.equal(createdCells[0].upstreamCellId, 'swcell_1');
+  assert.deepEqual(createdCells[0].capabilities, ['site_cells']);
+  assert.deepEqual(createdCells[0].allowedSharedScopes, ['hosts']);
+  assert.deepEqual(createdCells[0].secretRefIds, ['swsec_1']);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Detail page: enroll, rotate, refresh, sync, simulate offline/recovery and revoke.
+  await renderSkywriterPage({ path: '/skywriter/site-cells/swcell_1', query: {}, isCurrent: () => true });
+  let detail = await waitFor(() => document.querySelector('[data-skywriter-site-cell-detail="swcell_1"]'));
+  assert.match(detail.querySelector('[data-skywriter-site-cell-summary]').textContent, /Primary cell/);
+  assert.match(detail.querySelector('[data-skywriter-site-cell-summary]').textContent, /swsec_1/);
+  assert.ok(detail.querySelector('[data-skywriter-site-cell-autonomy]'));
+  assert.ok(detail.querySelector('[data-skywriter-site-cell-relay]'));
+  assert.match(detail.querySelector('[data-skywriter-site-cell-snapshots]').textContent, /1/);
+  document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="enroll"]').click();
+  await waitFor(() => cellActions.some((entry) => entry.action === 'enroll'));
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="rotate"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="rotate"]').click();
+  await waitFor(() => cellActions.some((entry) => entry.action === 'rotate'));
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="refresh"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="refresh"]').click();
+  await waitFor(() => cellActions.some((entry) => entry.action === 'refresh'));
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="sync"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="sync"]').click();
+  await waitFor(() => cellActions.some((entry) => entry.action === 'sync'));
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="heartbeat-offline"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="heartbeat-offline"]').click();
+  await waitFor(() => cellActions.some((entry) => entry.action === 'heartbeat' && entry.payload.status === 'offline'));
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="heartbeat-online"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="heartbeat-online"]').click();
+  await waitFor(() => cellActions.some((entry) => entry.action === 'heartbeat' && entry.payload.status === 'online'));
+  await waitFor(() => document.querySelector('[data-skywriter-verify-site-snapshot="swssnap_1"]'));
+  document.querySelector('[data-skywriter-verify-site-snapshot="swssnap_1"]').click();
+  await waitFor(() => snapshotVerifies.length === 1);
+  assert.equal(snapshotVerifies[0].snapshotId, 'swssnap_1');
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="revoke"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="revoke"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => cellActions.some((entry) => entry.action === 'revoke'));
+
+  // Site detail shows site-cell and snapshot sections and generates/verifies snapshots.
+  await renderSkywriterPage({ path: '/skywriter/sites/sws_1', query: {}, isCurrent: () => true });
+  const siteDetail = await waitFor(() => document.querySelector('[data-skywriter-site-detail="sws_1"]'));
+  assert.ok(siteDetail.querySelector('[data-skywriter-site-cells-card] [data-skywriter-site-cell-row="swcell_1"]'));
+  assert.ok(siteDetail.querySelector('[data-skywriter-site-snapshots-card] [data-skywriter-site-snapshot-row="swssnap_1"]'));
+  siteDetail.querySelector('[data-skywriter-generate-site-snapshot="sws_1"]').click();
+  const snapshotModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => snapshotModal.querySelector('input[name="validForSeconds"]'));
+  snapshotModal.querySelector('input[name="generation"]').value = '2';
+  snapshotModal.querySelector('input[name="validForSeconds"]').value = '3600';
+  snapshotModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => snapshotCreates.length === 1);
+  assert.equal(snapshotCreates[0].siteId, 'sws_1');
+  assert.equal(snapshotCreates[0].payload.generation, 2);
+  assert.equal(snapshotCreates[0].payload.validForSeconds, 3600);
+  assert.equal(snapshotCreates[0].payload.signingAlgorithm, 'mock-sha256');
+
+  // Viewer projection hides mutation actions.
+  currentCell = { ...currentCell, permissions: { canManage: false }, access: { read: true, manage: false } };
+  await renderSkywriterPage({ path: '/skywriter/site-cells/swcell_1', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-skywriter-site-cell-detail="swcell_1"]'));
+  assert.equal(document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="enroll"]'), null);
+  assert.equal(document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="rotate"]'), null);
+  assert.equal(document.querySelector('[data-page-actions] [data-skywriter-site-cell-action="revoke"]'), null);
 });
