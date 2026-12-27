@@ -871,7 +871,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   const saved = [];
   let current = {
     settings: {
-      providerMode: 'http', baseUrl: 'https://skywriter.example', allowedHosts: ['skywriter.example'],
+      providerMode: 'http', baseUrl: 'https://skywriter.example', allowedHosts: ['skywriter.example'], allowPrivateHosts: true,
       verifyTls: true, mtlsCertPath: '/run/secrets/skywriter-client.crt', mtlsKeyPath: '/run/secrets/skywriter-client.key', caCertPath: '/run/secrets/skywriter-ca.crt', timeoutSeconds: 5, maxResponseBytes: 4096, retryCount: 1, billingMode: 'disabled',
       updatedAt: '2026-12-25T10:00:00Z', updatedByName: 'Dana Demo',
     },
@@ -910,6 +910,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   host.querySelector('[data-skywriter-settings-mode]').value = 'local';
   host.querySelector('[data-skywriter-settings-base-url]').value = '';
   host.querySelector('[data-skywriter-settings-allowed-hosts]').value = 'skywriter.example\n*.internal.example';
+  host.querySelector('[data-skywriter-settings-allow-private]').checked = true;
   host.querySelector('[data-skywriter-settings-verify-tls]').checked = false;
   host.querySelector('[data-skywriter-settings-mtls-cert]').value = '/run/secrets/new-client.crt';
   host.querySelector('[data-skywriter-settings-mtls-key]').value = '/run/secrets/new-client.key';
@@ -920,7 +921,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   host.querySelector('[data-skywriter-settings-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => saved.length === 1);
   assert.deepEqual(saved[0], {
-    providerMode: 'local', baseUrl: '', allowedHosts: ['skywriter.example', '*.internal.example'],
+    providerMode: 'local', baseUrl: '', allowedHosts: ['skywriter.example', '*.internal.example'], allowPrivateHosts: true,
     verifyTls: false, mtlsCertPath: '/run/secrets/new-client.crt', mtlsKeyPath: '/run/secrets/new-client.key', caCertPath: '', timeoutSeconds: 12, maxResponseBytes: 8192, retryCount: 3,
   });
 

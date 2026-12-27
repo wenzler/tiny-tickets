@@ -68,6 +68,22 @@
       }
     },
     {
+      "name": "allowPrivateHosts",
+      "label": {
+        "en": "Allow private-network provider hosts",
+        "de": "Private Anbieter-Hosts zulassen",
+        "ru": "Разрешить хосты провайдера в частной сети"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "default": false,
+      "help": {
+        "en": "Explicit self-hosted opt-in for HTTPS provider/control endpoints on loopback or private LAN addresses. Keep disabled for public providers; SSRF blocking stays active when off.",
+        "de": "Ausdrückliche Freigabe für selbst gehostete HTTPS-Anbieter-/Steuerungsendpunkte auf Loopback- oder privaten LAN-Adressen. Für öffentliche Anbieter deaktiviert lassen; bei ausgeschalteter Option bleibt die SSRF-Sperre aktiv.",
+        "ru": "Явное разрешение для самостоятельно размещённых HTTPS-конечных точек провайдера/контроллера на loopback- или частных LAN-адресах. Для публичных провайдеров оставляйте выключенным; при выключенной опции блокировка SSRF сохраняется."
+      }
+    },
+    {
       "name": "verifyTls",
       "label": {
         "en": "Verify TLS certificates",

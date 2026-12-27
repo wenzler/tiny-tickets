@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.27.3",
+  "modelVersion": "2026.12.27.4",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -4472,7 +4472,7 @@
       "label": "Skywriter autonomous infrastructure control plane (declarative hosts, VMs, storage and network)",
       "status": "implemented",
       "componentId": "skywriter",
-      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. #93 fleet sites/KVM hosts/ILA pointer is also implemented: platform-controlled clusters, KVM hosts, host images and host configurations; validated nullable ilaRef pointer with search/filter/redaction/external-link UI; host lifecycle transitions with disapproval/approval-reference gates; separate desired/observed projections with local mock host operations and sanitized host callbacks; redacted tenant projections; PHP/DOM/OpenAPI/i18n tests. #94 storage/network/IPAM/quota intent is also implemented: platform storage clusters/pools, fabric profiles, networks/subnets, tenant volumes/snapshots/quotas/IP allocations/network ACLs, CIDR/DNS/overlap/VLAN/MTU/quota/delete-guard validation, local mock provider vertical slices and functional Storage/Networks UI/pages/tests. #95 virtual-machine shell lifecycle and console gateway contract is also implemented: tenant VM specs/pools/templates/ISOs/VM shells, validated placement/config/quota/approval gates, local mock lifecycle/snapshot/clone/template/attach-detach operations, hashed one-time console token broker/gateway validation/audit and Virtual machines UI/tests. #96 approvals/operation leases/epochs/events/audit/tenant lifecycle is also implemented: shared ApprovalService high-risk gates with four-eyes decisions, requested/approved/leased/running/terminal operation lifecycle, epoch-fenced hashed leases with renew/release/expiry, provider callback stale-generation/epoch/lease/transition validation, governance event/audit projections, Approvals/leases UI and export/delete/read-only tests. #97 secrets provider contract/credential hardening is also implemented: metadata-only SkywriterSecretRefDTO/skywriter_secret_refs.json with provider/purpose/scope/locator validation and recursive secret-like/PEM input rejection (secretValue), platform secret-admin policy/redaction/redacted-field search safety, hasValue=false/valueStored=false/resolutionStatus views, no-locator/value audit events, tenant-only export/clone with cleared resolution timestamps, Skywriter settings Secret references UI card and documented external SkywriterSecretStoreInterface/OpenBao-Vault-Docker-Kubernetes-dev adapters, rotation/revocation/break-glass runbook and #13/#69 production gates. #98 usage metering and later billing contracts is also implemented: SkywriterUsageRecordDTO/SkywriterUsageRollupDTO bounded tenant usage documents with data-driven metric/unit/period/source/resource-type validation and idempotent dedupe, secret/raw-log stripping, actorless provider usage callback rollups, read-only /api/skywriter/usage summary filters/totals/pagination, Usage page with quota projections and CSV export, local mock usage fixtures, usage.recorded/usage.rolled_up/quota.threshold_reached events, tenant export/clone/delete/read-only coverage and documented planned RateCard/BillingAccount/InvoiceDraft contracts while billing stays disabled. #99 integrated mock-provider verification, demo fixtures, docs/OpenAPI/i18n closure and M2 hand-off checklist is also implemented: DemoSeeder seeds a coherent local/mock Skywriter fleet/ILA hosts/storage/network/running+stopped VM shells/pending approval/metadata-only secret refs/usage rollups/quotas showcase with demo operator/approver accounts; an integrated PHP local-mock-provider flow test and per-slice PHP/DOM/OpenAPI/i18n suites verify stage 1; docs/demo/README/product-model/design guides are finalized with an explicit M2 out-of-scope checklist (HA/live migration/fencing/auto-restart/rolling upgrades/multi-site/DR, real external infrastructure services, production #13/#69 gates and billing remain deferred). Stage 1 is complete; stage 2/M2 is planned in milestone 14 as #100–#112 (DEC-079, not implemented). M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
+      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. #93 fleet sites/KVM hosts/ILA pointer is also implemented: platform-controlled clusters, KVM hosts, host images and host configurations; validated nullable ilaRef pointer with search/filter/redaction/external-link UI; host lifecycle transitions with disapproval/approval-reference gates; separate desired/observed projections with local mock host operations and sanitized host callbacks; redacted tenant projections; PHP/DOM/OpenAPI/i18n tests. #94 storage/network/IPAM/quota intent is also implemented: platform storage clusters/pools, fabric profiles, networks/subnets, tenant volumes/snapshots/quotas/IP allocations/network ACLs, CIDR/DNS/overlap/VLAN/MTU/quota/delete-guard validation, local mock provider vertical slices and functional Storage/Networks UI/pages/tests. #95 virtual-machine shell lifecycle and console gateway contract is also implemented: tenant VM specs/pools/templates/ISOs/VM shells, validated placement/config/quota/approval gates, local mock lifecycle/snapshot/clone/template/attach-detach operations, hashed one-time console token broker/gateway validation/audit and Virtual machines UI/tests. #96 approvals/operation leases/epochs/events/audit/tenant lifecycle is also implemented: shared ApprovalService high-risk gates with four-eyes decisions, requested/approved/leased/running/terminal operation lifecycle, epoch-fenced hashed leases with renew/release/expiry, provider callback stale-generation/epoch/lease/transition validation, governance event/audit projections, Approvals/leases UI and export/delete/read-only tests. #97 secrets provider contract/credential hardening is also implemented: metadata-only SkywriterSecretRefDTO/skywriter_secret_refs.json with provider/purpose/scope/locator validation and recursive secret-like/PEM input rejection (secretValue), platform secret-admin policy/redaction/redacted-field search safety, hasValue=false/valueStored=false/resolutionStatus views, no-locator/value audit events, tenant-only export/clone with cleared resolution timestamps, Skywriter settings Secret references UI card and documented external SkywriterSecretStoreInterface/OpenBao-Vault-Docker-Kubernetes-dev adapters, rotation/revocation/break-glass runbook and #13/#69 production gates. #98 usage metering and later billing contracts is also implemented: SkywriterUsageRecordDTO/SkywriterUsageRollupDTO bounded tenant usage documents with data-driven metric/unit/period/source/resource-type validation and idempotent dedupe, secret/raw-log stripping, actorless provider usage callback rollups, read-only /api/skywriter/usage summary filters/totals/pagination, Usage page with quota projections and CSV export, local mock usage fixtures, usage.recorded/usage.rolled_up/quota.threshold_reached events, tenant export/clone/delete/read-only coverage and documented planned RateCard/BillingAccount/InvoiceDraft contracts while billing stays disabled. #99 integrated mock-provider verification, demo fixtures, docs/OpenAPI/i18n closure and M2 hand-off checklist is also implemented: DemoSeeder seeds a coherent local/mock Skywriter fleet/ILA hosts/storage/network/running+stopped VM shells/pending approval/metadata-only secret refs/usage rollups/quotas showcase with demo operator/approver accounts; an integrated PHP local-mock-provider flow test and per-slice PHP/DOM/OpenAPI/i18n suites verify stage 1; docs/demo/README/product-model/design guides are finalized with an explicit M2 out-of-scope checklist (HA/live migration/fencing/auto-restart/rolling upgrades/multi-site/DR, real external infrastructure services, production #13/#69 gates and billing remain deferred). Stage 1 is complete; stage 2/M2 is planned in milestone 14 as #100–#112 (DEC-079, not implemented). M1 single-site declarative lifecycle; M2 HA/multi-site/DR. Stage 1.5 functional single-site KVM MVP is implemented in #113-#117 (DEC-080): reference control/host-agent services, libvirt/fake backend, allowPrivateHosts, setup/cert CLIs, Compose/systemd and getting-started guide.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5327,6 +5327,57 @@
         "docs/skywriter.md",
         "docs/security.md",
         "docs/design-guide.md",
+        "docs/testing.md"
+      ]
+    },
+    {
+      "id": "skywriter_single_site_kvm_mvp",
+      "label": "Skywriter functional single-site KVM MVP (stage 1.5)",
+      "status": "implemented",
+      "componentId": "skywriter",
+      "summary": "Implemented stage 1.5 reference single-site KVM MVP (#113-#117, DEC-080): Python 3 stdlib skywriter-control provider API v1 service (health/capabilities/desired/observed/operations/idempotency/persistence, synchronous host-agent dispatch, metadata-only storage/network ops, clear unsupported errors) and skywriter-host-agent for one KVM host (libvirt backend via safe virsh/qemu-img argument-array commands for host facts and VM define/start/stop/restart/delete/simple clone, deterministic fake backend, safe path/name validation, non-root Dockerfile and systemd hardening). Core adds explicit skywriter_settings.allowPrivateHosts opt-in for self-hosted loopback/private HTTPS endpoints (default SSRF blocked), passes CA/mTLS/verify options into StreamHttpTransport, plus bin/skywriter-mvp-setup and bin/skywriter-mvp-certs CLIs; Compose MVP/fake assets, getting-started guide and real-HTTP HTTPS integration/Python tests cover the runnable one-web + one-KVM path. Ceph/OVN/PXE/Redfish, console, live migration/HA/fencing/DR/self-healing/rolling upgrades/production PKI/billing remain stage 2 or full external services.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "services/skywriter/common.py",
+        "services/skywriter/control.py",
+        "services/skywriter/host_agent.py",
+        "services/skywriter/Dockerfile",
+        "bin/skywriter-mvp-setup",
+        "bin/skywriter-mvp-certs",
+        "src/Apps/SkywriterAppProvider.php",
+        "src/Services/HttpSkywriterProvider.php",
+        "config/forms/skywriter_settings.json",
+        "deploy/compose/skywriter/compose.mvp.yaml",
+        "deploy/systemd/skywriter-host-agent.service",
+        "docs/skywriter-getting-started.md",
+        "tests/run.php",
+        "services/skywriter/tests/test_services.py"
+      ],
+      "issues": [
+        "#77",
+        "#113",
+        "#114",
+        "#115",
+        "#116",
+        "#117"
+      ],
+      "gapIds": [
+        "gap_skywriter_single_site_kvm_mvp"
+      ],
+      "docs": [
+        "docs/skywriter-getting-started.md",
+        "docs/skywriter.md",
+        "docs/security.md",
+        "docs/install.md",
         "docs/testing.md"
       ]
     }
@@ -6981,6 +7032,32 @@
         "#110",
         "#111",
         "#112"
+      ]
+    },
+    {
+      "id": "gap_skywriter_single_site_kvm_mvp",
+      "title": "No runnable real-provider single-site KVM MVP (stage 1 was core/local-mock only)",
+      "description": "Implemented stage 1.5 (#113-#117): reference skywriter-control and skywriter-host-agent services execute a real single-site site/host/VM lifecycle against libvirt/KVM (or deterministic fake backend) through the existing provider v1 HTTP contract and unmodified core HttpSkywriterProvider, with allowPrivateHosts opt-in, TLS/cert/setup CLIs, Compose/systemd MVP assets, getting-started guide and integrated HTTP/Python tests. Production HA/DR/multi-site/console/Ceph/OVN/PXE/Redfish/production PKI/billing remain stage 2 or external service work.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "skywriter",
+        "platform_core"
+      ],
+      "severity": "high",
+      "status": "resolved",
+      "issues": [
+        "#77",
+        "#113",
+        "#114",
+        "#115",
+        "#116",
+        "#117"
       ]
     }
   ],
@@ -9519,6 +9596,37 @@
         "Stage 2/M2 is tracked in milestone 14 with slices #100-#112 and documented in docs/skywriter.md §13; status is explicitly planned/not implemented",
         "Core stays dependency-free and external Skywriter services remain separate OCI implementations over scoped HTTP/mTLS/token APIs; no multi-master/active-active cross-region DB claim",
         "Stage 1 capabilities/tests/demos remain complete and unchanged; no runtime behavior or persisted format changes in this planning step"
+      ]
+    },
+    {
+      "id": "DEC-080",
+      "title": "Implement Skywriter stage 1.5 functional single-site KVM MVP (#113-#117)",
+      "status": "accepted",
+      "date": "2026-12-27",
+      "context": "Stage 1 (#91-#99) shipped the Skywriter core app and provider contract with an in-process LocalSkywriterProvider only; external control/site-cell/host-agent services remained unimplemented. A one-web + one-KVM-host MVP was needed to exercise the real HTTP provider path.",
+      "decision": "Add reference Python 3 stdlib services under services/skywriter/ (separate workloads, never loaded into core): control provider API v1 service with persistent JSON state/idempotency/observed storage and synchronous dispatch to a single host agent, plus host agent with a real libvirt/qemu-img subprocess backend and deterministic fake backend for one KVM host (host observe/enroll/provision and VM define/start/stop/restart/delete/simple clone). Add core typed skywriter_settings.allowPrivateHosts opt-in (default SSRF blocked) and pass full provider TLS/CA/mTLS options to StreamHttpTransport; add bin/skywriter-mvp-certs and bin/skywriter-mvp-setup CLIs; add Dockerfile control/agent targets, Compose MVP/fake assets, systemd unit and docs/skywriter-getting-started.md; validate with Python unittest suite and PHP real-HTTPS integration test through unmodified HttpSkywriterProvider, plus compose static checks.",
+      "rationale": "Provides a runnable vertical slice and honest single-site KVM baseline without weakening default SSRF/TLS security, adding Python dependencies to core, or claiming stage 2 resilience/scale features. Reuses existing core provider/callback/operations/approval/observation model so stage 2 slices can build on it.",
+      "alternatives": [
+        "Keep core/local-mock only and defer any real KVM execution to an external repo",
+        "Push libvirt/Python services into core runtime",
+        "Skip TLS verification or always allow private provider hosts by default",
+        "Implement full Ceph/OVN/PXE/HA/DR scope before a minimal real KVM path exists"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "One Tiny Tickets web instance + reference control + host agent can drive real single-site libvirt/KVM VM lifecycle (or fake backend for tests) through the existing provider API",
+        "Default core install/tests remain dependency-free; private-host opt-in is explicit/audited and TLS verification remains enforced; services never access core data/secrets",
+        "Docs/Compose/systemd/getting-started guide and Python/PHP tests provide a runnable MVP baseline; stage 2 #100-#112 remains planned and not implemented"
       ]
     }
   ]

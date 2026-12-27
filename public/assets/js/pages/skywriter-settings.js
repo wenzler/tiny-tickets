@@ -113,6 +113,13 @@ export async function renderSkywriterSettingsPage() {
               <div class="form-text">${escapeHtml(t('pages.skywriterSettings.allowedHostsHelp'))}</div>
             </div>
             <div class="col-12">
+              <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" id="skywriter-settings-allow-private" name="allowPrivateHosts" data-skywriter-settings-allow-private ${settings.allowPrivateHosts === true ? 'checked' : ''} ${canManage ? '' : 'disabled'}>
+                <label class="form-check-label" for="skywriter-settings-allow-private">${escapeHtml(t('pages.skywriterSettings.allowPrivateHostsLabel'))}</label>
+              </div>
+              <div class="form-text">${escapeHtml(t('pages.skywriterSettings.allowPrivateHostsHelp'))}</div>
+            </div>
+            <div class="col-12">
               <div class="border-top pt-3 mt-1">
                 <h3 class="h6 fw-semibold mb-1"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.mtlsTitle'))}</h3>
                 <p class="small text-body-secondary mb-2">${escapeHtml(t('pages.skywriterSettings.mtlsSubtitle'))}</p>
@@ -263,6 +270,7 @@ export async function renderSkywriterSettingsPage() {
         providerMode: form.querySelector('[data-skywriter-settings-mode]')?.value || 'local',
         baseUrl: form.querySelector('[data-skywriter-settings-base-url]')?.value || '',
         allowedHosts: allowedHostsList,
+        allowPrivateHosts: Boolean(form.querySelector('[data-skywriter-settings-allow-private]')?.checked),
         verifyTls: Boolean(form.querySelector('[data-skywriter-settings-verify-tls]')?.checked),
         mtlsCertPath: form.querySelector('[data-skywriter-settings-mtls-cert]')?.value || '',
         mtlsKeyPath: form.querySelector('[data-skywriter-settings-mtls-key]')?.value || '',

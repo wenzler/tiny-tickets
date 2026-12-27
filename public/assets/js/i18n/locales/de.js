@@ -9527,4 +9527,6 @@ export default {
   "errors.code.identity_token_exchange_forbidden": "Der Identitätsföderationsaustausch akzeptiert nur eine vertrauenswürdige IdP-Assertion, kein vorhandenes Tiny Tickets Bearer- oder App-Token.",
   "errors.code.identity_email_unverified": "Ihre E-Mail-Adresse muss vom Identitätsanbieter verifiziert sein.",
   "errors.code.ha_not_ready": "Dieser Knoten ist im HA-Modus nicht bereit für Datenverkehr. Prüfen Sie /api/health/ready für Details.",
+  "pages.skywriterSettings.allowPrivateHostsLabel": "Private Anbieter-Hosts zulassen",
+  "pages.skywriterSettings.allowPrivateHostsHelp": "Ausdrückliche Freigabe für selbst gehostete HTTPS-Anbieter-/Steuerungsendpunkte auf Loopback- oder privaten LAN-Adressen. Für öffentliche Anbieter deaktiviert lassen; bei ausgeschalteter Option bleibt die SSRF-Sperre aktiv.",
 };

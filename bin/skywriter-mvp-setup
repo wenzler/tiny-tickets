@@ -1,0 +1,196 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Configure a tenant's Skywriter settings for the stage 1.5 single-site KVM
+ * MVP and verify the remote provider health/capabilities. It never accepts or
+ * prints provider secrets; certificates are referenced by mounted path only.
+ *
+ * Usage:
+ *   php bin/skywriter-mvp-setup --tenant=SLUG --provider-url=https://127.0.0.1:8443 \
+ *     --allowed-host=127.0.0.1 --allow-private-hosts [--ca-cert-path=/path/ca.crt] \
+ *     [--data-dir=DIR] [--dry-run] [--json]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+use TinyTickets\Support\Roles;
+
+$options = [];
+$help = false;
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        $help = true;
+        continue;
+    }
+    if (in_array($arg, ['--allow-private-hosts', '--dry-run', '--json'], true)) {
+        $options[ltrim($arg, '-')] = true;
+        continue;
+    }
+    if (preg_match('/^--([a-z-]+)=(.*)$/s', $arg, $m) === 1) {
+        $options[$m[1]] = $m[2];
+        continue;
+    }
+    fwrite(STDERR, "Unknown argument: {$arg}\n");
+    exit(2);
+}
+
+$usage = <<<TXT
+Usage: php bin/skywriter-mvp-setup --tenant=SLUG --provider-url=URL [options]
+
+Options:
+  --tenant=SLUG             Tenant slug to configure (required unless the installation has exactly one tenant).
+  --provider-url=URL        HTTPS base URL of skywriter-control (required).
+  --allowed-host=HOST       Allowed provider host (repeat option or comma-separate). Defaults to URL host.
+  --allow-private-hosts     Explicitly allow loopback/private provider hosts for self-hosted MVP.
+  --verify-tls=1|0          Verify provider TLS certificate (default 1; keep enabled).
+  --ca-cert-path=PATH       Absolute mounted/server-local CA certificate path for provider TLS.
+  --mtls-cert-path=PATH     Optional absolute client certificate path (set with key path).
+  --mtls-key-path=PATH      Optional absolute client key path.
+  --timeout=SECONDS         Provider request timeout 1-30 (default 10).
+  --data-dir=DIR            Target Tiny Tickets data directory.
+  --dry-run                 Validate and print the planned settings without saving or calling provider.
+  --json                    Machine-readable output.
+  --help, -h                Show this help.
+
+Provider credentials/secrets are never accepted or printed here; configure TLS files with restrictive permissions outside Tiny Tickets.
+TXT;
+if ($help) {
+    echo $usage . "\n";
+    exit(0);
+}
+if (isset($options['data-dir'])) {
+    putenv('TINY_TICKETS_DATA_DIR=' . (string) $options['data-dir']);
+}
+$tenantSlug = trim((string) ($options['tenant'] ?? ''));
+$providerUrl = trim((string) ($options['provider-url'] ?? ''));
+if ($providerUrl === '') {
+    fwrite(STDERR, "--provider-url is required.\n\n{$usage}\n");
+    exit(2);
+}
+$parseUrl = parse_url($providerUrl);
+if (!is_array($parseUrl) || empty($parseUrl['scheme']) || empty($parseUrl['host'])) {
+    fwrite(STDERR, "--provider-url must be an absolute HTTPS URL.\n");
+    exit(2);
+}
+if (strtolower((string) $parseUrl['scheme']) !== 'https') {
+    fwrite(STDERR, "--provider-url must use HTTPS.\n");
+    exit(2);
+}
+if (isset($parseUrl['user']) || isset($parseUrl['pass']) || isset($parseUrl['query']) || isset($parseUrl['fragment'])) {
+    fwrite(STDERR, "--provider-url must not contain credentials, query strings or fragments.\n");
+    exit(2);
+}
+$urlHost = strtolower(rtrim((string) $parseUrl['host'], '.'));
+$allowedHosts = [];
+$rawAllowed = trim((string) ($options['allowed-host'] ?? ''));
+if ($rawAllowed !== '') {
+    foreach (preg_split('/[\s,]+/', $rawAllowed) ?: [] as $host) {
+        $host = strtolower(rtrim(trim((string) $host), '.'));
+        if ($host !== '') {
+            $allowedHosts[] = $host;
+        }
+    }
+} else {
+    $allowedHosts[] = $urlHost;
+}
+$allowedHosts = array_values(array_unique($allowedHosts));
+
+try {
+    $config = require $root . '/config/config.php';
+    $app = new App($config);
+    if (!$app->setup->isInitialized()) {
+        throw new RuntimeException('This installation is not initialised yet. Run setup or bin/install first.');
+    }
+    $tenants = $app->tenantsRepo->all();
+    $tenant = null;
+    if ($tenantSlug !== '') {
+        foreach ($tenants as $candidate) {
+            if ($candidate->slug === $tenantSlug) {
+                $tenant = $candidate;
+                break;
+            }
+        }
+        if ($tenant === null) {
+            throw new RuntimeException('Tenant not found: ' . $tenantSlug);
+        }
+    } elseif (count($tenants) === 1) {
+        $tenant = $tenants[0];
+    } else {
+        throw new RuntimeException('Pass --tenant=SLUG; this installation has multiple tenants.');
+    }
+    $master = null;
+    foreach ($app->usersRepo->all() as $candidate) {
+        if ($candidate->active && $candidate->hasRole(Roles::MASTER)) {
+            $master = $candidate;
+            break;
+        }
+    }
+    if ($master === null) {
+        throw new RuntimeException('No active master administrator was found to configure tenant settings.');
+    }
+    $ctx = $app->auth->contextForUser($master, $tenant->id);
+    $current = $app->appSettings->read($tenant->id, \TinyTickets\Services\SkywriterService::SETTINGS_ID);
+    $verifyTls = !isset($options['verify-tls']) || (string) $options['verify-tls'] !== '0';
+    if (isset($options['verify-tls']) && !in_array((string) $options['verify-tls'], ['0', '1'], true)) {
+        throw new RuntimeException('--verify-tls must be 1 or 0.');
+    }
+    $timeout = isset($options['timeout']) ? (int) $options['timeout'] : (int) ($current['timeoutSeconds'] ?? 10);
+    if ($timeout < 1 || $timeout > 30) {
+        throw new RuntimeException('--timeout must be between 1 and 30 seconds.');
+    }
+    $settingsInput = [
+        'providerMode' => 'http',
+        'baseUrl' => rtrim($providerUrl, '/'),
+        'allowedHosts' => $allowedHosts,
+        'allowPrivateHosts' => (bool) ($options['allow-private-hosts'] ?? false),
+        'verifyTls' => $verifyTls,
+        'mtlsCertPath' => trim((string) ($options['mtls-cert-path'] ?? ($current['mtlsCertPath'] ?? ''))),
+        'mtlsKeyPath' => trim((string) ($options['mtls-key-path'] ?? ($current['mtlsKeyPath'] ?? ''))),
+        'caCertPath' => trim((string) ($options['ca-cert-path'] ?? ($current['caCertPath'] ?? ''))),
+        'timeoutSeconds' => $timeout,
+        'maxResponseBytes' => (int) ($current['maxResponseBytes'] ?? 1048576),
+        'retryCount' => (int) ($current['retryCount'] ?? 2),
+    ];
+    if ((bool) ($options['dry-run'] ?? false)) {
+        $out = ['ok' => true, 'dryRun' => true, 'tenant' => ['id' => $tenant->id, 'slug' => $tenant->slug], 'settings' => $settingsInput];
+        echo !empty($options['json']) ? json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n" : "dry-run ok for tenant {$tenant->slug} (provider {$settingsInput['baseUrl']})\n";
+        exit(0);
+    }
+    if ((bool) ($config['read_only'] ?? false)) {
+        throw new RuntimeException('TINY_TICKETS_READ_ONLY is enabled; settings cannot be saved.');
+    }
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $saved = $app->skywriterService->saveSettings($ctx, $settingsInput);
+    $health = $app->skywriterService->providerHealth($ctx)['health'] ?? [];
+    $capabilities = $app->skywriterService->providerCapabilities($ctx)['capabilities'] ?? [];
+    $healthy = (string) ($health['status'] ?? '') === 'ok';
+    $out = [
+        'ok' => $healthy,
+        'dryRun' => false,
+        'tenant' => ['id' => $tenant->id, 'slug' => $tenant->slug],
+        'settings' => ['providerMode' => $saved['settings']['providerMode'] ?? 'http', 'baseUrl' => $saved['settings']['baseUrl'] ?? $settingsInput['baseUrl'], 'allowedHosts' => $saved['settings']['allowedHosts'] ?? $allowedHosts, 'allowPrivateHosts' => $saved['settings']['allowPrivateHosts'] ?? false, 'verifyTls' => $saved['settings']['verifyTls'] ?? true],
+        'provider' => ['health' => $health, 'capabilities' => $capabilities],
+    ];
+    if (!empty($options['json'])) {
+        echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    } else {
+        echo ($healthy ? 'Skywriter MVP provider configured' : 'Provider settings saved, but provider health check failed') . "\n";
+        echo '  Tenant: ' . $tenant->slug . ' (' . $tenant->id . ")\n";
+        echo '  Provider: ' . $out['settings']['baseUrl'] . "\n";
+        echo '  Health: ' . (string) ($health['status'] ?? 'error') . ' - ' . (string) ($health['message'] ?? '') . "\n";
+        echo '  Capabilities: ' . (string) ($capabilities['provider'] ?? 'unknown') . ' ' . (string) ($capabilities['apiVersion'] ?? '') . "\n";
+    }
+    exit($healthy ? 0 : 1);
+} catch (Throwable $e) {
+    if (!empty($options['json'])) {
+        echo json_encode(['ok' => false, 'error' => $e->getMessage()], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    } else {
+        fwrite(STDERR, 'Skywriter MVP setup failed: ' . $e->getMessage() . "\n");
+    }
+    exit(1);
+}

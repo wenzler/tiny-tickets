@@ -9527,4 +9527,6 @@ export default {
   "errors.code.identity_token_exchange_forbidden": "Обмен федерации идентичности принимает только утверждение доверенного IdP, а не существующий bearer- или app-токен Tiny Tickets.",
   "errors.code.identity_email_unverified": "Ваш адрес электронной почты должен быть подтверждён поставщиком идентичности.",
   "errors.code.ha_not_ready": "Этот узел не готов обслуживать трафик в режиме HA. Проверьте /api/health/ready для подробностей.",
+  "pages.skywriterSettings.allowPrivateHostsLabel": "Разрешить хосты провайдера в частной сети",
+  "pages.skywriterSettings.allowPrivateHostsHelp": "Явное разрешение для самостоятельно размещённых HTTPS-конечных точек провайдера/контроллера на loopback- или частных LAN-адресах. Для публичных провайдеров оставляйте выключенным; при выключенной опции блокировка SSRF сохраняется.",
 };

@@ -1,0 +1,49 @@
+[Unit]
+Description=Skywriter stage 1.5 reference host agent (single KVM host MVP)
+Documentation=https://github.com/wenzler/tiny-tickets/blob/main/docs/skywriter-getting-started.md
+After=network-online.target libvirtd.service
+Wants=network-online.target libvirtd.service
+
+[Service]
+Type=simple
+# Dedicated service user/group; members must be able to access /run/libvirt/libvirt-sock
+# and the configured VM directory. Adjust User/Group/SupplementaryGroups to your host.
+User=skywriter
+Group=skywriter
+SupplementaryGroups=libvirt
+WorkingDirectory=/opt/skywriter
+Environment=PYTHONUNBUFFERED=1
+Environment=SKYWRITER_BACKEND=libvirt
+Environment=SKYWRITER_HOST_AGENT_LISTEN=127.0.0.1:9100
+Environment=SKYWRITER_HOST_STATE_DIR=/var/lib/skywriter
+Environment=SKYWRITER_VM_DIR=/var/lib/skywriter/vms
+# Optional shared token file for control -> agent authentication (chmod 0600):
+# Environment=SKYWRITER_HOST_AGENT_TOKEN_FILE=/etc/skywriter/host-agent-token
+ExecStart=/usr/bin/python3 /opt/skywriter/host_agent.py
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+
+# Hardening: explicit devices/sockets rather than privileged mode.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=false
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+ReadWritePaths=/var/lib/skywriter /var/lib/libvirt /run/libvirt
+DeviceAllow=/dev/kvm rw
+# If libvirt needs additional mounts/devices on your host, add only the minimum
+# explicit ReadWritePaths/DeviceAllow entries; never grant access to Tiny Tickets data.
+ProtectClock=true
+ProtectHostname=true
+# Keep network access local/internal by default; bind to loopback or a private interface.
+
+[Install]
+WantedBy=multi-user.target

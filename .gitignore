@@ -12,3 +12,7 @@ Thumbs.db
 
 # Node test dependencies (jsdom)
 node_modules/
+
+# Python reference services bytecode
+__pycache__/
+*.pyc

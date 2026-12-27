@@ -1,0 +1,140 @@
+# Skywriter stage 1.5 single-site KVM MVP reference (one Tiny Tickets web node,
+# one reference control service, one host agent on a KVM host).
+#
+# Prerequisites: docs/skywriter-getting-started.md. Generate local TLS files
+# first with:
+#   php bin/skywriter-mvp-certs --dir=deploy/compose/skywriter/.secrets/mvp
+#
+# This file is intentionally separate from compose.yaml (the full stage 1/2
+# contract): it builds the local reference services from services/skywriter/
+# and is not a production/multi-site/HA deployment.
+name: tiny-tickets-skywriter-mvp
+
+services:
+  tiny-tickets-web:
+    build:
+      context: ../../..
+      dockerfile: docker/core/Dockerfile
+      target: web
+    image: tiny-tickets-core:local
+    restart: unless-stopped
+    environment:
+      TINY_TICKETS_DATA_DIR: /var/lib/tiny-tickets
+      TINY_TICKETS_COLD_ARCHIVE_DIR: /var/lib/tiny-tickets/cold-archive
+      TINY_TICKETS_URL: ${TINY_TICKETS_URL:-http://localhost:8080}
+      TINY_TICKETS_DEBUG: ${TINY_TICKETS_DEBUG:-0}
+      TINY_TICKETS_READ_ONLY: ${TINY_TICKETS_READ_ONLY:-0}
+    ports:
+      - "${TINY_TICKETS_HTTP_PORT:-8080}:80"
+    volumes:
+      - tiny-tickets-data:/var/lib/tiny-tickets
+      - ${SKYWRITER_MVP_CERTS_DIR:-./.secrets/mvp}:/run/secrets/skywriter-mvp:ro
+    networks:
+      - skywriter-mvp-internal
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/api/health') === false ? 1 : 0);"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  tiny-tickets-cli:
+    profiles: ["cli"]
+    build:
+      context: ../../..
+      dockerfile: docker/core/Dockerfile
+      target: cli
+    image: tiny-tickets-core:local
+    user: "33:33"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      TINY_TICKETS_DATA_DIR: /var/lib/tiny-tickets
+      TINY_TICKETS_COLD_ARCHIVE_DIR: /var/lib/tiny-tickets/cold-archive
+    volumes:
+      - tiny-tickets-data:/var/lib/tiny-tickets
+      - ${SKYWRITER_MVP_CERTS_DIR:-./.secrets/mvp}:/run/secrets/skywriter-mvp:ro
+    entrypoint: ["php"]
+    command: ["bin/install", "--help"]
+    networks:
+      - skywriter-mvp-internal
+
+  skywriter-control:
+    build:
+      context: ../../..
+      dockerfile: services/skywriter/Dockerfile
+      target: control
+    image: tiny-tickets-skywriter-control:local
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    command:
+      - "--listen"
+      - "0.0.0.0:8443"
+      - "--state-file"
+      - "/var/lib/skywriter-control/state.json"
+      - "--host-agent-url"
+      - "http://skywriter-host-agent:9100"
+      - "--tls-cert"
+      - "/run/secrets/server.crt"
+      - "--tls-key"
+      - "/run/secrets/server.key"
+    volumes:
+      - skywriter-control-data:/var/lib/skywriter-control
+      - ${SKYWRITER_MVP_CERTS_DIR:-./.secrets/mvp}:/run/secrets:ro
+    expose:
+      - "8443"
+    networks:
+      - skywriter-mvp-internal
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+
+  skywriter-host-agent:
+    build:
+      context: ../../..
+      dockerfile: services/skywriter/Dockerfile
+      target: agent
+    image: tiny-tickets-skywriter-host-agent:local
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Real KVM requires the host device/socket mounts below. For the fake
+    # backend on a non-KVM/dev workstation use compose.mvp.fake.yaml.
+    devices:
+      - "/dev/kvm:/dev/kvm"
+    volumes:
+      - /run/libvirt:/run/libvirt
+      - /var/lib/libvirt:/var/lib/libvirt
+      - skywriter-host-data:/var/lib/skywriter
+    environment:
+      SKYWRITER_BACKEND: ${SKYWRITER_BACKEND:-libvirt}
+      SKYWRITER_HOST_AGENT_LISTEN: 0.0.0.0:9100
+      SKYWRITER_HOST_STATE_DIR: /var/lib/skywriter
+      SKYWRITER_VM_DIR: /var/lib/skywriter/vms
+    expose:
+      - "9100"
+    networks:
+      - skywriter-mvp-internal
+    security_opt:
+      - no-new-privileges:true
+    # Host libvirt socket access usually needs the libvirt group GID on the host.
+    group_add:
+      - "${LIBVIRT_GID:-0}"
+    stop_grace_period: 20s
+
+volumes:
+  tiny-tickets-data:
+  skywriter-control-data:
+  skywriter-host-data:
+
+networks:
+  skywriter-mvp-internal:
+    driver: bridge

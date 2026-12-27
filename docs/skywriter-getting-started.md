@@ -1,0 +1,208 @@
+# Skywriter getting started: local mock and single-site KVM MVP
+
+This guide covers the two working ways to try Skywriter today:
+
+- **Path A — local mock demo:** one Tiny Tickets web instance, no external services, no KVM required. This demonstrates the authored UI/API, approvals, operations, audit and simulated observed state.
+- **Path B — functional single-site KVM MVP (stage 1.5):** one Tiny Tickets web instance, one reference `skywriter-control` service and one reference `skywriter-host-agent` on a single KVM/libvirt host. This can create/define/start/stop/restart/delete a real libvirt domain; with the fake host-agent backend it can be validated without KVM.
+
+> Stage 1 (#91–#99) delivered the core Skywriter app and provider contracts with a local mock provider. Stage 1.5 (#113–#117) adds the minimal reference control/host-agent services and wiring for one real single-site KVM host. Stage 2 (#100–#112) and the full production external Skywriter services remain separate/planned.
+
+## Path A — local mock demo (fastest, no infrastructure)
+
+Requirements: PHP 8.1+ (`json`, `session`, `openssl`, `mbstring`) and a writable data directory.
+
+```sh
+# From the repository root. Use a temporary data dir for experiments if you like:
+# export TINY_TICKETS_DATA_DIR=/tmp/tiny-tickets-demo-data
+php -S 127.0.0.1:8080 -t public public/router.php
+```
+
+Open <http://127.0.0.1:8080> and complete setup, ticking **Create a sample demo tenant** (or run `php bin/seed-demo` against an empty installation).
+
+1. Sign in as `demo@northwind.example` / `demo` (or `demo-skywriter-operator@northwind.example` / `demo`).
+2. Open **Skywriter** in the rail. The demo fleet/hosts/VMs/storage/networks/usage/quota fixtures are seeded with `providerMode=local`.
+3. Try `Overview`, `Sites`, `Hosts`, `Virtual machines`, `Storage`, `Networks`, `Operations`, `Usage`, `Approvals` and `Audit log`.
+4. As `demo-skywriter-approver@northwind.example` / `demo`, inspect the pending VM-delete approval in **Approvals**.
+5. **Skywriter settings** shows the provider mode and metadata-only secret references.
+
+In this mode, all provider operations are simulated in-process by `LocalSkywriterProvider`. There is no libvirt/KVM, Ceph, OVN or PXE interaction.
+
+For the legacy Compose local-mock core profile see [`deploy/compose/skywriter/README.md`](../deploy/compose/skywriter/README.md).
+
+## Path B — functional single-site KVM MVP
+
+### What works in this MVP
+
+- Site provisioning metadata (`site.provision`/`update`/`delete`/`sync`).
+- KVM host lifecycle operations: `host.discover`, `host.enroll`, `host.provision`/`sync` (`available`/`ready`/maintenance transitions) and `host.retire`. Host observed facts (hostname, CPU/RAM, libvirt/KVM availability, backend) are returned by the host agent.
+- VM shell lifecycle through real libvirt when `SKYWRITER_BACKEND=libvirt`: `virtual_machine.create`/`define`/`update`/`start`/`stop`/`restart`/`delete` and simple `clone` disk copy. A qcow2 disk is created under the configured VM directory and a libvirt domain XML is defined/started with the configured vCPU/memory/NIC count.
+- Storage cluster/pool/network/template records are accepted as **metadata-only** operations in the MVP (they let core records/VM shells be created). They do not provision Ceph/RBD or OVN/OVS yet.
+- The fake backend (`SKYWRITER_BACKEND=fake`) simulates the same lifecycle for tests/demos without KVM; it is not real virtualization.
+
+**Not in the MVP (deferred to later stage 2/full services):** console proxy/noVNC/SPICE, volume/snapshot/template/image real data-plane operations, Ceph/RBD, OVN/OVS, PXE/Redfish bootstrap, host OS reinstall (`host.reimage` returns an explicit not-implemented failure), live migration, HA/fencing, rolling upgrades, self-healing, DR, billing. The core UI still exposes these features and returns clear provider errors when an unsupported operation is requested.
+
+### Prerequisites for a real single KVM host
+
+- Tiny Tickets web + PHP 8.1+ (same quick-start/install as Path A; Apache/PHP-FPM or the provided core image works).
+- Linux KVM host with `/dev/kvm`, `libvirtd`/libvirt and `virsh`, `qemu-img`, and a working libvirt `default` network (or edit the generated domain XML/agent code for your bridge/network).
+- Python 3.10+ (stdlib only; no `pip install` needed) for the reference control and host-agent services.
+- Write access for the host-agent user to `/var/lib/skywriter` (or your chosen state/VM directory), `/run/libvirt/libvirt-sock` and `/var/lib/libvirt` if libvirt needs storage pool access.
+- A local TLS certificate for the control service (or a real trusted certificate). `bin/skywriter-mvp-certs` generates a self-signed development certificate plus CA bundle.
+
+> Security boundary for this MVP: bind control/host-agent to loopback or a private network, never publish them to the public internet, keep generated keys private, and do not mount Tiny Tickets `data/` into either service. Production hardening/PKI/enrollment lifecycle is tracked separately in stage 2 (#109/#111). `allowPrivateHosts` is an explicit opt-in for self-hosted private/loopback provider endpoints; keep it off for public providers.
+
+### Option 1 — bare-host services (simplest for one machine)
+
+Use three terminals (or systemd/background services) from the repository root. Adjust paths to your layout.
+
+**1. Generate local TLS files**
+
+```sh
+php bin/skywriter-mvp-certs --dir="$PWD/.secrets/skywriter-mvp" --host=127.0.0.1 --host=localhost
+```
+
+The helper writes `ca.crt`, `server.crt` and `server.key` (key mode 0600). If your Tiny Tickets web server runs as another OS user (e.g. `www-data`), make sure that user can read `ca.crt` (and `.secrets/skywriter-mvp` traversal); keep `server.key` restricted to the control-service user.
+
+**2. Start the reference host agent**
+
+Real libvirt/KVM:
+
+```sh
+mkdir -p var/skywriter-host/vms
+python3 services/skywriter/host_agent.py \
+  --listen 127.0.0.1:9100 \
+  --backend libvirt \
+  --state-dir var/skywriter-host \
+  --vm-dir var/skywriter-host/vms
+```
+
+For a non-KVM workstation or dry run, replace `--backend libvirt` with `--backend fake` (state is stored in `var/skywriter-host/fake-host.json`).
+
+Check: `curl http://127.0.0.1:9100/healthz`.
+
+**3. Start the reference control service**
+
+```sh
+mkdir -p var/skywriter-control
+python3 services/skywriter/control.py \
+  --listen 127.0.0.1:8443 \
+  --state-file var/skywriter-control/state.json \
+  --host-agent-url http://127.0.0.1:9100 \
+  --tls-cert "$PWD/.secrets/skywriter-mvp/server.crt" \
+  --tls-key "$PWD/.secrets/skywriter-mvp/server.key"
+```
+
+Check over HTTPS with the generated CA:
+
+```sh
+curl --cacert .secrets/skywriter-mvp/ca.crt https://127.0.0.1:8443/api/v1/healthz
+curl --cacert .secrets/skywriter-mvp/ca.crt https://127.0.0.1:8443/api/v1/capabilities
+```
+
+`/api/v1/healthz` reports `hostAgent.available: true` and the backend (`fake` or `libvirt`).
+
+**4. Configure the Tiny Tickets tenant**
+
+Start Tiny Tickets and create/install a tenant (or reuse the demo tenant). Then run:
+
+```sh
+php bin/skywriter-mvp-setup \
+  --tenant=<tenant-slug> \
+  --provider-url=https://127.0.0.1:8443 \
+  --allowed-host=127.0.0.1 \
+  --allow-private-hosts \
+  --ca-cert-path="$PWD/.secrets/skywriter-mvp/ca.crt"
+```
+
+The command enables the Skywriter app for the tenant, saves the typed provider settings (no secrets), checks `/api/v1/healthz` and prints capabilities. Use `--dry-run --json` to inspect without saving. For a tenant using the core web UI, `Administration -> Infrastructure -> Skywriter settings` should show `Remote HTTP`, the URL, allowed host, `allowPrivateHosts` and the CA path.
+
+If the web server/PHP process runs as a different OS user than your shell, ensure that user can read certificate/CA paths; absolute paths are resolved by the PHP web process.
+
+**5. Create minimal core records and a VM**
+
+In the Skywriter UI (or API) as a platform/tenant operator with the required roles:
+
+1. Add a **Site** (`Add site`; e.g. `Lab Site`). Its operation should complete and the site becomes `Ready`.
+2. Optionally add a **Cluster** under the site.
+3. Add a **Host** under the site/cluster (name, hostname, CPU/memory). Open the host and run `Enroll host`, then transition to `Available`, then `Ready`:
+   - `Enroll host` calls `host.enroll` and observed state becomes `enrolled`.
+   - `Available`/`Ready` exercise `host.sync` and `host.provision`; observed facts come from the host agent.
+4. Create the minimal metadata records needed for a VM shell (these are metadata-only in the MVP):
+   - **Storage** -> add a storage cluster (backend `Local` or `Ceph` label; no real Ceph yet) and a storage pool.
+   - **Networks** -> add a network at the site.
+5. Open **Virtual machines** -> `Create virtual machine`: select the site/cluster/host, 1+ vCPU, memory, a disk using the storage pool (size e.g. 1–2 GiB) and a NIC using the network. Save.
+   - VM create calls `virtual_machine.create`; host agent creates a qcow2 disk and defines the libvirt domain; observed state becomes `defined`.
+6. Use `Start`, `Stop`, `Restart`, `Delete` on the VM. With the real backend these map to `virsh start`, graceful shutdown (`virsh shutdown`, then destroy after timeout), `virsh reboot`/start, and `virsh undefine --nvram --remove-all-storage` plus disk cleanup. With fake backend the state is simulated in the host-agent JSON state.
+7. Confirm observed state/last observed facts on the VM/host detail pages and entries in **Operations**/**Audit log**. The core audit must not contain key material or raw host logs.
+
+The generated VM has a blank disk (no guest OS installed). It can still be defined, started and stopped for MVP validation; installing/booting a guest OS image is outside this MVP.
+
+**6. Stop/cleanup**
+
+Stop the Python processes (`Ctrl-C`), remove `.secrets/skywriter-mvp` if no longer needed, and delete the site/host/VM test records from Tiny Tickets (or use a throwaway data directory). The reference services keep state only in `var/skywriter-control`/`var/skywriter-host`; they never read Tiny Tickets `data/`.
+
+### Option 2 — Docker Compose MVP
+
+The MVP compose file builds the core web image and both reference services from this repo; it is separate from the full multi-profile contract compose file.
+
+```sh
+cd deploy/compose/skywriter
+php ../../../bin/skywriter-mvp-certs \
+  --dir="$PWD/.secrets/mvp" \
+  --host=skywriter-control --host=127.0.0.1 --host=localhost
+# The control container runs as UID 65532 and only needs server.key; web reads ca.crt.
+chmod 755 .secrets/mvp
+chown 65532:65532 .secrets/mvp/server.key
+
+docker compose -f compose.mvp.yaml up -d --build
+```
+
+Open <http://localhost:8080> and create/install a tenant (see `README.md` / `docs/install.md`; `docker compose -f compose.mvp.yaml --profile cli run --rm tiny-tickets-cli bin/install ...` works with the same data volume). Then configure the tenant **inside the web container** so the CA path exists in its filesystem:
+
+```sh
+docker compose -f compose.mvp.yaml exec tiny-tickets-web \
+  php bin/skywriter-mvp-setup \
+  --tenant=<tenant-slug> \
+  --provider-url=https://skywriter-control:8443 \
+  --allowed-host=skywriter-control \
+  --allow-private-hosts \
+  --ca-cert-path=/run/secrets/skywriter-mvp/ca.crt
+```
+
+`skywriter-control` reaches the host agent over the internal compose network; the host agent is not published. The default `compose.mvp.yaml` maps `/dev/kvm` and host libvirt paths (`/run/libvirt`, `/var/lib/libvirt`) for real KVM and needs the host libvirt group GID (`LIBVIRT_GID`) to access the socket. For a no-KVM development run use the fake override (`compose.mvp.fake.yaml` resets the device mapping and switches the backend to `fake`):
+
+```sh
+docker compose -f compose.mvp.yaml -f compose.mvp.fake.yaml up -d --build
+```
+
+On bare hosts, the reference systemd unit is [`deploy/systemd/skywriter-host-agent.service`](../deploy/systemd/skywriter-host-agent.service) (adjust `User`, `SupplementaryGroups`, paths and optionally the token file).
+
+## Verification and troubleshooting
+
+Run the automated checks from the repository root:
+
+```sh
+php tests/run.php
+npm run test:dom
+npm run test:skywriter-mvp
+php bin/skywriter-compose-check --static-only
+```
+
+The PHP suite includes an integrated stage 1.5 test that starts the reference control + host agent on loopback (fake backend), generates a temporary CA/cert, configures a temporary tenant through the real `HttpSkywriterProvider`/`StreamHttpTransport`, and walks site → host enroll/ready → VM create/start/stop/restart/delete. It skips cleanly if `python3` is not installed.
+
+| Symptom | Check/fix |
+| --- | --- |
+| `provider_transport_error` / health unreachable | Confirm control is listening and `curl --cacert ... https://127.0.0.1:8443/api/v1/healthz` works. Check `TINY_TICKETS_URL`/base URL, allowed host and CA path. |
+| Health returns `degraded` / host agent unavailable | Check `curl http://127.0.0.1:9100/healthz`; start host agent before control or check `--host-agent-url`. |
+| `host_command_missing` / `virsh` errors | Install libvirt/`qemu-img`, verify `virsh version` as the agent user, and check `/dev/kvm` and `/run/libvirt/libvirt-sock` permissions. |
+| TLS `peer name`/certificate failure | Regenerate cert with the hostname/IP used in `--provider-url` (e.g. `--host=skywriter-control` for Compose or `--host=127.0.0.1` bare-host) and pass its `ca.crt` as `--ca-cert-path`. |
+| `provider_ssrf_blocked` | Use `--allow-private-hosts` for loopback/private self-hosted control endpoints (never combine with untrusted endpoints). |
+| VM start fails | Check `virsh list --all`, `virsh dominfo sw-<id>`, libvirt default network (`virsh net-list --all`), disk directory permissions and free space. |
+| `host.reimage` fails | Expected in stage 1.5: host OS reinstall is not implemented; use `host.sync`/provision transitions for the MVP. |
+| Console/volume snapshot/Ceph/OVN errors | Expected: those data-plane features are outside the MVP and return `provider_operation_unsupported`/clear failures; they remain stage 2/full external service work. |
+
+## Boundaries and next steps
+
+- Stage 1 core + local mock remains the dependency-free default; existing single-node installations/tests are unchanged.
+- Stage 1.5 adds a **reference** Python control/host-agent for one KVM host. The services are intentionally small and synchronous; they are not a production control plane, have no durable workflow engine, queue, HA, multi-site autonomy, PKI/enrollment lifecycle or self-healing.
+- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway, high availability, live migration, rolling upgrades, DR, observability and billing belong to later stage 2/full Skywriter work (milestone 14, #100–#112). The MVP is the working baseline those slices can build on.

@@ -48,6 +48,22 @@ docker compose --env-file .env --profile cli run --rm tiny-tickets-cli \
 (Provision the password through a secret mount or environment handover for your
 orchestrator; never commit it to `.env` or the repository.)
 
+## Stage 1.5 single-site KVM MVP
+
+For the runnable one-web + one-KVM-host MVP (reference Python `skywriter-control` and `skywriter-host-agent` built from `services/skywriter/Dockerfile`), use [`compose.mvp.yaml`](compose.mvp.yaml) and the step-by-step [`docs/skywriter-getting-started.md`](../../../docs/skywriter-getting-started.md). It is intentionally separate from the full stage 1 contract compose file above and uses local built images rather than the external registry placeholders.
+
+```sh
+# From deploy/compose/skywriter:
+php ../../../bin/skywriter-mvp-certs --dir="$PWD/.secrets/mvp" \
+  --host=skywriter-control --host=127.0.0.1 --host=localhost
+chmod 755 .secrets/mvp && chown 65532:65532 .secrets/mvp/server.key
+docker compose -f compose.mvp.yaml up -d --build
+# No-KVM/dev fake backend override:
+docker compose -f compose.mvp.yaml -f compose.mvp.fake.yaml up -d --build
+```
+
+The MVP supports site/host/VM define/start/stop/restart/delete against libvirt/QEMU on one KVM host (or the deterministic fake backend); storage/network records are metadata-only and Ceph/OVN/PXE/Redfish/console/HA/DR/scheduling remain out of scope for the MVP.
+
 ## Build commands
 
 ```sh

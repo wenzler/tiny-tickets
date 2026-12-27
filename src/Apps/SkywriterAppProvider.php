@@ -229,14 +229,16 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
     public function registerServices(App $app): void
     {
         $httpProviderFactory = static function (array $settings): SkywriterProviderInterface {
+            $providerOptions = HttpSkywriterProvider::optionsFromSettings($settings);
             $transport = new StreamHttpTransport(
                 max(1, min(30, (int) ($settings['timeoutSeconds'] ?? 10))),
-                max(1024, min(1_048_576, (int) ($settings['maxResponseBytes'] ?? 1_048_576)))
+                max(1024, min(1_048_576, (int) ($settings['maxResponseBytes'] ?? 1_048_576))),
+                $providerOptions
             );
             return new HttpSkywriterProvider(
                 (string) ($settings['baseUrl'] ?? ''),
                 $transport,
-                HttpSkywriterProvider::optionsFromSettings($settings)
+                $providerOptions
             );
         };
         $app->skywriterService = new SkywriterService(
@@ -275,6 +277,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     ],
                     'baseUrl' => ['type' => 'string', 'default' => '', 'max' => 500, 'storage_key' => 'baseUrl'],
                     'allowedHosts' => ['type' => 'string_list', 'default' => [], 'storage_key' => 'allowedHosts'],
+                    'allowPrivateHosts' => ['type' => 'bool', 'default' => false, 'storage_key' => 'allowPrivateHosts'],
                     'verifyTls' => ['type' => 'bool', 'default' => true, 'storage_key' => 'verifyTls'],
                     'mtlsCertPath' => ['type' => 'string', 'default' => '', 'max' => 255, 'storage_key' => 'mtlsCertPath'],
                     'mtlsKeyPath' => ['type' => 'string', 'default' => '', 'max' => 255, 'storage_key' => 'mtlsKeyPath'],

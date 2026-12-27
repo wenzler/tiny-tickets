@@ -1,0 +1,8 @@
+# Optional dev/fake-backend override for compose.mvp.yaml. It disables the KVM
+# device requirement and runs the host agent with the deterministic fake backend;
+# never use this override as evidence of real virtualization.
+services:
+  skywriter-host-agent:
+    devices: !reset []
+    environment:
+      SKYWRITER_BACKEND: fake

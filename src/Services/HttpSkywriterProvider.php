@@ -51,6 +51,7 @@ final class HttpSkywriterProvider implements SkywriterProviderInterface
             'clientKeyPath' => trim((string) ($settings['mtlsKeyPath'] ?? '')),
             'caFile' => trim((string) ($settings['caCertPath'] ?? '')),
             'allowedHosts' => is_array($settings['allowedHosts'] ?? null) ? array_values($settings['allowedHosts']) : [],
+            'allowPrivateHosts' => (bool) ($settings['allowPrivateHosts'] ?? false),
             'timeoutSeconds' => max(1, min(30, (int) ($settings['timeoutSeconds'] ?? 10))),
             'maxResponseBytes' => max(1024, min(1_048_576, (int) ($settings['maxResponseBytes'] ?? 1_048_576))),
             'maxRetries' => max(0, min(5, (int) ($settings['retryCount'] ?? 2))),

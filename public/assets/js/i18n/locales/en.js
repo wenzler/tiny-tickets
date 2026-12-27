@@ -9527,4 +9527,6 @@ export default {
   "errors.code.identity_token_exchange_forbidden": "Identity federation exchange accepts only a trusted IdP assertion, not an existing Tiny Tickets bearer or app token.",
   "errors.code.identity_email_unverified": "Your email address must be verified by the identity provider.",
   "errors.code.ha_not_ready": "This node is not ready to serve traffic in HA mode. Check /api/health/ready for details.",
+  "pages.skywriterSettings.allowPrivateHostsLabel": "Allow private-network provider hosts",
+  "pages.skywriterSettings.allowPrivateHostsHelp": "Explicit self-hosted opt-in for HTTPS provider/control endpoints on loopback or private LAN addresses. Keep disabled for public providers; SSRF blocking stays active when off.",
 };

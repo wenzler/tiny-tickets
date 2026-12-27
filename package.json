@@ -6,7 +6,8 @@
     "test:dom": "node --test tests/dom/*.test.mjs",
     "test:all": "php tests/run.php && node bin/i18n-check.mjs && php bin/openapi.php --check && node --test tests/dom/*.test.mjs",
     "test:i18n": "node bin/i18n-check.mjs",
-    "test:openapi": "php bin/openapi.php --check"
+    "test:openapi": "php bin/openapi.php --check",
+    "test:skywriter-mvp": "python3 -m unittest discover -s services/skywriter/tests -p 'test_*.py'"
   },
   "devDependencies": {
     "jsdom": "24.1.3"

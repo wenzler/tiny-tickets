@@ -34,8 +34,12 @@ $envExamplePath = $root . '/deploy/compose/skywriter/.env.example';
 $mtlsExamplePath = $root . '/deploy/compose/skywriter/compose.mtls.example.yaml';
 $dockerfilePath = $root . '/docker/core/Dockerfile';
 $dockerignorePath = $root . '/.dockerignore';
+$mvpComposePath = $root . '/deploy/compose/skywriter/compose.mvp.yaml';
+$mvpFakePath = $root . '/deploy/compose/skywriter/compose.mvp.fake.yaml';
+$mvpServiceDockerfilePath = $root . '/services/skywriter/Dockerfile';
+$mvpSystemdPath = $root . '/deploy/systemd/skywriter-host-agent.service';
 
-foreach ([$composePath, $envExamplePath, $mtlsExamplePath, $dockerfilePath, $dockerignorePath] as $path) {
+foreach ([$composePath, $envExamplePath, $mtlsExamplePath, $dockerfilePath, $dockerignorePath, $mvpComposePath, $mvpFakePath, $mvpServiceDockerfilePath, $mvpSystemdPath] as $path) {
     $ok(is_file($path), 'missing required deployment contract file: ' . str_replace($root . '/', '', $path));
 }
 
@@ -268,6 +272,24 @@ foreach (explode("\n", $mtlsExample) as $line) {
         $ok(false, 'mTLS example must not embed certificate/key material');
     }
 }
+
+// --- Stage 1.5 functional single-site KVM MVP assets ---------------------------
+$mvpCompose = (string) file_get_contents($mvpComposePath);
+$mvpFake = (string) file_get_contents($mvpFakePath);
+$mvpDockerfile = (string) file_get_contents($mvpServiceDockerfilePath);
+$mvpSystemd = (string) file_get_contents($mvpSystemdPath);
+$ok(preg_match('/\bAS\s+control\b/i', $mvpDockerfile) === 1 && preg_match('/\bAS\s+agent\b/i', $mvpDockerfile) === 1, 'MVP services Dockerfile defines control/agent multi-targets');
+$ok(str_contains($mvpDockerfile, 'USER 65532:65532') && str_contains($mvpDockerfile, 'PYTHONDONTWRITEBYTECODE'), 'MVP services Dockerfile runs non-root and avoids bytecode writes');
+$ok(!str_contains($mvpDockerfile, 'tiny-tickets-data'), 'MVP services image does not mount Tiny Tickets core data');
+$ok(str_contains($mvpCompose, 'tiny-tickets-web:') && str_contains($mvpCompose, 'skywriter-control:') && str_contains($mvpCompose, 'skywriter-host-agent:'), 'MVP compose defines tiny-tickets-web, skywriter-control and skywriter-host-agent');
+$ok(str_contains($mvpCompose, 'services/skywriter/Dockerfile') && str_contains($mvpCompose, 'docker/core/Dockerfile'), 'MVP compose builds local core and reference service images');
+$ok(str_contains($mvpCompose, '--tls-cert') && str_contains($mvpCompose, '--tls-key') && str_contains($mvpCompose, '/run/secrets/server.crt'), 'MVP control service uses mounted TLS cert/key');
+$ok(str_contains($mvpCompose, '/dev/kvm:/dev/kvm') && str_contains($mvpCompose, '/run/libvirt:/run/libvirt') && str_contains($mvpCompose, '/var/lib/libvirt:/var/lib/libvirt'), 'MVP host agent declares explicit KVM/libvirt host mounts');
+$ok(!str_contains($mvpCompose, 'privileged: true'), 'MVP compose does not grant privileged mode');
+$ok(!str_contains($mvpCompose, 'tiny-tickets-data:/var/lib/tiny-tickets') || substr_count($mvpCompose, 'tiny-tickets-data:/var/lib/tiny-tickets') <= 2, 'MVP core data volume is mounted only by Tiny Tickets core services');
+$ok(str_contains($mvpFake, 'SKYWRITER_BACKEND: fake') && str_contains($mvpFake, '/dev/kvm') === false, 'MVP fake override switches host agent to fake backend without KVM device claim');
+$ok(str_contains($mvpSystemd, 'NoNewPrivileges=true') && str_contains($mvpSystemd, 'DeviceAllow=/dev/kvm') && str_contains($mvpSystemd, 'ProtectSystem=strict') && !str_contains($mvpSystemd, 'tiny-tickets-data'), 'MVP host-agent systemd unit declares hardening and KVM device allowlist');
+$ok(!str_contains($mvpCompose, 'PRIVATE KEY-----') && !str_contains($mvpFake, 'PRIVATE KEY-----') && !str_contains($mvpSystemd, 'PRIVATE KEY-----'), 'MVP deployment files contain no embedded private key material');
 
 // --- Docker Compose validation when available ---------------------------------
 $dockerStatus = 'skipped (docker unavailable)';

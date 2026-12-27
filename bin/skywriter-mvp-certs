@@ -1,0 +1,114 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Generate a local self-signed TLS certificate for the Skywriter stage 1.5
+ * single-site MVP control service. Never commit generated files; keep the
+ * directory private (0700) and rotate/replace for anything beyond local use.
+ *
+ * Usage:
+ *   php bin/skywriter-mvp-certs --dir=/tmp/skywriter-certs [--host=127.0.0.1] [--host=kvm-host.local]
+ */
+
+$root = dirname(__DIR__);
+$options = ['host' => []];
+$help = false;
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        $help = true;
+        continue;
+    }
+    if (preg_match('/^--([a-z-]+)=(.*)$/s', $arg, $m) === 1) {
+        if ($m[1] === 'host') {
+            foreach (preg_split('/[\s,]+/', $m[2]) ?: [] as $host) {
+                if (trim((string) $host) !== '') {
+                    $options['host'][] = trim((string) $host);
+                }
+            }
+        } else {
+            $options[$m[1]] = $m[2];
+        }
+        continue;
+    }
+    fwrite(STDERR, "Unknown argument: {$arg}\n");
+    exit(2);
+}
+if ($help) {
+    echo "Usage: php bin/skywriter-mvp-certs --dir=DIR [--host=HOST ...]\n\n";
+    echo "Writes ca.crt, server.crt and server.key (0600) for local HTTPS control endpoints.\n";
+    echo "Default SAN hosts: localhost, 127.0.0.1. Use only for local/dev MVP setups.\n";
+    exit(0);
+}
+$dir = trim((string) ($options['dir'] ?? ''));
+if ($dir === '') {
+    fwrite(STDERR, "--dir is required.\n");
+    exit(2);
+}
+$hosts = array_values(array_unique($options['host'] ?: ['localhost', '127.0.0.1']));
+$san = [];
+foreach ($hosts as $host) {
+    if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        $san[] = 'IP:' . $host;
+    } elseif (filter_var($host, FILTER_VALIDATE_IP)) {
+        $san[] = 'IP:' . $host;
+    } else {
+        if (preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/', $host) !== 1) {
+            fwrite(STDERR, "Invalid host: {$host}\n");
+            exit(2);
+        }
+        $san[] = 'DNS:' . $host;
+    }
+}
+if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+    fwrite(STDERR, "Unable to create certificate directory: {$dir}\n");
+    exit(1);
+}
+@chmod($dir, 0700);
+$caPath = rtrim($dir, '/') . '/ca.crt';
+$certPath = rtrim($dir, '/') . '/server.crt';
+$keyPath = rtrim($dir, '/') . '/server.key';
+$openssl = trim((string) @shell_exec('command -v openssl 2>/dev/null'));
+if ($openssl === '') {
+    fwrite(STDERR, "The openssl command is required to generate certificates.\n");
+    exit(1);
+}
+$cn = $hosts[0];
+$command = [
+    $openssl, 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+    '-keyout', $keyPath, '-out', $certPath, '-days', '365',
+    '-subj', '/CN=' . $cn,
+    '-addext', 'subjectAltName=' . implode(',', $san),
+    '-addext', 'basicConstraints=critical,CA:TRUE',
+    '-addext', 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign',
+    '-addext', 'extendedKeyUsage=serverAuth',
+];
+$proc = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+if (!is_resource($proc)) {
+    fwrite(STDERR, "Unable to start openssl.\n");
+    exit(1);
+}
+fclose($pipes[0]);
+$stdout = stream_get_contents($pipes[1]);
+$stderr = stream_get_contents($pipes[2]);
+fclose($pipes[1]);
+fclose($pipes[2]);
+$code = proc_close($proc);
+if ($code !== 0 || !is_file($certPath) || !is_file($keyPath)) {
+    fwrite(STDERR, "Certificate generation failed: " . trim((string) $stderr) . "\n");
+    exit(1);
+}
+@chmod($keyPath, 0600);
+@chmod($certPath, 0644);
+if (!@copy($certPath, $caPath)) {
+    fwrite(STDERR, "Unable to write CA bundle.\n");
+    exit(1);
+}
+@chmod($caPath, 0644);
+echo "Generated self-signed MVP TLS files:\n";
+echo '  CA:     ' . $caPath . "\n";
+echo '  Cert:   ' . $certPath . "\n";
+echo '  Key:    ' . $keyPath . " (0600)\n";
+echo '  SAN:    ' . implode(', ', $san) . "\n";
+echo "Keep this directory out of version control and use it only for local/dev HTTPS.\n";

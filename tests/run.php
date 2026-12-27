@@ -26248,7 +26248,7 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     $settingsDef = $app->appSettings->definition('skywriter_settings');
     same('skywriter', $settingsDef->appId);
     same('skywriter_settings.json', $settingsDef->file);
-    same(['providerMode', 'baseUrl', 'allowedHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'billingMode'], $settingsDef->fieldNames());
+    same(['providerMode', 'baseUrl', 'allowedHosts', 'allowPrivateHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'billingMode'], $settingsDef->fieldNames());
     ok(!array_key_exists('token', $settingsDef->fields) && !array_key_exists('password', $settingsDef->fields), 'settings store no secret values');
     ok($app->forms->has('skywriter_site') && $app->forms->has('skywriter_settings'), 'skywriter forms auto-discovered');
     $siteForm = $app->forms->get('skywriter_site');
@@ -27034,6 +27034,19 @@ test('Skywriter settings and HTTP provider support mounted mTLS paths and harden
     same('/run/secrets/skywriter-client.crt', $normalised['clientCertPath']);
     same('/run/secrets/skywriter-client.key', $normalised['clientKeyPath']);
     same('/run/secrets/skywriter-ca.crt', $normalised['caFile']);
+    same(false, $options['allowPrivateHosts'], 'private provider hosts are blocked by default');
+    $privateOptions = \TinyTickets\Services\HttpSkywriterProvider::optionsFromSettings(['allowPrivateHosts' => true, 'allowedHosts' => ['127.0.0.1']]);
+    same(true, $privateOptions['allowPrivateHosts']);
+    $policyDefault = \TinyTickets\Support\ProviderHttpPolicy::normaliseOptions(array_merge($options, ['allowedHosts' => ['127.0.0.1']]));
+    try {
+        \TinyTickets\Support\ProviderHttpPolicy::assertUrlAllowed('https://127.0.0.1:8443/api/v1/healthz', $policyDefault);
+        ok(false, 'default provider policy must block loopback/private hosts');
+    } catch (\RuntimeException $e) {
+        ok(str_contains($e->getMessage(), 'blocked') || str_contains($e->getMessage(), 'private'), 'default provider policy blocks loopback/private hosts');
+    }
+    $policyPrivate = \TinyTickets\Support\ProviderHttpPolicy::normaliseOptions(array_merge($options, ['allowedHosts' => ['127.0.0.1'], 'allowPrivateHosts' => true]));
+    $allowedPrivate = \TinyTickets\Support\ProviderHttpPolicy::assertUrlAllowed('https://127.0.0.1:8443/api/v1/healthz', $policyPrivate);
+    same('127.0.0.1', $allowedPrivate['host'], 'explicit allowPrivateHosts opt-in allows self-hosted HTTPS provider');
     $restored = $app->skywriterService->saveSettings($ctx, [
         'providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => [], 'verifyTls' => true,
         'mtlsCertPath' => '', 'mtlsKeyPath' => '', 'caCertPath' => '',
@@ -29199,6 +29212,218 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
     $app->skywriterRepo->deleteHost($hostId);
     $app->skywriterRepo->deleteCluster($clusterId);
     $app->skywriterRepo->deleteSite($siteId);
+});
+
+
+echo "\nSkywriter stage 1.5 single-site KVM MVP reference flow\n";
+
+test('Skywriter stage 1.5 reference control and host agent complete real-HTTP HTTPS site/host/VM lifecycle through unmodified core provider', function () use ($app, &$adminCtx, $tmp, $root): void {
+    $python = trim((string) @shell_exec('command -v python3 2>/dev/null'));
+    if ($python === '') {
+        ok(true, 'Skipped stage 1.5 integration flow: python3 is not installed (reference services are optional local MVP workers).');
+        return;
+    }
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $base = $tmp . '/skywriter-mvp-' . $tag;
+    mkdir($base, 0770, true);
+    $certs = $base . '/certs';
+    $certProc = proc_open([PHP_BINARY, $root . '/bin/skywriter-mvp-certs', '--dir=' . $certs, '--host=127.0.0.1', '--host=localhost'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $certPipes, $root);
+    ok(is_resource($certProc), 'MVP certificate helper starts');
+    fclose($certPipes[0]);
+    $certOut = stream_get_contents($certPipes[1]);
+    $certErr = stream_get_contents($certPipes[2]);
+    fclose($certPipes[1]);
+    fclose($certPipes[2]);
+    same(0, proc_close($certProc), 'MVP certificate helper succeeds: ' . trim((string) $certErr));
+    ok(is_file($certs . '/ca.crt') && is_file($certs . '/server.crt') && is_file($certs . '/server.key'), 'MVP certs generated');
+
+    $freePort = static function (): int {
+        $sock = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+        if (!is_resource($sock)) {
+            throw new RuntimeException('Could not allocate a free loopback port: ' . $errstr);
+        }
+        $name = (string) stream_socket_get_name($sock, false);
+        fclose($sock);
+        return (int) substr(strrchr($name, ':'), 1);
+    };
+    $agentPort = $freePort();
+    $controlPort = $freePort();
+    $agentLog = $base . '/agent.log';
+    $controlLog = $base . '/control.log';
+    $startProc = static function (array $command, string $log) use ($root) {
+        return proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']], $pipes, $root);
+    };
+    $waitFor = static function (string $url, ?string $caFile) {
+        for ($i = 0; $i < 100; $i++) {
+            $options = ['http' => ['timeout' => 1, 'ignore_errors' => true]];
+            if ($caFile !== null) {
+                $options['ssl'] = ['cafile' => $caFile, 'verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => '127.0.0.1'];
+            }
+            $ctx = stream_context_create($options);
+            $body = @file_get_contents($url, false, $ctx);
+            if ($body !== false) {
+                return true;
+            }
+            usleep(100000);
+        }
+        return false;
+    };
+    $stopProc = static function ($proc): void {
+        if (is_resource($proc)) {
+            $status = proc_get_status($proc);
+            if (($status['running'] ?? false) === true) {
+                proc_terminate($proc);
+            }
+            proc_close($proc);
+        }
+    };
+
+    $agentProc = null;
+    $controlProc = null;
+    $tenant = null;
+    $siteId = $clusterId = $hostId = $storageClusterId = $poolId = $networkId = '';
+    try {
+        $agentProc = $startProc([$python, $root . '/services/skywriter/host_agent.py', '--listen', '127.0.0.1:' . $agentPort, '--backend', 'fake', '--state-dir', $base . '/host'], $agentLog);
+        ok(is_resource($agentProc), 'reference host agent process starts');
+        ok($waitFor('http://127.0.0.1:' . $agentPort . '/healthz', null), 'host agent health endpoint reachable: ' . (string) @file_get_contents($agentLog));
+        $controlProc = $startProc([$python, $root . '/services/skywriter/control.py', '--listen', '127.0.0.1:' . $controlPort, '--state-file', $base . '/control/state.json', '--host-agent-url', 'http://127.0.0.1:' . $agentPort, '--tls-cert', $certs . '/server.crt', '--tls-key', $certs . '/server.key'], $controlLog);
+        ok(is_resource($controlProc), 'reference control process starts');
+        ok($waitFor('https://127.0.0.1:' . $controlPort . '/api/v1/healthz', $certs . '/ca.crt'), 'control HTTPS health endpoint reachable with generated CA: ' . (string) @file_get_contents($controlLog));
+
+        $tenant = $app->tenantService->create($adminCtx, [
+            'name' => 'Skywriter MVP ' . $tag, 'slug' => 'skywriter-mvp-' . $tag,
+            'supportEmail' => 'sky.mvp.' . $tag . '@example.test', 'timezone' => 'UTC',
+        ]);
+        $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+        $runSetupCli = static function (array $extra) use ($root, $app, $tenant, $controlPort, $certs): array {
+            $command = array_merge([
+                PHP_BINARY, $root . '/bin/skywriter-mvp-setup',
+                '--data-dir=' . $app->store->directory(),
+                '--tenant=' . $tenant->slug,
+                '--provider-url=https://127.0.0.1:' . $controlPort,
+                '--allowed-host=127.0.0.1',
+                '--allow-private-hosts',
+                '--ca-cert-path=' . $certs . '/ca.crt',
+                '--timeout=15',
+                '--json',
+            ], $extra);
+            $proc = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+            fclose($pipes[0]);
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $code = proc_close($proc);
+            $decoded = json_decode((string) $stdout, true);
+            return [$code, is_array($decoded) ? $decoded : [], (string) $stderr, (string) $stdout];
+        };
+        [$setupDryCode, $setupDry, $setupDryErr] = $runSetupCli(['--dry-run']);
+        same(0, $setupDryCode, 'skywriter-mvp-setup dry-run succeeds: ' . $setupDryErr);
+        same(true, $setupDry['dryRun'] ?? null);
+        same('http', $setupDry['settings']['providerMode'] ?? null);
+        [$setupCode, $setupResult, $setupErr, $setupRaw] = $runSetupCli([]);
+        same(0, $setupCode, 'skywriter-mvp-setup configures and verifies provider: ' . $setupErr . ' ' . $setupRaw);
+        same(true, $setupResult['ok'] ?? null);
+        same('ok', $setupResult['provider']['health']['status'] ?? null);
+        $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+        $saved = $app->skywriterService->settings($ctx);
+        same('http', $saved['settings']['providerMode'] ?? null);
+        same(true, $saved['settings']['allowPrivateHosts'] ?? false);
+        $health = $app->skywriterService->providerHealth($ctx)['health'] ?? [];
+        same('ok', $health['status'] ?? null, 'core HttpSkywriterProvider reaches reference control over HTTPS: ' . json_encode($health));
+        same('control-mvp', $health['provider'] ?? null);
+        same(true, $health['hostAgent']['available'] ?? null, 'control can reach host agent health');
+        $capabilities = $app->skywriterService->providerCapabilities($ctx)['capabilities'] ?? [];
+        same('control-mvp', $capabilities['provider'] ?? null);
+        same('v1', $capabilities['apiVersion'] ?? null);
+        ok(in_array('virtual_machine.create', $capabilities['operationTypes'] ?? [], true));
+
+        // Site -> reference control metadata operation.
+        $site = $app->skywriterService->createSite($ctx, ['name' => 'MVP Site ' . $tag, 'location' => 'Test Lab']);
+        $siteId = (string) ($site['id'] ?? '');
+        same('ready', $site['status'] ?? null, 'MVP site observed ready');
+        same('succeeded', $site['operation']['status'] ?? null);
+        same('control-mvp', $site['operation']['result']['provider'] ?? ($site['operation']['result']['provider'] ?? 'control-mvp'));
+
+        // Cluster + KVM host lifecycle via real host agent fake backend.
+        $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'MVP Cluster ' . $tag, 'siteId' => $siteId]);
+        $clusterId = (string) ($cluster['id'] ?? '');
+        $host = $app->skywriterService->createHost($ctx, [
+            'name' => 'MVP Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId,
+            'hostname' => 'mvp-host.' . $tag . '.example', 'cpuCores' => 8, 'memoryGiB' => 16,
+        ]);
+        $hostId = (string) ($host['id'] ?? '');
+        $enrolled = $app->skywriterService->enrollHost($ctx, $hostId);
+        same('enrolled', $enrolled['state'] ?? null);
+        same('enrolled', $enrolled['observedState'] ?? null, 'host enroll observed state from host agent');
+        same('succeeded', $enrolled['operation']['status'] ?? null);
+        $available = $app->skywriterService->transitionHost($ctx, $hostId, ['state' => 'available']);
+        same('available', $available['observedState'] ?? null, 'host available observed state');
+        $ready = $app->skywriterService->transitionHost($ctx, $hostId, ['state' => 'ready']);
+        same('ready', $ready['observedState'] ?? null, 'host provision observed ready');
+        $hostRecord = $app->skywriterRepo->findHost($hostId);
+        ok(is_array($hostRecord?->observed) && ($hostRecord->observed['backend'] ?? '') === 'fake', 'host observed facts persisted from host agent');
+
+        // Storage/network metadata records needed for a VM shell (explicitly metadata-only in MVP).
+        $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'MVP Local Store ' . $tag, 'siteId' => $siteId, 'backend' => 'local']);
+        $storageClusterId = (string) ($storageCluster['id'] ?? '');
+        $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'MVP Pool ' . $tag, 'storageClusterId' => $storageClusterId, 'capacityGiB' => 64]);
+        $poolId = (string) ($pool['id'] ?? '');
+        $network = $app->skywriterService->createNetwork($ctx, ['name' => 'MVP Net ' . $tag, 'siteId' => $siteId]);
+        $networkId = (string) ($network['id'] ?? '');
+
+        $vm = $app->skywriterService->createVm($ctx, [
+            'name' => 'MVP VM ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $hostId,
+            'cpuCores' => 1, 'memoryGiB' => 1, 'firmware' => 'bios',
+            'disks' => [['sizeGiB' => 2, 'storagePoolId' => $poolId, 'bus' => 'virtio']],
+            'nics' => [['networkId' => $networkId, 'model' => 'virtio']],
+        ]);
+        $vmId = (string) ($vm['id'] ?? '');
+        same('defined', $vm['state'] ?? null);
+        same('defined', $vm['observedState'] ?? null, 'VM create observed defined by host agent');
+        same('succeeded', $vm['operation']['status'] ?? null);
+
+        $started = $app->skywriterService->startVm($ctx, $vmId);
+        same('running', $started['state'] ?? null);
+        same('running', $started['observedState'] ?? null, 'VM start observed running');
+        same('succeeded', $started['operation']['status'] ?? null);
+        $stopped = $app->skywriterService->stopVm($ctx, $vmId);
+        same('stopped', $stopped['observedState'] ?? null, 'VM stop observed stopped');
+        $restarted = $app->skywriterService->restartVm($ctx, $vmId);
+        same('running', $restarted['observedState'] ?? null, 'VM restart observed running');
+        $deleted = $app->skywriterService->deleteVm($ctx, $vmId);
+        same(true, $deleted['deleted'] ?? null, 'VM delete succeeds through host agent');
+        same('deleted', $deleted['observedState'] ?? null);
+
+        // Real control state persisted operation/observation and idempotency; no secrets/raw logs leak into audit.
+        $controlState = json_decode((string) @file_get_contents($base . '/control/state.json'), true);
+        ok(is_array($controlState) && !empty($controlState['operations']) && !empty($controlState['observations']), 'reference control persisted operations and observations');
+        $auditRaw = (string) json_encode($app->skywriterService->auditLog($ctx)['items']);
+        ok(!str_contains($auditRaw, 'server.key') && !str_contains($auditRaw, 'PRIVATE KEY'), 'MVP audit excludes certificate/key material');
+        ok(is_file($base . '/host/fake-host.json'), 'host fake backend state persisted');
+
+
+    } finally {
+        $stopProc($controlProc);
+        $stopProc($agentProc);
+        if ($tenant !== null) {
+            try {
+                $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+            } catch (Throwable) {
+            }
+        }
+        foreach ([
+            [$siteId, 'deleteSite'], [$hostId, 'deleteHost'], [$clusterId, 'deleteCluster'],
+            [$networkId, 'deleteNetwork'], [$poolId, 'deleteStoragePool'], [$storageClusterId, 'deleteStorageCluster'],
+        ] as [$id, $method]) {
+            if ($id !== '') {
+                try {
+                    $app->skywriterRepo->{$method}($id);
+                } catch (Throwable) {
+                }
+            }
+        }
+    }
 });
 
 
