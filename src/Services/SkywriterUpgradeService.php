@@ -147,14 +147,58 @@ final class SkywriterUpgradeService
             : ($this->repo->findHostConfig($rollout->sourceId)?->name ?? $rollout->sourceId);
         $raw['targetImageName'] = $rollout->targetImageId !== '' ? ($this->repo->findHostImage($rollout->targetImageId)?->name ?? $rollout->targetImageId) : '';
         $raw['targetHostConfigName'] = $rollout->targetHostConfigId !== '' ? ($this->repo->findHostConfig($rollout->targetHostConfigId)?->name ?? $rollout->targetHostConfigId) : '';
+        $raw['siteName'] = $rollout->siteId !== '' ? ($this->repo->findSite($rollout->siteId)?->name ?? '') : '';
+        $raw['clusterName'] = $rollout->clusterId !== '' ? ($this->repo->findCluster($rollout->clusterId)?->name ?? '') : '';
         if ($rollout->planId !== '') {
             $plan = $this->repo->findPlan($ctx->tenant->id, $rollout->planId);
             if ($plan !== null) {
                 $raw['currentPlanStatus'] = $plan->status;
                 $raw['currentPlanError'] = $plan->error;
                 $raw['currentPlanApprovalId'] = $plan->approvalId;
+                $raw['currentPlanTypeLabel'] = $this->labelFor('planTypes', $plan->type);
             }
         }
+        $hosts = [];
+        $hostNames = [];
+        foreach ($rollout->hostIds as $hostId) {
+            if (!is_string($hostId) || $hostId === '') continue;
+            $hostNames[$hostId] = $this->repo->findHost($hostId)?->name ?? $hostId;
+        }
+        foreach ($rollout->hosts as $row) {
+            if (!is_array($row)) continue;
+            $hostId = (string) ($row['hostId'] ?? '');
+            if ($hostId !== '' && ((string) ($row['hostName'] ?? '')) === '') {
+                $row['hostName'] = $hostNames[$hostId] ?? ($this->repo->findHost($hostId)?->name ?? '');
+            }
+            if ($hostId !== '' && ((string) ($row['hostName'] ?? '')) !== '') {
+                $hostNames[$hostId] = (string) $row['hostName'];
+            }
+            $operationId = (string) ($row['operationId'] ?? '');
+            if ($operationId !== '') {
+                $operation = $this->repo->findOperation($ctx->tenant->id, $operationId);
+                if ($operation !== null) {
+                    $row['operationType'] = $operation->type;
+                    $row['operationTypeLabel'] = $this->labelFor('operationTypes', $operation->type);
+                }
+            }
+            $hosts[] = $row;
+        }
+        $raw['hosts'] = $hosts;
+        $batches = [];
+        foreach ($rollout->batches as $batch) {
+            if (!is_array($batch)) continue;
+            $batchHostIds = is_array($batch['hostIds'] ?? null) ? $batch['hostIds'] : [];
+            $batch['hostNames'] = array_map(static fn ($hostId): string => (string) ($hostNames[(string) $hostId] ?? $hostId), $batchHostIds);
+            $batchPlanId = (string) ($batch['planId'] ?? '');
+            if ($batchPlanId !== '') {
+                $batchPlan = $this->repo->findPlan($ctx->tenant->id, $batchPlanId);
+                if ($batchPlan !== null) {
+                    $batch['planTypeLabel'] = $this->labelFor('planTypes', $batchPlan->type);
+                }
+            }
+            $batches[] = $batch;
+        }
+        $raw['batches'] = $batches;
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_rollout', ['id' => $rollout->id, 'tenantId' => $ctx->tenant->id]);
         return $raw;
     }

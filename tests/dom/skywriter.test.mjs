@@ -112,7 +112,7 @@ function baseOverview(overrides = {}) {
     }],
     recentOperations: [{
       id: 'swop_1', type: 'site.provision', typeLabel: 'Provision site', status: 'succeeded', statusLabel: 'Succeeded',
-      siteId: 'sws_1', resourceType: 'site', resourceId: 'sws_1', desiredGeneration: 1, observedGeneration: 1,
+      siteId: 'sws_1', siteName: 'Frankfurt DC 1', resourceType: 'site', resourceTypeLabel: 'Site', resourceId: 'sws_1', resourceName: 'Frankfurt DC 1', desiredGeneration: 1, observedGeneration: 1,
       createdAt: '2026-12-25T10:00:00Z', access: { read: true, retry: false, cancel: false },
     }],
     recentObservations: [],
@@ -134,7 +134,7 @@ function baseSite(overrides = {}) {
 function failedOperation(overrides = {}) {
   return {
     id: 'swop_failed', type: 'site.sync', typeLabel: 'Sync site', status: 'failed', statusLabel: 'Failed',
-    siteId: 'sws_1', resourceType: 'site', resourceId: 'sws_1', desiredGeneration: 2, observedGeneration: 1,
+    siteId: 'sws_1', siteName: 'Frankfurt DC 1', resourceType: 'site', resourceTypeLabel: 'Site', resourceId: 'sws_1', resourceName: 'Frankfurt DC 1', desiredGeneration: 2, observedGeneration: 1,
     error: 'Simulated provider failure.', createdAt: '2026-12-25T10:05:00Z', updatedAt: '2026-12-25T10:05:00Z',
     input: { simulate: 'fail' }, result: {},
     access: { read: true, retry: true, cancel: false },
@@ -286,6 +286,8 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
   const operations = await waitFor(() => document.querySelector('[data-skywriter-operations]'));
   assert.ok(operations.querySelector('[data-skywriter-operation-row="swop_failed"]'));
   assert.ok(operations.querySelector('[data-skywriter-retry-operation="swop_failed"]'));
+  assert.match(operations.querySelector('[data-skywriter-operation-row="swop_failed"]').textContent, /Frankfurt DC 1/);
+  assert.match(operations.querySelector('[data-skywriter-operation-row="swop_failed"]').textContent, /Site \/ sws_1|Site/);
 
   await renderSkywriterPage({ path: '/skywriter/audit-log', query: {}, isCurrent: () => true });
   const audit = await waitFor(() => document.querySelector('[data-skywriter-audit-log]'));
@@ -831,16 +833,24 @@ test('Skywriter approvals and leases page decides approvals and releases leases'
   const releases = [];
   stubDataSource({
     getForm: async (name) => (name === 'skywriter_approval_decision' ? decisionForm : siteForm),
-    listSkywriterOperations: async () => ({ items: [{ id: 'swop_req1', type: 'virtual_machine.delete', typeLabel: 'Delete virtual machine', status: 'requested', statusLabel: 'Requested', approvalId: 'apr_1', resourceType: 'virtual_machine', resourceId: 'swvm_1', siteId: 'sws_1', access: { read: true } }], total: 1, permissions: { canCreate: true } }),
-    listSkywriterLeases: async () => ({ items: [{ id: 'swlease_1', operationId: 'swop_req1', siteId: 'sws_1', epoch: 2, holder: 'control-worker', status: 'active', expiresAt: '2026-12-26T10:05:00Z', access: { read: true, manage: true } }], total: 1, permissions: { canManageLeases: true } }),
+    listSkywriterOperations: async () => ({ items: [{ id: 'swop_req1', type: 'virtual_machine.delete', typeLabel: 'Delete virtual machine', status: 'requested', statusLabel: 'Requested', approvalId: 'apr_1', approvalTitle: 'Delete virtual machine approval', approvalStatus: 'pending', resourceType: 'virtual_machine', resourceTypeLabel: 'Virtual machine', resourceId: 'swvm_1', resourceName: 'App VM', siteId: 'sws_1', siteName: 'Frankfurt DC 1', access: { read: true } }], total: 1, permissions: { canCreate: true } }),
+    listSkywriterLeases: async () => ({ items: [{ id: 'swlease_1', operationId: 'swop_req1', operationType: 'virtual_machine.delete', operationTypeLabel: 'Delete virtual machine', siteId: 'sws_1', siteName: 'Frankfurt DC 1', resourceType: 'virtual_machine', resourceTypeLabel: 'Virtual machine', resourceId: 'swvm_1', resourceName: 'App VM', epoch: 2, holder: 'control-worker', status: 'active', expiresAt: '2026-12-26T10:05:00Z', access: { read: true, manage: true } }], total: 1, permissions: { canManageLeases: true } }),
     decideSkywriterOperationApproval: async (id, payload) => { decisions.push({ id, payload }); return { operation: { id, status: 'approved' }, approval: { id: 'apr_1', status: 'approved' } }; },
     releaseSkywriterLease: async (id, payload) => { releases.push(id); return { id, status: 'released' }; },
   });
   await renderSkywriterPage({ path: '/skywriter/approvals', query: {}, isCurrent: () => true });
   const page = await waitFor(() => document.querySelector('[data-skywriter-approvals-page]'));
-  assert.ok(page.querySelector('[data-skywriter-approval-row="swop_req1"]'));
-  assert.ok(page.querySelector('[data-skywriter-lease-row="swlease_1"]'));
+  const approvalRow = page.querySelector('[data-skywriter-approval-row="swop_req1"]');
+  const leaseRow = page.querySelector('[data-skywriter-lease-row="swlease_1"]');
+  assert.ok(approvalRow);
+  assert.ok(leaseRow);
   assert.match(page.textContent, /Requested/);
+  assert.match(approvalRow.textContent, /Delete virtual machine approval/);
+  assert.match(approvalRow.textContent, /App VM/);
+  assert.match(approvalRow.textContent, /Frankfurt DC 1|Virtual machine/);
+  assert.match(leaseRow.textContent, /App VM/);
+  assert.match(leaseRow.textContent, /Delete virtual machine/);
+  assert.match(leaseRow.textContent, /Frankfurt DC 1/);
   document.querySelector('[data-skywriter-approval-decide="swop_req1"][data-skywriter-approval-action="approve"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('select[name="action"]'));
@@ -871,6 +881,7 @@ test('Skywriter placeholder sections, operation detail and error/plugin-disabled
   await renderSkywriterPage({ path: '/skywriter/operations/swop_failed', query: {}, isCurrent: () => true });
   const opDetail = await waitFor(() => document.querySelector('[data-skywriter-operation-detail="swop_failed"]'));
   assert.match(opDetail.querySelector('[data-skywriter-operation-desired]').textContent, /Sync site/);
+  assert.match(opDetail.querySelector('[data-skywriter-operation-desired]').textContent, /Frankfurt DC 1/);
   assert.match(opDetail.querySelector('[data-skywriter-operation-observed]').textContent, /failed/);
   assert.match(opDetail.querySelector('[data-skywriter-operation-input]').textContent, /simulate/);
   assert.ok(opDetail.querySelector('[data-skywriter-operation-result]'));
@@ -1082,10 +1093,11 @@ test('Skywriter settings secret references list metadata, redact locators and ma
 });
 
 test('Skywriter usage page renders rollups, quotas, filters, CSV export and empty/error states', async () => {
+  assert.equal(typeof dataSource.listSkywriterUsage, 'function', 'real data source exposes listSkywriterUsage');
   const usageCalls = [];
   let currentItems = [{
     id: 'swroll_1', tenantId: 'ten_1', projectId: 'prj_1', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
-    resourceType: 'tenant', resourceTypeLabel: 'Tenant', resourceId: '', metric: 'compute.vcpu',
+    resourceType: 'virtual_machine', resourceTypeLabel: 'Virtual machine', resourceId: 'swvm_1', resourceName: 'App VM', metric: 'compute.vcpu',
     metricLabel: 'vCPU allocation', unit: 'vcpu_hour', periodStart: '2026-12-01T00:00:00.000Z', periodEnd: '2026-12-02T00:00:00.000Z',
     quantity: 12.5, recordCount: 3, billableCandidate: true, sources: ['provider', 'site'],
   }];
@@ -1097,7 +1109,7 @@ test('Skywriter usage page renders rollups, quotas, filters, CSV export and empt
   }];
   let failUsage = false;
   stubDataSource({
-    getSkywriterUsage: async (params) => {
+    listSkywriterUsage: async (params) => {
       usageCalls.push({ ...params });
       if (failUsage) throw new Error('Usage service unavailable');
       return {
@@ -1131,6 +1143,8 @@ test('Skywriter usage page renders rollups, quotas, filters, CSV export and empt
     assert.match(row.textContent, /vCPU allocation/);
     assert.match(row.textContent, /12\.5/);
     assert.match(row.textContent, /vcpu_hour/);
+    assert.match(row.textContent, /App VM/);
+    assert.match(row.textContent, /Virtual machine/);
     assert.match(row.textContent, /Billable candidate/);
     assert.match(row.textContent, /provider, site/);
     assert.match(host.querySelector('[data-skywriter-usage-total="compute.vcpu"]').textContent, /12\.5/);
@@ -1203,14 +1217,14 @@ test('Skywriter plans page previews, creates, renders timeline and calls plan li
   const actions = [];
   let currentPlan = {
     id: 'swplan_1', tenantId: 'ten_1', type: 'drain_migrate', typeLabel: 'Drain and migrate', status: 'running', statusLabel: 'Running',
-    siteId: 'sws_1', resourceType: 'site', resourceId: 'sws_1', desiredGeneration: 4, approvalId: '', leaseId: 'swlease_1', epoch: 2,
+    siteId: 'sws_1', siteName: 'Frankfurt DC 1', resourceType: 'site', resourceTypeLabel: 'Site', resourceId: 'sws_1', resourceName: 'Frankfurt DC 1', desiredGeneration: 4, approvalId: '', leaseId: 'swlease_1', epoch: 2,
     rollbackOnFailure: true, error: '', result: { desiredState: 'applying' }, createdAt: '2026-12-27T10:00:00Z',
     progress: { totalSteps: 3, forwardSteps: 2, completedSteps: 1, forwardCompletedSteps: 1, percent: 33, runningSteps: 1, failedSteps: 0 },
     permissions: { canManage: true, canApprove: false }, access: { read: true, create: true, manage: true, cancel: true, retry: true, rollback: true, pause: true, resume: true, approve: false },
     steps: [
-      { id: 'swstep_1', key: 'prepare', type: 'operation', typeLabel: 'Operation', sequence: 1, status: 'succeeded', statusLabel: 'Succeeded', dependsOn: [], resourceType: 'site', resourceId: 'sws_1', operationId: 'swop_1', operationStatus: 'succeeded', attempts: 1, maxAttempts: 1, startedAt: '2026-12-27T10:00:02Z' },
-      { id: 'swstep_2', key: 'apply', type: 'operation', typeLabel: 'Operation', sequence: 2, status: 'running', statusLabel: 'Running', dependsOn: ['prepare'], resourceType: 'site', resourceId: 'sws_1', operationId: 'swop_2', operationStatus: 'running', attempts: 1, maxAttempts: 2, startedAt: '2026-12-27T10:00:03Z' },
-      { id: 'swstep_3', key: 'undo', type: 'operation', typeLabel: 'Operation', sequence: 3, status: 'pending', statusLabel: 'Pending', dependsOn: [], compensationForStepId: 'swstep_1', compensationForKey: 'prepare', resourceType: 'site', resourceId: 'sws_1', attempts: 0, maxAttempts: 1 },
+      { id: 'swstep_1', key: 'prepare', type: 'operation', typeLabel: 'Operation', sequence: 1, status: 'succeeded', statusLabel: 'Succeeded', dependsOn: [], resourceType: 'site', resourceTypeLabel: 'Site', resourceId: 'sws_1', resourceName: 'Frankfurt DC 1', siteName: 'Frankfurt DC 1', operationId: 'swop_1', operationType: 'operation.sync', operationTypeLabel: 'Sync operation', operationStatus: 'succeeded', attempts: 1, maxAttempts: 1, startedAt: '2026-12-27T10:00:02Z' },
+      { id: 'swstep_2', key: 'apply', type: 'operation', typeLabel: 'Operation', sequence: 2, status: 'running', statusLabel: 'Running', dependsOn: ['prepare'], resourceType: 'site', resourceTypeLabel: 'Site', resourceId: 'sws_1', resourceName: 'Frankfurt DC 1', siteName: 'Frankfurt DC 1', operationId: 'swop_2', operationType: 'operation.sync', operationTypeLabel: 'Sync operation', operationStatus: 'running', attempts: 1, maxAttempts: 2, startedAt: '2026-12-27T10:00:03Z' },
+      { id: 'swstep_3', key: 'undo', type: 'operation', typeLabel: 'Operation', sequence: 3, status: 'pending', statusLabel: 'Pending', dependsOn: [], compensationForStepId: 'swstep_1', compensationForKey: 'prepare', resourceType: 'site', resourceTypeLabel: 'Site', resourceId: 'sws_1', resourceName: 'Frankfurt DC 1', siteName: 'Frankfurt DC 1', attempts: 0, maxAttempts: 1 },
     ],
   };
   const summaryPlan = { ...currentPlan, steps: undefined, progress: { totalSteps: 3, completedSteps: 1, percent: 33 } };
@@ -1250,6 +1264,7 @@ test('Skywriter plans page previews, creates, renders timeline and calls plan li
   assert.match(row.textContent, /Drain and migrate/);
   assert.match(row.textContent, /Running/);
   assert.match(row.textContent, /33%/);
+  assert.match(row.textContent, /Frankfurt DC 1/);
 
   // Create modal maps form rows to dependency arrays and typed payload values.
   document.querySelector('[data-page-actions] [data-skywriter-create-plan]').click();
@@ -1315,8 +1330,11 @@ test('Skywriter plans page previews, creates, renders timeline and calls plan li
   assert.ok(detail.querySelector('[data-skywriter-plan-step="apply"]'));
   assert.ok(detail.querySelector('[data-skywriter-plan-compensation] [data-skywriter-plan-step="undo"]'));
   assert.match(detail.querySelector('[data-skywriter-plan-summary]').textContent, /swlease_1/);
+  assert.match(detail.querySelector('[data-skywriter-plan-summary]').textContent, /Frankfurt DC 1/);
   assert.match(detail.querySelector('[data-skywriter-plan-result]').textContent, /applying/);
-  assert.ok(detail.querySelector('a[href="#/skywriter/operations/swop_2"]'));
+  const applyStepLink = detail.querySelector('a[href="#/skywriter/operations/swop_2"]');
+  assert.ok(applyStepLink);
+  assert.match(detail.querySelector('[data-skywriter-plan-step="apply"]').textContent, /Sync operation/);
 
   document.querySelector('[data-page-actions] [data-skywriter-plan-pause="swplan_1"]').click();
   await waitFor(() => actions.some((entry) => entry.action === 'pause'));
@@ -1982,15 +2000,15 @@ test('Skywriter rollout detail shows preflight, batches, hosts and binds approve
     targetImageId: 'swi_1', targetImageName: 'Ubuntu host image', targetHostConfigId: 'swhc_1', targetHostConfigName: 'Default host config',
     strategy: 'rolling', strategyLabel: 'Rolling', ordering: 'least_used', orderingLabel: 'Least loaded',
     drain: true, drainPolicy: 'migrate_cold', drainPolicyLabel: 'Cold migrate', drainMode: 'cold',
-    status: 'paused', pausedReason: 'batch_approval', scope: 'site', siteId: 'sws_1', hostIds: ['swh_1', 'swh_2'],
+    status: 'paused', pausedReason: 'batch_approval', scope: 'site', siteId: 'sws_1', siteName: 'Frankfurt DC 1', hostIds: ['swh_1', 'swh_2'],
     batchSize: 1, canaryCount: 1, maxConcurrent: 1, maxUnavailable: 1, failureThresholdCount: 1, failureThresholdPercent: 25, healthCheckGraceSeconds: 45,
     requireApproval: true, batchApproval: true, rollbackOnFailure: true, currentBatch: 1, totalBatches: 2, successCount: 1, failedCount: 0, rolledBackCount: 0,
-    planId: 'swplan_9', currentPlanStatus: 'succeeded',
+    planId: 'swplan_9', currentPlanStatus: 'succeeded', currentPlanTypeLabel: 'Drain and migrate',
     hosts: [
-      { hostId: 'swh_1', hostName: 'KVM host 1', batch: 0, status: 'healthy', attempts: 1, operationId: 'swop_1', error: '' },
+      { hostId: 'swh_1', hostName: 'KVM host 1', batch: 0, status: 'healthy', attempts: 1, operationId: 'swop_1', operationType: 'host.upgrade', operationTypeLabel: 'Upgrade host', error: '' },
       { hostId: 'swh_2', hostName: 'KVM host 2', batch: 1, status: 'pending', attempts: 0, operationId: '', error: '' },
     ],
-    batches: [{ index: 0, hostIds: ['swh_1'], status: 'succeeded', planId: 'swplan_9' }, { index: 1, hostIds: ['swh_2'], status: 'pending', planId: '' }],
+    batches: [{ index: 0, hostIds: ['swh_1'], hostNames: ['KVM host 1'], status: 'succeeded', planId: 'swplan_9', planTypeLabel: 'Drain and migrate' }, { index: 1, hostIds: ['swh_2'], hostNames: ['KVM host 2'], status: 'pending', planId: '' }],
     preflight: [
       { check: 'image', status: 'ok', message: 'Image qcow2 is active.' },
       { check: 'drain_capacity:swh_1', status: 'failed', message: 'No migration target for host 1.' },
@@ -2015,8 +2033,12 @@ test('Skywriter rollout detail shows preflight, batches, hosts and binds approve
   assert.match(detail.querySelector('[data-skywriter-rollout-preflight]').textContent, /No migration target for host 1/);
   assert.ok(detail.querySelector('[data-skywriter-rollout-preflight-check="drain_capacity:swh_1"]'));
   assert.ok(detail.querySelector('[data-skywriter-rollout-batch-row="1"]'));
+  assert.match(detail.querySelector('[data-skywriter-rollout-batch-row="1"]').textContent, /KVM host 2/);
+  assert.match(detail.querySelector('[data-skywriter-rollout-batch-row="0"]').textContent, /Drain and migrate/);
   assert.ok(detail.querySelector('[data-skywriter-rollout-host-row="swh_2"]'));
   assert.ok(detail.querySelector('[data-skywriter-rollout-host-row="swh_1"] a[href="#/skywriter/operations/swop_1"]'));
+  assert.match(detail.querySelector('[data-skywriter-rollout-host-row="swh_1"]').textContent, /Upgrade host/);
+  assert.match(detail.querySelector('[data-skywriter-rollout-summary]').textContent, /Frankfurt DC 1/);
 
   // Approve batch gate.
   document.querySelector('[data-skywriter-rollout-approve="swro_detail"]').click();
@@ -2158,7 +2180,7 @@ test('Skywriter recovery page renders plans/runs, creates plans and binds drill/
     objectiveRpoSeconds: 900, objectiveRtoSeconds: 3600, preconditions: ['Verified restore point'], checks: [],
     status: 'ready', statusLabel: 'Ready', lastDrillRunId: 'swrr_3', lastDrillAt: '2026-12-27T10:00:00Z', lastDrillStatus: 'succeeded',
     lastRunId: '', lastRunAt: '', lastRunStatus: '', currentRunId: '', planId: '', approvalId: '',
-    restorePoint: { id: 'swrp_1', status: 'succeeded', verificationStatus: 'verified', verificationStatusLabel: 'Verified', expiresAt: '2027-01-10T09:00:00Z', manifestChecksum: 'a'.repeat(64) },
+    restorePoint: { id: 'swrp_1', status: 'succeeded', verificationStatus: 'verified', verificationStatusLabel: 'Verified', backupPolicyName: 'Daily tenant backup', generatedAt: '2026-12-27T09:00:00Z', expiresAt: '2027-01-10T09:00:00Z', manifestChecksum: 'a'.repeat(64) },
     access: { read: true, create: true, update: true, delete: true, manage: true, drill: true, failover: true, failback: true, execute: true, approve: false },
   };
   let systemPlan = {
@@ -2178,7 +2200,7 @@ test('Skywriter recovery page renders plans/runs, creates plans and binds drill/
       return { items, total: items.length, permissions: { canCreate: true, canManage: true, canDrill: true, canFailover: true, canFailback: true, canExecute: true, canApprove: plan.lastRunStatus === 'awaiting_approval' }, options: {} };
     },
     listSkywriterRecoveryRuns: async () => ({
-      items: [{ id: 'swrr_3', recoveryPlanId: 'swrcp_1', recoveryPlanName: 'Site failover plan', restorePointId: 'swrp_1', kind: 'drill', kindLabel: 'Recovery drill', status: 'succeeded', statusLabel: 'Succeeded', objectiveRpoSeconds: 900, objectiveRtoSeconds: 3600, observedRpoSeconds: 0, observedRtoSeconds: 30, checks: ['checksum', 'manifest'], summary: 'Drill completed', planId: 'swplan_1', createdAt: '2026-12-27T10:00:00Z' }],
+      items: [{ id: 'swrr_3', recoveryPlanId: 'swrcp_1', recoveryPlanName: 'Site failover plan', restorePointId: 'swrp_1', restorePointName: 'Daily tenant backup · 2026-12-27T09:00:00Z', kind: 'drill', kindLabel: 'Recovery drill', status: 'succeeded', statusLabel: 'Succeeded', objectiveRpoSeconds: 900, objectiveRtoSeconds: 3600, observedRpoSeconds: 0, observedRtoSeconds: 30, checks: ['checksum', 'manifest'], summary: 'Drill completed', planId: 'swplan_1', createdAt: '2026-12-27T10:00:00Z' }],
       total: 1, options: {},
     }),
     createSkywriterRecoveryPlan: async (payload) => { calls.create.push(payload); const created = { ...systemPlan, ...payload, id: 'swrcp_new', preconditions: payload.preconditions, checks: payload.checks }; return created; },
@@ -2209,7 +2231,9 @@ test('Skywriter recovery page renders plans/runs, creates plans and binds drill/
   assert.ok(page.querySelector('[data-skywriter-recovery-plan-row="swrcp_2"]'));
   assert.ok(page.querySelector('[data-skywriter-recovery-run-row="swrr_3"]'));
   assert.match(page.querySelector('[data-skywriter-recovery-plan-row="swrcp_1"]').textContent, /Site failover/);
+  assert.match(page.querySelector('[data-skywriter-recovery-plan-row="swrcp_1"]').textContent, /Daily tenant backup/);
   assert.match(page.querySelector('[data-skywriter-recovery-run-row="swrr_3"]').textContent, /Drill completed/);
+  assert.match(page.querySelector('[data-skywriter-recovery-run-row="swrr_3"]').textContent, /Daily tenant backup/);
 
   // Create recovery plan modal maps preconditions/checks lines.
   document.querySelector('[data-skywriter-create-recovery-plan]').click();

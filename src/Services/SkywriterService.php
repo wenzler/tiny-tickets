@@ -9032,6 +9032,11 @@ final class SkywriterService
         $raw['networkName'] = $network?->name ?? '';
         $raw['siteId'] = $network?->siteId ?? '';
         $raw['siteName'] = $network !== null ? ($this->repo->findSite($network->siteId)?->name ?? '') : '';
+        $resourceDisplay = ($allocation->resourceType ?? '') !== '' || ($allocation->resourceId ?? '') !== ''
+            ? $this->resourceDisplay($ctx, (string) ($allocation->resourceType ?? ''), (string) ($allocation->resourceId ?? ''), $raw['siteId'])
+            : null;
+        $raw['resourceTypeLabel'] = $resourceDisplay['resourceTypeLabel'] ?? '';
+        $raw['resourceName'] = $resourceDisplay['resourceName'] ?? '';
         $raw['statusLabel'] = $this->optionLabel('ipAllocationStatuses', $allocation->status);
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_ip_allocation', ['id' => $allocation->id, 'tenantId' => $ctx->tenant->id]);
         if (!$this->canManageTenantNetwork($ctx)) {
@@ -9956,6 +9961,26 @@ final class SkywriterService
     {
         $raw = $lease->toArray();
         unset($raw['tokenHash']);
+        $raw['siteName'] = $lease->siteId !== '' ? ($this->repo->findSite($lease->siteId)?->name ?? '') : '';
+        $raw['operationType'] = '';
+        $raw['operationTypeLabel'] = '';
+        $raw['resourceType'] = '';
+        $raw['resourceTypeLabel'] = '';
+        $raw['resourceId'] = '';
+        $raw['resourceName'] = '';
+        $operation = $lease->operationId !== '' ? $this->repo->findOperation($ctx->tenant->id, $lease->operationId) : null;
+        if ($operation !== null) {
+            $display = $this->resourceDisplay($ctx, $operation->resourceType, $operation->resourceId, $operation->siteId !== '' ? $operation->siteId : $lease->siteId);
+            $raw['operationType'] = $operation->type;
+            $raw['operationTypeLabel'] = $this->labelFor('operationTypes', $operation->type);
+            $raw['resourceType'] = $operation->resourceType;
+            $raw['resourceTypeLabel'] = $display['resourceTypeLabel'];
+            $raw['resourceId'] = $operation->resourceId;
+            $raw['resourceName'] = $display['resourceName'];
+            if ($raw['siteName'] === '') {
+                $raw['siteName'] = $display['siteName'];
+            }
+        }
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_lease', ['id' => $lease->id, 'tenantId' => $ctx->tenant->id]);
         return $raw;
     }
@@ -10552,9 +10577,11 @@ final class SkywriterService
     {
         $raw = $rollup->toArray();
         $metricMeta = $this->usageMetricMeta($rollup->metric);
+        $display = $this->resourceDisplay($ctx, $rollup->resourceType, $rollup->resourceId, $rollup->siteId ?? '');
         $raw['metricLabel'] = (string) ($metricMeta['label'] ?? $rollup->metric);
         $raw['resourceTypeLabel'] = $this->usageResourceTypeLabel($rollup->resourceType);
-        $raw['siteName'] = $rollup->siteId !== null ? ($this->repo->findSite($rollup->siteId)?->name ?? '') : '';
+        $raw['resourceName'] = $display['resourceName'];
+        $raw['siteName'] = $rollup->siteId !== null && $rollup->siteId !== '' ? ($this->repo->findSite($rollup->siteId)?->name ?? '') : $display['siteName'];
         $raw['billableCandidate'] = $rollup->billableCandidate;
         $raw['quantity'] = round($rollup->quantity, 6);
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_usage', ['id' => $rollup->id, 'tenantId' => $ctx->tenant->id]);
@@ -10621,12 +10648,224 @@ final class SkywriterService
         return $raw;
     }
 
+    /**
+     * Resolve tenant-safe display names for a resource reference. Callers use
+     * this for lists, plans, leases, recovery and usage rows so the API
+     * consistently exposes human labels alongside stable IDs.
+     *
+     * @return array{siteId:string,siteName:string,resourceName:string,resourceTypeLabel:string}
+     */
+    public function resourceDisplay(AuthContextDTO $ctx, string $resourceType, string $resourceId, string $fallbackSiteId = ''): array
+    {
+        $type = strtolower(trim($resourceType));
+        $id = trim($resourceId);
+        $tenantId = $ctx->tenant->id;
+        $name = '';
+        $siteId = '';
+        if ($id !== '') {
+            switch ($type) {
+                case 'site':
+                    $row = $this->repo->findSite($id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->id ?? $id;
+                    break;
+                case 'site_cell':
+                    $row = $this->repo->findSiteCell($id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'site_snapshot':
+                    $row = $this->repo->findSiteSnapshot($id);
+                    $siteId = $row?->siteId ?? '';
+                    $name = $row !== null ? 'Snapshot #' . (string) ($row->generation ?? '') : '';
+                    break;
+                case 'cluster':
+                    $row = $this->repo->findCluster($id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'host':
+                    $row = $this->repo->findHost($id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'host_image':
+                    $name = $this->repo->findHostImage($id)?->name ?? '';
+                    break;
+                case 'host_config':
+                    $row = $this->repo->findHostConfig($id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'storage_cluster':
+                    $row = $this->repo->findStorageCluster($id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'storage_pool':
+                    $row = $this->repo->findStoragePool($id);
+                    $name = $row?->name ?? '';
+                    if ($row !== null) {
+                        $siteId = $this->repo->findStorageCluster($row->storageClusterId)?->siteId ?? '';
+                    }
+                    break;
+                case 'network':
+                    $row = $this->repo->findNetwork($id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'subnet':
+                    $row = $this->repo->findSubnet($id);
+                    $name = $row?->name ?? '';
+                    if ($row !== null) {
+                        $siteId = $this->repo->findNetwork($row->networkId)?->siteId ?? '';
+                    }
+                    break;
+                case 'fabric_profile':
+                    $name = $this->repo->findFabricProfile($id)?->name ?? '';
+                    break;
+                case 'volume':
+                    $row = $this->repo->findVolume($tenantId, $id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'snapshot':
+                    $row = $this->repo->findSnapshot($tenantId, $id);
+                    $name = $row?->name ?? '';
+                    if ($row !== null) {
+                        $siteId = $this->repo->findVolume($tenantId, $row->volumeId)?->siteId ?? '';
+                    }
+                    break;
+                case 'quota':
+                    $row = $this->repo->findQuota($tenantId, $id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'ip_allocation':
+                    $row = $this->repo->findIpAllocation($tenantId, $id);
+                    $name = $row !== null && $row->label !== '' ? $row->label : (string) ($row?->address ?? '');
+                    if ($row !== null) {
+                        $networkId = $row->networkId !== '' ? $row->networkId : ($this->repo->findSubnet($row->subnetId)?->networkId ?? '');
+                        $siteId = $networkId !== '' ? ($this->repo->findNetwork($networkId)?->siteId ?? '') : '';
+                    }
+                    break;
+                case 'network_acl':
+                    $row = $this->repo->findNetworkAcl($tenantId, $id);
+                    $name = $row?->name ?? '';
+                    if ($row !== null) {
+                        $siteId = $this->repo->findNetwork($row->networkId)?->siteId ?? '';
+                    }
+                    break;
+                case 'vm_spec':
+                    $row = $this->repo->findVmSpec($tenantId, $id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'vm_pool':
+                    $row = $this->repo->findVmPool($tenantId, $id);
+                    $name = $row?->name ?? '';
+                    $siteId = (string) ($row?->siteId ?? '');
+                    break;
+                case 'virtual_machine':
+                    $row = $this->repo->findVm($tenantId, $id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'template':
+                    $row = $this->repo->findTemplate($tenantId, $id);
+                    $name = $row?->name ?? '';
+                    $siteId = $row?->siteId ?? '';
+                    break;
+                case 'iso':
+                    $name = $this->repo->findIso($tenantId, $id)?->name ?? '';
+                    break;
+                case 'console_session':
+                    $session = $this->repo->findConsoleSession($tenantId, $id);
+                    if ($session !== null) {
+                        $vm = $this->repo->findVm($tenantId, $session->vmId);
+                        $name = $vm !== null
+                            ? $vm->name . ' (' . ucfirst($session->protocol) . ')'
+                            : ucfirst($session->protocol);
+                        $siteId = $session->siteId;
+                    }
+                    break;
+                case 'identity':
+                    $credential = $this->repo->findIdentityCredential($id);
+                    if ($credential !== null) {
+                        $name = $credential->subject !== '' ? $credential->subject : $credential->targetId;
+                        $siteId = $credential->siteId;
+                    }
+                    break;
+                case 'console_gateway':
+                    $name = 'Console gateway';
+                    break;
+                case 'tenant':
+                    if ($id === $tenantId) {
+                        $name = (string) ($ctx->tenant->name ?? '');
+                    }
+                    break;
+                case 'project':
+                case 'secret_ref':
+                    if ($type === 'secret_ref') {
+                        $name = $this->repo->findSecretRef($tenantId, $id)?->name ?? '';
+                    }
+                    break;
+            }
+        }
+        if ($siteId === '') {
+            $siteId = trim($fallbackSiteId);
+        }
+        $siteName = $siteId !== '' ? ($this->repo->findSite($siteId)?->name ?? '') : '';
+        return [
+            'siteId' => $siteId,
+            'siteName' => $siteName,
+            'resourceName' => $name !== '' ? $name : $id,
+            'resourceTypeLabel' => $this->resourceTypeLabel($type),
+        ];
+    }
+
+    private function resourceTypeLabel(string $type): string
+    {
+        if ($type === '') {
+            return '';
+        }
+        $label = $this->labelFor('resourceTypes', $type);
+        if ($label !== $type) {
+            return $label;
+        }
+        foreach (($this->config()['usageResourceTypes'] ?? []) as $row) {
+            if (is_array($row) && (string) ($row['id'] ?? '') === $type) {
+                return (string) ($row['label'] ?? $type);
+            }
+        }
+        return ucfirst(str_replace('_', ' ', $type));
+    }
+
     /** @return array<string, mixed> */
     private function operationView(AuthContextDTO $ctx, SkywriterOperationDTO $operation): array
     {
         $raw = $operation->toArray();
         $raw['typeLabel'] = $this->labelFor('operationTypes', $operation->type);
         $raw['statusLabel'] = $this->labelFor('operationStatuses', $operation->status);
+        $display = $this->resourceDisplay($ctx, $operation->resourceType, $operation->resourceId, $operation->siteId);
+        $raw['siteName'] = $operation->siteId !== '' ? ($this->repo->findSite($operation->siteId)?->name ?? '') : $display['siteName'];
+        if ($raw['siteName'] === '') {
+            $raw['siteName'] = $display['siteName'];
+        }
+        $raw['resourceTypeLabel'] = $display['resourceTypeLabel'];
+        $raw['resourceName'] = $display['resourceName'];
+        if ($operation->approvalId !== '' && $this->approvals !== null) {
+            try {
+                $detail = $this->approvals->show($ctx, $operation->approvalId);
+                $approval = is_array($detail['approval'] ?? null) ? $detail['approval'] : [];
+                if ($approval !== []) {
+                    $raw['approvalTitle'] = (string) ($approval['title'] ?? '');
+                    $raw['approvalChainName'] = (string) ($approval['chainName'] ?? '');
+                    $raw['approvalStatus'] = (string) ($approval['status'] ?? '');
+                }
+            } catch (\Throwable) {
+            }
+        }
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_operation', SkywriterPolicies::operationObject($operation->toArray()));
         return $raw;
     }

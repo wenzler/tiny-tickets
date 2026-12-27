@@ -26379,6 +26379,9 @@ test('Skywriter local mock exercises desired -> operation -> observed -> audit w
     ]);
     same('succeeded', $first['status'] ?? null);
     same(false, $first['idempotentReplay'] ?? false);
+    same($siteName, $first['siteName'] ?? null, 'operation view resolves site display name');
+    same($siteName, $first['resourceName'] ?? null, 'operation view resolves site resource display name');
+    same('Site', $first['resourceTypeLabel'] ?? null, 'operation view resolves resource type label');
     $opCountAfterFirst = count($app->skywriterRepo->operationsForTenant($tenantA->id));
     $obsCountAfterFirst = count($app->skywriterRepo->observationsForTenant($tenantA->id));
     $second = $app->skywriterService->createOperation($operatorACtx, [
@@ -29231,6 +29234,9 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
     ]);
     $vmId = (string) $vm['id'];
     same('defined', $vm['state']);
+    same('Stage1 VM ' . $tag, $vm['operation']['resourceName'] ?? null, 'VM operation view resolves VM display name');
+    same('Stage1 Site ' . $tag, $vm['operation']['siteName'] ?? null, 'VM operation view resolves site display name');
+    same('Virtual machine', $vm['operation']['resourceTypeLabel'] ?? null, 'VM operation view resolves resource type label');
     $attached = $app->skywriterService->attachVmVolume($ctx, $vmId, ['volumeId' => $volumeId]);
     same([$volumeId], $attached['attachedVolumeIds'] ?? []);
     $started = $app->skywriterService->startVm($operatorCtx, $vmId);
@@ -29262,12 +29268,17 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
     $decided = $app->skywriterService->decideOperationApproval($approverCtx, $opId, ['action' => 'approve', 'note' => 'Stage 1 integrated approval']);
     same('approved', $decided['approval']['status'] ?? null);
     same('approved', $decided['operation']['status'] ?? null);
+    same('approved', $decided['operation']['approvalStatus'] ?? null, 'operation view includes approval status');
+    ok(($decided['operation']['approvalTitle'] ?? '') !== '', 'operation view includes approval title');
     $leaseResult = $app->skywriterService->acquireLease($operatorCtx, $opId, ['holder' => 'stage1-worker', 'ttlSeconds' => 120]);
     $leaseId = (string) ($leaseResult['lease']['id'] ?? '');
     $leaseToken = (string) ($leaseResult['token'] ?? '');
     $epoch = (int) ($leaseResult['lease']['epoch'] ?? 0);
     ok($leaseId !== '' && $leaseToken !== '' && $epoch >= 1);
     same('leased', $app->skywriterRepo->findOperation($tenant->id, $opId)?->status);
+    same('Stage1 VM ' . $tag, $leaseResult['lease']['resourceName'] ?? null, 'lease view resolves resource display name');
+    same('Stage1 Site ' . $tag, $leaseResult['lease']['siteName'] ?? null, 'lease view resolves site display name');
+    ok(($leaseResult['lease']['operationTypeLabel'] ?? '') !== '', 'lease view resolves operation type label');
 
     $credential = $app->platformService->createAppCredential($ctx, 'skywriter', [
         'providerApp' => 'skywriter', 'name' => 'Stage1 provider worker ' . $tag,
@@ -29321,6 +29332,8 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
     $demoUsage = $app->skywriterService->listUsage($ctx, ['resourceId' => $vmId]);
     same(1, $demoUsage['total'] ?? null);
     same(6.0, $demoUsage['items'][0]['quantity'] ?? null);
+    same('Stage1 VM ' . $tag, $demoUsage['items'][0]['resourceName'] ?? null, 'usage view resolves VM display name');
+    same('Stage1 Site ' . $tag, $demoUsage['items'][0]['siteName'] ?? null, 'usage view resolves site display name');
     same('disabled', $demoUsage['billing']['mode'] ?? null);
 
     // Metadata-only secret reference + audit/events safety + tenant lifecycle.
@@ -29468,7 +29481,13 @@ test('Skywriter plans preview without side effects, validate DAGs and execute de
     $planId = (string) ($created['id'] ?? '');
     ok(str_starts_with($planId, 'swplan_'));
     same('succeeded', $created['status'] ?? null);
+    same('Plan Site ' . $tag, $created['siteName'] ?? null, 'plan view resolves site display name');
+    same('Plan Site ' . $tag, $created['resourceName'] ?? null, 'plan view resolves resource display name');
+    same('Site', $created['resourceTypeLabel'] ?? null, 'plan view resolves resource type label');
     same(2, count($created['steps'] ?? []));
+    same('Plan Site ' . $tag, $created['steps'][0]['siteName'] ?? null, 'plan step resolves site display name');
+    same('Plan Site ' . $tag, $created['steps'][0]['resourceName'] ?? null, 'plan step resolves resource display name');
+    ok(($created['steps'][0]['operationTypeLabel'] ?? '') !== '', 'plan step resolves operation type label');
     same('succeeded', $created['steps'][0]['status'] ?? null);
     same('succeeded', $created['steps'][1]['status'] ?? null);
     ok(($created['steps'][0]['operationId'] ?? '') !== '' && ($created['steps'][1]['operationId'] ?? '') !== '');
@@ -31943,6 +31962,9 @@ test('Skywriter rolling upgrades validate rollouts/preflight/compatibility/windo
     $rolloutView = $upgrades->showRollout($ctx, (string) $rolled['id']);
     same('succeeded', $rolloutView['status']);
     ok(($rolloutView['planId'] ?? '') !== '', 'rollout links durable plan');
+    ok(($rolloutView['batches'][0]['hostNames'][0] ?? '') !== '', 'rollout batch view resolves host display names');
+    ok(($rolloutView['hosts'][0]['operationTypeLabel'] ?? '') !== '', 'rollout host view resolves operation type label');
+    ok(($rolloutView['currentPlanTypeLabel'] ?? '') !== '', 'rollout plan view resolves plan type label');
 
     // Concurrency and maxUnavailable cap effective batch size.
     $batchCapHosts = [$makeHost('Batch Cap A ' . $tag), $makeHost('Batch Cap B ' . $tag), $makeHost('Batch Cap C ' . $tag)];
@@ -32308,6 +32330,7 @@ test('Skywriter recovery validates backup/replication/recovery policies, verify/
     ok($normalPoint !== [] && ($normalPoint['id'] ?? '') !== '', 'backup run creates restore point');
     $normalPointId = (string) $normalPoint['id'];
     same('unverified', $normalPoint['verificationStatus'] ?? null);
+    ok(str_contains((string) ($normalPoint['displayName'] ?? ''), 'Backup policy ' . $tag), 'restore point view exposes a display label');
     same(64, strlen((string) ($normalPoint['manifestChecksum'] ?? '')), 'restore point has SHA-256 checksum');
     same('succeeded', $backupRun['policy']['lastRunStatus'] ?? null);
     ok(str_contains((string) json_encode($backupRun), $secretRefId) && !str_contains((string) json_encode($backupRun), 'backup.key'), 'backup response references secret metadata without values');
@@ -32413,6 +32436,7 @@ test('Skywriter recovery validates backup/replication/recovery policies, verify/
     expectHttp(fn () => $recovery->createRecoveryPlan($tenantOperatorCtx, array_merge($baseRecovery, ['name' => 'Site failover tenant denied ' . $tag, 'planType' => 'site_failover', 'targetSiteId' => $secondaryId])), 422, 'validation_failed');
     $restorePlan = $recovery->createRecoveryPlan($tenantOperatorCtx, $baseRecovery);
     $restorePlanId = (string) $restorePlan['id'];
+    same('Backup policy ' . $tag, $restorePlan['restorePoint']['backupPolicyName'] ?? null, 'recovery plan view resolves restore point policy name');
     $drillFail = $recovery->drillRecoveryPlan($tenantOperatorCtx, $restorePlanId, ['simulate' => 'drill_fail']);
     same('failed', $drillFail['run']['status'] ?? null);
     same('failed', $drillFail['plan']['lastDrillStatus'] ?? null);
@@ -32421,6 +32445,7 @@ test('Skywriter recovery validates backup/replication/recovery policies, verify/
     same('succeeded', $drill['run']['status'] ?? null);
     same('succeeded', $drill['plan']['lastDrillStatus'] ?? null);
     same('ready', $drill['plan']['status'] ?? null);
+    ok(str_contains((string) ($drill['run']['restorePointName'] ?? ''), 'Backup policy ' . $tag), 'recovery run view resolves restore point display name');
     ok(is_array($drill['run']['checks'] ?? null) && count($drill['run']['checks']) >= 3, 'drill records verification checks');
 
     // Shared approval flow for actual restore apply: fail first, approve, retry and succeed.

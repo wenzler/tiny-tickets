@@ -221,6 +221,15 @@ final class SkywriterHealingService
     private function actionView(AuthContextDTO $ctx, SkywriterHealingActionDTO $action): array
     {
         $raw = $action->toArray();
+        $display = $this->skywriter->resourceDisplay($ctx, $action->resourceType, $action->resourceId, $action->siteId);
+        if ($raw['resourceName'] === '') {
+            $raw['resourceName'] = $display['resourceName'];
+        }
+        $raw['resourceTypeLabel'] = $raw['resourceTypeLabel'] ?? $display['resourceTypeLabel'];
+        if ($raw['siteId'] === '') {
+            $raw['siteId'] = $display['siteId'];
+        }
+        $raw['siteName'] = $display['siteName'];
         $raw['triggerLabel'] = $this->labelFor('healingTriggers', $action->trigger);
         $raw['actionLabel'] = $this->labelFor('healingActions', $action->action);
         $raw['statusLabel'] = $this->labelFor('healingActionStatuses', $action->status);

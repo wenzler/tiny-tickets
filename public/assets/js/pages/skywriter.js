@@ -103,8 +103,8 @@ function operationsTableHtml(operations) {
       return `<tr data-skywriter-operation-row="${skywriterEscape(operation.id)}">
         <td><a class="fw-semibold" href="#/skywriter/operations/${encodeURIComponent(operation.id)}">${skywriterEscape(skywriterOperationTypeLabel(operation))}</a><div class="small text-body-secondary tt-mono">${skywriterEscape(operation.id)}</div></td>
         <td>${skywriterStatusBadge(operation.status, operation.statusLabel || operation.status)}${operation.error ? `<div class="small text-danger">${skywriterEscape(operation.error)}</div>` : ''}</td>
-        <td>${operation.siteId ? `<a href="#/skywriter/sites/${encodeURIComponent(operation.siteId)}">${skywriterEscape(operation.siteId)}</a>` : '-'}</td>
-        <td>${skywriterEscape(operation.resourceType || '-')}${operation.resourceId ? ` / ${skywriterEscape(operation.resourceId)}` : ''}</td>
+        <td>${skywriterSiteHtml(operation.siteId, operation.siteName)}</td>
+        <td>${skywriterResourceHtml(operation)}</td>
         <td class="text-end">${skywriterEscape(String(operation.desiredGeneration ?? 0))}</td>
         <td class="text-end">${skywriterEscape(String(operation.observedGeneration ?? 0))}</td>
         <td class="small text-body-secondary">${skywriterEscape(skywriterDate(operation.createdAt))}</td>
@@ -120,6 +120,73 @@ function operationsTableHtml(operations) {
 
 function inArrayStatus(operation, statuses) {
   return statuses.includes(String(operation?.status || ''));
+}
+
+function skywriterResourceHref(resourceType, resourceId) {
+  const type = String(resourceType || '');
+  const id = String(resourceId || '');
+  if (!id) return '';
+  if (type === 'site') return `#/skywriter/sites/${encodeURIComponent(id)}`;
+  if (type === 'host') return `#/skywriter/hosts/${encodeURIComponent(id)}`;
+  if (type === 'site_cell') return `#/skywriter/site-cells/${encodeURIComponent(id)}`;
+  if (['storage_cluster', 'storage_pool', 'volume', 'snapshot'].includes(type)) return '#/skywriter/storage';
+  if (['network', 'subnet', 'ip_allocation', 'network_acl', 'fabric_profile'].includes(type)) return '#/skywriter/networks';
+  if (['virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool'].includes(type)) return '#/skywriter/virtual-machines';
+  if (type === 'cluster') return '#/skywriter/hosts';
+  return '';
+}
+
+function skywriterSiteHtml(siteId, siteName) {
+  const id = String(siteId || '');
+  const name = String(siteName || '');
+  if (!id) return name ? skywriterEscape(name) : '-';
+  return `<a href="#/skywriter/sites/${encodeURIComponent(id)}">${skywriterEscape(name || id)}</a>`;
+}
+
+function skywriterResourceHtml(resource) {
+  const type = String(resource?.resourceType || '');
+  const id = String(resource?.resourceId || '');
+  const rawName = String(resource?.resourceName || '');
+  const name = rawName || id;
+  const typeLabel = String(resource?.resourceTypeLabel || type).trim();
+  if (!type && !id && !name) return '-';
+  if (!name) return skywriterEscape(typeLabel || '-');
+  const href = skywriterResourceHref(type, id);
+  const labelHtml = href
+    ? `<a class="fw-semibold" href="${href}">${skywriterEscape(name)}</a>`
+    : `<span class="fw-semibold">${skywriterEscape(name)}</span>`;
+  const meta = [];
+  if (typeLabel) meta.push(typeLabel);
+  if (id && rawName && rawName !== id) meta.push(id);
+  const secondaryClass = id && rawName && rawName !== id ? 'small text-body-secondary tt-mono' : 'small text-body-secondary';
+  return `${labelHtml}${meta.length ? `<div class="${secondaryClass}">${skywriterEscape(meta.join(' / '))}</div>` : ''}`;
+}
+
+function skywriterOperationLabel(operation) {
+  if (operation && typeof operation === 'object' && operation.operationTypeLabel) return String(operation.operationTypeLabel);
+  const type = operation && typeof operation === 'object' ? (operation.operationType || '') : String(operation || '');
+  return skywriterOperationTypeLabel({ type });
+}
+
+function skywriterApprovalHtml(operation) {
+  const id = String(operation?.approvalId || '');
+  const title = String(operation?.approvalTitle || '');
+  const status = String(operation?.approvalStatus || '');
+  if (!id && !title) return '-';
+  const titleHtml = title ? `<span class="fw-semibold">${skywriterEscape(title)}</span>` : `<span class="tt-mono small">${skywriterEscape(id)}</span>`;
+  const statusHtml = status ? ` ${skywriterStatusBadge(status, skywriterStateLabel(status))}` : '';
+  const idHtml = title && id ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(id)}</div>` : '';
+  return `${titleHtml}${statusHtml}${idHtml}`;
+}
+
+function skywriterLeaseResourceHtml(lease) {
+  const resource = lease?.resourceId || lease?.resourceName ? skywriterResourceHtml(lease) : '';
+  const opLabel = skywriterOperationLabel(lease) || String(lease?.operationId || '');
+  const opLink = lease?.operationId ? `<a href="#/skywriter/operations/${encodeURIComponent(lease.operationId)}">${skywriterEscape(opLabel)}</a>` : '';
+  const site = lease?.siteId ? skywriterSiteHtml(lease.siteId, lease.siteName) : '';
+  const meta = [opLink, site].filter(Boolean).join(' · ');
+  if (resource) return `${resource}${meta ? `<div class="small text-body-secondary">${meta}</div>` : ''}`;
+  return meta || '-';
 }
 
 function bindSiteActions(shell, sites, reload) {
@@ -1236,8 +1303,8 @@ async function renderOperationDetail(shell, operationId) {
               <dl class="row small mb-0">
                 <dt class="col-5">${escapeHtml(t('pages.skywriter.colType'))}</dt><dd class="col-7">${skywriterEscape(skywriterOperationTypeLabel(operation))}</dd>
                 <dt class="col-5">${escapeHtml(t('pages.skywriter.colStatus'))}</dt><dd class="col-7">${skywriterStatusBadge(operation.status, operation.statusLabel || operation.status)}</dd>
-                <dt class="col-5">${escapeHtml(t('pages.skywriter.colSite'))}</dt><dd class="col-7">${operation.siteId ? `<a href="#/skywriter/sites/${encodeURIComponent(operation.siteId)}">${skywriterEscape(operation.siteId)}</a>` : '-'}</dd>
-                <dt class="col-5">${escapeHtml(t('pages.skywriter.colResource'))}</dt><dd class="col-7">${skywriterEscape(`${operation.resourceType || '-'} / ${operation.resourceId || '-'}`)}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.colSite'))}</dt><dd class="col-7">${skywriterSiteHtml(operation.siteId, operation.siteName)}</dd>
+                <dt class="col-5">${escapeHtml(t('pages.skywriter.colResource'))}</dt><dd class="col-7">${skywriterResourceHtml(operation)}</dd>
                 <dt class="col-5">${escapeHtml(t('pages.skywriter.colDesired'))}</dt><dd class="col-7">${skywriterEscape(String(operation.desiredGeneration ?? 0))}</dd>
                 <dt class="col-5">${escapeHtml(t('pages.skywriter.colObserved'))}</dt><dd class="col-7">${skywriterEscape(String(operation.observedGeneration ?? 0))}</dd>
                 <dt class="col-5">${escapeHtml(t('pages.skywriter.site.providerStatus'))}</dt><dd class="col-7">${skywriterEscape(operation.providerStatus || '-')}</dd>
@@ -1464,7 +1531,7 @@ async function renderHealing(shell) {
             </tr></thead>
             <tbody>${actions.map((action) => `<tr data-skywriter-healing-action-row="${skywriterEscape(action.id)}">
               <td class="small text-body-secondary">${skywriterEscape(skywriterDate(action.createdAt))}</td>
-              <td><span class="fw-semibold">${skywriterEscape(action.resourceName || action.resourceId)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(action.resourceType)} / ${skywriterEscape(action.resourceId)}</div></td>
+              <td>${skywriterResourceHtml(action)}</td>
               <td class="small">${skywriterEscape(action.policyName || action.policyId)}</td>
               <td class="small">${skywriterEscape(action.triggerLabel || action.trigger)}</td>
               <td class="small">${skywriterEscape(action.actionLabel || action.action)}</td>
@@ -1551,7 +1618,7 @@ async function renderUsage(shell) {
   };
   const load = async () => {
     const [usageResult, quotaResult] = await Promise.allSettled([
-      dataSource.getSkywriterUsage(filters),
+      dataSource.listSkywriterUsage(filters),
       dataSource.listSkywriterQuotas({}),
     ]);
     if (usageResult.status === 'rejected') throw usageResult.reason;
@@ -1638,7 +1705,7 @@ async function renderUsage(shell) {
             </tr></thead>
             <tbody>${items.map((row) => `<tr data-skywriter-usage-row="${skywriterEscape(row.id || '')}">
               <td><span class="fw-semibold">${escapeHtml(row.metricLabel || row.metric || '-')}</span><div class="small text-body-secondary tt-mono">${escapeHtml(row.metric || '')}</div></td>
-              <td>${escapeHtml(row.resourceTypeLabel || row.resourceType || '-')}${row.resourceId ? `<div class="small text-body-secondary tt-mono">${escapeHtml(row.resourceId)}</div>` : ''}</td>
+              <td>${skywriterResourceHtml(row)}</td>
               <td class="small tt-mono">${escapeHtml(row.projectId || '-')}</td>
               <td>${escapeHtml(row.siteName || row.siteId || '-')}</td>
               <td class="small text-body-secondary">${escapeHtml(skywriterDate(row.periodStart))}<br>${escapeHtml(skywriterDate(row.periodEnd))}</td>
@@ -2127,7 +2194,7 @@ function ipAllocationRowHtml(allocation, canManage) {
   return `<tr data-skywriter-ip-allocation-row="${skywriterEscape(allocation.id)}">
     <td class="tt-mono fw-semibold">${skywriterEscape(allocation.address || '-')}</td>
     <td>${skywriterEscape(allocation.subnetName || allocation.subnetId || '-')}<div class="small text-body-secondary">${skywriterEscape(allocation.networkName || allocation.networkId || '')}</div></td>
-    <td>${skywriterEscape([allocation.resourceType, allocation.resourceId].filter(Boolean).join(' / ') || '-')}</td>
+    <td>${allocation.resourceType || allocation.resourceId ? skywriterResourceHtml(allocation) : '-'}</td>
     <td>${skywriterEscape(allocation.label || '-')}</td>
     <td>${skywriterStatusBadge(allocation.status, allocation.statusLabel || skywriterStateLabel(allocation.status))}</td>
     <td class="text-end text-nowrap">${canManage ? `${allocation.status !== 'released' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-release-ip="${skywriterEscape(allocation.id)}">${escapeHtml(t('pages.skywriter.release'))}</button>` : `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-ip="${skywriterEscape(allocation.id)}" data-skywriter-ip-address="${skywriterEscape(allocation.address || allocation.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>`}` : ''}</td>
@@ -2626,11 +2693,11 @@ async function renderApprovals(shell) {
     shell.contentEl.innerHTML = `<div data-skywriter-approvals-page>
       <section class="tt-card tt-table-card mb-3" data-skywriter-approval-operations>
         ${renderCardHead({ titleHtml: `<i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.approvals.title'))} (${gated.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.approvals.subtitle')) })}
-        <div class="tt-card-body">${gated.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colType'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.approvals.colApproval'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${gated.map((op) => `<tr data-skywriter-approval-row="${skywriterEscape(op.id)}"><td><span class="fw-semibold">${skywriterEscape(skywriterOperationTypeLabel(op))}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(op.id)}</div></td><td>${skywriterStatusBadge(op.status, op.statusLabel || skywriterStateLabel(op.status))}</td><td class="tt-mono small">${skywriterEscape(op.approvalId || '-')}</td><td>${skywriterEscape(`${op.resourceType || '-'} / ${op.resourceId || '-'}`)}</td><td class="text-end text-nowrap">${op.status === 'requested' ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-approval-decide="${skywriterEscape(op.id)}" data-skywriter-approval-action="approve">${escapeHtml(t('pages.skywriter.approvals.approve'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-approval-decide="${skywriterEscape(op.id)}" data-skywriter-approval-action="reject">${escapeHtml(t('pages.skywriter.approvals.reject'))}</button>` : `<a class="btn btn-outline-secondary btn-sm" href="#/skywriter/operations/${encodeURIComponent(op.id)}">${escapeHtml(t('pages.skywriter.viewDetails'))}</a>`}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-check2-square', contentHtml: escapeHtml(t('pages.skywriter.approvals.empty')) })}</div>
+        <div class="tt-card-body">${gated.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colType'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.approvals.colApproval'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${gated.map((op) => `<tr data-skywriter-approval-row="${skywriterEscape(op.id)}"><td><a class="fw-semibold" href="#/skywriter/operations/${encodeURIComponent(op.id)}">${skywriterEscape(skywriterOperationTypeLabel(op))}</a><div class="small text-body-secondary tt-mono">${skywriterEscape(op.id)}</div></td><td>${skywriterStatusBadge(op.status, op.statusLabel || skywriterStateLabel(op.status))}</td><td class="small">${skywriterApprovalHtml(op)}</td><td>${skywriterResourceHtml(op)}</td><td class="text-end text-nowrap">${op.status === 'requested' ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-approval-decide="${skywriterEscape(op.id)}" data-skywriter-approval-action="approve">${escapeHtml(t('pages.skywriter.approvals.approve'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-approval-decide="${skywriterEscape(op.id)}" data-skywriter-approval-action="reject">${escapeHtml(t('pages.skywriter.approvals.reject'))}</button>` : `<a class="btn btn-outline-secondary btn-sm" href="#/skywriter/operations/${encodeURIComponent(op.id)}">${escapeHtml(t('pages.skywriter.viewDetails'))}</a>`}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-check2-square', contentHtml: escapeHtml(t('pages.skywriter.approvals.empty')) })}</div>
       </section>
       <section class="tt-card tt-table-card mb-3" data-skywriter-leases>
         ${renderCardHead({ titleHtml: `<i class="bi bi-shield-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.leases.title'))} (${leases.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.leases.subtitle')) })}
-        <div class="tt-card-body">${leases.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.leases.colLease'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.leases.colEpoch'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.leases.colHolder'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.console.expires'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${leases.map((lease) => `<tr data-skywriter-lease-row="${skywriterEscape(lease.id)}"><td class="tt-mono small">${skywriterEscape(lease.id)}</td><td>${skywriterEscape(`${lease.operationId || '-'} / ${lease.siteId || '-'}`)}</td><td class="text-end">${skywriterEscape(String(lease.epoch ?? 0))}</td><td>${skywriterEscape(lease.holder || '-')}</td><td>${skywriterStatusBadge(lease.status, skywriterStateLabel(lease.status))}</td><td class="small">${skywriterEscape(skywriterDate(lease.expiresAt))}</td><td class="text-end">${lease.status === 'active' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-release-lease="${skywriterEscape(lease.id)}">${escapeHtml(t('pages.skywriter.leases.release'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-shield-check', contentHtml: escapeHtml(t('pages.skywriter.leases.empty')) })}</div>
+        <div class="tt-card-body">${leases.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.leases.colLease'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.leases.colEpoch'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.leases.colHolder'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.console.expires'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${leases.map((lease) => `<tr data-skywriter-lease-row="${skywriterEscape(lease.id)}"><td class="tt-mono small">${skywriterEscape(lease.id)}</td><td>${skywriterLeaseResourceHtml(lease)}</td><td class="text-end">${skywriterEscape(String(lease.epoch ?? 0))}</td><td>${skywriterEscape(lease.holder || '-')}</td><td>${skywriterStatusBadge(lease.status, skywriterStateLabel(lease.status))}</td><td class="small">${skywriterEscape(skywriterDate(lease.expiresAt))}</td><td class="text-end">${lease.status === 'active' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-release-lease="${skywriterEscape(lease.id)}">${escapeHtml(t('pages.skywriter.leases.release'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-shield-check', contentHtml: escapeHtml(t('pages.skywriter.leases.empty')) })}</div>
       </section>
     </div>`;
     const reload = () => load().catch(showLoadFailed);
@@ -2734,7 +2801,7 @@ function planPreviewHtml(preview) {
     <h3 class="h6 fw-semibold">${escapeHtml(t('pages.skywriter.plans.risks'))}</h3>
     ${risks.length ? `<ul class="small mb-3" data-skywriter-preview-risks>${risks.map((risk) => `<li data-skywriter-preview-risk="${skywriterEscape(risk.code || '')}">${badge(String(risk.severity || 'info'), risk.severity === 'critical' ? 'danger' : (risk.severity === 'warning' ? 'warning' : 'info'))} ${escapeHtml(String(risk.message || ''))}</li>`).join('')}</ul>` : renderEmptyState({ icon: 'bi-shield-check', contentHtml: escapeHtml(t('pages.skywriter.plans.noRisks')) })}
     <h3 class="h6 fw-semibold">${escapeHtml(t('pages.skywriter.plans.sideEffects'))}</h3>
-    ${sideEffects.length ? `<div class="table-responsive"><table class="table table-sm tt-table small align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.plans.stepKey'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colType'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th></tr></thead><tbody>${sideEffects.map((effect) => `<tr><td>${skywriterEscape(effect.stepKey || '')}</td><td>${skywriterEscape(effect.operationType || effect.stepType || '')}</td><td>${skywriterEscape(`${effect.resourceType || '-'} / ${effect.resourceId || '-'}`)}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-info-circle', contentHtml: escapeHtml(t('pages.skywriter.plans.noSideEffects')) })}
+    ${sideEffects.length ? `<div class="table-responsive"><table class="table table-sm tt-table small align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.plans.stepKey'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colType'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th></tr></thead><tbody>${sideEffects.map((effect) => `<tr><td>${skywriterEscape(effect.stepKey || '')}</td><td>${skywriterEscape(effect.operationTypeLabel || effect.operationType || effect.stepType || '')}</td><td>${skywriterResourceHtml(effect)}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-info-circle', contentHtml: escapeHtml(t('pages.skywriter.plans.noSideEffects')) })}
   </div>`;
 }
 
@@ -2779,10 +2846,11 @@ function planStepsTimelineHtml(plan) {
     <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
       <div>
         <div class="fw-semibold">${skywriterEscape(step.key || step.id || '')} <span class="small text-body-secondary">#${skywriterEscape(String(step.sequence ?? 0))}</span></div>
-        <div class="small text-body-secondary">${skywriterEscape(skywriterPlanStepTypeLabel(step))}${step.operationType ? ` · <span class="tt-mono">${skywriterEscape(step.operationType)}</span>` : ''} · ${skywriterEscape(`${step.resourceType || '-'} / ${step.resourceId || '-'}`)}</div>
+        <div class="small text-body-secondary">${skywriterEscape(skywriterPlanStepTypeLabel(step))}${step.operationType || step.operationTypeLabel ? ` · ${skywriterEscape(step.operationTypeLabel || skywriterOperationLabel(step) || step.operationType)}` : ''}</div>
+        <div class="small text-body-secondary">${skywriterResourceHtml(step)}</div>
         ${Array.isArray(step.dependsOn) && step.dependsOn.length ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.plans.dependsOn'))}: ${skywriterEscape(step.dependsOn.join(', '))}</div>` : ''}
         ${step.compensationForStepId ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.plans.compensationForKey'))}: ${skywriterEscape(step.compensationForKey || step.compensationForStepId)}</div>` : ''}
-        ${step.operationId ? `<div class="small"><a href="#/skywriter/operations/${encodeURIComponent(step.operationId)}" class="tt-mono">${skywriterEscape(step.operationId)}</a>${step.operationStatus ? ` ${skywriterStatusBadge(step.operationStatus, skywriterStateLabel(step.operationStatus))}` : ''}</div>` : ''}
+        ${step.operationId ? `<div class="small"><a href="#/skywriter/operations/${encodeURIComponent(step.operationId)}">${skywriterEscape(step.operationTypeLabel || skywriterOperationLabel(step) || step.operationId)}</a>${(step.operationTypeLabel || step.operationType) ? ` <span class="text-body-secondary tt-mono">${skywriterEscape(step.operationId)}</span>` : ''}${step.operationStatus ? ` ${skywriterStatusBadge(step.operationStatus, skywriterStateLabel(step.operationStatus))}` : ''}</div>` : ''}
         ${step.error ? `<div class="small text-danger mt-1">${skywriterEscape(step.error)}</div>` : ''}
       </div>
       <div class="text-end small">
@@ -2819,8 +2887,8 @@ async function renderPlans(shell) {
         <tbody>${items.map((plan) => `<tr data-skywriter-plan-row="${skywriterEscape(plan.id || '')}">
           <td><a class="fw-semibold" href="#/skywriter/plans/${encodeURIComponent(plan.id || '')}">${skywriterEscape(skywriterPlanTypeLabel(plan))}</a><div class="small text-body-secondary tt-mono">${skywriterEscape(plan.id || '')}</div></td>
           <td>${planStatusBadge(plan)}</td>
-          <td>${plan.siteId ? `<a href="#/skywriter/sites/${encodeURIComponent(plan.siteId)}">${skywriterEscape(plan.siteId)}</a>` : '-'}</td>
-          <td>${skywriterEscape(`${plan.resourceType || '-'} / ${plan.resourceId || '-'}`)}</td>
+          <td>${skywriterSiteHtml(plan.siteId, plan.siteName)}</td>
+          <td>${skywriterResourceHtml(plan)}</td>
           <td class="text-end">${skywriterEscape(String(plan.progress?.percent ?? 0))}% <span class="small text-body-secondary">(${skywriterEscape(String(plan.progress?.completedSteps ?? 0))}/${skywriterEscape(String(plan.progress?.totalSteps ?? 0))})</span></td>
           <td class="small text-body-secondary">${skywriterEscape(skywriterDate(plan.createdAt))}</td>
           <td class="text-end text-nowrap"><a class="btn btn-outline-secondary btn-sm" href="#/skywriter/plans/${encodeURIComponent(plan.id || '')}">${escapeHtml(t('pages.skywriter.viewDetails'))}</a></td>
@@ -2897,11 +2965,11 @@ async function renderPlanDetail(shell, planId) {
               <dl class="row small mb-0">
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.colStatus'))}</dt><dd class="col-8">${planStatusBadge(plan)}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.colType'))}</dt><dd class="col-8">${skywriterEscape(skywriterPlanTypeLabel(plan))}</dd>
-                <dt class="col-4">${escapeHtml(t('pages.skywriter.colSite'))}</dt><dd class="col-8">${plan.siteId ? `<a href="#/skywriter/sites/${encodeURIComponent(plan.siteId)}">${skywriterEscape(plan.siteId)}</a>` : '-'}</dd>
-                <dt class="col-4">${escapeHtml(t('pages.skywriter.colResource'))}</dt><dd class="col-8">${skywriterEscape(`${plan.resourceType || '-'} / ${plan.resourceId || '-'}`)}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.colSite'))}</dt><dd class="col-8">${skywriterSiteHtml(plan.siteId, plan.siteName)}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.colResource'))}</dt><dd class="col-8">${skywriterResourceHtml(plan)}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.colDesired'))}</dt><dd class="col-8">${skywriterEscape(String(plan.desiredGeneration ?? 0))}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.plans.lease'))}</dt><dd class="col-8 tt-mono small">${skywriterEscape(plan.leaseId || '-')}${plan.epoch ? ` <span class="text-body-secondary">(epoch ${skywriterEscape(String(plan.epoch))})</span>` : ''}</dd>
-                <dt class="col-4">${escapeHtml(t('pages.skywriter.approvals.colApproval'))}</dt><dd class="col-8 tt-mono small">${skywriterEscape(plan.approvalId || '-')}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.approvals.colApproval'))}</dt><dd class="col-8 small">${skywriterApprovalHtml(plan)}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.site.lastError'))}</dt><dd class="col-8 text-danger">${skywriterEscape(plan.error || '-')}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.colCreated'))}</dt><dd class="col-8">${skywriterEscape(skywriterDate(plan.createdAt))}</dd>
               </dl>
@@ -3676,7 +3744,7 @@ function rolloutHostsTableHtml(hosts) {
       <td class="text-end">${skywriterEscape(String(Number(row.batch ?? 0) + 1))}</td>
       <td>${skywriterStatusBadge(row.status || 'pending', tOptional(`pages.skywriter.upgrades.hostStatus.${row.status || 'pending'}`) ?? undefined)}</td>
       <td class="text-end">${skywriterEscape(String(row.attempts ?? 0))}</td>
-      <td>${row.operationId ? `<a class="tt-mono small" href="#/skywriter/operations/${encodeURIComponent(row.operationId)}">${skywriterEscape(row.operationId)}</a>` : '-'}</td>
+      <td>${row.operationId ? `<a class="small" href="#/skywriter/operations/${encodeURIComponent(row.operationId)}">${skywriterEscape(row.operationTypeLabel || skywriterOperationLabel(row) || row.operationId)}</a>${row.operationTypeLabel || row.operationType ? ` <span class="text-body-secondary tt-mono">${skywriterEscape(row.operationId)}</span>` : ''}` : '-'}</td>
       <td class="small text-danger">${skywriterEscape(row.error || '-')}</td>
     </tr>`).join('')}</tbody>
   </table></div>`;
@@ -3694,9 +3762,9 @@ function rolloutBatchesTableHtml(batches) {
     </tr></thead>
     <tbody>${rows.map((batch) => `<tr data-skywriter-rollout-batch-row="${skywriterEscape(String(batch.index ?? ''))}">
       <td>${skywriterEscape(String(Number(batch.index ?? 0) + 1))}</td>
-      <td class="small tt-mono">${skywriterEscape((Array.isArray(batch.hostIds) ? batch.hostIds : []).join(', ') || '-')}</td>
+      <td class="small">${skywriterEscape((Array.isArray(batch.hostNames) && batch.hostNames.length ? batch.hostNames : (Array.isArray(batch.hostIds) ? batch.hostIds : [])).join(', ') || '-')}</td>
       <td>${skywriterStatusBadge(batch.status || 'pending', tOptional(`pages.skywriter.upgrades.batchStatus.${batch.status || 'pending'}`) ?? undefined)}</td>
-      <td>${batch.planId ? `<a class="small tt-mono" href="#/skywriter/plans/${encodeURIComponent(batch.planId)}">${skywriterEscape(batch.planId)}</a>` : '-'}</td>
+      <td>${batch.planId ? `<a class="small" href="#/skywriter/plans/${encodeURIComponent(batch.planId)}">${skywriterEscape(batch.planTypeLabel || batch.planId)}</a>${batch.planTypeLabel ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(batch.planId)}</div>` : ''}` : '-'}</td>
     </tr>`).join('')}</tbody>
   </table></div>`;
 }
@@ -3738,12 +3806,12 @@ async function renderRolloutDetail(shell, rolloutId) {
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colTargetImage'))}</dt><dd class="col-8">${skywriterEscape(rollout.targetImageName || rollout.targetImageId || '-')}</dd>
                 ${rollout.targetHostConfigName ? `<dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colTargetConfig'))}</dt><dd class="col-8">${skywriterEscape(rollout.targetHostConfigName)}</dd>` : ''}
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colStrategy'))}</dt><dd class="col-8">${skywriterEscape(strategyLabel)} · ${skywriterEscape(tOptional(`domain.skywriter.rolloutScope.${rollout.scope}`) ?? (rollout.scope || '-'))} · ${skywriterEscape(tOptional(`domain.skywriter.rolloutOrdering.${rollout.ordering}`) ?? (rollout.orderingLabel ?? rollout.ordering ?? '-'))}</dd>
-                <dt class="col-4">${escapeHtml(t('pages.skywriter.colSite'))}</dt><dd class="col-8">${rollout.siteId ? `<a href="#/skywriter/sites/${encodeURIComponent(rollout.siteId)}">${skywriterEscape(rollout.siteId)}</a>` : '-'}${rollout.clusterId ? ` / ${skywriterEscape(rollout.clusterId)}` : ''}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.colSite'))}</dt><dd class="col-8">${skywriterSiteHtml(rollout.siteId, rollout.siteName)}${rollout.clusterId || rollout.clusterName ? ` / ${skywriterEscape(rollout.clusterName || rollout.clusterId)}` : ''}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.limits'))}</dt><dd class="col-8">${escapeHtml(t('pages.skywriter.upgrades.limitsValue', { batch: String(rollout.batchSize ?? 1), canary: String(rollout.canaryCount ?? 1), concurrent: String(rollout.maxConcurrent ?? 1), unavailable: String(rollout.maxUnavailable ?? 1) }))}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.thresholds'))}</dt><dd class="col-8">${escapeHtml(t('pages.skywriter.upgrades.thresholdsValue', { count: String(rollout.failureThresholdCount ?? 0), percent: String(rollout.failureThresholdPercent ?? 0), grace: String(rollout.healthCheckGraceSeconds ?? 30) }))}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.drain'))}</dt><dd class="col-8">${rollout.drain ? `${escapeHtml(tOptional(`domain.skywriter.drainPolicy.${rollout.drainPolicy}`) ?? rollout.drainPolicyLabel ?? rollout.drainPolicy ?? '')} / ${skywriterEscape(tOptional(`domain.skywriter.migrationMode.${rollout.drainMode}`) ?? (rollout.drainMode || ''))}` : escapeHtml(t('pages.skywriter.upgrades.no'))}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.gates'))}</dt><dd class="col-8">${rollout.requireApproval ? badge(t('pages.skywriter.upgrades.approvalRequired'), 'warning') : ''}${rollout.batchApproval ? badge(t('pages.skywriter.upgrades.batchApproval'), 'warning') : ''}${rollout.rollbackOnFailure ? badge(t('pages.skywriter.upgrades.rollbackOnFailure'), 'info') : ''}${!rollout.requireApproval && !rollout.batchApproval && !rollout.rollbackOnFailure ? escapeHtml(t('pages.skywriter.upgrades.no')) : ''}</dd>
-                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colPlan'))}</dt><dd class="col-8">${rollout.planId ? `<a class="small tt-mono" href="#/skywriter/plans/${encodeURIComponent(rollout.planId)}">${skywriterEscape(rollout.planId)}</a>${rollout.currentPlanStatus ? ` ${badge(rollout.currentPlanStatus, skywriterStatusTone(rollout.currentPlanStatus))}` : ''}` : '-'}</dd>
+                <dt class="col-4">${escapeHtml(t('pages.skywriter.upgrades.colPlan'))}</dt><dd class="col-8">${rollout.planId ? `<a class="small" href="#/skywriter/plans/${encodeURIComponent(rollout.planId)}">${skywriterEscape(rollout.currentPlanTypeLabel || rollout.planId)}</a>${rollout.currentPlanTypeLabel ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(rollout.planId)}</div>` : ''}${rollout.currentPlanStatus ? ` ${badge(rollout.currentPlanStatus, skywriterStatusTone(rollout.currentPlanStatus))}` : ''}` : '-'}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.site.lastError'))}</dt><dd class="col-8 text-danger">${skywriterEscape(rollout.error || '-')}</dd>
                 <dt class="col-4">${escapeHtml(t('pages.skywriter.colCreated'))}</dt><dd class="col-8">${skywriterEscape(skywriterDate(rollout.createdAt))}${rollout.requestedByName ? ` · ${skywriterEscape(rollout.requestedByName)}` : ''}</dd>
               </dl>
@@ -4028,7 +4096,7 @@ async function renderBackups(shell) {
             const canVerifyPoint = access.verify === true || canVerify;
             const canDeletePoint = access.delete === true || canManageBackup;
             return `<tr data-skywriter-restore-point-row="${skywriterEscape(point.id)}">
-              <td><span class="fw-semibold tt-mono">${skywriterEscape(point.id)}</span><div class="small text-body-secondary">${skywriterEscape(point.siteName || point.siteId || '-')}</div></td>
+              <td><span class="fw-semibold">${skywriterEscape(point.displayName || point.id)}</span><div class="small text-body-secondary">${skywriterEscape(point.siteName || point.siteId || '-')}</div>${point.displayName ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(point.id)}</div>` : ''}</td>
               <td>${skywriterEscape(point.backupPolicyName || point.backupPolicyId || '-')}</td>
               <td class="small tt-mono" title="${skywriterEscape(point.manifestChecksum || '')}">${skywriterEscape((point.manifestChecksum || '-').slice(0, 16))}${point.manifestChecksum ? '…' : ''}<div class="text-body-secondary">${skywriterEscape(String(point.sizeBytes ?? 0))} B</div></td>
               <td>${skywriterStatusBadge(point.verificationStatus || 'unverified', tOptional(`domain.skywriter.restorePointVerificationState.${point.verificationStatus}`) ?? point.verificationStatusLabel)}${point.error ? `<div class="small text-danger">${skywriterEscape(point.error)}</div>` : ''}</td>
@@ -4212,7 +4280,7 @@ async function renderRecovery(shell) {
             return `<tr data-skywriter-recovery-plan-row="${skywriterEscape(plan.id)}">
               <td><span class="fw-semibold">${skywriterEscape(plan.name)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(plan.id)}</div><div class="small text-body-secondary">${skywriterEscape(tOptional(`domain.skywriter.backupPolicyScope.${plan.scope}`) ?? plan.scopeLabel ?? plan.scope)}</div></td>
               <td>${skywriterEscape(tOptional(`domain.skywriter.recoveryPlanType.${plan.planType}`) ?? plan.planTypeLabel ?? plan.planType)}<div class="small text-body-secondary">${plan.sourceSiteId ? `${skywriterEscape(plan.sourceSiteName || plan.sourceSiteId)}${plan.targetSiteId ? ` → ${skywriterEscape(plan.targetSiteName || plan.targetSiteId)}` : ''}` : '-'}</div></td>
-              <td class="small"><span class="tt-mono">${skywriterEscape(plan.restorePointId || '-')}</span>${plan.restorePoint ? `<div>${skywriterStatusBadge(plan.restorePoint.verificationStatus || 'unverified', tOptional(`domain.skywriter.restorePointVerificationState.${plan.restorePoint.verificationStatus}`))}</div>` : ''}</td>
+              <td class="small"><span class="fw-semibold">${skywriterEscape(plan.restorePoint?.backupPolicyName || plan.restorePointId || '-')}</span>${plan.restorePoint?.backupPolicyName && plan.restorePointId ? `<div class="text-body-secondary tt-mono">${skywriterEscape(plan.restorePointId)}</div>` : ''}${plan.restorePoint ? `<div>${skywriterStatusBadge(plan.restorePoint.verificationStatus || 'unverified', tOptional(`domain.skywriter.restorePointVerificationState.${plan.restorePoint.verificationStatus}`))}</div>` : ''}</td>
               <td class="small">${escapeHtml(t('pages.skywriter.recovery.objectivesValue', { rpo: String(plan.objectiveRpoSeconds ?? 0), rto: String(plan.objectiveRtoSeconds ?? 0) }))}</td>
               <td>${skywriterStatusBadge(plan.status, tOptional(`domain.skywriter.recoveryState.${plan.status}`) ?? plan.statusLabel)}${plan.lastDrillStatus ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.recovery.lastDrill', { status: String(plan.lastDrillStatus) }))}</div>` : ''}${plan.lastRunStatus ? `<div class="small">${badge(tOptional(`domain.skywriter.recoveryRunState.${plan.lastRunStatus}`) ?? plan.lastRunStatus, skywriterStatusTone(plan.lastRunStatus))}</div>` : ''}</td>
               <td class="text-end text-nowrap">
@@ -4242,7 +4310,7 @@ async function renderRecovery(shell) {
           </tr></thead>
           <tbody>${runs.map((run) => `<tr data-skywriter-recovery-run-row="${skywriterEscape(run.id)}">
             <td class="small tt-mono">${skywriterEscape(run.id)}${run.planId ? `<div><a class="small text-decoration-none" href="#/skywriter/plans/${encodeURIComponent(run.planId)}">${escapeHtml(t('pages.skywriter.recovery.viewPlan'))}</a></div>` : ''}</td>
-            <td>${skywriterEscape(run.recoveryPlanName || run.recoveryPlanId || '-')}${run.restorePointId ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(run.restorePointId)}</div>` : ''}</td>
+            <td>${skywriterEscape(run.recoveryPlanName || run.recoveryPlanId || '-')}${run.restorePointId ? `<div class="small text-body-secondary">${skywriterEscape(run.restorePointName || run.restorePointId)}</div>${run.restorePointName && run.restorePointName !== run.restorePointId ? `<div class="small text-body-secondary tt-mono">${skywriterEscape(run.restorePointId)}</div>` : ''}` : ''}</td>
             <td>${skywriterEscape(tOptional(`domain.skywriter.recoveryRunKind.${run.kind}`) ?? run.kindLabel ?? run.kind)}</td>
             <td>${skywriterStatusBadge(run.status, tOptional(`domain.skywriter.recoveryRunState.${run.status}`) ?? run.statusLabel)}${run.error ? `<div class="small text-danger">${skywriterEscape(run.error)}</div>` : ''}</td>
             <td class="small">${Number(run.observedRpoSeconds) >= 0 ? `RPO ${skywriterEscape(String(run.observedRpoSeconds))}s` : '-'}${Number(run.observedRtoSeconds) >= 0 ? ` / RTO ${skywriterEscape(String(run.observedRtoSeconds))}s` : ''}</td>

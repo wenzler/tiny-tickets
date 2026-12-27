@@ -397,12 +397,17 @@ final class SkywriterObservabilityService
     private function alertView(AuthContextDTO $ctx, SkywriterAlertDTO $alert): array
     {
         $raw = $alert->toArray();
+        $display = $this->skywriter->resourceDisplay($ctx, $alert->resourceType, $alert->resourceId, $alert->siteId);
+        if ($raw['resourceName'] === '') {
+            $raw['resourceName'] = $display['resourceName'];
+        }
+        $raw['resourceTypeLabel'] = $display['resourceTypeLabel'];
         $raw['statusLabel'] = $this->labelFor('alertStatuses', $alert->status);
         $raw['severityLabel'] = $this->labelFor('alertSeverities', $alert->severity);
         $raw['metricLabel'] = $this->labelFor('alertMetrics', $alert->metric);
         $raw['comparatorLabel'] = $this->labelFor('alertComparators', $alert->comparator);
         $raw['scopeLabel'] = $this->labelFor('alertScopes', $alert->scope);
-        $raw['siteName'] = $alert->siteId !== '' ? ($this->repo->findSite($alert->siteId)?->name ?? $alert->siteId) : '';
+        $raw['siteName'] = $alert->siteId !== '' ? ($this->repo->findSite($alert->siteId)?->name ?? $alert->siteId) : $display['siteName'];
         $raw['suppressionActive'] = $alert->status === 'suppressed' && ($alert->suppressedUntil === '' || strtotime($alert->suppressedUntil) > time());
         $raw['access'] = $this->access($ctx, 'skywriter_alert', $this->alertObject($raw));
         return $raw;

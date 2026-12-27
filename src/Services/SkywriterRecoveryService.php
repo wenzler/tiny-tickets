@@ -361,6 +361,7 @@ final class SkywriterRecoveryService
         $policy = $this->findBackupPolicy($ctx, $point->backupPolicyId);
         $raw['backupPolicyName'] = $policy?->name ?? $point->backupPolicyId;
         $raw['siteName'] = $point->siteId !== '' ? ($this->repo->findSite($point->siteId)?->name ?? $point->siteId) : '';
+        $raw['displayName'] = ($policy?->name ?? $point->backupPolicyId) . ($point->generatedAt !== '' ? ' · ' . $point->generatedAt : '');
         $raw['expired'] = ($point->expiresAt !== '' && strtotime($point->expiresAt) !== false && strtotime($point->expiresAt) < time()) || $point->verificationStatus === 'expired';
         $raw['access'] = $this->access($ctx, 'skywriter_restore_point', $this->restorePointObject($raw));
         return $raw;
@@ -381,6 +382,8 @@ final class SkywriterRecoveryService
         $raw['restorePoint'] = $point !== null ? [
             'id' => $point->id, 'status' => $point->status, 'verificationStatus' => $point->verificationStatus,
             'expiresAt' => $point->expiresAt, 'manifestChecksum' => $point->manifestChecksum,
+            'backupPolicyName' => $this->findBackupPolicy($ctx, $point->backupPolicyId)?->name ?? $point->backupPolicyId,
+            'generatedAt' => $point->generatedAt,
         ] : null;
         $raw['access'] = $this->access($ctx, 'skywriter_recovery_plan', $this->recoveryPlanObject($raw));
         return $raw;
@@ -394,6 +397,10 @@ final class SkywriterRecoveryService
         $raw['statusLabel'] = $this->labelFor('recoveryRunStates', $run->status);
         $plan = $run->recoveryPlanId !== '' ? $this->findRecoveryPlan($ctx, $run->recoveryPlanId) : null;
         $raw['recoveryPlanName'] = $plan?->name ?? $run->recoveryPlanId;
+        $point = $run->restorePointId !== '' ? $this->findRestorePoint($ctx, $run->restorePointId) : null;
+        $raw['restorePointName'] = $point !== null
+            ? (($this->findBackupPolicy($ctx, $point->backupPolicyId)?->name ?? $point->backupPolicyId) . ($point->generatedAt !== '' ? ' · ' . $point->generatedAt : ''))
+            : $run->restorePointId;
         $raw['access'] = $this->access($ctx, 'skywriter_recovery_run', $this->runObject($raw));
         return $raw;
     }

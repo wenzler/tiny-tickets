@@ -1221,13 +1221,18 @@ final class SkywriterPlanService
             $orderedKeys[] = $step->key;
             $isOperation = !in_array($step->type, ['approval', 'wait'], true);
             if ($isOperation) {
+                $display = $this->skywriter->resourceDisplay($ctx, $step->resourceType, $step->resourceId, $step->siteId);
                 $sideEffects[] = [
                     'stepKey' => $step->key,
                     'stepType' => $step->type,
                     'operationType' => $step->operationType,
+                    'operationTypeLabel' => $step->operationType !== '' ? $this->labelFor('operationTypes', $step->operationType) : '',
                     'resourceType' => $step->resourceType,
+                    'resourceTypeLabel' => $display['resourceTypeLabel'],
                     'resourceId' => $step->resourceId,
+                    'resourceName' => $display['resourceName'],
                     'siteId' => $step->siteId,
+                    'siteName' => $display['siteName'],
                     'dryRun' => true,
                 ];
             }
@@ -1252,6 +1257,11 @@ final class SkywriterPlanService
             $row['typeLabel'] = $this->labelFor('planStepKinds', $step->type);
             $row['statusLabel'] = $this->labelFor('planStepStates', $step->status);
             $row['phase'] = $step->compensationForStepId !== '' ? 'compensation' : 'forward';
+            $display = $this->skywriter->resourceDisplay($ctx, $step->resourceType, $step->resourceId, $step->siteId);
+            $row['siteName'] = $display['siteName'];
+            $row['resourceTypeLabel'] = $display['resourceTypeLabel'];
+            $row['resourceName'] = $display['resourceName'];
+            $row['operationTypeLabel'] = $step->operationType !== '' ? $this->labelFor('operationTypes', $step->operationType) : '';
             if ($step->compensationForStepId !== '') {
                 foreach ($steps as $candidate) {
                     if ($candidate->id === $step->compensationForStepId) {
@@ -1262,14 +1272,18 @@ final class SkywriterPlanService
             }
             $stepViews[] = $row;
         }
+        $previewDisplay = $this->skywriter->resourceDisplay($ctx, (string) $normalized['resourceType'], (string) $normalized['resourceId'], (string) $normalized['siteId']);
         return [
             'dryRun' => true,
             'valid' => true,
             'type' => $normalized['type'],
             'typeLabel' => $this->labelFor('planTypes', $normalized['type']),
             'siteId' => $normalized['siteId'],
+            'siteName' => $previewDisplay['siteName'],
             'resourceType' => $normalized['resourceType'],
+            'resourceTypeLabel' => $previewDisplay['resourceTypeLabel'],
             'resourceId' => $normalized['resourceId'],
+            'resourceName' => $previewDisplay['resourceName'],
             'desiredGeneration' => $normalized['desiredGeneration'],
             'rollbackOnFailure' => $normalized['rollbackOnFailure'],
             'requiresApproval' => $requiresApproval,
@@ -1290,6 +1304,24 @@ final class SkywriterPlanService
         $raw = $plan->toArray();
         $raw['typeLabel'] = $this->labelFor('planTypes', $plan->type);
         $raw['statusLabel'] = $this->labelFor('planStates', $plan->status);
+        $display = $this->skywriter->resourceDisplay($ctx, $plan->resourceType, $plan->resourceId, $plan->siteId);
+        $raw['siteName'] = $plan->siteId !== '' ? ($this->repo->findSite($plan->siteId)?->name ?? '') : $display['siteName'];
+        if ($raw['siteName'] === '') {
+            $raw['siteName'] = $display['siteName'];
+        }
+        $raw['resourceTypeLabel'] = $display['resourceTypeLabel'];
+        $raw['resourceName'] = $display['resourceName'];
+        if ($plan->approvalId !== '' && $this->approvals !== null) {
+            try {
+                $detail = $this->approvals->show($ctx, $plan->approvalId);
+                $approval = is_array($detail['approval'] ?? null) ? $detail['approval'] : [];
+                if ($approval !== []) {
+                    $raw['approvalTitle'] = (string) ($approval['title'] ?? '');
+                    $raw['approvalStatus'] = (string) ($approval['status'] ?? '');
+                }
+            } catch (\Throwable) {
+            }
+        }
         $raw['steps'] = array_map(fn (SkywriterPlanStepDTO $step): array => $this->stepView($ctx, $plan, $step), $plan->steps);
         $forward = array_values(array_filter($plan->steps, static fn (SkywriterPlanStepDTO $s): bool => $s->compensationForStepId === ''));
         $doneStates = ['succeeded', 'skipped', 'cancelled', 'compensated'];
@@ -1323,6 +1355,11 @@ final class SkywriterPlanService
         $raw['typeLabel'] = $this->labelFor('planStepKinds', $step->type);
         $raw['statusLabel'] = $this->labelFor('planStepStates', $step->status);
         $raw['phase'] = $step->compensationForStepId !== '' ? 'compensation' : 'forward';
+        $display = $this->skywriter->resourceDisplay($ctx, $step->resourceType, $step->resourceId, $step->siteId);
+        $raw['siteName'] = $display['siteName'];
+        $raw['resourceTypeLabel'] = $display['resourceTypeLabel'];
+        $raw['resourceName'] = $display['resourceName'];
+        $raw['operationTypeLabel'] = $step->operationType !== '' ? $this->labelFor('operationTypes', $step->operationType) : '';
         if ($step->compensationForStepId !== '') {
             $compensated = $plan->findStep($step->compensationForStepId);
             $raw['compensationForKey'] = $compensated?->key ?? '';
@@ -1333,6 +1370,8 @@ final class SkywriterPlanService
                 $raw['operationStatus'] = $operation->status;
                 $raw['operationProviderStatus'] = $operation->providerStatus;
                 $raw['operationError'] = $operation->error;
+                $raw['operationType'] = $operation->type;
+                $raw['operationTypeLabel'] = $this->labelFor('operationTypes', $operation->type);
             }
         }
         return $raw;
