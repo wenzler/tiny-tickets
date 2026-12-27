@@ -28,6 +28,7 @@ const TYPE_PRESENTATION = {
   sale_sail_offer_requested: { icon: 'bi-briefcase', titleKey: 'notifications.type.saleSailOfferRequested.title', bodyKey: 'notifications.type.saleSailOfferRequested.body' },
   sale_sail_offer_approved: { icon: 'bi-check2-circle', titleKey: 'notifications.type.saleSailOfferApproved.title', bodyKey: 'notifications.type.saleSailOfferApproved.body' },
   sale_sail_offer_rejected: { icon: 'bi-x-circle', titleKey: 'notifications.type.saleSailOfferRejected.title', bodyKey: 'notifications.type.saleSailOfferRejected.body' },
+  skywriter_plan_updated: { icon: 'bi-diagram-3', titleKey: 'notifications.type.skywriterPlanUpdated.title', bodyKey: 'notifications.type.skywriterPlanUpdated.body' },
 };
 
 export function notificationPresentation(item) {

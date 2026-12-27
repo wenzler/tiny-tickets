@@ -226,6 +226,7 @@ for (const [file, listName, prefix] of metadataMappings) {
 const skywriterConfig = JSON.parse(fs.readFileSync(path.join(root, 'config/itsm/skywriter.json'), 'utf8')).skywriter || {};
 const skywriterDomainMappings = [
   ['providerFeatures', 'providerFeature'],
+  ['planTypes', 'planType'],
   ['planStates', 'planState'],
   ['planStepStates', 'planStepState'],
   ['planStepKinds', 'planStepKind'],

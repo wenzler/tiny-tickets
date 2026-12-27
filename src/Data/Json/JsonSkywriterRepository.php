@@ -20,6 +20,7 @@ use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
+use TinyTickets\Dto\SkywriterPlanDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
 use TinyTickets\Dto\SkywriterSecretRefDTO;
@@ -44,6 +45,7 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
 {
     public const FLEET_FILE = 'skywriter_fleet.json';
     public const OPERATIONS_FILE = 'skywriter_operations.json';
+    public const PLANS_FILE = 'skywriter_plans.json';
     public const OBSERVATIONS_FILE = 'skywriter_observations.json';
     public const CALLBACK_RECEIPTS_FILE = 'skywriter_callback_receipts.json';
     public const VOLUMES_FILE = 'skywriter_volumes.json';
@@ -1046,6 +1048,68 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
                 $items[] = $row;
             }
             $doc['items'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    public function plansForTenant(string $tenantId): array
+    {
+        $doc = $this->store->readTenant($tenantId, self::PLANS_FILE, self::DEFAULT_DOC);
+        $plans = [];
+        foreach ((is_array($doc['items'] ?? null) ? $doc['items'] : []) as $item) {
+            if (is_array($item) && ($item['tenantId'] ?? $tenantId) === $tenantId) {
+                $plans[] = SkywriterPlanDTO::fromArray($item);
+            }
+        }
+        usort($plans, static fn (SkywriterPlanDTO $a, SkywriterPlanDTO $b): int => strcmp(
+            $b->createdAt . '|' . $b->id,
+            $a->createdAt . '|' . $a->id
+        ));
+        return $plans;
+    }
+
+    public function findPlan(string $tenantId, string $id): ?SkywriterPlanDTO
+    {
+        $id = trim($id);
+        if ($id === '') {
+            return null;
+        }
+        foreach ($this->plansForTenant($tenantId) as $plan) {
+            if ($plan->id === $id) {
+                return $plan;
+            }
+        }
+        return null;
+    }
+
+    public function savePlan(SkywriterPlanDTO $plan): void
+    {
+        $this->store->mutateTenant($plan->tenantId, self::PLANS_FILE, static function (array &$doc) use ($plan): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $row = $plan->toArray();
+            $replaced = false;
+            foreach ($items as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $plan->id) {
+                    $items[$index] = $row;
+                    $replaced = true;
+                    break;
+                }
+            }
+            if (!$replaced) {
+                $items[] = $row;
+            }
+            $doc['items'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    public function deletePlan(string $tenantId, string $id): void
+    {
+        $this->store->mutateTenant($tenantId, self::PLANS_FILE, static function (array &$doc) use ($id): void {
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'] = array_values(array_filter(
+                $items,
+                static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)
+            ));
         }, self::DEFAULT_DOC);
     }
 

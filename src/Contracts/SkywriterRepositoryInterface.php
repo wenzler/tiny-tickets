@@ -17,6 +17,7 @@ use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
+use TinyTickets\Dto\SkywriterPlanDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
 use TinyTickets\Dto\SkywriterSecretRefDTO;
@@ -277,6 +278,15 @@ interface SkywriterRepositoryInterface
     public function findOperationByIdempotencyKey(string $tenantId, string $idempotencyKey): ?SkywriterOperationDTO;
 
     public function saveOperation(SkywriterOperationDTO $operation): void;
+
+    /** @return SkywriterPlanDTO[] newest first */
+    public function plansForTenant(string $tenantId): array;
+
+    public function findPlan(string $tenantId, string $id): ?SkywriterPlanDTO;
+
+    public function savePlan(SkywriterPlanDTO $plan): void;
+
+    public function deletePlan(string $tenantId, string $id): void;
 
     /** @param array<string, string> $filters @return SkywriterObservationDTO[] newest first */
     public function observationsForTenant(string $tenantId, array $filters = []): array;

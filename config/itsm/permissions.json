@@ -89,6 +89,7 @@
       "core:admin.integrations",
       "app:skywriter:view",
       "app:skywriter:operation.manage",
+      "app:skywriter:plan.manage",
       "app:skywriter:approve",
       "app:skywriter:settings.read",
       "app:skywriter:settings.manage"
@@ -492,6 +493,7 @@
       "app:skywriter:view",
       "app:skywriter:site.manage",
       "app:skywriter:operation.manage",
+      "app:skywriter:plan.manage",
       "app:skywriter:approve",
       "app:skywriter:settings.read",
       "app:skywriter:settings.manage",
@@ -506,6 +508,7 @@
       "app:skywriter:view",
       "app:skywriter:site.manage",
       "app:skywriter:operation.manage",
+      "app:skywriter:plan.manage",
       "app:skywriter:settings.read",
       "app:skywriter:host.manage",
       "app:skywriter:storage.manage",
@@ -516,6 +519,7 @@
     "app:skywriter:site_operator": [
       "app:skywriter:view",
       "app:skywriter:operation.manage",
+      "app:skywriter:plan.manage",
       "app:skywriter:settings.read",
       "app:skywriter:storage.manage",
       "app:skywriter:network.manage",
@@ -525,6 +529,7 @@
     "app:skywriter:tenant_operator": [
       "app:skywriter:view",
       "app:skywriter:operation.manage",
+      "app:skywriter:plan.manage",
       "app:skywriter:settings.read",
       "app:skywriter:storage.manage",
       "app:skywriter:network.manage",
@@ -541,7 +546,8 @@
     ],
     "app:skywriter:provider_agent": [
       "app:skywriter:provider.ingest",
-      "app:skywriter:provider.usage"
+      "app:skywriter:provider.usage",
+      "app:skywriter:provider.plans"
     ]
   }
 }

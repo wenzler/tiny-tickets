@@ -258,6 +258,7 @@ use TinyTickets\Services\SlaCalendarService;
 use TinyTickets\Services\SlaPolicyService;
 use TinyTickets\Services\SlaAlertService;
 use TinyTickets\Services\SlaCheckJobHandler;
+use TinyTickets\Services\SkywriterPlanJobHandler;
 use TinyTickets\Services\RoutingRuleService;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\SlaService;
@@ -837,9 +838,15 @@ final class App
         $this->jobHandlers->register(new ReportDeliveryJobHandler($this->reportSubscriptions));
         $this->jobHandlers->register(new DataLifecycleJobHandler($this->dataLifecycleService));
         $this->jobHandlers->register(new GovernanceAssessmentJobHandler($this->governanceComplianceService));
+        if (isset($this->skywriterPlanService) && $this->skywriterPlanService instanceof \TinyTickets\Services\SkywriterPlanService) {
+            $this->jobHandlers->register(new SkywriterPlanJobHandler($this->skywriterPlanService));
+        }
         $this->jobService = new JobService($this->jobRepository, $this->jobHandlers, $this->tenantsRepo);
         $this->webhooks->setJobService($this->jobService);
         $this->reportSubscriptions->setJobService($this->jobService);
+        if (isset($this->skywriterPlanService) && $this->skywriterPlanService instanceof \TinyTickets\Services\SkywriterPlanService) {
+            $this->skywriterPlanService->setJobService($this->jobService);
+        }
         $this->tenantTransferService = new TenantTransferService($this);
         $this->tenantBackupService = new TenantBackupService($this->tenantTransferService, $this->tenantService, $this->tenantStorageService);
         $this->demoSeeder = new DemoSeeder($this);

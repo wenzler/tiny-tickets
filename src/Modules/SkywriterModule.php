@@ -25,7 +25,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
@@ -166,6 +166,16 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->get('/api/skywriter/operations/{id}', fn (Request $r, array $p) => $controller->showOperation($r, $p));
         $router->post('/api/skywriter/operations/{id}/cancel', fn (Request $r, array $p) => $controller->cancelOperation($r, $p));
         $router->post('/api/skywriter/operations/{id}/retry', fn (Request $r, array $p) => $controller->retryOperation($r, $p));
+        $router->get('/api/skywriter/plans', fn (Request $r, array $p = []) => $controller->plans($r));
+        $router->post('/api/skywriter/plans', fn (Request $r, array $p = []) => $controller->createPlan($r));
+        $router->post('/api/skywriter/plans/preview', fn (Request $r, array $p = []) => $controller->previewPlan($r));
+        $router->get('/api/skywriter/plans/{id}', fn (Request $r, array $p) => $controller->showPlan($r, $p));
+        $router->post('/api/skywriter/plans/{id}/approval', fn (Request $r, array $p) => $controller->decidePlanApproval($r, $p));
+        $router->post('/api/skywriter/plans/{id}/pause', fn (Request $r, array $p) => $controller->pausePlan($r, $p));
+        $router->post('/api/skywriter/plans/{id}/resume', fn (Request $r, array $p) => $controller->resumePlan($r, $p));
+        $router->post('/api/skywriter/plans/{id}/cancel', fn (Request $r, array $p) => $controller->cancelPlan($r, $p));
+        $router->post('/api/skywriter/plans/{id}/retry', fn (Request $r, array $p) => $controller->retryPlan($r, $p));
+        $router->post('/api/skywriter/plans/{id}/rollback', fn (Request $r, array $p) => $controller->rollbackPlan($r, $p));
         $router->get('/api/skywriter/observations', fn (Request $r, array $p = []) => $controller->observations($r));
         $router->get('/api/skywriter/observations/{id}', fn (Request $r, array $p) => $controller->showObservation($r, $p));
         $router->get('/api/skywriter/audit-log', fn (Request $r, array $p = []) => $controller->auditLog($r));
@@ -173,6 +183,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->get('/api/skywriter/provider/capabilities', fn (Request $r, array $p = []) => $controller->providerCapabilities($r));
         $router->post('/api/skywriter/provider/observed', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.observed'));
         $router->post('/api/skywriter/provider/operations', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.operations'));
+        $router->post('/api/skywriter/provider/plans', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.plans'));
         $router->post('/api/skywriter/provider/usage', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.usage'));
         $router->post('/api/skywriter/provider/heartbeat', fn (Request $r, array $p = []) => $app->providerOperationController->dispatchAlias($r, 'skywriter', 'provider.heartbeat'));
         $router->get('/api/skywriter/settings', fn (Request $r, array $p = []) => $controller->settings($r));
@@ -242,6 +253,10 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterPlanStates'] = $meta['skywriter']['planStates'] ?? [];
         $meta['skywriterPlanStepStates'] = $meta['skywriter']['planStepStates'] ?? [];
         $meta['skywriterPlanStepKinds'] = $meta['skywriter']['planStepKinds'] ?? [];
+        $meta['skywriterPlanTypes'] = $meta['skywriter']['planTypes'] ?? [];
+        $meta['skywriterPlanLimits'] = $meta['skywriter']['plans'] ?? [];
+        $meta['skywriterResourceTypes'] = $meta['skywriter']['resourceTypes'] ?? [];
+        $meta['skywriterOperationTypes'] = $meta['skywriter']['operationTypes'] ?? [];
         $meta['skywriterSiteCellStates'] = $meta['skywriter']['siteCellStates'] ?? [];
         $meta['skywriterLeaderStates'] = $meta['skywriter']['leaderStates'] ?? [];
         $meta['skywriterFencingStates'] = $meta['skywriter']['fencingStates'] ?? [];

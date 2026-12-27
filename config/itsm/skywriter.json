@@ -329,6 +329,51 @@
         "id": "template.clone",
         "label": "Clone template",
         "resourceType": "virtual_machine"
+      },
+      {
+        "id": "host.drain",
+        "label": "Drain host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.evict",
+        "label": "Evacuate host",
+        "resourceType": "host"
+      },
+      {
+        "id": "virtual_machine.migrate",
+        "label": "Migrate virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "backup.create",
+        "label": "Create backup",
+        "resourceType": "site"
+      },
+      {
+        "id": "replication.sync",
+        "label": "Sync replication",
+        "resourceType": "site"
+      },
+      {
+        "id": "restore.verify",
+        "label": "Verify restore point",
+        "resourceType": "site"
+      },
+      {
+        "id": "restore.drill",
+        "label": "Run recovery drill",
+        "resourceType": "site"
+      },
+      {
+        "id": "site.failover",
+        "label": "Fail over site",
+        "resourceType": "site"
+      },
+      {
+        "id": "site.failback",
+        "label": "Fail back site",
+        "resourceType": "site"
       }
     ],
     "operationStatuses": [
@@ -624,6 +669,7 @@
       "scopes": [
         "provider.observed",
         "provider.operations",
+        "provider.plans",
         "provider.usage",
         "provider.heartbeat"
       ],
@@ -1363,6 +1409,61 @@
       "maxPeriodDays": 366
     },
     "quotaWarningPercent": 80,
+    "planTypes": [
+      {
+        "id": "drain_migrate",
+        "label": "Drain and migrate"
+      },
+      {
+        "id": "rolling_upgrade",
+        "label": "Rolling upgrade"
+      },
+      {
+        "id": "backup_restore",
+        "label": "Backup and restore verification"
+      },
+      {
+        "id": "site_recovery",
+        "label": "Site recovery"
+      },
+      {
+        "id": "custom",
+        "label": "Custom plan"
+      }
+    ],
+    "plans": {
+      "maxSteps": 50,
+      "maxPlansPerTenant": 100,
+      "maxMetadataBytes": 8192,
+      "maxStepInputBytes": 8192,
+      "defaultStepTimeoutSeconds": 300,
+      "maxStepTimeoutSeconds": 86400,
+      "defaultMaxAttempts": 1,
+      "maxAttempts": 10,
+      "jobDelaySeconds": 30,
+      "enforceMaintenanceWindows": false,
+      "requireMaintenanceWindow": false
+    },
+    "planGates": {
+      "execute": {
+        "requireApproval": false
+      },
+      "drain_migrate": {
+        "requireApproval": false
+      },
+      "rolling_upgrade": {
+        "requireApproval": false
+      },
+      "backup_restore": {
+        "requireApproval": false
+      },
+      "site_recovery": {
+        "requireApproval": true
+      },
+      "custom": {
+        "requireApproval": false
+      }
+    },
     "providerFeatures": [
       {
         "id": "plans",
@@ -1516,7 +1617,8 @@
     "planStepKinds": [
       {
         "id": "operation",
-        "label": "Operation"
+        "label": "Operation",
+        "operationType": "operation.sync"
       },
       {
         "id": "approval",
@@ -1528,47 +1630,62 @@
       },
       {
         "id": "drain_host",
-        "label": "Drain host"
+        "label": "Drain host",
+        "operationType": "host.drain",
+        "resourceType": "host"
       },
       {
         "id": "evacuate_host",
-        "label": "Evacuate host"
+        "label": "Evacuate host",
+        "operationType": "host.evict",
+        "resourceType": "host"
       },
       {
         "id": "migrate_vm",
-        "label": "Migrate virtual machine"
+        "label": "Migrate virtual machine",
+        "operationType": "virtual_machine.migrate",
+        "resourceType": "virtual_machine"
       },
       {
         "id": "reimage_host",
-        "label": "Reimage host"
+        "label": "Reimage host",
+        "operationType": "host.reimage",
+        "resourceType": "host"
       },
       {
         "id": "rollout_config",
-        "label": "Roll out configuration"
+        "label": "Roll out configuration",
+        "operationType": "operation.sync"
       },
       {
         "id": "backup_create",
-        "label": "Create backup"
+        "label": "Create backup",
+        "operationType": "backup.create"
       },
       {
         "id": "replication_sync",
-        "label": "Sync replication"
+        "label": "Sync replication",
+        "operationType": "replication.sync"
       },
       {
         "id": "restore_verify",
-        "label": "Verify restore point"
+        "label": "Verify restore point",
+        "operationType": "restore.verify"
       },
       {
         "id": "restore_drill",
-        "label": "Run recovery drill"
+        "label": "Run recovery drill",
+        "operationType": "restore.drill"
       },
       {
         "id": "site_failover",
-        "label": "Site failover"
+        "label": "Site failover",
+        "operationType": "site.failover"
       },
       {
         "id": "site_failback",
-        "label": "Site failback"
+        "label": "Site failback",
+        "operationType": "site.failback"
       }
     ],
     "siteCellStates": [

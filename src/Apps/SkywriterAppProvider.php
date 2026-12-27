@@ -28,6 +28,7 @@ use TinyTickets\Services\AppTransferContext;
 use TinyTickets\Services\AppTransferSection;
 use TinyTickets\Services\HttpSkywriterProvider;
 use TinyTickets\Services\LocalSkywriterProvider;
+use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Settings\AppSettingsDefinition;
 use TinyTickets\Support\StreamHttpTransport;
@@ -49,6 +50,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
     {
         $files = [
             'skywriter_operations.json',
+            'skywriter_plans.json',
             'skywriter_observations.json',
             'skywriter_callback_receipts.json',
             'skywriter_settings.json',
@@ -153,6 +155,27 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'operation.failed' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
             'operation.cancelled' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
             'operation.retried' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'previousOperationId', 'siteId', 'desiredGeneration']],
+            'plan.requested' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'stepCount', 'rollbackOnFailure']],
+            'plan.planned' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'stepCount']],
+            'plan.approval_requested' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'approvalId', 'desiredGeneration', 'stepCount']],
+            'plan.approved' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'approvalId', 'desiredGeneration']],
+            'plan.leased' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'leaseId', 'epoch', 'desiredGeneration']],
+            'plan.running' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'leaseId', 'epoch', 'desiredGeneration']],
+            'plan.paused' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'leaseId', 'epoch']],
+            'plan.resumed' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'leaseId', 'epoch']],
+            'plan.retried' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'stepKey', 'siteId', 'desiredGeneration']],
+            'plan.succeeded' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'leaseId', 'epoch', 'stepCount']],
+            'plan.failed' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'leaseId', 'epoch', 'stepCount']],
+            'plan.cancelled' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'leaseId', 'epoch']],
+            'plan.rolling_back' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'leaseId', 'epoch', 'desiredGeneration']],
+            'plan.rolled_back' => ['skywriter_plan', 'planId', 'planType', ['type', 'status', 'siteId', 'leaseId', 'epoch', 'stepCount']],
+            'plan.step_running' => ['skywriter_plan', 'planId', 'planType', ['stepId', 'stepKey', 'stepType', 'stepStatus', 'operationId', 'operationType', 'attempts', 'siteId', 'leaseId', 'epoch']],
+            'plan.step_succeeded' => ['skywriter_plan', 'planId', 'planType', ['stepId', 'stepKey', 'stepType', 'stepStatus', 'operationId', 'operationType', 'attempts', 'siteId', 'leaseId', 'epoch']],
+            'plan.step_failed' => ['skywriter_plan', 'planId', 'planType', ['stepId', 'stepKey', 'stepType', 'stepStatus', 'operationId', 'operationType', 'attempts', 'siteId', 'leaseId', 'epoch']],
+            'plan.step_compensating' => ['skywriter_plan', 'planId', 'planType', ['stepId', 'stepKey', 'stepType', 'stepStatus', 'operationId', 'operationType', 'attempts', 'compensationForStepId', 'leaseId', 'epoch']],
+            'plan.step_compensated' => ['skywriter_plan', 'planId', 'planType', ['stepId', 'stepKey', 'stepType', 'stepStatus', 'operationId', 'operationType', 'attempts', 'compensationForStepId', 'leaseId', 'epoch']],
+            'plan.step_cancelled' => ['skywriter_plan', 'planId', 'planType', ['stepId', 'stepKey', 'stepType', 'stepStatus', 'operationId', 'attempts']],
+            'plan.step_updated' => ['skywriter_plan', 'planId', 'planType', ['stepId', 'stepKey', 'stepType', 'stepStatus', 'completedAt', 'startedAt']],
             'approval.requested' => ['skywriter_operation', 'operationId', 'operationType', ['approvalId', 'gate', 'status', 'siteId', 'desiredGeneration']],
             'approval.decided' => ['skywriter_operation', 'operationId', 'operationType', ['approvalId', 'gate', 'status', 'decision', 'siteId']],
             'lease.acquired' => ['skywriter_lease', 'leaseId', 'operationId', ['siteId', 'epoch', 'holder', 'desiredGeneration', 'expiresAt']],
@@ -170,7 +193,9 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'provider.heartbeat' => ['skywriter_site', 'siteId', 'siteId', ['status', 'observedAt']],
         ];
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
-            $outcome = $type === 'operation.failed' ? 'error' : ($type === 'observation.recorded' || $type === 'operation.created' ? 'info' : 'success');
+            $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
+                ? 'error'
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -216,6 +241,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         return [
             $op('observed', 'provider.observed', 'Ingest a bounded observed-state projection from the Skywriter control plane.'),
             $op('operations', 'provider.operations', 'Ingest an operation status transition/result from the Skywriter control plane.'),
+            $op('plans', 'provider.plans', 'Ingest a bounded plan/step progress transition from the Skywriter control plane.'),
             $op('usage', 'provider.usage', 'Ingest bounded usage records/summaries from the Skywriter usage worker (stage 1 receipt only).'),
             $op('heartbeat', 'provider.heartbeat', 'Ingest a Skywriter control/site heartbeat summary.'),
         ];
@@ -256,6 +282,19 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->approvalService,
             static fn (string $tenantId, string $projectId): bool => isset($app->projectsRepo) && $app->projectsRepo->find($tenantId, $projectId) !== null
         );
+        $app->skywriterPlanService = new SkywriterPlanService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->userNotificationService,
+            $app->tenantsRepo,
+            $app->readOnly,
+            $app->approvalService
+        );
+        $app->skywriterService->setPlanService($app->skywriterPlanService);
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
         }

@@ -1087,6 +1087,16 @@ export class HttpDataSource {
   async createSkywriterOperation(payload) { return (await this.http.post('/skywriter/operations', payload)).data; }
   async cancelSkywriterOperation(id) { return (await this.http.post(`/skywriter/operations/${encodeURIComponent(id)}/cancel`, {})).data; }
   async retrySkywriterOperation(id, payload = {}) { return (await this.http.post(`/skywriter/operations/${encodeURIComponent(id)}/retry`, payload)).data; }
+  async listSkywriterPlans(params = {}) { return (await this.http.get('/skywriter/plans', params)).data; }
+  async getSkywriterPlan(id) { return (await this.http.get(`/skywriter/plans/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterPlan(payload) { return (await this.http.post('/skywriter/plans', payload)).data; }
+  async previewSkywriterPlan(payload) { return (await this.http.post('/skywriter/plans/preview', payload)).data; }
+  async decideSkywriterPlanApproval(id, payload) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/approval`, payload)).data; }
+  async pauseSkywriterPlan(id) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/pause`, {})).data; }
+  async resumeSkywriterPlan(id) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/resume`, {})).data; }
+  async cancelSkywriterPlan(id) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/cancel`, {})).data; }
+  async retrySkywriterPlan(id, payload = {}) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/retry`, payload)).data; }
+  async rollbackSkywriterPlan(id, payload = {}) { return (await this.http.post(`/skywriter/plans/${encodeURIComponent(id)}/rollback`, payload)).data; }
   async listSkywriterObservations(params = {}) { return (await this.http.get('/skywriter/observations', params)).data; }
   async getSkywriterObservation(id) { return (await this.http.get(`/skywriter/observations/${encodeURIComponent(id)}`)).data; }
   async getSkywriterAuditLog(params = {}) { return (await this.http.get('/skywriter/audit-log', params)).data; }

@@ -741,6 +741,7 @@
           "usage:read",
           "provider.observed",
           "provider.operations",
+          "provider.plans",
           "provider.usage",
           "provider.heartbeat"
         ],
@@ -750,6 +751,7 @@
             "scopes": [
               "provider.observed",
               "provider.operations",
+              "provider.plans",
               "provider.usage",
               "provider.heartbeat"
             ]
@@ -767,6 +769,7 @@
         "actorlessOperations": [
           "provider.observed",
           "provider.operations",
+          "provider.plans",
           "provider.usage",
           "provider.heartbeat"
         ]
@@ -919,7 +922,28 @@
         "secret_ref.deactivated",
         "usage.recorded",
         "usage.rolled_up",
-        "quota.threshold_reached"
+        "quota.threshold_reached",
+        "plan.requested",
+        "plan.planned",
+        "plan.approval_requested",
+        "plan.approved",
+        "plan.leased",
+        "plan.running",
+        "plan.paused",
+        "plan.resumed",
+        "plan.retried",
+        "plan.succeeded",
+        "plan.failed",
+        "plan.cancelled",
+        "plan.rolling_back",
+        "plan.rolled_back",
+        "plan.step_running",
+        "plan.step_succeeded",
+        "plan.step_failed",
+        "plan.step_compensating",
+        "plan.step_compensated",
+        "plan.step_cancelled",
+        "plan.step_updated"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [
@@ -928,6 +952,7 @@
           "scopes": [
             "provider.observed",
             "provider.operations",
+            "provider.plans",
             "provider.usage",
             "provider.heartbeat"
           ]
@@ -936,6 +961,7 @@
       "actorlessOperations": [
         "provider.observed",
         "provider.operations",
+        "provider.plans",
         "provider.usage",
         "provider.heartbeat"
       ]

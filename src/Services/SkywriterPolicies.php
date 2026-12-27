@@ -57,11 +57,12 @@ final class SkywriterPolicies
     public const SECRET_REF_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'deactivate'];
     public const USAGE_OPERATIONS = ['read', 'ingest'];
     public const OPERATION_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'];
+    public const PLAN_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry', 'rollback', 'pause', 'resume', 'approve'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
-    public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'usage', 'heartbeat'];
-    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+    public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
     {
@@ -176,6 +177,18 @@ final class SkywriterPolicies
             'siteId' => (string) ($operation['siteId'] ?? ''),
             'type' => (string) ($operation['type'] ?? ''),
             'status' => (string) ($operation['status'] ?? 'queued'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function planObject(array $plan): array
+    {
+        return [
+            'id' => (string) ($plan['id'] ?? 'plan'),
+            'tenantId' => (string) ($plan['tenantId'] ?? ''),
+            'siteId' => (string) ($plan['siteId'] ?? ''),
+            'type' => (string) ($plan['type'] ?? ''),
+            'status' => (string) ($plan['status'] ?? 'draft'),
         ];
     }
 
@@ -364,6 +377,14 @@ final class SkywriterPolicies
             self::ROLE_SITE_OPERATOR => ['read', 'create', 'manage', 'update', 'cancel', 'retry'],
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'manage', 'update', 'cancel', 'retry'],
             self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $planGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry', 'rollback', 'pause', 'resume', 'approve'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry', 'rollback', 'pause', 'resume', 'approve'],
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'manage', 'cancel', 'retry', 'rollback', 'pause', 'resume'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'manage', 'cancel', 'retry', 'rollback', 'pause', 'resume'],
+            self::ROLE_APPROVER => ['read', 'approve'],
             self::ROLE_VIEWER => ['read'],
         ];
         $objectTypes = [
@@ -756,6 +777,25 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => $operationGrants,
             ],
+            'skywriter_plan' => [
+                'label' => 'Skywriter plan',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'team'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:plan.manage'],
+                    'manage' => ['permission' => 'app:skywriter:plan.manage'],
+                    'update' => ['permission' => 'app:skywriter:plan.manage'],
+                    'delete' => ['permission' => 'app:skywriter:plan.manage'],
+                    'cancel' => ['permission' => 'app:skywriter:plan.manage'],
+                    'retry' => ['permission' => 'app:skywriter:plan.manage'],
+                    'rollback' => ['permission' => 'app:skywriter:plan.manage'],
+                    'pause' => ['permission' => 'app:skywriter:plan.manage'],
+                    'resume' => ['permission' => 'app:skywriter:plan.manage'],
+                    'approve' => ['permission' => 'app:skywriter:approve'],
+                ],
+                'roleGrants' => $planGrants,
+            ],
             'skywriter_observation' => [
                 'label' => 'Skywriter observed state',
                 'allowMasterOverride' => true,
@@ -814,17 +854,18 @@ final class SkywriterPolicies
                     'ingest' => ['permission' => 'app:skywriter:provider.ingest'],
                     'observed' => ['permission' => 'app:skywriter:provider.ingest'],
                     'operations' => ['permission' => 'app:skywriter:provider.ingest'],
+                    'plans' => ['permission' => 'app:skywriter:provider.plans'],
                     'usage' => ['permission' => 'app:skywriter:provider.usage'],
                     'heartbeat' => ['permission' => 'app:skywriter:provider.ingest'],
                 ],
                 'roleGrants' => [
-                    self::ROLE_PLATFORM_ADMIN => ['health', 'capabilities', 'ingest', 'observed', 'operations', 'usage', 'heartbeat'],
+                    self::ROLE_PLATFORM_ADMIN => ['health', 'capabilities', 'ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'],
                     self::ROLE_PLATFORM_OPERATOR => ['health', 'capabilities'],
                     self::ROLE_SITE_OPERATOR => ['health', 'capabilities'],
                     self::ROLE_TENANT_OPERATOR => ['health', 'capabilities'],
                     self::ROLE_APPROVER => ['health', 'capabilities'],
                     self::ROLE_VIEWER => ['health', 'capabilities'],
-                    self::ROLE_PROVIDER_AGENT => ['ingest', 'observed', 'operations', 'usage', 'heartbeat'],
+                    self::ROLE_PROVIDER_AGENT => ['ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'],
                 ],
             ],
             'skywriter' => [
@@ -841,6 +882,7 @@ final class SkywriterPolicies
                     'manage_secrets' => ['permission' => 'app:skywriter:secret.manage'],
                     'manage_vms' => ['permission' => 'app:skywriter:vm.manage'],
                     'console_use' => ['permission' => 'app:skywriter:console.use'],
+                    'manage_plans' => ['permission' => 'app:skywriter:plan.manage'],
                     'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],
                     'approve' => ['permission' => 'app:skywriter:approve'],
                     'view_audit' => ['permission' => 'app:skywriter:view'],
@@ -848,9 +890,9 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => [
                     self::ROLE_PLATFORM_ADMIN => self::WORKSPACE_OPERATIONS,
-                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'provider_health'],
-                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'provider_health'],
-                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'provider_health'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'provider_health'],
+                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'provider_health'],
+                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'provider_health'],
                     self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],
                     self::ROLE_VIEWER => ['read', 'view_audit', 'provider_health'],
                 ],

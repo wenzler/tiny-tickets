@@ -43,7 +43,7 @@ Remote mode starts only the reference host-agent/control services on this KVM ho
 2. Open **Administration → Users & roles → edit your account → API tokens → Create API token** (API equivalent: `POST /api/users/{userId}/tokens` with `{"name": "skywriter-kvm-demo", "type": "full"}`).
 3. Choose token type **`full`** so it inherits the account roles (other token types are integration-scoped, e.g. mail/SCIM/CI).
 4. Copy the one-time `tt_...` token immediately into a `chmod 600` file. Pass it with `--api-token-file=FILE`, set `TINY_TICKETS_API_TOKEN`, or enter it at the hidden interactive prompt. Never commit it or put it in shell history.
-5. Required permissions: `app:skywriter:view`, `app:skywriter:settings.manage`, `app:skywriter:site.manage`, `app:skywriter:host.manage`, `app:skywriter:storage.manage`, `app:skywriter:network.manage`, `app:skywriter:operation.manage`, `app:skywriter:vm.manage` (or master `*`).
+5. Required permissions: `app:skywriter:view`, `app:skywriter:settings.manage`, `app:skywriter:site.manage`, `app:skywriter:host.manage`, `app:skywriter:storage.manage`, `app:skywriter:network.manage`, `app:skywriter:operation.manage`, `app:skywriter:plan.manage`, `app:skywriter:vm.manage` (or master `*`).
 6. For a multi-tenant master, pass `--tenant=SLUG` so requests target `/t/<slug>/...`.
 
 ```sh
@@ -268,4 +268,4 @@ The PHP suite includes an integrated stage 1.5 test that starts the reference co
 
 - Stage 1 core + local mock remains the dependency-free default; existing single-node installations/tests are unchanged.
 - Stage 1.5 adds a **reference** Python control/host-agent for one KVM host. The services are intentionally small and synchronous; they are not a production control plane, have no durable workflow engine, queue, HA, multi-site autonomy, PKI/enrollment lifecycle or self-healing.
-- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway, high availability, live migration, rolling upgrades, DR, observability and billing belong to later stage 2/full Skywriter work (milestone 14, #101–#119, including CMDB correlation #118 and guest image/cloud-init provisioning #119). The MVP is the working baseline those slices can build on.
+- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway, high availability, live migration, rolling upgrades, DR, observability and billing belong to later stage 2/full Skywriter work (milestone 14, #102–#119, including CMDB correlation #118 and guest image/cloud-init provisioning #119). The MVP is the working baseline those slices can build on.

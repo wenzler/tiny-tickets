@@ -7,6 +7,7 @@ namespace TinyTickets\Controllers;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\SkywriterPlanService;
 use TinyTickets\Services\SkywriterService;
 
 /** Skywriter app API facade (thin HTTP layer over SkywriterService). */
@@ -15,7 +16,17 @@ final class SkywriterController
     public function __construct(
         private readonly SkywriterService $skywriter,
         private readonly AuthService $auth,
+        private readonly ?SkywriterPlanService $plans = null,
     ) {
+    }
+
+    private function planService(): SkywriterPlanService
+    {
+        $plans = $this->plans ?? $this->skywriter->planService();
+        if ($plans === null) {
+            throw new \TinyTickets\Core\HttpException(503, 'plan_service_unavailable', 'Skywriter plan orchestration is not available.');
+        }
+        return $plans;
     }
 
     public function overview(Request $request): Response
@@ -859,6 +870,66 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->skywriter->retryOperation($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function plans(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->listPlans($ctx, $this->query($request, ['status', 'type', 'siteId', 'search', 'q']))]);
+    }
+
+    public function createPlan(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->createPlan($ctx, $request->json())], 201);
+    }
+
+    public function previewPlan(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->previewPlan($ctx, $request->json())]);
+    }
+
+    public function showPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->showPlan($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function decidePlanApproval(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->decidePlanApproval($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function pausePlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->pausePlan($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function resumePlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->resumePlan($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function cancelPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->cancelPlan($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function retryPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->retryPlan($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function rollbackPlan(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->planService()->rollbackPlan($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
     public function observations(Request $request): Response

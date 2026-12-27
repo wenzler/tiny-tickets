@@ -22,6 +22,8 @@ use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
+use TinyTickets\Dto\SkywriterPlanDTO;
+use TinyTickets\Dto\SkywriterPlanStepDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
@@ -65,6 +67,18 @@ final class SkywriterService
         private readonly ?ApprovalService $approvals = null,
         private readonly ?\Closure $projectExists = null,
     ) {
+    }
+
+    private ?SkywriterPlanService $plans = null;
+
+    public function setPlanService(SkywriterPlanService $plans): void
+    {
+        $this->plans = $plans;
+    }
+
+    public function planService(): ?SkywriterPlanService
+    {
+        return $this->plans;
     }
 
     /** @return array<string, mixed> */
@@ -219,6 +233,8 @@ final class SkywriterService
                 'features' => SkywriterProviderContract::FEATURES,
             ],
             'providerFeatures' => $this->config()['providerFeatures'] ?? [],
+            'planTypes' => $this->config()['planTypes'] ?? [],
+            'plans' => $this->config()['plans'] ?? [],
             'planStates' => $this->config()['planStates'] ?? [],
             'planStepStates' => $this->config()['planStepStates'] ?? [],
             'planStepKinds' => $this->config()['planStepKinds'] ?? [],
@@ -368,6 +384,7 @@ final class SkywriterService
         $tenantId = $ctx->tenant->id;
         $sites = $this->repo->sites();
         $operations = $this->repo->operationsForTenant($tenantId);
+        $plans = $this->repo->plansForTenant($tenantId);
         $observations = $this->repo->observationsForTenant($tenantId);
         $settings = $this->appSettings->read($tenantId, self::SETTINGS_ID);
         $provider = $this->providerFor($ctx);
@@ -411,6 +428,9 @@ final class SkywriterService
                 'operations' => count($operations),
                 'activeOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => in_array($op->status, ['queued', 'running'], true))),
                 'failedOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => $op->status === 'failed')),
+                'plans' => count($plans),
+                'activePlans' => count(array_filter($plans, static fn (SkywriterPlanDTO $plan): bool => in_array($plan->status, ['planned', 'awaiting_approval', 'leased', 'running', 'paused', 'rolling_back'], true))),
+                'failedPlans' => count(array_filter($plans, static fn (SkywriterPlanDTO $plan): bool => $plan->status === 'failed')),
                 'observations' => count($observations),
             ],
             'provider' => [
@@ -427,6 +447,7 @@ final class SkywriterService
                 'canView' => true,
                 'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
                 'canOperate' => $this->authorization->can($ctx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenantId]),
+                'canManagePlans' => $this->authorization->can($ctx, 'skywriter_plan', 'create', ['id' => 'new', 'tenantId' => $tenantId]),
                 'canManageSettings' => $this->authorization->can($ctx, 'skywriter_settings', 'manage', SkywriterPolicies::settingsObject($tenantId)),
                 'canViewAudit' => $this->authorization->can($ctx, 'skywriter_audit_log', 'read', SkywriterPolicies::settingsObject($tenantId)),
             ],
@@ -4442,6 +4463,15 @@ final class SkywriterService
         ];
     }
 
+    /** @return array{type:string,id:string,reference:string,title:string,createdById:?string} */
+    public function planApprovalParent(AuthContextDTO $ctx, string $planId): array
+    {
+        if ($this->plans === null) {
+            throw HttpException::notFound('Skywriter plan not found.', 'skywriter_plan_not_found');
+        }
+        return $this->plans->approvalParent($ctx, $planId);
+    }
+
     /** @return array<string, mixed> */
     public function decideOperationApproval(AuthContextDTO $ctx, string $operationId, array $input): array
     {
@@ -5269,10 +5299,11 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
-    private function recordOperation(AuthContextDTO $ctx, array $input, bool $checkPermission): array
+    private function recordOperation(AuthContextDTO $ctx, array $input, bool $checkPermission, array $internal = []): array
     {
         $tenantId = $ctx->tenant->id;
         $errors = [];
+        $retryExistingId = trim((string) ($internal['retryOperationId'] ?? ''));
         $type = trim((string) ($input['type'] ?? ''));
         $allowedTypes = $this->operationTypeIds();
         if ($type === '' || !in_array($type, $allowedTypes, true)) {
@@ -5318,7 +5349,7 @@ final class SkywriterService
         if (mb_strlen($approvalId) > 80) {
             $errors['approvalId'] = 'Approval ID must be 80 characters or fewer.';
         }
-        if ($approvalId !== '' && $this->approvals !== null) {
+        if ($approvalId !== '' && $this->approvals !== null && ($internal['approvalVerified'] ?? false) !== true) {
             $approvalDetail = $this->approvals->show($ctx, $approvalId);
             $approvalRow = is_array($approvalDetail['approval'] ?? null) ? $approvalDetail['approval'] : [];
             if (($approvalRow['status'] ?? '') !== 'approved') {
@@ -5337,7 +5368,13 @@ final class SkywriterService
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
-        if ($idempotencyKey !== '') {
+        $existingRetry = null;
+        if ($retryExistingId !== '') {
+            $existingRetry = $this->repo->findOperation($tenantId, $retryExistingId);
+            if ($existingRetry === null) {
+                throw HttpException::notFound('Skywriter operation not found.');
+            }
+        } elseif ($idempotencyKey !== '') {
             $existing = $this->repo->findOperationByIdempotencyKey($tenantId, $idempotencyKey);
             if ($existing !== null) {
                 $view = $this->operationView($ctx, $existing);
@@ -5352,38 +5389,66 @@ final class SkywriterService
         if ($idempotencyKey === '') {
             $idempotencyKey = 'auto-' . $operationId;
         }
-        $operation = new SkywriterOperationDTO(
-            id: $operationId,
-            tenantId: $tenantId,
-            type: $type,
-            siteId: $siteId,
-            resourceType: $resourceType,
-            resourceId: $resourceId,
-            status: $approvalId !== '' ? 'approved' : 'queued',
-            desiredGeneration: $desiredGeneration,
-            observedGeneration: 0,
-            providerStatus: $approvalId !== '' ? 'approved' : 'queued',
-            idempotencyKey: $idempotencyKey,
-            requestedBy: $ctx->actorId(),
-            requestedByName: $ctx->actorName(),
-            input: $safeInput,
-            createdAt: $now,
-            updatedAt: $now,
-            approvalId: $approvalId,
-        );
-        $this->repo->saveOperation($operation);
-        $this->publish($ctx, 'operation.created', $this->operationEventPayload($operation), 'operation-created-' . $operation->id);
-        if ($approvalId !== '') {
-            $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-approved-' . $operation->id);
+        $attempts = max(1, (int) ($internal['attempts'] ?? 1));
+        $requestedBy = $ctx->actorId() ?? trim((string) ($internal['requestedBy'] ?? ''));
+        $requestedByName = $ctx->user !== null ? $ctx->actorName() : (trim((string) ($internal['requestedByName'] ?? '')) ?: $ctx->actorName());
+        if ($existingRetry !== null) {
+            $operation = $existingRetry;
+            $operation->type = $type;
+            $operation->siteId = $siteId;
+            $operation->resourceType = $resourceType;
+            $operation->resourceId = $resourceId;
+            $operation->desiredGeneration = $desiredGeneration;
+            $operation->idempotencyKey = $idempotencyKey !== '' ? $idempotencyKey : ($operation->idempotencyKey !== '' ? $operation->idempotencyKey : 'auto-' . $operation->id);
+            $operation->status = $approvalId !== '' ? 'approved' : 'queued';
+            $operation->providerStatus = $approvalId !== '' ? 'approved' : 'queued';
+            $operation->error = '';
+            $operation->completedAt = null;
+            $operation->attempts = $attempts;
+            $operation->approvalId = $approvalId;
+            $operation->leaseId = trim((string) ($internal['leaseId'] ?? ''));
+            $operation->epoch = max(0, (int) ($internal['epoch'] ?? 0));
+            $operation->input = $safeInput;
+            $operation->updatedAt = $now;
+            $this->repo->saveOperation($operation);
+            $this->publish($ctx, 'operation.retried', $this->operationEventPayload($operation) + ['previousOperationId' => $operation->id], 'operation-retried-' . $operation->id . '-a' . $attempts);
+        } else {
+            $operation = new SkywriterOperationDTO(
+                id: $operationId,
+                tenantId: $tenantId,
+                type: $type,
+                siteId: $siteId,
+                resourceType: $resourceType,
+                resourceId: $resourceId,
+                status: $approvalId !== '' ? 'approved' : 'queued',
+                desiredGeneration: $desiredGeneration,
+                observedGeneration: 0,
+                providerStatus: $approvalId !== '' ? 'approved' : 'queued',
+                idempotencyKey: $idempotencyKey,
+                requestedBy: $requestedBy,
+                requestedByName: $requestedByName,
+                input: $safeInput,
+                createdAt: $now,
+                updatedAt: $now,
+                approvalId: $approvalId,
+                leaseId: trim((string) ($internal['leaseId'] ?? '')),
+                epoch: max(0, (int) ($internal['epoch'] ?? 0)),
+                attempts: $attempts,
+            );
+            $this->repo->saveOperation($operation);
+            $this->publish($ctx, 'operation.created', $this->operationEventPayload($operation), 'operation-created-' . $operation->id);
+            if ($approvalId !== '') {
+                $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-approved-' . $operation->id);
+            }
         }
         $operation->status = 'running';
         $operation->providerStatus = 'running';
-        $operation->attempts = 1;
+        $operation->attempts = $attempts;
         $operation->startedAt = $now;
         $operation->updatedAt = Dates::now();
         $this->repo->saveOperation($operation);
-        if ($approvalId !== '') {
-            $this->publish($ctx, 'operation.running', $this->operationEventPayload($operation), 'operation-running-' . $operation->id . '-a1');
+        if ($approvalId !== '' || ($internal['planId'] ?? '') !== '') {
+            $this->publish($ctx, 'operation.running', $this->operationEventPayload($operation), 'operation-running-' . $operation->id . '-a' . $attempts);
         }
         $provider = $this->providerFor($ctx);
         try {
@@ -5402,6 +5467,10 @@ final class SkywriterService
                 'approvalId' => $approvalId,
                 'leaseId' => $operation->leaseId,
                 'epoch' => $operation->epoch,
+                'leaseToken' => trim((string) ($internal['leaseToken'] ?? '')),
+                'planId' => trim((string) ($internal['planId'] ?? '')),
+                'stepId' => trim((string) ($internal['stepId'] ?? '')),
+                'stepKey' => trim((string) ($internal['stepKey'] ?? '')),
             ]);
         } catch (\Throwable $e) {
             $result = [
@@ -5427,7 +5496,7 @@ final class SkywriterService
         unset($safeResult['observed']);
         $operation->result = DomainEventSanitizer::sanitizePayload($safeResult);
         $operation->startedAt = $startedAt;
-        $operation->completedAt = $completedAt;
+        $operation->completedAt = in_array($operation->status, ['succeeded', 'failed', 'cancelled'], true) ? $completedAt : null;
         $operation->updatedAt = $completedAt;
         $this->repo->saveOperation($operation);
 
@@ -5494,6 +5563,105 @@ final class SkywriterService
             $this->publish($ctx, 'operation.failed', $this->operationEventPayload($operation), 'operation-failed-' . $operation->id);
         } elseif ($operation->status === 'succeeded') {
             $this->publish($ctx, 'operation.succeeded', $this->operationEventPayload($operation), 'operation-succeeded-' . $operation->id);
+        } elseif (($internal['planId'] ?? '') !== '') {
+            if ($operation->status === 'running') {
+                $this->publish($ctx, 'operation.running', $this->operationEventPayload($operation), 'operation-running-' . $operation->id . '-a' . $operation->attempts . '-s');
+            } elseif ($operation->status === 'cancelled') {
+                $this->publish($ctx, 'operation.cancelled', $this->operationEventPayload($operation), 'operation-cancelled-' . $operation->id);
+            }
+        }
+        return $this->operationView($ctx, $operation);
+    }
+
+    /**
+     * Internal hand-off used by SkywriterPlanService for one plan step. The
+     * plan service owns plan permission checks, approval/lease state and
+     * step-level retry semantics; this helper reuses the canonical operation
+     * validation, provider call, observation and audit/hand-off path.
+     *
+     * @return array<string, mixed>
+     */
+    public function createPlanStepOperation(
+        AuthContextDTO $ctx,
+        SkywriterPlanDTO $plan,
+        SkywriterPlanStepDTO $step,
+        string $leaseId,
+        int $epoch,
+        string $leaseToken = '',
+        bool $retryExisting = false,
+    ): array {
+        $operationType = $step->operationType !== ''
+            ? $step->operationType
+            : ($this->planStepKindMeta($step->type)['operationType'] ?? 'operation.sync');
+        $resourceType = $step->resourceType !== '' ? $step->resourceType : $plan->resourceType;
+        $resourceId = $step->resourceId !== '' ? $step->resourceId : $plan->resourceId;
+        $siteId = $step->siteId !== '' ? $step->siteId : $plan->siteId;
+        $stepInput = DomainEventSanitizer::sanitizePayload($step->input);
+        $stepInput['planId'] = $plan->id;
+        $stepInput['stepKey'] = $step->key;
+        $idempotencyKey = 'plan-' . $plan->id . '-' . $step->key;
+        return $this->recordOperation($ctx, [
+            'type' => $operationType,
+            'siteId' => $siteId,
+            'resourceType' => $resourceType,
+            'resourceId' => $resourceId,
+            'desiredGeneration' => max(1, $plan->desiredGeneration),
+            'idempotencyKey' => $idempotencyKey,
+            'input' => $stepInput,
+            'approvalId' => $plan->approvalId,
+        ], false, [
+            'retryOperationId' => $retryExisting ? $step->operationId : '',
+            'leaseId' => $leaseId,
+            'epoch' => $epoch,
+            'leaseToken' => $leaseToken,
+            'attempts' => max(1, $step->attempts),
+            'approvalVerified' => true,
+            'requestedBy' => $plan->requestedBy,
+            'requestedByName' => $plan->requestedByName,
+            'planId' => $plan->id,
+            'stepId' => $step->id,
+            'stepKey' => $step->key,
+        ]);
+    }
+
+    /** @return array{operationType?:string, resourceType?:string} */
+    private function planStepKindMeta(string $kind): array
+    {
+        foreach (($this->config()['planStepKinds'] ?? []) as $row) {
+            if (is_array($row) && (string) ($row['id'] ?? '') === $kind) {
+                return [
+                    'operationType' => is_string($row['operationType'] ?? null) ? $row['operationType'] : '',
+                    'resourceType' => is_string($row['resourceType'] ?? null) ? $row['resourceType'] : '',
+                ];
+            }
+        }
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    public function cancelPlanStepOperation(AuthContextDTO $ctx, string $operationId): array
+    {
+        $operation = $this->repo->findOperation($ctx->tenant->id, trim($operationId));
+        if ($operation === null) {
+            throw HttpException::notFound('Skywriter operation not found.');
+        }
+        if (in_array($operation->status, ['succeeded', 'failed', 'cancelled'], true)) {
+            return $this->operationView($ctx, $operation);
+        }
+        $provider = $this->providerFor($ctx);
+        $result = $this->safeProviderCall(
+            fn (): array => $provider->cancelOperation($operation->providerOperationId !== '' ? $operation->providerOperationId : $operation->id),
+            ['status' => 'cancelled', 'cancelled' => true]
+        );
+        $now = Dates::now();
+        $status = (string) ($result['status'] ?? 'cancelled');
+        $operation->status = $status === 'succeeded' ? 'succeeded' : 'cancelled';
+        $operation->providerStatus = $operation->status;
+        $operation->completedAt = $now;
+        $operation->updatedAt = $now;
+        $this->repo->saveOperation($operation);
+        if ($operation->status === 'cancelled') {
+            $this->publish($ctx, 'operation.cancelled', $this->operationEventPayload($operation), 'operation-cancelled-' . $operation->id);
         }
         return $this->operationView($ctx, $operation);
     }
@@ -5522,7 +5690,7 @@ final class SkywriterService
         string $correlationId = '',
     ): array {
         $kind = strtolower(trim($kind));
-        if (!in_array($kind, ['observed', 'operations', 'usage', 'heartbeat'], true)) {
+        if (!in_array($kind, ['observed', 'operations', 'plans', 'usage', 'heartbeat'], true)) {
             throw HttpException::notFound('Unknown Skywriter provider callback.');
         }
         $this->requireEnabled($ctx);
@@ -5598,6 +5766,7 @@ final class SkywriterService
         $result = match ($kind) {
             'observed' => $this->applyProviderObservedCallback($ctx, $safePayload),
             'operations' => $this->applyProviderOperationCallback($ctx, $safePayload),
+            'plans' => $this->applyProviderPlanCallback($ctx, $safePayload),
             'usage' => $this->applyProviderUsageCallback($ctx, $safePayload, $callbackConfig),
             'heartbeat' => $this->applyProviderHeartbeatCallback($safePayload),
             default => throw HttpException::notFound('Unknown Skywriter provider callback.'),
@@ -5616,6 +5785,9 @@ final class SkywriterService
             'actorName' => $ctx->actorName(),
             'actorType' => $ctx->actorKind(),
         ], (int) ($callbackConfig['maxReceipts'] ?? 500));
+        if ($kind === 'plans') {
+            return $result;
+        }
         if ($kind === 'usage') {
             $this->publish($ctx, 'provider.usage_received', [
                 'receiptId' => $receiptId,
@@ -5847,6 +6019,7 @@ final class SkywriterService
         if ($status === 'running') {
             $operation->attempts = max(1, $operation->attempts);
         }
+        $this->plans?->validateOperationCallback($ctx, $operation, $status, $payload);
         $this->repo->saveOperation($operation);
         if ($status === 'approved') {
             $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-approved-' . $operation->id);
@@ -5863,18 +6036,32 @@ final class SkywriterService
         }
         if (in_array($status, ['succeeded', 'failed', 'cancelled'], true) && $operation->leaseId !== '') {
             $lease = $this->repo->findLease($ctx->tenant->id, $operation->leaseId);
-            if ($lease !== null && $lease->status === 'active') {
+            if ($lease !== null && $lease->status === 'active' && $lease->operationId === $operation->id) {
                 $lease->status = 'released'; $lease->releasedAt = $now; $lease->updatedAt = $now;
                 $this->repo->saveLease($lease);
                 $this->publish($ctx, 'lease.released', $this->leaseEventPayload($lease) + ['reason' => 'operation_' . $status], 'lease-released-' . $lease->id);
             }
         }
-        return [
+        $planSummary = $this->plans?->applyOperationCallback($ctx, $operation, $status, $payload);
+        $response = [
             'accepted' => true,
             'operationId' => $operation->id,
             'status' => $operation->status,
             'observedGeneration' => $operation->observedGeneration,
         ];
+        if (is_array($planSummary) && $planSummary !== []) {
+            $response['plan'] = $planSummary;
+        }
+        return $response;
+    }
+
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
+    private function applyProviderPlanCallback(AuthContextDTO $ctx, array $payload): array
+    {
+        if ($this->plans === null) {
+            throw HttpException::conflict('Skywriter plan orchestration is not available.', 'plan_service_unavailable');
+        }
+        return $this->plans->ingestProviderPlanCallback($ctx, $payload);
     }
 
     /** @param array<string, mixed> $payload @param array<string, mixed> $callbackConfig @return array<string, mixed> */

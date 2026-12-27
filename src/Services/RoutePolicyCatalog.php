@@ -408,6 +408,8 @@ final class RoutePolicyCatalog
                 $candidates = ['skywriter_usage'];
             } elseif (str_starts_with($path, '/api/skywriter/operations')) {
                 $candidates = ['skywriter_operation'];
+            } elseif (str_starts_with($path, '/api/skywriter/plans')) {
+                $candidates = ['skywriter_plan'];
             } elseif (str_starts_with($path, '/api/skywriter/observations')) {
                 $candidates = ['skywriter_observation'];
             } elseif (str_starts_with($path, '/api/skywriter/audit-log')) {

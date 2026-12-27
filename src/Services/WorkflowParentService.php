@@ -13,7 +13,7 @@ use TinyTickets\Dto\AuthContextDTO;
 /** Resolves supported workflow parents and enforces parent-module access. */
 final class WorkflowParentService
 {
-    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding', 'governance_assessment', 'skywriter_operation'];
+    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding', 'governance_assessment', 'skywriter_operation', 'skywriter_plan'];
 
     private ?GovernanceComplianceService $governance = null;
     private ?SkywriterService $skywriter = null;
@@ -69,6 +69,9 @@ final class WorkflowParentService
                 'skywriter_operation' => $this->skywriter !== null
                     ? $this->skywriter->approvalParent($ctx, $parentId)
                     : throw HttpException::notFound('Skywriter operation not found.', 'skywriter_operation_not_found'),
+                'skywriter_plan' => $this->skywriter !== null
+                    ? $this->skywriter->planApprovalParent($ctx, $parentId)
+                    : throw HttpException::notFound('Skywriter plan not found.', 'skywriter_plan_not_found'),
             };
         } catch (HttpException $e) {
             if ($e->status === 422) {
@@ -108,6 +111,12 @@ final class WorkflowParentService
                 break;
             case 'skywriter_operation':
                 $parent = $this->skywriter?->approvalParent($ctx, $parentId) ?? [
+                    'reference' => '', 'title' => '', 'createdById' => null,
+                ];
+                $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];
+                break;
+            case 'skywriter_plan':
+                $parent = $this->skywriter?->planApprovalParent($ctx, $parentId) ?? [
                     'reference' => '', 'title' => '', 'createdById' => null,
                 ];
                 $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];

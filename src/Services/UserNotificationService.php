@@ -295,6 +295,8 @@ final class UserNotificationService
             'governance_assessment', 'governance_finding' => '#/governance/compliance',
             'pir' => '#/improvement',
             'sale_sail_offer' => '#/sale-sail/approvals',
+            'skywriter_operation' => $approvalInbox ? '#/skywriter/approvals' : ($id !== '' ? '#/skywriter/operations/' . $id : '#/skywriter/operations'),
+            'skywriter_plan' => $approvalInbox ? '#/skywriter/approvals' : ($id !== '' ? '#/skywriter/plans/' . $id : '#/skywriter/plans'),
             'task' => '#/dashboard',
             default => '#/dashboard',
         };

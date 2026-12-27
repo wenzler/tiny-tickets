@@ -1,0 +1,271 @@
+{
+  "id": "skywriter_plan",
+  "title": {
+    "en": "Skywriter plan",
+    "de": "Skywriter-Plan",
+    "ru": "План Skywriter"
+  },
+  "description": {
+    "en": "Create a durable multi-step plan. Steps run as typed provider operations with dependency ordering, approvals, leases, retries and optional compensation.",
+    "de": "Erstellen Sie einen dauerhaften mehrstufigen Plan. Schritte laufen als typisierte Provider-Vorgänge mit Abhängigkeitsreihenfolge, Freigaben, Leases, Wiederholungen und optionaler Kompensation.",
+    "ru": "Создайте долговечный многошаговый план. Шаги выполняются как типизированные операции провайдера с учётом зависимостей, одобрений, аренды, повторов и необязательной компенсации."
+  },
+  "submitLabel": {
+    "en": "Create plan",
+    "de": "Plan erstellen",
+    "ru": "Создать план"
+  },
+  "fields": [
+    {
+      "name": "type",
+      "label": {
+        "en": "Plan type",
+        "de": "Plantyp",
+        "ru": "Тип плана"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterPlanTypes"
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterSites"
+    },
+    {
+      "name": "resourceType",
+      "label": {
+        "en": "Target resource type",
+        "de": "Zielressourcentyp",
+        "ru": "Тип целевого ресурса"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterResourceTypes",
+      "default": "site"
+    },
+    {
+      "name": "resourceId",
+      "label": {
+        "en": "Target resource ID",
+        "de": "ID des Zielressourcenobjekts",
+        "ru": "Идентификатор целевого ресурса"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 160,
+      "help": {
+        "en": "Leave blank to target the selected site.",
+        "de": "Leer lassen, um den ausgewählten Standort anzusprechen.",
+        "ru": "Оставьте пустым, чтобы выбрать указанную площадку."
+      }
+    },
+    {
+      "name": "desiredGeneration",
+      "label": {
+        "en": "Desired generation",
+        "de": "Gewünschte Generation",
+        "ru": "Желаемое поколение"
+      },
+      "type": "number",
+      "col": 2,
+      "required": false,
+      "min": 1,
+      "max": 1000000000
+    },
+    {
+      "name": "dryRun",
+      "label": {
+        "en": "Preview only (dry run)",
+        "de": "Nur Vorschau (Dry Run)",
+        "ru": "Только предпросмотр (пробный запуск)"
+      },
+      "type": "checkbox",
+      "col": 2
+    },
+    {
+      "name": "rollbackOnFailure",
+      "label": {
+        "en": "Roll back on failure",
+        "de": "Bei Fehler zurückrollen",
+        "ru": "Откат при ошибке"
+      },
+      "type": "checkbox",
+      "col": 2
+    },
+    {
+      "name": "steps",
+      "label": {
+        "en": "Plan steps",
+        "de": "Planschritte",
+        "ru": "Шаги плана"
+      },
+      "type": "list",
+      "col": 12,
+      "required": true,
+      "addLabel": {
+        "en": "Add step",
+        "de": "Schritt hinzufügen",
+        "ru": "Добавить шаг"
+      },
+      "help": {
+        "en": "Keys are unique within the plan. Separate multiple dependency keys with commas. Use JSON for optional step input.",
+        "de": "Schlüssel sind im Plan eindeutig. Mehrere Abhängigkeitsschlüssel mit Kommas trennen. Optionales Schritt-Eingabeobjekt als JSON angeben.",
+        "ru": "Ключи уникальны в пределах плана. Несколько ключей зависимостей разделяйте запятыми. Необязательные входные данные шага задаются в JSON."
+      },
+      "itemFields": [
+        {
+          "name": "key",
+          "label": {
+            "en": "Step key",
+            "de": "Schritt-Schlüssel",
+            "ru": "Ключ шага"
+          },
+          "type": "text",
+          "col": 2,
+          "placeholder": "step-1"
+        },
+        {
+          "name": "type",
+          "label": {
+            "en": "Step type",
+            "de": "Schritttyp",
+            "ru": "Тип шага"
+          },
+          "type": "select",
+          "col": 2,
+          "optionsSource": "skywriterPlanStepKinds"
+        },
+        {
+          "name": "dependsOn",
+          "label": {
+            "en": "Depends on",
+            "de": "Hängt ab von",
+            "ru": "Зависит от"
+          },
+          "type": "text",
+          "col": 2,
+          "placeholder": "step-1,step-2"
+        },
+        {
+          "name": "operationType",
+          "label": {
+            "en": "Operation type",
+            "de": "Vorgangstyp",
+            "ru": "Тип операции"
+          },
+          "type": "select",
+          "col": 2,
+          "optionsSource": "skywriterOperationTypes",
+          "emptyOption": {
+            "en": "Step default",
+            "de": "Schrittstandard",
+            "ru": "По умолчанию для шага"
+          }
+        },
+        {
+          "name": "resourceType",
+          "label": {
+            "en": "Resource type",
+            "de": "Ressourcentyp",
+            "ru": "Тип ресурса"
+          },
+          "type": "select",
+          "col": 2,
+          "optionsSource": "skywriterResourceTypes",
+          "emptyOption": {
+            "en": "Plan default",
+            "de": "Planstandard",
+            "ru": "По умолчанию для плана"
+          }
+        },
+        {
+          "name": "resourceId",
+          "label": {
+            "en": "Resource ID",
+            "de": "Ressourcen-ID",
+            "ru": "Идентификатор ресурса"
+          },
+          "type": "text",
+          "col": 2,
+          "placeholder": "swvm_..."
+        },
+        {
+          "name": "compensationForKey",
+          "label": {
+            "en": "Compensates step",
+            "de": "Kompensiert Schritt",
+            "ru": "Компенсирует шаг"
+          },
+          "type": "text",
+          "col": 2,
+          "placeholder": "step-1"
+        },
+        {
+          "name": "timeoutSeconds",
+          "label": {
+            "en": "Timeout (seconds)",
+            "de": "Zeitlimit (Sekunden)",
+            "ru": "Тайм-аут (секунды)"
+          },
+          "type": "number",
+          "col": 2,
+          "step": 1
+        },
+        {
+          "name": "maxAttempts",
+          "label": {
+            "en": "Max attempts",
+            "de": "Max. Versuche",
+            "ru": "Макс. попыток"
+          },
+          "type": "number",
+          "col": 2,
+          "step": 1
+        },
+        {
+          "name": "retryable",
+          "label": {
+            "en": "Retryable",
+            "de": "Wiederholbar",
+            "ru": "Повторяемый"
+          },
+          "type": "select",
+          "col": 2,
+          "options": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false"
+        },
+        {
+          "name": "input",
+          "label": {
+            "en": "Step input (JSON)",
+            "de": "Schritt-Eingabe (JSON)",
+            "ru": "Входные данные шага (JSON)"
+          },
+          "type": "text",
+          "col": 4,
+          "placeholder": "{\"simulate\":\"fail\"}"
+        }
+      ]
+    }
+  ]
+}

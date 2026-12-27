@@ -29353,6 +29353,437 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
 });
 
 
+echo "\nSkywriter stage 2 durable plans, orchestration, compensation and dry-run previews\n";
+
+test('Skywriter plans preview without side effects, validate DAGs and execute dependency-aware steps with audit and lifecycle', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Plans ' . $tag, 'slug' => 'skywriter-plans-' . $tag,
+        'supportEmail' => 'sky.plans.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Sky Plan Operator ' . $tag, 'email' => 'sky.plan.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Sky Plan Viewer ' . $tag, 'email' => 'sky.plan.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Plans B ' . $tag, 'slug' => 'skywriter-plans-b-' . $tag,
+        'supportEmail' => 'sky.plans.b.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Plan Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $manifest = $app->pluginCatalog->find('skywriter');
+    ok(in_array('plan.succeeded', $manifest['events'] ?? [], true) && in_array('plan.rolled_back', $manifest['events'] ?? [], true), 'plan events declared in manifest');
+    ok($app->authorizationPolicies->hasObjectType('skywriter_plan'), 'Skywriter plan policy object type registered');
+    ok(in_array('skywriter_plan_advance', $app->jobService->handlerTypes(), true), 'durable plan advance job handler registered');
+    $metadata = $app->skywriterService->metadataOptions($operatorCtx);
+    ok(!empty($metadata['planTypes']) && !empty($metadata['plans']), 'plan type and limit metadata exposed');
+    $contextMeta = $app->metaService->build($operatorCtx);
+    ok(!empty($contextMeta['skywriterPlanTypes']) && !empty($contextMeta['skywriterResourceTypes']), 'plan metadata available to forms');
+
+    $planCountBefore = count($app->skywriterRepo->plansForTenant($tenant->id));
+    $opCountBefore = count($app->skywriterRepo->operationsForTenant($tenant->id));
+
+    // DAG validation: cycles, unknown dependencies and unknown resources fail with field errors.
+    $cycle = expectHttp(fn () => $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [
+            ['key' => 'a', 'type' => 'operation', 'dependsOn' => ['b']],
+            ['key' => 'b', 'type' => 'operation', 'dependsOn' => ['a']],
+        ],
+    ]), 422, 'validation_failed');
+    ok(isset($cycle->details['fields']['steps']) && str_contains((string) $cycle->details['fields']['steps'], 'cycle'), 'cycle reported as validation error');
+    $missingDep = expectHttp(fn () => $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [['key' => 'a', 'type' => 'operation', 'dependsOn' => ['missing']]],
+    ]), 422, 'validation_failed');
+    ok(isset($missingDep->details['fields']['steps']));
+    $unknownResource = expectHttp(fn () => $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => 'sws_missing_' . $tag,
+        'steps' => [['key' => 'a', 'type' => 'operation']],
+    ]), 422, 'validation_failed');
+    ok(isset($unknownResource->details['fields']['resourceId']) || isset($unknownResource->details['fields']['siteId']));
+    $unknownKind = expectHttp(fn () => $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [['key' => 'a', 'type' => 'shell_exec']],
+    ]), 422, 'validation_failed');
+    ok(isset($unknownKind->details['fields']['steps[0].type']));
+    $blackout = expectHttp(fn () => $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'maintenanceWindow' => ['mode' => 'blackout'],
+        'steps' => [['key' => 'a', 'type' => 'operation']],
+    ]), 409, 'maintenance_window_blocked');
+    ok($blackout instanceof \TinyTickets\Core\HttpException);
+
+    // Preview is side-effect free and reports ordered steps, side effects and risks.
+    $preview = $app->skywriterPlanService->previewPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'desiredGeneration' => 4,
+        'steps' => [
+            ['key' => 'first', 'type' => 'operation', 'input' => ['reason' => 'preview']],
+            ['key' => 'second', 'type' => 'backup_create', 'dependsOn' => ['first']],
+        ],
+    ]);
+    same(true, $preview['dryRun']);
+    same(['first', 'second'], $preview['orderedStepKeys']);
+    same(2, count($preview['sideEffects']));
+    ok(in_array('dry_run_no_side_effects', array_column($preview['risks'], 'code'), true), 'dry-run risk present');
+    same($planCountBefore, count($app->skywriterRepo->plansForTenant($tenant->id)), 'preview does not persist a plan');
+    same($opCountBefore, count($app->skywriterRepo->operationsForTenant($tenant->id)), 'preview does not create operations');
+    same([], array_values(array_filter($app->skywriterRepo->leasesForTenant($tenant->id), static fn ($lease): bool => str_starts_with($lease->operationId, 'swplan_'))), 'preview does not acquire leases');
+    $dryCreate = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'dryRun' => true,
+        'steps' => [['key' => 'first', 'type' => 'operation']],
+    ]);
+    same(true, $dryCreate['dryRun']);
+    same($planCountBefore, count($app->skywriterRepo->plansForTenant($tenant->id)), 'dryRun create does not persist');
+
+    // Viewer can read but not operate; execution runs dependency-aware steps and records audit/notification.
+    expectHttp(fn () => $app->skywriterPlanService->createPlan($viewerCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'steps' => [['key' => 'first', 'type' => 'operation']],
+    ]), 403, 'forbidden');
+    $created = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'drain_migrate', 'siteId' => $siteId, 'desiredGeneration' => 4,
+        'input' => ['reason' => 'plan integration'], 'rollbackOnFailure' => false,
+        'steps' => [
+            ['key' => 'first', 'type' => 'operation', 'input' => ['reason' => 'first step']],
+            ['key' => 'second', 'type' => 'operation', 'dependsOn' => ['first']],
+        ],
+    ]);
+    $planId = (string) ($created['id'] ?? '');
+    ok(str_starts_with($planId, 'swplan_'));
+    same('succeeded', $created['status'] ?? null);
+    same(2, count($created['steps'] ?? []));
+    same('succeeded', $created['steps'][0]['status'] ?? null);
+    same('succeeded', $created['steps'][1]['status'] ?? null);
+    ok(($created['steps'][0]['operationId'] ?? '') !== '' && ($created['steps'][1]['operationId'] ?? '') !== '');
+    same(100, $created['progress']['percent'] ?? null);
+    ok(is_file($app->store->tenantDirectory($tenant->id) . '/apps/skywriter/skywriter_plans.json'), 'tenant plan document stored in app storage');
+    same('released', $app->skywriterRepo->findLease($tenant->id, (string) $created['leaseId'])?->status, 'plan lease released on success');
+    $storedPlan = $app->skywriterRepo->findPlan($tenant->id, $planId);
+    same(2, count($storedPlan?->steps ?? []), 'plan steps persisted');
+    foreach ($storedPlan->steps as $step) {
+        $op = $app->skywriterRepo->findOperation($tenant->id, $step->operationId);
+        ok($op !== null, 'plan step links to durable operation');
+        same($planId, $op?->input['planId'] ?? null, 'operation input carries plan linkage');
+        same($step->key, $op?->input['stepKey'] ?? null, 'operation input carries step linkage');
+        same($step->operationId, $op?->providerOperationId ? $step->operationId : $step->operationId, 'operation linked');
+    }
+    same(2, count(array_filter($app->skywriterRepo->operationsForTenant($tenant->id), static fn ($op): bool => ($op->input['planId'] ?? '') === $planId)), 'two operations created for the two plan steps');
+    $auditActions = array_column($app->skywriterService->auditLog($operatorCtx)['items'], 'action');
+    foreach (['plan.requested', 'plan.planned', 'plan.leased', 'plan.running', 'plan.step_running', 'plan.step_succeeded', 'plan.succeeded', 'lease.acquired', 'lease.released'] as $action) {
+        ok(in_array($action, $auditActions, true), 'plan audit projection present: ' . $action);
+    }
+    $notes = $app->userNotificationService->listFor($operatorCtx, 50)['items'] ?? [];
+    ok(in_array('skywriter_plan_updated', array_column($notes, 'type'), true), 'requester notified of plan completion');
+    $viewerView = $app->skywriterPlanService->showPlan($viewerCtx, $planId);
+    same($planId, $viewerView['id'] ?? null);
+    ok(!($viewerView['permissions']['canManage'] ?? false), 'viewer plan projection is read-only');
+    expectHttp(fn () => $app->skywriterPlanService->pausePlan($viewerCtx, $planId), 403, 'forbidden');
+
+    // Tenant isolation, operational export exclusion and cascade deletion.
+    same(0, $app->skywriterPlanService->listPlans($ctxB)['total'] ?? null, 'other tenant plan list is isolated');
+    expectHttp(fn () => $app->skywriterPlanService->showPlan($ctxB, $planId), 404, 'skywriter_plan_not_found');
+    expectHttp(fn () => $app->skywriterPlanService->cancelPlan($ctxB, $planId), 404, 'skywriter_plan_not_found');
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(!array_key_exists('skywriterPlans', $bundle['sections']), 'plans are operational-only and excluded from tenant export');
+    ok(!array_key_exists('skywriterLeases', $bundle['sections']) && !array_key_exists('skywriterPlanSteps', $bundle['sections']), 'operational plan/lease records absent from tenant bundle');
+    ok(count($app->skywriterRepo->plansForTenant($tenant->id)) >= 1 && !isset($bundle['sections']['skywriterPlans']), 'source plan remains operational only');
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+
+    // Read-only deployment can preview/read but rejects plan mutations.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($operator, $tenant->id);
+    same($planId, $roApp->skywriterPlanService->showPlan($roCtx, $planId)['id'] ?? null, 'read-only deployment can read plans');
+    expectHttp(fn () => $roApp->skywriterPlanService->createPlan($roCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'steps' => [['key' => 'first', 'type' => 'operation']],
+    ]), 403, 'read_only');
+    $roPreview = $roApp->skywriterPlanService->previewPlan($roCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'steps' => [['key' => 'first', 'type' => 'operation']],
+    ]);
+    same(true, $roPreview['dryRun'] ?? null, 'read-only deployment allows side-effect-free plan preview');
+
+    // Provider feature gate: providers without the plans feature reject preview/create.
+    $stub = new class implements \TinyTickets\Contracts\SkywriterProviderInterface {
+        public function capabilities(): array { return ['provider' => 'stub', 'apiVersion' => 'v1', 'providerApiVersion' => \TinyTickets\Services\SkywriterProviderContract::PROVIDER_API_VERSION, 'supportedFeatures' => ['observability'], 'features' => ['sites']]; }
+        public function health(): array { return ['status' => 'ok']; }
+        public function syncDesired(array $snapshot): array { return ['accepted' => true]; }
+        public function getObserved(array $scope): array { return ['items' => []]; }
+        public function createOperation(array $request): array { return ['id' => 'stub_op', 'status' => 'succeeded']; }
+        public function getOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'succeeded']; }
+        public function cancelOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'cancelled']; }
+    };
+    $gatedService = new \TinyTickets\Services\SkywriterService(
+        $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), $app->itsm, $app->workspacePlugins,
+        $app->appSettings, $app->authorization, $app->domainEvents, $app->domainAuditService, false,
+        static fn (array $settings): \TinyTickets\Contracts\SkywriterProviderInterface => $stub
+    );
+    $gatedPlans = new \TinyTickets\Services\SkywriterPlanService(
+        $app->skywriterRepo, $gatedService, $app->itsm, $app->workspacePlugins, $app->authorization,
+        $app->domainEvents, $app->userNotificationService, $app->tenantsRepo, false, $app->approvalService
+    );
+    $app->skywriterService->saveSettings($ctx, [
+        'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example', 'allowedHosts' => ['skywriter.example'],
+    ]);
+    $featureError = expectHttp(fn () => $gatedPlans->previewPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'steps' => [['key' => 'first', 'type' => 'operation']],
+    ]), 502, 'provider_feature_unsupported');
+    same('plans', $featureError->details['feature'] ?? null, 'plans feature gate reported');
+    $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => []]);
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->plansForTenant($tenant->id), 'cascade deletion purges tenant plans');
+    ok($app->skywriterRepo->findSite($siteId) !== null, 'platform site survives tenant deletion');
+    $app->skywriterRepo->deleteSite($siteId);
+});
+
+test('Skywriter plans enforce approvals, callback/lease/epoch fencing, pause/resume/cancel, timeout jobs, retry and compensation', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Plan Ops ' . $tag, 'slug' => 'skywriter-plan-ops-' . $tag,
+        'supportEmail' => 'sky.plan.ops.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Plan Ops Operator ' . $tag, 'email' => 'sky.plan.ops.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+    $approver = $app->userService->create($ctx, [
+        'name' => 'Plan Ops Approver ' . $tag, 'email' => 'sky.plan.ops.app.' . $tag . '@example.test',
+        'role' => 'app:skywriter:approver', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $approverCtx = $app->auth->contextForUser($approver, $tenant->id);
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Plan Ops Site ' . $tag, 'location' => 'Lab']);
+    $siteId = (string) $site['id'];
+
+    // Plan gate: site_recovery requires shared approval; preview shows it and create awaits approval without mutation.
+    $opsBeforeApproval = count($app->skywriterRepo->operationsForTenant($tenant->id));
+    $approvalPreview = $app->skywriterPlanService->previewPlan($operatorCtx, [
+        'type' => 'site_recovery', 'siteId' => $siteId, 'steps' => [['key' => 'failover', 'type' => 'site_failover']],
+    ]);
+    same(true, $approvalPreview['requiresApproval'] ?? null);
+    ok(in_array('approval_required', array_column($approvalPreview['risks'], 'code'), true));
+    $awaiting = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'site_recovery', 'siteId' => $siteId, 'steps' => [['key' => 'failover', 'type' => 'site_failover']],
+    ]);
+    $awaitingId = (string) ($awaiting['id'] ?? '');
+    same('awaiting_approval', $awaiting['status'] ?? null);
+    ok(($awaiting['approvalId'] ?? '') !== '', 'approval request attached');
+    same($opsBeforeApproval, count($app->skywriterRepo->operationsForTenant($tenant->id)), 'awaiting plan creates no provider operations');
+    $inbox = $app->approvalService->inbox($approverCtx, ['skywriter_plan']);
+    ok(($inbox['total'] ?? 0) >= 1, 'plan approval appears in shared approver inbox');
+    expectHttp(fn () => $app->skywriterPlanService->decidePlanApproval($approverCtx, $awaitingId, ['action' => 'reject', 'note' => 'x']), 422, 'validation_failed');
+    $approved = $app->skywriterPlanService->decidePlanApproval($approverCtx, $awaitingId, ['action' => 'approve', 'note' => 'Approved plan']);
+    same('succeeded', $approved['plan']['status'] ?? null);
+    same('approved', $approved['approval']['status'] ?? null);
+    same(1, count(array_filter($app->skywriterRepo->operationsForTenant($tenant->id), static fn ($op): bool => ($op->input['planId'] ?? '') === $awaitingId)), 'approved plan executed its step');
+    $rejectPlan = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'site_recovery', 'siteId' => $siteId, 'steps' => [['key' => 'failover', 'type' => 'site_failover']],
+    ]);
+    $rejected = $app->skywriterPlanService->decidePlanApproval($approverCtx, (string) $rejectPlan['id'], ['action' => 'reject', 'note' => 'Not approved for test']);
+    same('cancelled', $rejected['plan']['status'] ?? null);
+    same('Approval rejected.', $rejected['plan']['error'] ?? null);
+
+    // Actorless callback credential (operations + plans scopes).
+    $credential = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Plan provider worker ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.operations', 'provider.plans'],
+    ]);
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => (string) $credential['clientId'], 'clientSecret' => (string) $credential['clientSecret']]);
+    $bearer = (string) $issued['token'];
+    $callback = function (string $kind, array $body, string $idem) use ($app, $bearer): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
+        $request = new \TinyTickets\Core\Request('POST', '/api/skywriter/provider/' . $kind, [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+
+    // Timeout/resume + callback fencing against a plan step operation linked to the plan lease/epoch.
+    $timeoutPlan = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'desiredGeneration' => 5,
+        'steps' => [['key' => 'slow', 'type' => 'operation', 'timeoutSeconds' => 30, 'retryable' => true, 'maxAttempts' => 2, 'input' => ['simulate' => 'timeout']]],
+    ]);
+    $timeoutId = (string) $timeoutPlan['id'];
+    same('running', $timeoutPlan['status'] ?? null);
+    same('running', $timeoutPlan['steps'][0]['status'] ?? null);
+    $stepOpId = (string) $timeoutPlan['steps'][0]['operationId'];
+    $leaseId = (string) $timeoutPlan['leaseId'];
+    $leaseToken = (string) ($timeoutPlan['leaseToken'] ?? '');
+    $epoch = (int) $timeoutPlan['epoch'];
+    ok($stepOpId !== '' && $leaseId !== '' && $leaseToken !== '' && $epoch >= 1, 'plan lease token and step operation available');
+    $jobs = $app->jobService->listJobs(['type' => 'skywriter_plan_advance', 'tenantId' => $tenant->id, 'limit' => 50]);
+    ok(array_filter($jobs['items'], static fn ($job): bool => ($job->payload['planId'] ?? '') === $timeoutId) !== [], 'durable plan advance job queued');
+    $baseCallback = [
+        'operationId' => $stepOpId, 'status' => 'succeeded', 'observedGeneration' => 5,
+        'planId' => $timeoutId, 'stepId' => (string) $timeoutPlan['steps'][0]['id'], 'stepKey' => 'slow',
+        'leaseId' => $leaseId, 'leaseToken' => $leaseToken, 'epoch' => $epoch, 'desiredGeneration' => 5,
+    ];
+    [$status, $wrongPlan] = $callback('operations', array_merge($baseCallback, ['planId' => 'swplan_other']), 'plan-wrong-plan-' . $tag);
+    same(409, $status, 'mismatched plan callback rejected: ' . json_encode($wrongPlan));
+    same('plan_mismatch', $wrongPlan['error']['code'] ?? null);
+    [$status, $wrongStep] = $callback('operations', array_merge($baseCallback, ['stepId' => 'swstep_other']), 'plan-wrong-step-' . $tag);
+    same(409, $status);
+    same('plan_step_mismatch', $wrongStep['error']['code'] ?? null);
+    [$status, $wrongEpoch] = $callback('operations', array_merge($baseCallback, ['epoch' => $epoch + 5]), 'plan-wrong-epoch-' . $tag);
+    same(409, $status);
+    same('stale_epoch', $wrongEpoch['error']['code'] ?? null);
+    [$status, $wrongLease] = $callback('operations', array_merge($baseCallback, ['leaseToken' => 'bad-token']), 'plan-wrong-token-' . $tag);
+    same(403, $status);
+    same('lease_token_invalid', $wrongLease['error']['code'] ?? null);
+    [$status, $staleGeneration] = $callback('operations', array_merge($baseCallback, ['desiredGeneration' => 2]), 'plan-stale-gen-' . $tag);
+    same(409, $status);
+    same('stale_generation', $staleGeneration['error']['code'] ?? null);
+    [$status, $doneCallback] = $callback('operations', $baseCallback + ['result' => ['completed' => true]], 'plan-step-done-' . $tag);
+    same(200, $status, 'valid plan step callback accepted: ' . json_encode($doneCallback));
+    same('succeeded', $doneCallback['data']['plan']['planStatus'] ?? null);
+    same('succeeded', $app->skywriterRepo->findPlan($tenant->id, $timeoutId)?->status);
+    same('released', $app->skywriterRepo->findLease($tenant->id, $leaseId)?->status, 'plan lease released after callback completion');
+    [$status, $duplicate] = $callback('operations', $baseCallback, 'plan-step-duplicate-' . $tag);
+    same(409, $status, 'duplicate terminal callback rejected');
+    ok(in_array($duplicate['error']['code'] ?? '', ['stale_plan_step', 'invalid_operation_transition', 'lease_released'], true));
+
+    // Pause, resume and safe cancel with explicit desired state.
+    $cancelPlan = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [['key' => 'slow', 'type' => 'operation', 'timeoutSeconds' => 30, 'input' => ['simulate' => 'timeout']]],
+    ]);
+    $cancelId = (string) $cancelPlan['id'];
+    $paused = $app->skywriterPlanService->pausePlan($operatorCtx, $cancelId);
+    same('paused', $paused['status'] ?? null);
+    $resumed = $app->skywriterPlanService->resumePlan($operatorCtx, $cancelId);
+    same('running', $resumed['status'] ?? null);
+    $cancelled = $app->skywriterPlanService->cancelPlan($operatorCtx, $cancelId);
+    same('cancelled', $cancelled['status'] ?? null);
+    same('cancelled', $cancelled['steps'][0]['status'] ?? null);
+    same('cancelled', $cancelled['result']['desiredState'] ?? null);
+    same('released', $app->skywriterRepo->findLease($tenant->id, (string) $cancelPlan['leaseId'])?->status, 'cancel releases plan lease');
+    $auditActions = array_column($app->skywriterService->auditLog($operatorCtx)['items'], 'action');
+    foreach (['plan.paused', 'plan.resumed', 'plan.cancelled'] as $action) ok(in_array($action, $auditActions, true), 'lifecycle event audited: ' . $action);
+
+    // Durable timeout advance via job handler.
+    $jobTimeoutPlan = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [['key' => 'slow', 'type' => 'operation', 'timeoutSeconds' => 1, 'input' => ['simulate' => 'timeout']]],
+    ]);
+    $jobTimeoutId = (string) $jobTimeoutPlan['id'];
+    $opId = (string) $jobTimeoutPlan['steps'][0]['operationId'];
+    $op = $app->skywriterRepo->findOperation($tenant->id, $opId);
+    ok($op !== null);
+    $op->startedAt = \TinyTickets\Support\Dates::addSeconds(\TinyTickets\Support\Dates::now(), -10);
+    $op->updatedAt = \TinyTickets\Support\Dates::now();
+    $app->skywriterRepo->saveOperation($op);
+    $app->jobService->enqueueJob('skywriter_plan_advance', ['planId' => $jobTimeoutId], $tenant->id, null, ['idempotencyKey' => 'plan-timeout-now-' . $tag]);
+    $dispatch = $app->jobService->dispatchOnce('plan-worker-' . $tag, 20, 60, ['skywriter_plan_advance'], $tenant->id);
+    ok(($dispatch['claimed'] ?? 0) >= 1, 'durable plan job claimed');
+    $timedOut = $app->skywriterRepo->findPlan($tenant->id, $jobTimeoutId);
+    same('failed', $timedOut?->status, 'timed-out plan failed through durable worker');
+    ok(str_contains((string) $timedOut?->error, 'timed out'), 'timeout error recorded safely');
+    same('failed', $timedOut?->steps[0]->status);
+    same('released', $app->skywriterRepo->findLease($tenant->id, (string) $jobTimeoutPlan['leaseId'])?->status);
+
+    // Retry reuses the same operation/idempotency key and enforces retryable/max attempts.
+    $retryPlan = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [['key' => 'flaky', 'type' => 'operation', 'retryable' => true, 'maxAttempts' => 2, 'input' => ['simulate' => 'fail']]],
+    ]);
+    $retryId = (string) $retryPlan['id'];
+    same('failed', $retryPlan['status'] ?? null);
+    $retryOpId = (string) $retryPlan['steps'][0]['operationId'];
+    $retryOpBefore = $app->skywriterRepo->findOperation($tenant->id, $retryOpId);
+    $retried = $app->skywriterPlanService->retryPlan($operatorCtx, $retryId, ['note' => 'transient']);
+    same($retryOpId, $retried['steps'][0]['operationId'] ?? null, 'retry reuses existing operation id');
+    same(2, $retried['steps'][0]['attempts'] ?? null, 'retry increments attempts');
+    $retryOpAfter = $app->skywriterRepo->findOperation($tenant->id, $retryOpId);
+    same($retryOpBefore?->idempotencyKey, $retryOpAfter?->idempotencyKey, 'retry reuses operation idempotency key');
+    same(2, $retryOpAfter?->attempts);
+    expectHttp(fn () => $app->skywriterPlanService->retryPlan($operatorCtx, $retryId), 409, 'plan_step_retry_limit');
+    $nonRetryable = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [['key' => 'fragile', 'type' => 'operation', 'retryable' => false, 'input' => ['simulate' => 'fail']]],
+    ]);
+    expectHttp(fn () => $app->skywriterPlanService->retryPlan($operatorCtx, (string) $nonRetryable['id']), 409, 'plan_step_not_retryable');
+
+    // Automatic compensation/rollback on failure and manual rollback with explicit compensation steps.
+    $rollbackPlan = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'rollbackOnFailure' => true,
+        'steps' => [
+            ['key' => 'prepare', 'type' => 'operation'],
+            ['key' => 'apply', 'type' => 'operation', 'dependsOn' => ['prepare'], 'input' => ['simulate' => 'fail']],
+            ['key' => 'undo', 'type' => 'operation', 'compensationForKey' => 'prepare', 'input' => ['reason' => 'compensate prepare']],
+        ],
+    ]);
+    $rollbackId = (string) $rollbackPlan['id'];
+    same('rolled_back', $rollbackPlan['status'] ?? null);
+    same('succeeded', $rollbackPlan['steps'][0]['status'] ?? null);
+    same('failed', $rollbackPlan['steps'][1]['status'] ?? null);
+    same('compensated', $rollbackPlan['steps'][2]['status'] ?? null);
+    ok(($rollbackPlan['steps'][2]['operationId'] ?? '') !== '', 'compensation step executed through provider operation');
+    same((string) $rollbackPlan['steps'][0]['id'], (string) $rollbackPlan['steps'][2]['compensationForStepId'], 'compensation target linked to forward step id');
+    same('released', $app->skywriterRepo->findLease($tenant->id, (string) $rollbackPlan['leaseId'])?->status);
+    $rollbackAudit = array_column($app->skywriterService->auditLog($operatorCtx)['items'], 'action');
+    foreach (['plan.rolling_back', 'plan.step_compensating', 'plan.step_compensated', 'plan.rolled_back'] as $action) {
+        ok(in_array($action, $rollbackAudit, true), 'compensation audit projection present: ' . $action);
+    }
+    $manualPlan = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [
+            ['key' => 'prepare', 'type' => 'operation'],
+            ['key' => 'undo', 'type' => 'operation', 'compensationForKey' => 'prepare'],
+        ],
+    ]);
+    same('succeeded', $manualPlan['status'] ?? null);
+    $manualRollback = $app->skywriterPlanService->rollbackPlan($operatorCtx, (string) $manualPlan['id'], ['reason' => 'Manual rollback test']);
+    same('rolled_back', $manualRollback['status'] ?? null);
+    same('compensated', $manualRollback['steps'][1]['status'] ?? null);
+    $noComp = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId, 'steps' => [['key' => 'one', 'type' => 'operation']],
+    ]);
+    expectHttp(fn () => $app->skywriterPlanService->rollbackPlan($operatorCtx, (string) $noComp['id']), 409, 'plan_no_compensation_steps');
+
+    // Optional provider plan progress callback follows the shared contract and lease/epoch fencing.
+    $providerProgressPlan = $app->skywriterPlanService->createPlan($operatorCtx, [
+        'type' => 'custom', 'siteId' => $siteId,
+        'steps' => [['key' => 'slow', 'type' => 'operation', 'timeoutSeconds' => 30, 'input' => ['simulate' => 'timeout']]],
+    ]);
+    [$status, $progress] = $callback('plans', [
+        'planId' => (string) $providerProgressPlan['id'], 'stepKey' => 'slow', 'status' => 'succeeded',
+        'leaseId' => (string) $providerProgressPlan['leaseId'], 'leaseToken' => (string) ($providerProgressPlan['leaseToken'] ?? ''),
+        'epoch' => (int) $providerProgressPlan['epoch'], 'desiredGeneration' => $providerProgressPlan['desiredGeneration'],
+        'result' => ['providerProgress' => 'done'],
+    ], 'plan-progress-cb-' . $tag);
+    same(200, $status, 'provider plan progress callback accepted: ' . json_encode($progress));
+    same('succeeded', $progress['data']['planStatus'] ?? null);
+    same('succeeded', $app->skywriterRepo->findPlan($tenant->id, (string) $providerProgressPlan['id'])?->status);
+    [$status, $badProgress] = $callback('plans', [
+        'planId' => (string) $providerProgressPlan['id'], 'stepKey' => 'slow', 'status' => 'running',
+        'leaseId' => (string) $providerProgressPlan['leaseId'], 'leaseToken' => 'bad-token', 'epoch' => 1,
+    ], 'plan-progress-bad-' . $tag);
+    same(403, $status, 'mismatched plan lease token rejected on progress callback');
+    same('lease_token_invalid', $badProgress['error']['code'] ?? null);
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->plansForTenant($tenant->id));
+    $app->skywriterRepo->deleteSite($siteId);
+});
+
+
 echo "\nSkywriter stage 1.5 single-site KVM MVP reference flow\n";
 
 test('Skywriter stage 1.5 reference control and host agent complete real-HTTP HTTPS site/host/VM lifecycle through unmodified core provider', function () use ($app, &$adminCtx, $tmp, $root): void {

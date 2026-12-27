@@ -20,6 +20,7 @@ const siteForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywrite
 const settingsForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_settings.json', import.meta.url), 'utf8'));
 const hostForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_host.json', import.meta.url), 'utf8'));
 const secretRefForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_secret_ref.json', import.meta.url), 'utf8'));
+const planForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_plan.json', import.meta.url), 'utf8'));
 const skywriterManifest = pluginsJson.apps.find((app) => app.id === 'skywriter');
 
 const originalMethods = {};
@@ -53,6 +54,12 @@ function baseMeta() {
     skywriter: { permissions: { accessMap: { read: true, operate: true, manage_sites: true, manage_settings: true } } },
     skywriterSites: [{ id: 'sws_1', name: 'Frankfurt DC 1' }],
     skywriterHosts: [{ id: 'swh_1', name: 'KVM host 1' }],
+    skywriterPlanTypes: [{ id: 'drain_migrate', label: 'Drain and migrate' }, { id: 'site_recovery', label: 'Site recovery' }, { id: 'custom', label: 'Custom plan' }],
+    skywriterPlanStepKinds: [{ id: 'operation', label: 'Operation' }, { id: 'backup_create', label: 'Create backup' }, { id: 'site_failover', label: 'Site failover' }],
+    skywriterResourceTypes: [{ id: 'site', label: 'Site' }, { id: 'host', label: 'Host' }],
+    skywriterOperationTypes: [{ id: 'operation.sync', label: 'Sync operation' }, { id: 'site.failover', label: 'Fail over site' }],
+    skywriterPlanStates: [{ id: 'running', label: 'Running' }, { id: 'paused', label: 'Paused' }],
+    skywriterPlanStepStates: [{ id: 'pending', label: 'Pending' }, { id: 'succeeded', label: 'Succeeded' }, { id: 'running', label: 'Running' }, { id: 'compensated', label: 'Compensated' }],
     skywriterSecretProviders: [{ id: 'openbao', label: 'OpenBao' }, { id: 'vault', label: 'Vault' }, { id: 'docker_secret', label: 'Docker secret' }, { id: 'kubernetes_secret', label: 'Kubernetes secret' }, { id: 'dev_file', label: 'Dev file' }],
     skywriterSecretPurposes: [{ id: 'bmc', label: 'BMC' }, { id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
     skywriterSecretScopes: [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'host', label: 'Host' }, { id: 'tenant', label: 'Tenant' }],
@@ -155,7 +162,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/usage', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
     assert.ok(paths.includes(expected), `module registers route ${expected}`);
   }
   assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
@@ -170,7 +177,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   const sidebar = document.createElement('nav');
   sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
   const labels = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.textContent.trim());
-  assert.deepEqual(labels, ['Overview', 'Sites', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Usage', 'Approvals', 'Audit log']);
+  assert.deepEqual(labels, ['Overview', 'Sites', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Approvals', 'Audit log']);
   assert.ok(sidebar.querySelector('[data-skywriter-nav="overview"].active'));
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="fleet"]').querySelector('.tt-tree-label').textContent.trim(), 'Fleet');
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="resources"]').querySelector('.tt-tree-label').textContent.trim(), 'Resources');
@@ -1159,4 +1166,164 @@ test('Skywriter usage page renders rollups, quotas, filters, CSV export and empt
     window.URL.revokeObjectURL = originalRevoke;
     dom.window.HTMLAnchorElement.prototype.click = anchorClick;
   }
+});
+
+test('Skywriter plans page previews, creates, renders timeline and calls plan lifecycle actions', async () => {
+  const decisionForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_approval_decision.json', import.meta.url), 'utf8'));
+  const created = [];
+  const previews = [];
+  const actions = [];
+  let currentPlan = {
+    id: 'swplan_1', tenantId: 'ten_1', type: 'drain_migrate', typeLabel: 'Drain and migrate', status: 'running', statusLabel: 'Running',
+    siteId: 'sws_1', resourceType: 'site', resourceId: 'sws_1', desiredGeneration: 4, approvalId: '', leaseId: 'swlease_1', epoch: 2,
+    rollbackOnFailure: true, error: '', result: { desiredState: 'applying' }, createdAt: '2026-12-27T10:00:00Z',
+    progress: { totalSteps: 3, forwardSteps: 2, completedSteps: 1, forwardCompletedSteps: 1, percent: 33, runningSteps: 1, failedSteps: 0 },
+    permissions: { canManage: true, canApprove: false }, access: { read: true, create: true, manage: true, cancel: true, retry: true, rollback: true, pause: true, resume: true, approve: false },
+    steps: [
+      { id: 'swstep_1', key: 'prepare', type: 'operation', typeLabel: 'Operation', sequence: 1, status: 'succeeded', statusLabel: 'Succeeded', dependsOn: [], resourceType: 'site', resourceId: 'sws_1', operationId: 'swop_1', operationStatus: 'succeeded', attempts: 1, maxAttempts: 1, startedAt: '2026-12-27T10:00:02Z' },
+      { id: 'swstep_2', key: 'apply', type: 'operation', typeLabel: 'Operation', sequence: 2, status: 'running', statusLabel: 'Running', dependsOn: ['prepare'], resourceType: 'site', resourceId: 'sws_1', operationId: 'swop_2', operationStatus: 'running', attempts: 1, maxAttempts: 2, startedAt: '2026-12-27T10:00:03Z' },
+      { id: 'swstep_3', key: 'undo', type: 'operation', typeLabel: 'Operation', sequence: 3, status: 'pending', statusLabel: 'Pending', dependsOn: [], compensationForStepId: 'swstep_1', compensationForKey: 'prepare', resourceType: 'site', resourceId: 'sws_1', attempts: 0, maxAttempts: 1 },
+    ],
+  };
+  const summaryPlan = { ...currentPlan, steps: undefined, progress: { totalSteps: 3, completedSteps: 1, percent: 33 } };
+  const listed = [summaryPlan];
+
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_plan' ? planForm : (name === 'skywriter_approval_decision' ? decisionForm : siteForm)),
+    listSkywriterPlans: async () => ({ items: listed, total: listed.length, filters: {}, permissions: { canCreate: true } }),
+    createSkywriterPlan: async (payload) => { created.push(payload); return { id: 'swplan_new', status: 'running', ...payload }; },
+    previewSkywriterPlan: async (payload) => {
+      previews.push(payload);
+      return {
+        dryRun: true, valid: true, type: payload.type, typeLabel: 'Drain and migrate', requiresApproval: true,
+        orderedStepKeys: payload.steps.map((step) => step.key),
+        steps: payload.steps.map((step) => ({ key: step.key, type: step.type, typeLabel: 'Operation', dependsOn: step.dependsOn || [], compensationForStepId: step.compensationForKey ? 'swstep_1' : '' })),
+        risks: [
+          { code: 'mutates_resources', severity: 'warning', message: '1 provider operation step would mutate infrastructure.' },
+          { code: 'dry_run_no_side_effects', severity: 'info', message: 'Preview only.' },
+        ],
+        sideEffects: payload.steps.map((step) => ({ stepKey: step.key, operationType: 'operation.sync', resourceType: 'site', resourceId: 'sws_1' })),
+      };
+    },
+    getSkywriterPlan: async () => currentPlan,
+    pauseSkywriterPlan: async (id) => { actions.push({ action: 'pause', id }); currentPlan = { ...currentPlan, status: 'paused', statusLabel: 'Paused', permissions: { ...currentPlan.permissions } }; return currentPlan; },
+    resumeSkywriterPlan: async (id) => { actions.push({ action: 'resume', id }); currentPlan = { ...currentPlan, status: 'running', statusLabel: 'Running' }; return currentPlan; },
+    cancelSkywriterPlan: async (id) => { actions.push({ action: 'cancel', id }); currentPlan = { ...currentPlan, status: 'cancelled', statusLabel: 'Cancelled', permissions: { ...currentPlan.permissions, canCancel: false } }; return currentPlan; },
+    rollbackSkywriterPlan: async (id, payload) => { actions.push({ action: 'rollback', id, payload }); currentPlan = { ...currentPlan, status: 'rolled_back', statusLabel: 'Rolled back' }; return currentPlan; },
+    retrySkywriterPlan: async (id, payload) => { actions.push({ action: 'retry', id, payload }); currentPlan = { ...currentPlan, status: 'running', statusLabel: 'Running' }; return currentPlan; },
+    decideSkywriterPlanApproval: async (id, payload) => { actions.push({ action: 'approval', id, payload }); return { plan: { ...currentPlan, status: 'succeeded' }, approval: { id: 'apr_1', status: 'approved' } }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/plans', query: {}, isCurrent: () => true });
+  const listHost = await waitFor(() => document.querySelector('[data-skywriter-plans]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="plans"].active') !== null, true);
+  const row = listHost.querySelector('[data-skywriter-plan-row="swplan_1"]');
+  assert.ok(row);
+  assert.match(row.textContent, /Drain and migrate/);
+  assert.match(row.textContent, /Running/);
+  assert.match(row.textContent, /33%/);
+
+  // Create modal maps form rows to dependency arrays and typed payload values.
+  document.querySelector('[data-page-actions] [data-skywriter-create-plan]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="type"]'));
+  assert.equal(modal.querySelector('select[name="type"]').value, 'drain_migrate');
+  modal.querySelector('select[name="siteId"]').value = 'sws_1';
+  modal.querySelector('select[name="resourceType"]').value = 'site';
+  const firstRow = modal.querySelector('[data-list-row]');
+  firstRow.querySelector('[data-list-field="key"]').value = 'prepare';
+  firstRow.querySelector('[data-list-field="type"]').value = 'operation';
+  firstRow.querySelector('[data-list-field="input"]').value = '{"reason":"prepare"}';
+  firstRow.querySelector('[data-list-field="maxAttempts"]').value = '2';
+  modal.querySelector('[data-list-add]').click();
+  const rows = modal.querySelectorAll('[data-list-row]');
+  assert.equal(rows.length, 2);
+  rows[1].querySelector('[data-list-field="key"]').value = 'apply';
+  rows[1].querySelector('[data-list-field="type"]').value = 'backup_create';
+  rows[1].querySelector('[data-list-field="dependsOn"]').value = 'prepare';
+  rows[1].querySelector('[data-list-field="retryable"]').value = 'true';
+  modal.querySelector('[name="rollbackOnFailure"]').checked = true;
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].type, 'drain_migrate');
+  assert.equal(created[0].siteId, 'sws_1');
+  assert.equal(created[0].steps.length, 2);
+  assert.equal(created[0].steps[0].key, 'prepare');
+  assert.deepEqual(created[0].steps[0].input, { reason: 'prepare' });
+  assert.equal(created[0].steps[0].maxAttempts, 2);
+  assert.equal(created[0].steps[1].dependsOn[0], 'prepare');
+  assert.equal(created[0].steps[1].retryable, true);
+  assert.equal(created[0].rollbackOnFailure, true);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Dry-run preview opens a side-effect-free preview modal with ordered steps, risks and effects.
+  await renderSkywriterPage({ path: '/skywriter/plans', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-skywriter-plans]'));
+  document.querySelector('[data-page-actions] [data-skywriter-create-plan]').click();
+  const previewModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => previewModal.querySelector('select[name="type"]'));
+  previewModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  const previewRow = previewModal.querySelector('[data-list-row]');
+  previewRow.querySelector('[data-list-field="key"]').value = 'only';
+  previewRow.querySelector('[data-list-field="type"]').value = 'operation';
+  previewModal.querySelector('[name="dryRun"]').checked = true;
+  previewModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => previews.length === 1);
+  assert.equal(previews[0].dryRun, true);
+  assert.equal(previews[0].steps[0].key, 'only');
+  const previewHost = await waitFor(() => document.querySelector('[data-skywriter-plan-preview]'));
+  assert.match(previewHost.textContent, /Preview only/);
+  assert.match(previewHost.textContent, /Ordered steps/);
+  assert.match(previewHost.textContent, /mutates_resources|mutate infrastructure/);
+  assert.ok(previewHost.querySelector('[data-skywriter-preview-step="only"]'));
+  assert.ok(previewHost.querySelector('[data-skywriter-preview-risk="dry_run_no_side_effects"]'));
+  document.querySelectorAll('.modal.show [data-bs-dismiss="modal"]').forEach((button) => button.click());
+
+  // Detail timeline, progress, pause/resume/cancel/rollback/retry and approval actions.
+  await renderSkywriterPage({ path: '/skywriter/plans/swplan_1', query: {}, isCurrent: () => true });
+  const detail = await waitFor(() => document.querySelector('[data-skywriter-plan-detail="swplan_1"]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="plans"].active') !== null, true);
+  assert.ok(detail.querySelector('[data-skywriter-plan-step="prepare"]'));
+  assert.ok(detail.querySelector('[data-skywriter-plan-step="apply"]'));
+  assert.ok(detail.querySelector('[data-skywriter-plan-compensation] [data-skywriter-plan-step="undo"]'));
+  assert.match(detail.querySelector('[data-skywriter-plan-summary]').textContent, /swlease_1/);
+  assert.match(detail.querySelector('[data-skywriter-plan-result]').textContent, /applying/);
+  assert.ok(detail.querySelector('a[href="#/skywriter/operations/swop_2"]'));
+
+  document.querySelector('[data-page-actions] [data-skywriter-plan-pause="swplan_1"]').click();
+  await waitFor(() => actions.some((entry) => entry.action === 'pause'));
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-plan-resume="swplan_1"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-plan-resume="swplan_1"]').click();
+  await waitFor(() => actions.some((entry) => entry.action === 'resume'));
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-plan-rollback="swplan_1"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-plan-rollback="swplan_1"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => actions.some((entry) => entry.action === 'rollback'));
+  assert.match(actions.find((entry) => entry.action === 'rollback').payload.reason, /UI/);
+
+  currentPlan = { ...currentPlan, status: 'failed', statusLabel: 'Failed', permissions: { canManage: true, canApprove: false } };
+  await renderSkywriterPage({ path: '/skywriter/plans/swplan_1', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-plan-retry="swplan_1"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-plan-retry="swplan_1"]').click();
+  await waitFor(() => actions.some((entry) => entry.action === 'retry'));
+
+  currentPlan = { ...currentPlan, status: 'awaiting_approval', statusLabel: 'Awaiting approval', approvalId: 'apr_1', permissions: { canManage: true, canApprove: true } };
+  await renderSkywriterPage({ path: '/skywriter/plans/swplan_1', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-actions] [data-skywriter-plan-approve="swplan_1"]'));
+  document.querySelector('[data-page-actions] [data-skywriter-plan-approve="swplan_1"]').click();
+  const approvalModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => approvalModal.querySelector('select[name="action"]'));
+  assert.equal(approvalModal.querySelector('select[name="action"]').value, 'approve');
+  approvalModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => actions.some((entry) => entry.action === 'approval'));
+  assert.equal(actions.find((entry) => entry.action === 'approval').payload.action, 'approve');
+
+  // Read-only viewer projection hides mutation buttons.
+  currentPlan = { ...currentPlan, status: 'running', statusLabel: 'Running', approvalId: '', permissions: { canManage: false, canApprove: false }, access: { read: true, manage: false, approve: false } };
+  await renderSkywriterPage({ path: '/skywriter/plans/swplan_1', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-skywriter-plan-detail="swplan_1"]'));
+  assert.equal(document.querySelector('[data-page-actions] [data-skywriter-plan-pause]'), null);
+  assert.equal(document.querySelector('[data-page-actions] [data-skywriter-plan-cancel]'), null);
+  assert.equal(document.querySelector('[data-page-actions] [data-skywriter-plan-rollback]'), null);
 });
