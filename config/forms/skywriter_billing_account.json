@@ -77,7 +77,7 @@
         "de": "Kundenorganisation",
         "ru": "Организация клиента"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "customerOrganisations",
@@ -99,7 +99,7 @@
         "de": "Vertrag",
         "ru": "Договор"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "contracts",
@@ -116,7 +116,7 @@
         "de": "Projekt",
         "ru": "Проект"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "projects",

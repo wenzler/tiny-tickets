@@ -36,7 +36,7 @@
         "de": "Standort",
         "ru": "Площадка"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterSites",
@@ -53,7 +53,7 @@
         "de": "Cluster",
         "ru": "Кластер"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterClusters",
@@ -71,7 +71,7 @@
         "de": "Host",
         "ru": "Хост"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterHosts",
@@ -89,7 +89,7 @@
         "de": "Host-Image",
         "ru": "Образ хоста"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterHostImages",

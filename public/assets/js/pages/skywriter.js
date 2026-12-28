@@ -4,6 +4,7 @@
  * observed projections, audit log and Microsoft-style sentence-case navigation.
  */
 import { dataSource } from '../data/index.js';
+import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
 import { store } from '../core/store.js';
 import { canOperation, hasAnyCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
@@ -359,6 +360,7 @@ async function renderOverview(shell, navCtx) {
         <div class="tt-card-body">${operations.length ? operationsTableHtml(operations) : renderEmptyState({ icon: 'bi-arrow-repeat', contentHtml: escapeHtml(t('pages.skywriter.overview.noOperations')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => load().catch(showPageLoadError));
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => load().catch(showPageLoadError));
     shell.actionsEl.querySelector('[data-skywriter-add-site]')?.addEventListener('click', () => openSiteModal(null, load));
@@ -366,12 +368,14 @@ async function renderOverview(shell, navCtx) {
   };
   const showPageLoadError = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.unavailable'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.unavailable'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -402,6 +406,7 @@ async function renderSites(shell, navCtx) {
         </table></div>` : renderEmptyState({ icon: 'bi-geo-alt', contentHtml: escapeHtml(t('pages.skywriter.sites.empty')), actionsHtml: canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-add-site><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.addSite'))}</button>` : '' })}
       </div>
     </section>`;
+    enhanceSkywriterTables(shell.contentEl);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => load().catch(showLoadFailed));
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => load().catch(showLoadFailed));
     const addButtons = [shell.actionsEl.querySelector('[data-skywriter-add-site]'), shell.contentEl.querySelector('[data-skywriter-add-site]')].filter(Boolean);
@@ -413,6 +418,7 @@ async function renderSites(shell, navCtx) {
   };
   const showLoadFailed = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.sites.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();
@@ -425,6 +431,7 @@ async function renderSites(shell, navCtx) {
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.sites.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -513,6 +520,7 @@ async function renderSiteDetail(shell, siteId) {
         <div class="tt-card-body">${operations.length ? operationsTableHtml(operations) : renderEmptyState({ icon: 'bi-arrow-repeat', contentHtml: escapeHtml(t('pages.skywriter.site.noOperations')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     shell.actionsEl.querySelector('[data-skywriter-edit-site]')?.addEventListener('click', () => openSiteModal(site, load));
     shell.actionsEl.querySelector('[data-skywriter-delete-site]')?.addEventListener('click', async () => {
       const ok = await confirmDialog({
@@ -564,6 +572,7 @@ async function renderSiteDetail(shell, siteId) {
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.site.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -1045,6 +1054,7 @@ async function renderHosts(shell, navCtx) {
       ${hostImagesCardHtml(images, canManage)}
       ${hostConfigsCardHtml(configs, canManage)}
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => load().catch(showLoadFailed));
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => load().catch(showLoadFailed));
     shell.contentEl.querySelector('[data-skywriter-host-filter-form]')?.addEventListener('submit', async (event) => {
@@ -1092,6 +1102,7 @@ async function renderHosts(shell, navCtx) {
   };
   const showLoadFailed = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.hosts.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();
@@ -1103,6 +1114,7 @@ async function renderHosts(shell, navCtx) {
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.hosts.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -1345,6 +1357,7 @@ async function renderHostDetail(shell, hostId) {
         <div class="tt-card-body">${operations.length ? operationsTableHtml(operations) : renderEmptyState({ icon: 'bi-arrow-repeat', contentHtml: escapeHtml(t('pages.skywriter.host.noOperations')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const runAction = async (button, action, successKey) => {
       button.disabled = true;
       try {
@@ -1387,6 +1400,7 @@ async function renderHostDetail(shell, hostId) {
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.host.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -1403,17 +1417,20 @@ async function renderOperations(shell) {
       ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.operations.title'))} (${items.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.operations.subtitle')) })}
       <div class="tt-card-body">${operationsTableHtml(items)}</div>
     </section>`;
+    enhanceSkywriterTables(shell.contentEl);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => load().catch(showLoadFailed));
     bindOperationActions(shell, load);
   };
   const showLoadFailed = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.operations.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.operations.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -1466,6 +1483,7 @@ async function renderOperationDetail(shell, operationId) {
         <div class="col-lg-6"><section class="tt-card h-100" data-skywriter-operation-result>${renderCardHead({ titleHtml: escapeHtml(t('pages.skywriter.operation.result')) })}<div class="tt-card-body"><pre class="small bg-body-tertiary rounded p-2 mb-0">${skywriterEscape(skywriterSafeJson(operation.result || {}))}</pre></div></section></div>
       </div>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     bindOperationActions(shell, load);
   };
   try {
@@ -1473,6 +1491,7 @@ async function renderOperationDetail(shell, operationId) {
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.operation.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -1675,6 +1694,7 @@ async function renderHealing(shell) {
         </div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -1734,8 +1754,10 @@ async function renderHealing(shell) {
       await reload();
     });
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.healing.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.healing.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.healing.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.healing.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 async function renderUsage(shell) {
@@ -1879,6 +1901,7 @@ async function renderUsage(shell) {
         </div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => reload());
     shell.actionsEl.querySelector('[data-skywriter-export-usage]')?.addEventListener('click', () => {
@@ -1905,12 +1928,14 @@ async function renderUsage(shell) {
   };
   const showLoadFailed = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.usage.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.usage.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -1969,6 +1994,7 @@ async function renderAuditLog(shell) {
         </div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', () => load().catch(showLoadFailed));
     shell.contentEl.querySelector('[data-skywriter-audit-filters]')?.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -1979,12 +2005,14 @@ async function renderAuditLog(shell) {
   };
   const showLoadFailed = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.auditLog.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.auditLog.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -2211,6 +2239,7 @@ async function renderStorage(shell) {
         <div class="tt-card-body">${quotas.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.quotas.colResourceType'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colLimit'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colUsage'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colRemaining'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${quotas.map((row) => quotaRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-speedometer2', contentHtml: escapeHtml(t('pages.skywriter.quotas.empty')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -2279,12 +2308,14 @@ async function renderStorage(shell) {
   };
   const showLoadFailed = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.storage.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.storage.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -2484,6 +2515,7 @@ async function renderNetworks(shell) {
         <div class="tt-card-body">${acls.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colNetwork'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colDirection'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colAction'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colProtocol'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colCidrPorts'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.networkAcls.colPriority'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${acls.map((row) => networkAclRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-shield-lock', contentHtml: escapeHtml(t('pages.skywriter.networkAcls.empty')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -2544,12 +2576,14 @@ async function renderNetworks(shell) {
   };
   const showLoadFailed = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.networks.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();
   } catch (error) {
     if (errorStatus(error) === 403) throw error;
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.networks.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }
 
@@ -2799,18 +2833,19 @@ async function renderVirtualMachines(shell) {
         <div class="tt-card-body">${vms.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colSite'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.vms.colSpec'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.hosts.desiredState'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.hosts.observedState'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.cmdb.column'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${vms.map((vm) => vmRowHtml(vm, canManage, canUseConsole)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-pc-display', contentHtml: escapeHtml(t('pages.skywriter.virtualMachines.empty')) })}</div>
       </section>
       <div class="row g-3 mb-3">
-        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-vm-pools>${renderCardHead({ titleHtml: `<i class="bi bi-boxes me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.vmPools.title'))} (${pools.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-vm-pool>${escapeHtml(t('pages.skywriter.addVmPool'))}</button>` : '' })}<div class="tt-card-body">${pools.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${pools.map((pool) => `<tr data-skywriter-vm-pool-row="${skywriterEscape(pool.id)}"><td><span class="fw-semibold">${skywriterEscape(pool.name)}</span><div class="small text-body-secondary">${skywriterEscape(pool.siteName || 'All sites')} · ${escapeHtml(t('pages.skywriter.vmPools.vmCount', { count: String(pool.vmCount ?? 0) }))}</div></td><td>${skywriterStatusBadge(pool.status, pool.statusLabel || skywriterStateLabel(pool.status))}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-vm-pool="${skywriterEscape(pool.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-vm-pool="${skywriterEscape(pool.id)}" data-skywriter-pool-name="${skywriterEscape(pool.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-boxes', contentHtml: escapeHtml(t('pages.skywriter.vmPools.empty')) })}</div></section></div>
-        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-vm-specs>${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-slides me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.vmSpecs.title'))} (${specs.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-vm-spec>${escapeHtml(t('pages.skywriter.addVmSpec'))}</button>` : '' })}<div class="tt-card-body">${specs.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${specs.map((spec) => `<tr data-skywriter-vm-spec-row="${skywriterEscape(spec.id)}"><td><span class="fw-semibold">${skywriterEscape(spec.name)}</span><div class="small text-body-secondary">${skywriterEscape(String(spec.cpuCores ?? 0))} vCPU / ${skywriterEscape(String(spec.memoryGiB ?? 0))} GiB</div></td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-vm-spec="${skywriterEscape(spec.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-vm-spec="${skywriterEscape(spec.id)}" data-skywriter-spec-name="${skywriterEscape(spec.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-file-earmark-slides', contentHtml: escapeHtml(t('pages.skywriter.vmSpecs.empty')) })}</div></section></div>
+        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-vm-pools>${renderCardHead({ titleHtml: `<i class="bi bi-boxes me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.vmPools.title'))} (${pools.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-vm-pool>${escapeHtml(t('pages.skywriter.addVmPool'))}</button>` : '' })}<div class="tt-card-body">${pools.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${pools.map((pool) => `<tr data-skywriter-vm-pool-row="${skywriterEscape(pool.id)}"><td><span class="fw-semibold">${skywriterEscape(pool.name)}</span><div class="small text-body-secondary">${skywriterEscape(pool.siteName || t('pages.skywriter.hosts.allSites'))} · ${escapeHtml(t('pages.skywriter.vmPools.vmCount', { count: String(pool.vmCount ?? 0) }))}</div></td><td>${skywriterStatusBadge(pool.status, pool.statusLabel || skywriterStateLabel(pool.status))}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-vm-pool="${skywriterEscape(pool.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-vm-pool="${skywriterEscape(pool.id)}" data-skywriter-pool-name="${skywriterEscape(pool.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-boxes', contentHtml: escapeHtml(t('pages.skywriter.vmPools.empty')) })}</div></section></div>
+        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-vm-specs>${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-slides me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.vmSpecs.title'))} (${specs.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-vm-spec>${escapeHtml(t('pages.skywriter.addVmSpec'))}</button>` : '' })}<div class="tt-card-body">${specs.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${specs.map((spec) => `<tr data-skywriter-vm-spec-row="${skywriterEscape(spec.id)}"><td><span class="fw-semibold">${skywriterEscape(spec.name)}</span><div class="small text-body-secondary">${skywriterEscape(String(spec.cpuCores ?? 0))} vCPU / ${skywriterEscape(String(spec.memoryGiB ?? 0))} GiB</div></td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-vm-spec="${skywriterEscape(spec.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-vm-spec="${skywriterEscape(spec.id)}" data-skywriter-spec-name="${skywriterEscape(spec.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-file-earmark-slides', contentHtml: escapeHtml(t('pages.skywriter.vmSpecs.empty')) })}</div></section></div>
       </div>
       <div class="row g-3 mb-3">
-        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-templates>${renderCardHead({ titleHtml: `<i class="bi bi-collection me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.templates.title'))} (${templates.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-template>${escapeHtml(t('pages.skywriter.addTemplate'))}</button>` : '' })}<div class="tt-card-body">${templates.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${templates.map((template) => `<tr data-skywriter-template-row="${skywriterEscape(template.id)}"><td><span class="fw-semibold">${skywriterEscape(template.name)}</span></td><td>${skywriterStatusBadge(template.status, template.statusLabel || skywriterStateLabel(template.status))}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-clone-template="${skywriterEscape(template.id)}">${escapeHtml(t('pages.skywriter.cloneTemplate'))}</button> <button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-template="${skywriterEscape(template.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-template="${skywriterEscape(template.id)}" data-skywriter-template-name="${skywriterEscape(template.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-collection', contentHtml: escapeHtml(t('pages.skywriter.templates.empty')) })}</div></section></div>
-        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-isos>${renderCardHead({ titleHtml: `<i class="bi bi-disc me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.isos.title'))} (${isos.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-iso>${escapeHtml(t('pages.skywriter.addIso'))}</button>` : '' })}<div class="tt-card-body">${isos.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${isos.map((iso) => `<tr data-skywriter-iso-row="${skywriterEscape(iso.id)}"><td><span class="fw-semibold">${skywriterEscape(iso.name)}</span><div class="small text-body-secondary">${skywriterEscape(iso.version || '-')}</div></td><td>${iso.active ? badge(t('pages.skywriter.enabled'), 'success') : badge(t('pages.skywriter.disabled'), 'secondary')}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-iso="${skywriterEscape(iso.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-iso="${skywriterEscape(iso.id)}" data-skywriter-iso-name="${skywriterEscape(iso.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-disc', contentHtml: escapeHtml(t('pages.skywriter.isos.empty')) })}</div></section></div>
+        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-templates>${renderCardHead({ titleHtml: `<i class="bi bi-collection me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.templates.title'))} (${templates.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-template>${escapeHtml(t('pages.skywriter.addTemplate'))}</button>` : '' })}<div class="tt-card-body">${templates.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${templates.map((template) => `<tr data-skywriter-template-row="${skywriterEscape(template.id)}"><td><span class="fw-semibold">${skywriterEscape(template.name)}</span></td><td>${skywriterStatusBadge(template.status, template.statusLabel || skywriterStateLabel(template.status))}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-clone-template="${skywriterEscape(template.id)}">${escapeHtml(t('pages.skywriter.cloneTemplate'))}</button> <button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-template="${skywriterEscape(template.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-template="${skywriterEscape(template.id)}" data-skywriter-template-name="${skywriterEscape(template.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-collection', contentHtml: escapeHtml(t('pages.skywriter.templates.empty')) })}</div></section></div>
+        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-isos>${renderCardHead({ titleHtml: `<i class="bi bi-disc me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.isos.title'))} (${isos.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-iso>${escapeHtml(t('pages.skywriter.addIso'))}</button>` : '' })}<div class="tt-card-body">${isos.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${isos.map((iso) => `<tr data-skywriter-iso-row="${skywriterEscape(iso.id)}"><td><span class="fw-semibold">${skywriterEscape(iso.name)}</span><div class="small text-body-secondary">${skywriterEscape(iso.version || '-')}</div></td><td>${iso.active ? badge(t('pages.skywriter.enabled'), 'success') : badge(t('pages.skywriter.disabled'), 'secondary')}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-iso="${skywriterEscape(iso.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-iso="${skywriterEscape(iso.id)}" data-skywriter-iso-name="${skywriterEscape(iso.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-disc', contentHtml: escapeHtml(t('pages.skywriter.isos.empty')) })}</div></section></div>
       </div>
       <section class="tt-card tt-table-card mb-3" data-skywriter-console-sessions>
         ${renderCardHead({ titleHtml: `<i class="bi bi-display me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.console.title'))} (${sessions.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.console.subtitle')) })}
-        <div class="tt-card-body">${sessions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${sessions.map((session) => `<tr data-skywriter-console-session-row="${skywriterEscape(session.id)}"><td class="tt-mono">${skywriterEscape(session.id)}</td><td>${skywriterEscape(session.vmName || session.vmId || '-')}</td><td>${skywriterEscape(session.protocol)}</td><td>${skywriterStatusBadge(session.status, session.statusLabel || skywriterStateLabel(session.status))}</td><td class="small">${skywriterEscape(skywriterDate(session.expiresAt))}</td><td class="text-end">${canUseConsole && session.status !== 'ended' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-end-console="${skywriterEscape(session.id)}">${escapeHtml(t('pages.skywriter.console.end'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-display', contentHtml: escapeHtml(t('pages.skywriter.console.empty')) })}</div>
+        <div class="tt-card-body">${sessions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.console.session'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.virtualMachines.title'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.console.protocol'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.console.expires'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${sessions.map((session) => `<tr data-skywriter-console-session-row="${skywriterEscape(session.id)}"><td class="tt-mono">${skywriterEscape(session.id)}</td><td>${skywriterEscape(session.vmName || session.vmId || '-')}</td><td>${skywriterEscape(session.protocol)}</td><td>${skywriterStatusBadge(session.status, session.statusLabel || skywriterStateLabel(session.status))}</td><td class="small">${skywriterEscape(skywriterDate(session.expiresAt))}</td><td class="text-end">${canUseConsole && session.status !== 'ended' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-end-console="${skywriterEscape(session.id)}">${escapeHtml(t('pages.skywriter.console.end'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-display', contentHtml: escapeHtml(t('pages.skywriter.console.empty')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -2844,8 +2879,10 @@ async function renderVirtualMachines(shell) {
     bindDelete('[data-skywriter-delete-template]', 'skywriterDeleteTemplate', 'skywriterTemplateName', 'pages.skywriter.deleteTemplateMessage', 'pages.skywriter.deleteTemplateTitle', (id) => dataSource.deleteSkywriterTemplate(id, {}), 'pages.skywriter.templateDeleted', 'pages.skywriter.vmActionFailed');
     bindDelete('[data-skywriter-delete-iso]', 'skywriterDeleteIso', 'skywriterIsoName', 'pages.skywriter.deleteIsoMessage', 'pages.skywriter.deleteIsoTitle', (id) => dataSource.deleteSkywriterIso(id), 'pages.skywriter.isoDeleted', 'pages.skywriter.vmActionFailed');
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.virtualMachines.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.virtualMachines.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.virtualMachines.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.virtualMachines.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 
@@ -2874,6 +2911,7 @@ async function renderApprovals(shell) {
         <div class="tt-card-body">${leases.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.leases.colLease'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.leases.colEpoch'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.leases.colHolder'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.console.expires'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${leases.map((lease) => `<tr data-skywriter-lease-row="${skywriterEscape(lease.id)}"><td class="tt-mono small">${skywriterEscape(lease.id)}</td><td>${skywriterLeaseResourceHtml(lease)}</td><td class="text-end">${skywriterEscape(String(lease.epoch ?? 0))}</td><td>${skywriterEscape(lease.holder || '-')}</td><td>${skywriterStatusBadge(lease.status, skywriterStateLabel(lease.status))}</td><td class="small">${skywriterEscape(skywriterDate(lease.expiresAt))}</td><td class="text-end">${lease.status === 'active' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-release-lease="${skywriterEscape(lease.id)}">${escapeHtml(t('pages.skywriter.leases.release'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-shield-check', contentHtml: escapeHtml(t('pages.skywriter.leases.empty')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -2904,8 +2942,10 @@ async function renderApprovals(shell) {
       } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.approvals.failed'), { type: 'danger', title: t('pages.skywriter.title') }); }
     }));
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.approvals.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.approvals.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.approvals.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.approvals.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 function skywriterPlanTypeLabel(plan) {
@@ -2990,13 +3030,14 @@ async function openPlanModal(done = null) {
         const body = normalizePlanPayload(payload);
         if (body.dryRun) {
           const preview = await dataSource.previewSkywriterPlan(body);
-          openModal({
+          const previewModal = openModal({
             title: t('pages.skywriter.plans.previewTitle'),
             size: 'modal-lg',
             scrollable: true,
             bodyHtml: planPreviewHtml(preview),
             footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('ui.modal.close'))}</button>`,
           });
+          enhanceSkywriterTables(previewModal.body);
           toast(t('pages.skywriter.plans.previewReady'), { type: 'info', title: t('pages.skywriter.title') });
           return preview;
         }
@@ -3069,6 +3110,7 @@ async function renderPlans(shell) {
         </tr>`).join('')}</tbody>
       </table></div>` : renderEmptyState({ icon: 'bi-diagram-3', contentHtml: escapeHtml(t('pages.skywriter.plans.empty')), actionsHtml: canCreate ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-create-plan><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.plans.create'))}</button>` : '' })}</div>
     </section>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -3082,8 +3124,10 @@ async function renderPlans(shell) {
       }));
     });
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.plans.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.plans.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.plans.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.plans.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 async function openPlanApprovalModal(plan, reload) {
@@ -3181,11 +3225,14 @@ async function renderPlanDetail(shell, planId) {
         </div>
       </div>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     bindPlanActions(shell, plan, reload);
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.plans.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.plans.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.plans.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.plans.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 function bindPlanActions(shell, plan, reload) {
@@ -3343,6 +3390,7 @@ async function renderSiteCells(shell) {
         </tr>`).join('')}</tbody>
       </table></div>` : renderEmptyState({ icon: 'bi-broadcast', contentHtml: escapeHtml(t('pages.skywriter.siteCells.empty')), actionsHtml: canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-add-site-cell><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.siteCells.add'))}</button>` : '' })}</div>
     </section>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -3353,8 +3401,10 @@ async function renderSiteCells(shell) {
       }));
     });
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 async function renderSiteCellDetail(shell, cellId) {
@@ -3463,6 +3513,7 @@ async function renderSiteCellDetail(shell, cellId) {
         <div class="tt-card-body">${snapshots.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colGeneration'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colDigest'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.siteSnapshots.colExpires'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${snapshots.map((row) => `<tr data-skywriter-site-snapshot-row="${skywriterEscape(row.id)}"><td class="fw-semibold">${skywriterEscape(String(row.generation ?? ''))}</td><td class="tt-mono small" title="${skywriterEscape(row.digest || '')}">${skywriterEscape((row.digest || '').slice(0, 12))}...</td><td>${row.expired ? badge(t('pages.skywriter.siteSnapshots.expired'), 'danger') : badge(row.statusLabel || skywriterStateLabel(row.status || 'active'), row.status === 'active' ? 'success' : 'secondary')}</td><td class="small">${skywriterEscape(skywriterDate(row.validUntil))}</td><td class="text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-verify-site-snapshot="${skywriterEscape(row.id)}" data-skywriter-snapshot-site="${skywriterEscape(cell.siteId)}">${escapeHtml(t('pages.skywriter.siteSnapshots.verify'))}</button></td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-file-earmark-lock', contentHtml: escapeHtml(t('pages.skywriter.siteSnapshots.empty')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     const runAction = (button, action, successKey) => {
       button.addEventListener('click', async () => {
@@ -3522,8 +3573,10 @@ async function renderSiteCellDetail(shell, cellId) {
       });
     });
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.siteCells.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 function rolloutStatusLabel(status, fallback = '') {
@@ -3862,6 +3915,7 @@ async function renderUpgrades(shell) {
         </div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -3888,8 +3942,10 @@ async function renderUpgrades(shell) {
     });
     bindRolloutActions(shell.contentEl, reload);
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 function rolloutPreflightHtml(preflight) {
@@ -4028,13 +4084,16 @@ async function renderRolloutDetail(shell, rolloutId) {
         </div>
       </div>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     bindRolloutActions(shell.actionsEl, reload, () => { window.location.hash = '#/skywriter/upgrades'; });
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.upgrades.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 function recoveryDomainLabel(prefix, value, fallback = '') {
@@ -4284,6 +4343,7 @@ async function renderBackups(shell) {
         </table></div>` : renderEmptyState({ icon: 'bi-record-circle', contentHtml: escapeHtml(t('pages.skywriter.backups.noRestorePoints')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -4353,8 +4413,10 @@ async function renderBackups(shell) {
     deleteWithConfirm('[data-skywriter-delete-replication-policy]', 'skywriterDeleteReplicationPolicy', 'pages.skywriter.backups.deleteReplicationPolicyTitle', 'pages.skywriter.backups.deleteReplicationPolicyMessage', (id) => dataSource.deleteSkywriterReplicationPolicy(id), 'pages.skywriter.backups.replicationPolicyDeleted');
     deleteWithConfirm('[data-skywriter-delete-restore-point]', 'skywriterDeleteRestorePoint', 'pages.skywriter.backups.deleteRestorePointTitle', 'pages.skywriter.backups.deleteRestorePointMessage', (id) => dataSource.deleteSkywriterRestorePoint(id), 'pages.skywriter.backups.restorePointDeleted');
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.backups.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.backups.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.backups.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.backups.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 function recoveryPlanModalValues(plan = null) {
@@ -4494,6 +4556,7 @@ async function renderRecovery(shell) {
         </table></div>` : renderEmptyState({ icon: 'bi-clock-history', contentHtml: escapeHtml(t('pages.skywriter.recovery.noRuns')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -4556,8 +4619,10 @@ async function renderRecovery(shell) {
       }
     }));
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.recovery.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.recovery.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.recovery.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.recovery.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 function alertsDomainLabel(prefix, value, fallback = '') {
@@ -4791,6 +4856,7 @@ async function renderAlerts(shell) {
         </table></div>` : renderEmptyState({ icon: 'bi-sliders', contentHtml: escapeHtml(t('pages.skywriter.alerts.noRules')) })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -4853,8 +4919,10 @@ async function renderAlerts(shell) {
       filters.search = ''; filters.status = ''; filters.severity = ''; reload();
     });
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.alerts.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.alerts.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.alerts.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.alerts.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 async function openGuestImageModal(image = null, done = null) {
@@ -4935,6 +5003,7 @@ async function renderGuestImages(shell) {
           }).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-cloud-arrow-down', contentHtml: escapeHtml(t('pages.skywriter.guestImages.empty')), actionsHtml: canCreate ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-add-guest-image-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.guestImages.add'))}</button>` : '' })}</div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
     shell.actionsEl.querySelector('[data-skywriter-add-guest-image]')?.addEventListener('click', () => openGuestImageModal(null, reload));
@@ -4969,8 +5038,10 @@ async function renderGuestImages(shell) {
       });
     });
   };
-  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.guestImages.loadFailed')); };
-  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.guestImages.loadFailed')); }
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.guestImages.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.guestImages.loadFailed'));
+  enhanceSkywriterTables(shell.contentEl); }
 }
 
 function renderPlaceholder(shell, sectionKey) {
@@ -4994,6 +5065,7 @@ function renderPlaceholder(shell, sectionKey) {
       </div>
     </section>
   </div>`;
+  enhanceSkywriterTables(shell.contentEl);
 }
 
 /** Single page entry used by every Skywriter route. */
@@ -5054,5 +5126,6 @@ export async function renderSkywriterPage(ctx = {}) {
       return;
     }
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.unavailable'));
+    enhanceSkywriterTables(shell.contentEl);
   }
 }

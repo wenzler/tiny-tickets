@@ -54,7 +54,7 @@
         "de": "Standort",
         "ru": "Площадка"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": true,
       "optionsSource": "skywriterSites",
@@ -71,7 +71,7 @@
         "de": "Cluster",
         "ru": "Кластер"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterClusters",
@@ -88,7 +88,7 @@
         "de": "Host",
         "ru": "Хост"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterHosts",
@@ -232,7 +232,7 @@
             "de": "Speicherpool",
             "ru": "Пул хранилища"
           },
-          "type": "select",
+          "type": "autocomplete",
           "col": 4,
           "optionsSource": "skywriterStoragePools",
           "emptyOption": {
@@ -282,7 +282,7 @@
             "de": "Netzwerk",
             "ru": "Сеть"
           },
-          "type": "select",
+          "type": "autocomplete",
           "col": 4,
           "optionsSource": "skywriterNetworks",
           "emptyOption": {
@@ -298,7 +298,7 @@
             "de": "Subnetz",
             "ru": "Подсеть"
           },
-          "type": "select",
+          "type": "autocomplete",
           "col": 4,
           "optionsSource": "skywriterSubnets",
           "emptyOption": {

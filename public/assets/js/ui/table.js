@@ -191,12 +191,14 @@ export function initDataTable(selector, {
   rowHref = null,
   onRowClick = null,
   noRecordsText = '',
+  showHeader = true,
 } = {}) {
   const $table = destroyExisting(selector);
   const rowAttrs = mergedRowAttributes(rowAttributes, rowHref, onRowClick);
   const options = {
     ...baseOptions(selector),
     ...(rowAttrs ? { rowAttributes: rowAttrs } : {}),
+    showHeader,
     classes: `table table-hover align-middle mb-0 tt-table${tableClass ? ' ' + tableClass : ''}`,
     columns: normalizeColumns(columns),
     onLoadSuccess: (loaded) => {

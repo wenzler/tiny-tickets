@@ -23,7 +23,7 @@
         "de": "Secret-Referenz",
         "ru": "Ссылка на секрет"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterSecretRefs",

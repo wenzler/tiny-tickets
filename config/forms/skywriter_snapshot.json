@@ -36,7 +36,7 @@
         "de": "Volume",
         "ru": "Том"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": true,
       "optionsSource": "skywriterVolumes",

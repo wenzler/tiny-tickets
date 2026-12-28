@@ -35,7 +35,7 @@
         "de": "Standort",
         "ru": "Площадка"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": true,
       "optionsSource": "skywriterSites"

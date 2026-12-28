@@ -34,6 +34,7 @@ const { slaStateBadge } = await import('../../public/assets/js/ui/decorators/sla
 const { saleSailFollowUpBadge } = await import('../../public/assets/js/ui/decorators/sales.js');
 const { workPlazaRequestStatusBadge } = await import('../../public/assets/js/ui/decorators/work-plaza.js');
 const { workflowStatusBadge, severityBadge, criticalityBadge } = await import('../../public/assets/js/ui/decorators/operations.js');
+const { skywriterStatusBadgeDescriptor, skywriterStatusTone } = await import('../../public/assets/js/ui/decorators/skywriter.js');
 const { initDataTable } = await import('../../public/assets/js/ui/table.js');
 const { renderListScreen } = await import('../../public/assets/js/ui/list-screen.js');
 const { renderTableCard } = await import('../../public/assets/js/ui/components.js');
@@ -219,6 +220,10 @@ test('domain decorators cover privacy, requests, knowledge, projects and sales s
   assert.equal(ceremonyKindBadge('vote').tone, 'warning');
   store.state.meta = { ...store.state.meta, sprintStatuses: [{ id: 'active', label: 'Active sprint', color: 'primary', icon: 'bi-play' }] };
   assert.equal(sprintStatusBadge({ status: 'active' }).label, 'Active sprint');
+  assert.equal(skywriterStatusTone('failed'), 'danger');
+  assert.equal(skywriterStatusBadgeDescriptor('ready', 'Ready').tone, 'success');
+  assert.equal(skywriterStatusBadgeDescriptor('failed').icon, 'bi-exclamation-triangle');
+  assert.equal(resolveCellRenderer('skywriter.status')(null, { status: 'ready', statusLabel: 'Ready' }).tone, 'success');
 });
 
 test('stable message keys render templates, attributes and descriptors in the selected locale', async () => {

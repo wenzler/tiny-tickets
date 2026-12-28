@@ -20,6 +20,22 @@ const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.jso
 const siteForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site.json', import.meta.url), 'utf8'));
 const settingsForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_settings.json', import.meta.url), 'utf8'));
 const hostForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_host.json', import.meta.url), 'utf8'));
+
+function fieldControl(root, name) {
+  return root.querySelector(`select[name="${name}"], [data-autocomplete] input[type="hidden"][name="${name}"]`);
+}
+
+function setField(root, name, value) {
+  const control = fieldControl(root, name);
+  assert.ok(control, `form field ${name} exists`);
+  control.value = value;
+  control.dispatchEvent(new Event('change', { bubbles: true }));
+  return control;
+}
+
+function fieldValue(root, name) {
+  return fieldControl(root, name)?.value;
+}
 const secretRefForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_secret_ref.json', import.meta.url), 'utf8'));
 const enrollmentForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_enrollment.json', import.meta.url), 'utf8'));
 const enrollmentClaimForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_enrollment_claim.json', import.meta.url), 'utf8'));
@@ -255,6 +271,8 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
   assert.match(overview.textContent, /Frankfurt DC 1/);
   assert.ok(overview.querySelector('[data-skywriter-provider-card]'));
   assert.ok(overview.querySelector('[data-skywriter-overview-operations] [data-skywriter-operation-row="swop_1"]'));
+  assert.ok(overview.querySelector('[data-skywriter-overview-operations] table')?.closest('.bootstrap-table'), 'overview operations use Bootstrap Table');
+  assert.ok(overview.querySelector('.bootstrap-table .fixed-table-toolbar input'), 'overview operations table is searchable');
 
   document.querySelector('[data-skywriter-add-site]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -272,6 +290,8 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
   assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="sites"].active') !== null, true);
   assert.ok(sitesHost.querySelector('[data-skywriter-site-row="sws_1"]'));
   assert.ok(sitesHost.querySelector('[data-skywriter-site-row="sws_2"]'));
+  assert.ok(sitesHost.querySelector('[data-skywriter-sites-table]')?.closest('.bootstrap-table'), 'sites list uses Bootstrap Table');
+  assert.ok(sitesHost.querySelector('.bootstrap-table .fixed-table-toolbar input'), 'sites list is searchable');
   sitesHost.querySelector('[data-skywriter-edit-site="sws_1"]').click();
   const editModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => editModal.querySelector('input[name="name"]'));
@@ -373,6 +393,9 @@ test('Skywriter hosts list, ILO link, host form and lifecycle detail actions use
   assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="hosts"].active') !== null, true);
   assert.ok(hostPage.querySelector('[data-skywriter-host-row="swh_1"]'));
   assert.ok(hostPage.querySelector('[data-skywriter-cluster-row="swc_1"]'));
+  assert.ok(hostPage.querySelector('[data-skywriter-hosts-table]')?.closest('.bootstrap-table'), 'hosts list uses Bootstrap Table');
+  assert.ok(hostPage.querySelector('[data-skywriter-clusters-table]')?.closest('.bootstrap-table'), 'clusters list uses Bootstrap Table');
+  assert.ok(hostPage.querySelector('.bootstrap-table .fixed-table-toolbar input'), 'host tables are searchable');
   const iloLink = hostPage.querySelector('[data-skywriter-host-row="swh_1"] [data-skywriter-ilo-link="https://ilo-kvm-01.example/"]');
   assert.ok(iloLink, 'host list renders ILO management link');
   assert.equal(iloLink.getAttribute('href'), iloUrl);
@@ -395,9 +418,11 @@ test('Skywriter hosts list, ILO link, host form and lifecycle detail actions use
   document.querySelector('[data-skywriter-add-host]').click();
   const addModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => addModal.querySelector('input[name="name"]'));
+  assert.ok(addModal.querySelector('[data-autocomplete] input[name="siteId"]'), 'host site selector uses autocomplete');
+  assert.ok(addModal.querySelector('[data-autocomplete] input[name="clusterId"]'), 'host cluster selector uses autocomplete');
   addModal.querySelector('input[name="name"]').value = 'Leeds KVM 01';
   addModal.querySelector('input[name="hostname"]').value = 'kvm-01.leeds.example';
-  addModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  setField(addModal, 'siteId', 'sws_1');
   addModal.querySelector('input[name="iloUrl"]').value = 'https://ilo-leeds.example/';
   addModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => created.length === 1);
@@ -526,7 +551,7 @@ test('Skywriter storage page renders clusters, pools, volumes, snapshots and quo
   const poolModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => poolModal.querySelector('input[name="name"]'));
   poolModal.querySelector('input[name="name"]').value = 'ceph-new';
-  poolModal.querySelector('select[name="storageClusterId"]').value = 'swstc_1';
+  setField(poolModal, 'storageClusterId', 'swstc_1');
   poolModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdPools.length === 1);
   assert.equal(createdPools[0].name, 'ceph-new');
@@ -538,7 +563,7 @@ test('Skywriter storage page renders clusters, pools, volumes, snapshots and quo
   const volumeModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => volumeModal.querySelector('input[name="name"]'));
   volumeModal.querySelector('input[name="name"]').value = 'Data Volume';
-  volumeModal.querySelector('select[name="storagePoolId"]').value = 'swsp_1';
+  setField(volumeModal, 'storagePoolId', 'swsp_1');
   volumeModal.querySelector('input[name="sizeGiB"]').value = '20';
   volumeModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdVolumes.length === 1);
@@ -552,7 +577,7 @@ test('Skywriter storage page renders clusters, pools, volumes, snapshots and quo
   document.querySelector('[data-skywriter-snapshot-volume="swvol_1"]').click();
   const snapshotModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => snapshotModal.querySelector('input[name="name"]'));
-  assert.equal(snapshotModal.querySelector('select[name="volumeId"]').value, 'swvol_1');
+  assert.equal(fieldValue(snapshotModal, 'volumeId'), 'swvol_1');
   snapshotModal.querySelector('input[name="name"]').value = 'Before patch';
   snapshotModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdSnapshots.length === 1);
@@ -639,8 +664,8 @@ test('Skywriter networks page renders fabric profiles, networks, subnets, IP all
   const netModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => netModal.querySelector('input[name="name"]'));
   netModal.querySelector('input[name="name"]').value = 'Isolated Net';
-  netModal.querySelector('select[name="siteId"]').value = 'sws_1';
-  netModal.querySelector('select[name="fabricProfileId"]').value = 'swfp_1';
+  setField(netModal, 'siteId', 'sws_1');
+  setField(netModal, 'fabricProfileId', 'swfp_1');
   netModal.querySelector('input[name="vlan"]').value = '130';
   netModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdNetworks.length === 1);
@@ -653,7 +678,7 @@ test('Skywriter networks page renders fabric profiles, networks, subnets, IP all
   const subnetModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => subnetModal.querySelector('input[name="name"]'));
   subnetModal.querySelector('input[name="name"]').value = 'New Subnet';
-  subnetModal.querySelector('select[name="networkId"]').value = 'swnet_1';
+  setField(subnetModal, 'networkId', 'swnet_1');
   subnetModal.querySelector('input[name="cidr"]').value = '10.20.0.0/24';
   subnetModal.querySelector('input[name="gateway"]').value = '10.20.0.1';
   subnetModal.querySelector('textarea[name="dnsServers"]').value = '1.1.1.1\n8.8.8.8';
@@ -667,8 +692,8 @@ test('Skywriter networks page renders fabric profiles, networks, subnets, IP all
 
   document.querySelector('[data-skywriter-allocate-ip]').click();
   const ipModal = await waitFor(() => document.querySelector('.modal.show'));
-  await waitFor(() => ipModal.querySelector('select[name="subnetId"]'));
-  ipModal.querySelector('select[name="subnetId"]').value = 'swsub_1';
+  await waitFor(() => fieldControl(ipModal, 'subnetId'));
+  setField(ipModal, 'subnetId', 'swsub_1');
   ipModal.querySelector('input[name="address"]').value = '10.10.0.12';
   ipModal.querySelector('input[name="resourceType"]').value = 'virtual_machine';
   ipModal.querySelector('input[name="label"]').value = 'API VM';
@@ -687,7 +712,7 @@ test('Skywriter networks page renders fabric profiles, networks, subnets, IP all
   const aclModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => aclModal.querySelector('input[name="name"]'));
   aclModal.querySelector('input[name="name"]').value = 'Web Deny';
-  aclModal.querySelector('select[name="networkId"]').value = 'swnet_1';
+  setField(aclModal, 'networkId', 'swnet_1');
   aclModal.querySelector('select[name="protocol"]').value = 'tcp';
   aclModal.querySelector('input[name="cidr"]').value = '10.10.0.0/24';
   aclModal.querySelector('input[name="portMin"]').value = '80';
@@ -774,7 +799,7 @@ test('Skywriter virtual machines page renders VM actions, templates, pools, ISO 
   const vmModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => vmModal.querySelector('input[name="name"]'));
   vmModal.querySelector('input[name="name"]').value = 'New VM';
-  vmModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  setField(vmModal, 'siteId', 'sws_1');
   vmModal.querySelector('input[name="cpuCores"]').value = '2';
   vmModal.querySelector('input[name="memoryGiB"]').value = '4';
   const disksWrapper = vmModal.querySelector('[data-field="disks"]');
@@ -1062,6 +1087,7 @@ test('Skywriter settings secret references list metadata, redact locators and ma
   assert.match(host.textContent, /Never paste secret values/);
   const row = host.querySelector('[data-skywriter-secret-ref-row="swsec_1"]');
   assert.ok(row, 'secret reference row renders');
+  assert.ok(host.querySelector('[data-skywriter-secret-refs-table]')?.closest('.bootstrap-table'), 'secret references use Bootstrap Table');
   assert.match(row.textContent, /openbao:\/\/skywriter\/tenants\/obj#access_locator/);
   assert.match(row.textContent, /no value stored/);
   assert.ok(row.querySelector('[data-skywriter-edit-secret-ref="swsec_1"]'));
@@ -1351,6 +1377,7 @@ test('Skywriter billing page respects disabled-by-default state and hides mutati
   assert.match(viewerHost.textContent, /Approved viewer card/);
   await waitFor(() => viewerHost.querySelector('[data-skywriter-showback-row]'));
   assert.match(viewerHost.querySelector('[data-skywriter-showback-row]').textContent, /vCPU allocation/);
+  assert.ok(viewerHost.querySelector('[data-skywriter-showback-table]')?.closest('.bootstrap-table'), 'showback results use Bootstrap Table');
   assert.equal(viewerHost.querySelector('[data-skywriter-create-rate-card]'), null);
   assert.equal(viewerHost.querySelector('[data-skywriter-create-billing-account]'), null);
   assert.equal(viewerHost.querySelector('[data-skywriter-create-invoice-draft]'), null);
@@ -1587,9 +1614,9 @@ test('Skywriter billing page manages rate cards, accounts, invoice drafts, appro
     await waitFor(() => accountModal.querySelector('input[name="name"]'));
     accountModal.querySelector('input[name="name"]').value = 'Test Billing Account';
     accountModal.querySelector('input[name="currency"]').value = 'GBP';
-    accountModal.querySelector('select[name="projectId"]').value = 'prj_1';
-    accountModal.querySelector('select[name="customerOrganisationId"]').value = 'org_1';
-    accountModal.querySelector('select[name="contractId"]').value = 'con_1';
+    setField(accountModal, 'projectId', 'prj_1');
+    setField(accountModal, 'customerOrganisationId', 'org_1');
+    setField(accountModal, 'contractId', 'con_1');
     accountModal.querySelector('input[name="costCenter"]').value = 'CC-200';
     accountModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await waitFor(() => calls.createAccount.length === 1);
@@ -1613,8 +1640,8 @@ test('Skywriter billing page manages rate cards, accounts, invoice drafts, appro
     // Close a period and create an invoice draft.
     document.querySelector('[data-skywriter-create-invoice-draft]').click();
     const invoiceModal = await waitFor(() => document.querySelector('.modal.show'));
-    await waitFor(() => invoiceModal.querySelector('select[name="billingAccountId"]'));
-    invoiceModal.querySelector('select[name="billingAccountId"]').value = 'swba_1';
+    await waitFor(() => fieldControl(invoiceModal, 'billingAccountId'));
+    setField(invoiceModal, 'billingAccountId', 'swba_1');
     invoiceModal.querySelector('input[name="periodStart"]').value = '2026-12-01';
     invoiceModal.querySelector('input[name="periodEnd"]').value = '2026-12-31';
     invoiceModal.querySelector('textarea[name="taxNotes"]').value = 'External tax engine only.';
@@ -1781,7 +1808,7 @@ test('Skywriter plans page previews, creates, renders timeline and calls plan li
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('select[name="type"]'));
   assert.equal(modal.querySelector('select[name="type"]').value, 'drain_migrate');
-  modal.querySelector('select[name="siteId"]').value = 'sws_1';
+  setField(modal, 'siteId', 'sws_1');
   modal.querySelector('select[name="resourceType"]').value = 'site';
   const firstRow = modal.querySelector('[data-list-row]');
   firstRow.querySelector('[data-list-field="key"]').value = 'prepare';
@@ -1815,7 +1842,7 @@ test('Skywriter plans page previews, creates, renders timeline and calls plan li
   document.querySelector('[data-page-actions] [data-skywriter-create-plan]').click();
   const previewModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => previewModal.querySelector('select[name="type"]'));
-  previewModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  setField(previewModal, 'siteId', 'sws_1');
   const previewRow = previewModal.querySelector('[data-list-row]');
   previewRow.querySelector('[data-list-field="key"]').value = 'only';
   previewRow.querySelector('[data-list-field="type"]').value = 'operation';
@@ -1946,10 +1973,10 @@ test('Skywriter site cells page lists, creates, shows autonomy/relay state and p
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('input[name="name"]'));
   modal.querySelector('input[name="name"]').value = 'Leeds Site Cell';
-  modal.querySelector('select[name="siteId"]').value = 'sws_1';
+  setField(modal, 'siteId', 'sws_1');
   modal.querySelector('select[name="role"]').value = 'relay';
   modal.querySelector('input[name="maxOfflineSeconds"]').value = '300';
-  modal.querySelector('select[name="upstreamCellId"]').value = 'swcell_1';
+  setField(modal, 'upstreamCellId', 'swcell_1');
   modal.querySelector('input[name="capabilities"][value="site_cells"]').checked = true;
   modal.querySelector('input[name="allowedSharedScopes"][value="hosts"]').checked = true;
   modal.querySelector('input[name="secretRefIds"][value="swsec_1"]').checked = true;
@@ -2231,8 +2258,8 @@ test('Skywriter host maintenance, VM migration and cluster rebalance UI submit v
   await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-replace-host="swh_1"]'));
   document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-replace-host="swh_1"]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
-  await waitFor(() => modal.querySelector('select[name="replacementHostId"]'));
-  modal.querySelector('select[name="replacementHostId"]').value = 'swh_2';
+  await waitFor(() => fieldControl(modal, 'replacementHostId'));
+  setField(modal, 'replacementHostId', 'swh_2');
   modal.querySelector('select[name="mode"]').value = 'cold';
   modal.querySelector('select[name="reason"]').value = 'replacement';
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -2266,8 +2293,8 @@ test('Skywriter host maintenance, VM migration and cluster rebalance UI submit v
   assert.ok(vmPage.querySelector('[data-skywriter-vm-row="swvm_1"] [data-skywriter-vm-placement]'));
   vmPage.querySelector('[data-skywriter-vm-migrate="swvm_1"]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
-  await waitFor(() => modal.querySelector('select[name="targetHostId"]'));
-  modal.querySelector('select[name="targetHostId"]').value = 'swh_2';
+  await waitFor(() => fieldControl(modal, 'targetHostId'));
+  setField(modal, 'targetHostId', 'swh_2');
   modal.querySelector('select[name="mode"]').value = 'live';
   modal.querySelector('select[name="reason"]').value = 'maintenance';
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -2472,8 +2499,8 @@ test('Skywriter upgrades page lists rollouts, previews and creates image rollout
   // Preview inside create modal validates and maps fields without saving.
   document.querySelector('[data-skywriter-create-image-rollout]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
-  await waitFor(() => modal.querySelector('select[name="imageId"]'));
-  modal.querySelector('select[name="imageId"]').value = 'swi_1';
+  await waitFor(() => fieldControl(modal, 'imageId'));
+  setField(modal, 'imageId', 'swi_1');
   modal.querySelector('input[name="name"]').value = 'Rolling image test';
   modal.querySelector('select[name="strategy"]').value = 'rolling';
   modal.querySelector('select[name="scope"]').value = 'hosts';
@@ -2644,7 +2671,7 @@ test('Skywriter backups page renders policies, replication, restore points and h
   await waitFor(() => modal.querySelector('input[name="name"]'));
   modal.querySelector('input[name="name"]').value = 'Weekly backup';
   modal.querySelector('select[name="scope"]').value = 'tenant';
-  modal.querySelector('select[name="siteId"]').value = 'sws_1';
+  setField(modal, 'siteId', 'sws_1');
   modal.querySelector('select[name="schedule"]').value = 'weekly';
   modal.querySelector('input[name="retentionDays"]').value = '30';
   modal.querySelector('select[name="destinationProvider"]').value = 'local_mock';
@@ -3238,8 +3265,8 @@ test('Skywriter production security UI manages enrollments, identity credentials
   assert.equal(enrollmentRow.dataset.skywriterEnrollmentStatus, 'issued');
   host.querySelector('[data-skywriter-add-enrollment]').click();
   const enrollmentModal = await waitFor(() => document.querySelector('.modal.show'));
-  await waitFor(() => enrollmentModal.querySelector('select[name="siteId"]'));
-  enrollmentModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  await waitFor(() => fieldControl(enrollmentModal, 'siteId'));
+  setField(enrollmentModal, 'siteId', 'sws_1');
   enrollmentModal.querySelector('select[name="targetType"]').value = 'site_cell';
   enrollmentModal.querySelector('input[name="targetId"]').value = 'swcell_1';
   enrollmentModal.querySelector('input[name="ttlSeconds"]').value = '600';
@@ -3311,8 +3338,8 @@ test('Skywriter production security UI manages enrollments, identity credentials
   assert.match(document.querySelector('[data-skywriter-console-signing-key]').textContent, /csk_console_1/);
   document.querySelector('[data-skywriter-rotate-console-signing-key]').click();
   const consoleModal = await waitFor(() => document.querySelector('.modal.show'));
-  await waitFor(() => consoleModal.querySelector('select[name="secretRefId"]'));
-  consoleModal.querySelector('select[name="secretRefId"]').value = 'swsec_1';
+  await waitFor(() => fieldControl(consoleModal, 'secretRefId'));
+  setField(consoleModal, 'secretRefId', 'swsec_1');
   consoleModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => calls.rotateConsole.length === 1);
   assert.equal(calls.rotateConsole[0].secretRefId, 'swsec_1');
@@ -3611,17 +3638,21 @@ test('Skywriter guest image catalog renders metadata, handles CRUD modals and ex
   await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
   document.querySelector('[data-skywriter-create-vm]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
-  await waitFor(() => modal.querySelector('select[name="guestImageId"]'));
-  const imageOptions = Array.from(modal.querySelectorAll('select[name="guestImageId"] option')).map((option) => option.value);
-  assert.ok(imageOptions.includes('swgimg_1'));
+  await waitFor(() => fieldControl(modal, 'guestImageId'));
+  const guestImageField = fieldControl(modal, 'guestImageId').closest('[data-autocomplete]');
+  assert.ok(guestImageField, 'guest image selector uses autocomplete');
+  const guestImageInput = guestImageField.querySelector('[data-autocomplete-input]');
+  guestImageInput.focus();
+  const guestImageOption = await waitFor(() => guestImageField.querySelector('[data-autocomplete-option-value="swgimg_1"]'));
+  assert.ok(guestImageOption);
+  guestImageOption.click();
   assert.ok(modal.querySelector('textarea[name="sshAuthorizedKeys"]'));
   assert.ok(modal.querySelector('input[name="consolePassword"]'));
   assert.ok(modal.querySelector('select[name="provisioningMode"]'));
   modal.querySelector('input[name="name"]').value = 'Guest VM UI';
-  modal.querySelector('select[name="siteId"]').value = 'sws_1';
+  setField(modal, 'siteId', 'sws_1');
   modal.querySelector('input[name="cpuCores"]').value = '2';
   modal.querySelector('input[name="memoryGiB"]').value = '4';
-  modal.querySelector('select[name="guestImageId"]').value = 'swgimg_1';
   modal.querySelector('input[name="hostname"]').value = 'guest-ui.example.test';
   modal.querySelector('textarea[name="sshAuthorizedKeys"]').value = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyFirst a@example\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeySecond b@example';
   modal.querySelector('input[name="consolePassword"]').value = 'ConsolePassword!123';

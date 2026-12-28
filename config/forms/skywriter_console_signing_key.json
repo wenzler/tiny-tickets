@@ -23,7 +23,7 @@
         "de": "Secret-Referenz für Konsolensignatur",
         "ru": "Ссылка на секрет подписи консоли"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 8,
       "required": true,
       "optionsSource": "skywriterSecretRefs"

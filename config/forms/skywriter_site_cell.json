@@ -36,7 +36,7 @@
         "de": "Standort",
         "ru": "Площадка"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": true,
       "optionsSource": "skywriterSites"
@@ -113,7 +113,7 @@
         "de": "Übergeordnete Standortzelle",
         "ru": "Вышестоящая ячейка площадки"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "skywriterSiteCells",

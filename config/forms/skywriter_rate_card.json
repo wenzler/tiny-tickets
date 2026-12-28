@@ -73,7 +73,7 @@
         "de": "Projekt (Projektbereich)",
         "ru": "Проект (область проекта)"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "projects",
@@ -90,7 +90,7 @@
         "de": "Standort",
         "ru": "Площадка"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "skywriterSites",

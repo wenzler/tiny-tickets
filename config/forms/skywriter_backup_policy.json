@@ -79,7 +79,7 @@
         "de": "Standort",
         "ru": "Площадка"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "skywriterSites",
@@ -148,7 +148,7 @@
         "de": "Secret-Referenz",
         "ru": "Ссылка на секрет"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "skywriterSecretRefs",

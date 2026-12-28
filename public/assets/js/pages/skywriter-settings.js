@@ -4,6 +4,7 @@
  * never stored in Tiny Tickets settings.
  */
 import { dataSource } from '../data/index.js';
+import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
@@ -153,6 +154,7 @@ export async function renderSkywriterSettingsPage() {
   ]);
   if (settingsResult.status === 'rejected') {
     shell.contentEl.innerHTML = pageErrorHtml(settingsResult.reason, t('pages.skywriterSettings.unavailable'));
+    enhanceSkywriterTables(shell.contentEl);
     return;
   }
   data = settingsResult.value;
@@ -489,6 +491,7 @@ export async function renderSkywriterSettingsPage() {
       </div>
     </div>
   </div>`;
+  enhanceSkywriterTables(shell.contentEl);
 
   const form = shell.contentEl.querySelector('[data-skywriter-settings-form]');
   shell.contentEl.querySelector('[data-skywriter-control-plane-refresh]')?.addEventListener('click', async (event) => {

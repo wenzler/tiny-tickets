@@ -13,6 +13,7 @@ import * as privacy from './privacy.js';
 import * as problems from './problems.js';
 import * as customers from './customers.js';
 import * as serviceRequests from './service-requests.js';
+import * as skywriter from './skywriter.js';
 
 /** Named cell renderers available to table column descriptors. */
 export const DECORATORS = {
@@ -56,6 +57,7 @@ export const DECORATORS = {
   'sprint.status': (_value, row) => projects.sprintStatusBadge(row),
   'saleSail.companyStatus': (_value, row) => sales.saleSailCompanyStatusBadge(row),
   'saleSail.contractStatus': (_value, row) => sales.saleSailContractStatusBadge(row),
+  'skywriter.status': (_value, row) => skywriter.skywriterStatusBadgeDescriptor(row?.status ?? row, row?.statusLabel ?? ''),
 };
 
 export {
@@ -74,4 +76,5 @@ export {
   problems,
   customers,
   serviceRequests,
+  skywriter,
 };

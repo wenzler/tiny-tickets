@@ -36,7 +36,7 @@
         "de": "Ziel-Speicherpool",
         "ru": "Целевой пул хранилища"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterStoragePools",

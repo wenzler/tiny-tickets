@@ -10362,6 +10362,64 @@
         "Removed resolver route/operation/permission/events/errors/UI do not appear in OpenAPI, i18n, config or runtime policies",
         "Tenant views keep `iloUrl` redacted; core stores no ILO credentials and performs no outbound ILO/Redfish request"
       ]
+    },
+    {
+      "id": "DEC-097",
+      "title": "Enforce Bootstrap Table for growing Skywriter tables and autocomplete for entity lookups",
+      "status": "accepted",
+      "date": "2026-12-28",
+      "context": "The design-system guidelines require Bootstrap Table for data lists that can grow and a searchable autocomplete for large/entity option sets, but that rule was not explicit enough in the design guide and Skywriter pages still rendered many collection/history/billing/settings tables as plain HTML tables while entity lookup selects (sites, clusters, hosts, storage, networks, projects, customers, contracts, images, secret refs) used plain selects.",
+      "decision": "Add an explicit design-system rule that every collection/list table that can grow beyond a small fixed summary MUST use bundled bootstrap-table.com via ui/table.js with search, sorting and pagination in the approved table-card pattern; plain tables are only for small fixed summaries/previews. Add ui/skywriter-tables.js as a progressive enhancement adapter preserving table/cell/row data-* hooks and card flush bodies, invoke it before action binding across all Skywriter page/detail/billing/settings/modals, and update form placeholders/empty-option handling. Convert all Skywriter entity/reference option-source selects to type autocomplete with data-driven optionsSource (sites, clusters, hosts, host images/configs, storage clusters/pools, volumes, fabric profiles, networks, subnets, guest images, secret refs, site cells, billing accounts, VM pools, projects, customer organisations, contracts), add nested list-row autocomplete rendering/sync support and dependent filterByField refresh, while keeping small fixed vocabularies as selects. Add DOM assertions for Bootstrap Table/search and autocomplete across pages/forms and document the rule in design-system/architecture/Skywriter/testing/product/design-guide docs.",
+      "rationale": "Prevents agents from regressing to plain HTML tables or huge dropdowns on growing infrastructure data, keeps operator workflows searchable and paginated, and preserves existing row/action hooks and dependency-free bundled vendor assets.",
+      "alternatives": [
+        "Leave Skywriter tables as hand-written HTML tables and rely on browser find-in-page",
+        "Load Bootstrap Table from a CDN instead of the bundled vendor copy",
+        "Convert every small fixed enum to autocomplete instead of only entity/reference lookups and large option sets",
+        "Replace tables with cards and lose sortable/paginated tabular workflows"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "consequences": [
+        "All Skywriter collection tables (pages, detail cards, plans preview, billing and settings) render through Bootstrap Table with search, sorting and pagination while preserving data-* row/cell hooks and action buttons",
+        "Skywriter entity lookup fields use typeahead autocomplete with hidden canonical IDs, existing-value fallback, nested list-row support and dependent site->cluster/host filtering; small fixed vocabularies remain selects",
+        "The design guide and architecture docs explicitly state the growing-table and autocomplete rules so future agents do not omit them",
+        "DOM tests assert Bootstrap Table wrappers/toolbars and autocomplete entity fields across representative Skywriter pages and modals"
+      ]
+    },
+    {
+      "id": "DEC-098",
+      "title": "Finish Skywriter design-system audit follow-ups for status decoration and localized site labels",
+      "status": "accepted",
+      "date": "2026-12-28",
+      "context": "During the Bootstrap Table/autocomplete audit, two earlier guideline omissions remained in Skywriter: the shared status badge/tone/icon maps still lived in ui/skywriter-widgets.js instead of a domain decorator, and the VM pool row fell back to a hard-coded English All sites label despite an existing i18n key.",
+      "decision": "Move Skywriter status tones and icons into ui/decorators/skywriter.js, expose skywriterStatusBadgeDescriptor/skywriterStatusTone and register the skywriter.status named bootstrap-table cell renderer in DECORATORS; keep ui/skywriter-widgets.js as a thin HTML wrapper over renderDecoration so existing page call sites stay stable. Replace the hard-coded All sites fallback with pages.skywriter.hosts.allSites and assert the decorator and named renderer in tests/dom/design-system.test.mjs.",
+      "rationale": "Keeps Skywriter status decoration aligned with the shared decoration layer and metadata/descriptor rules, removes the last Skywriter tone map from page/widget code, and keeps VM pool fallback labels localized in en/de/ru.",
+      "alternatives": [
+        "Leave the local status tone map in skywriter-widgets.js",
+        "Only report the omissions without fixing them",
+        "Remove the convenience HTML wrapper and rewrite all Skywriter status call sites to renderDecoration inline"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "consequences": [
+        "Skywriter status badges now resolve through the domain decorator layer and are available as the skywriter.status named table renderer",
+        "VM pool rows without a site name show the localized All sites label",
+        "The design-system rollout claim now matches the code and tests cover the Skywriter decorator"
+      ]
     }
   ]
 }

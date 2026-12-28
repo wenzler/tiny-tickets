@@ -23,7 +23,7 @@
         "de": "Zielhost",
         "ru": "Целевой хост"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": false,
       "optionsSource": "skywriterHosts",

@@ -4,6 +4,7 @@
  * approvals and deterministic calculations rather than trusting this UI.
  */
 import { dataSource } from '../data/index.js';
+import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
@@ -260,6 +261,7 @@ export async function renderSkywriterBillingPage(ctx = {}) {
         </div>
       </section>
     </div>`;
+    enhanceSkywriterTables(shell.contentEl);
 
     const reload = () => load().catch(showLoadFailed);
     shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
@@ -492,6 +494,7 @@ export async function renderSkywriterBillingPage(ctx = {}) {
 
   const showLoadFailed = (error) => {
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.billing.loadFailed'));
+    enhanceSkywriterTables(shell.contentEl);
   };
   try {
     await load();

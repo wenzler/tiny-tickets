@@ -87,7 +87,7 @@
         "de": "Primärstandort",
         "ru": "Основная площадка"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "skywriterSites",
@@ -104,7 +104,7 @@
         "de": "Wiederherstellungsziel",
         "ru": "Целевая площадка восстановления"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "skywriterSites",

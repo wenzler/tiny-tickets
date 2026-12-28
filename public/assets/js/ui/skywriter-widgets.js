@@ -1,116 +1,12 @@
-/** Shared presentational helpers for the built-in Skywriter app shell. */
-import { badge, escapeHtml, formatDateTime } from '../core/dom.js';
+import { escapeHtml, formatDateTime } from '../core/dom.js';
 import { t, tOptional } from '../i18n/messages.js';
+import { renderDecoration } from './decoration.js';
+import { skywriterStatusBadgeDescriptor, skywriterStatusTone } from './decorators/skywriter.js';
 
-const STATUS_TONES = {
-  requested: 'secondary',
-  pending: 'secondary',
-  issued: 'info',
-  claimed: 'success',
-  rotating: 'warning',
-  revoked: 'danger',
-  queued: 'secondary',
-  provisioning: 'info',
-  running: 'info',
-  ready: 'success',
-  succeeded: 'success',
-  maintenance: 'warning',
-  failed: 'danger',
-  error: 'danger',
-  retired: 'dark',
-  cancelled: 'dark',
-  stopped: 'dark',
-  discovered: 'info',
-  quarantined: 'warning',
-  enrolled: 'info',
-  available: 'success',
-  assigned: 'primary',
-  active: 'success',
-  planned: 'secondary',
-  linked: 'info',
-  available: 'success',
-  attached: 'info',
-  reserved: 'info',
-  allocated: 'success',
-  released: 'dark',
-  deleted: 'dark',
-  enabled: 'success',
-  disabled: 'dark',
-  ready: 'success',
-  degraded: 'warning',
-  no_leader: 'danger',
-  quorum_loss: 'danger',
-  fenced: 'danger',
-  unfenced: 'secondary',
-  draining: 'warning',
-  drained: 'success',
-  evacuating: 'warning',
-  evacuated: 'success',
-  migrating: 'info',
-  migrated: 'success',
-  idle: 'secondary',
-  healthy: 'success',
-  down: 'danger',
-  online: 'success',
-  offline: 'warning',
-  planned: 'secondary',
-  preflight_failed: 'danger',
-  awaiting_approval: 'warning',
-  paused: 'warning',
-  aborted: 'dark',
-  rolling_back: 'warning',
-  rolled_back: 'success',
-  skipped: 'dark',
-  rollback_failed: 'danger',
-  in_sync: 'success',
-  lagging: 'warning',
-  verified: 'success',
-  unverified: 'secondary',
-  corrupt: 'danger',
-  missing: 'danger',
-  expired: 'dark',
-  failed_over: 'warning',
-  failing_over: 'warning',
-  failing_back: 'warning',
-  awaiting_approval: 'warning',
-  partial: 'warning',
-  blocked: 'danger',
-  open: 'danger',
-  acknowledged: 'warning',
-  suppressed: 'secondary',
-  critical: 'danger',
-  warning: 'warning',
-  info: 'info',
-  ok: 'success',
-};
-
-export function skywriterStatusTone(status) {
-  return STATUS_TONES[String(status || '').toLowerCase()] || 'secondary';
-}
+export { skywriterStatusTone };
 
 export function skywriterStatusBadge(status, label = '') {
-  const key = String(status || '').toLowerCase();
-  const icons = {
-    ready: 'bi-check-circle', succeeded: 'bi-check-circle', failed: 'bi-exclamation-triangle',
-    error: 'bi-exclamation-triangle', provisioning: 'bi-arrow-repeat', running: 'bi-arrow-repeat',
-    queued: 'bi-hourglass', pending: 'bi-hourglass', issued: 'bi-envelope-check', claimed: 'bi-person-check', rotating: 'bi-arrow-repeat', revoked: 'bi-shield-x', retired: 'bi-archive', cancelled: 'bi-slash-circle',
-    discovered: 'bi-search', quarantined: 'bi-shield-exclamation', enrolled: 'bi-person-check',
-    available: 'bi-check2', assigned: 'bi-diagram-2', maintenance: 'bi-tools',
-    attached: 'bi-link-45deg', reserved: 'bi-hourglass', allocated: 'bi-check-circle',
-    released: 'bi-unlock', deleted: 'bi-trash', enabled: 'bi-check-circle', disabled: 'bi-slash-circle',
-    ready: 'bi-check-circle', degraded: 'bi-exclamation-triangle', no_leader: 'bi-x-octagon',
-    quorum_loss: 'bi-x-octagon', fenced: 'bi-shield-lock', unfenced: 'bi-shield-check',
-    planned: 'bi-calendar', preflight_failed: 'bi-exclamation-triangle', awaiting_approval: 'bi-hourglass-split',
-    paused: 'bi-pause-circle', aborted: 'bi-slash-circle', rolling_back: 'bi-arrow-counterclockwise',
-    rolled_back: 'bi-arrow-counterclockwise', skipped: 'bi-skip-forward',
-    in_sync: 'bi-arrow-repeat', lagging: 'bi-hourglass-split', verified: 'bi-patch-check',
-    unverified: 'bi-question-circle', corrupt: 'bi-exclamation-octagon', missing: 'bi-question-diamond',
-    expired: 'bi-calendar-x', failed_over: 'bi-life-preserver', failing_over: 'bi-arrow-left-right',
-    failing_back: 'bi-arrow-right-left', awaiting_approval: 'bi-hourglass-split', partial: 'bi-exclamation-triangle',
-    blocked: 'bi-slash-circle', open: 'bi-bell', acknowledged: 'bi-eye', suppressed: 'bi-bell-slash',
-    resolved: 'bi-check2-circle', critical: 'bi-exclamation-octagon', warning: 'bi-exclamation-triangle', info: 'bi-info-circle',
-  };
-  return badge(label || key || '-', skywriterStatusTone(key), icons[key] || null);
+  return renderDecoration(skywriterStatusBadgeDescriptor(status, label));
 }
 
 export function skywriterProviderModeLabel(mode) {

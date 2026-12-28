@@ -18,58 +18,94 @@
   "fields": [
     {
       "name": "billingAccountId",
-      "label": {"en": "Billing account", "de": "Abrechnungskonto", "ru": "Биллинговый счёт"},
-      "type": "select",
+      "label": {
+        "en": "Billing account",
+        "de": "Abrechnungskonto",
+        "ru": "Биллинговый счёт"
+      },
+      "type": "autocomplete",
       "col": 6,
       "required": true,
       "optionsSource": "skywriterBillingAccounts"
     },
     {
       "name": "periodStart",
-      "label": {"en": "Period start", "de": "Zeitraumbeginn", "ru": "Начало периода"},
+      "label": {
+        "en": "Period start",
+        "de": "Zeitraumbeginn",
+        "ru": "Начало периода"
+      },
       "type": "date",
       "col": 3,
       "required": true
     },
     {
       "name": "periodEnd",
-      "label": {"en": "Period end", "de": "Zeitraumende", "ru": "Конец периода"},
+      "label": {
+        "en": "Period end",
+        "de": "Zeitraumende",
+        "ru": "Конец периода"
+      },
       "type": "date",
       "col": 3,
       "required": true
     },
     {
       "name": "credits",
-      "label": {"en": "Credits", "de": "Gutschriften", "ru": "Кредиты"},
+      "label": {
+        "en": "Credits",
+        "de": "Gutschriften",
+        "ru": "Кредиты"
+      },
       "type": "list",
       "col": 12,
       "required": false,
-      "addLabel": {"en": "Add credit", "de": "Gutschrift hinzufügen", "ru": "Добавить кредит"},
+      "addLabel": {
+        "en": "Add credit",
+        "de": "Gutschrift hinzufügen",
+        "ru": "Добавить кредит"
+      },
       "itemFields": [
         {
           "name": "description",
-          "label": {"en": "Description", "de": "Beschreibung", "ru": "Описание"},
+          "label": {
+            "en": "Description",
+            "de": "Beschreibung",
+            "ru": "Описание"
+          },
           "type": "text",
           "col": 5,
           "maxLength": 200
         },
         {
           "name": "amount",
-          "label": {"en": "Amount", "de": "Betrag", "ru": "Сумма"},
+          "label": {
+            "en": "Amount",
+            "de": "Betrag",
+            "ru": "Сумма"
+          },
           "type": "text",
           "col": 2,
           "placeholder": "0.00"
         },
         {
           "name": "unit",
-          "label": {"en": "Unit", "de": "Einheit", "ru": "Единица"},
+          "label": {
+            "en": "Unit",
+            "de": "Einheit",
+            "ru": "Единица"
+          },
           "type": "select",
           "col": 2,
           "optionsSource": "skywriterBillingPricingUnits"
         },
         {
           "name": "currency",
-          "label": {"en": "Currency", "de": "Währung", "ru": "Валюта"},
+          "label": {
+            "en": "Currency",
+            "de": "Währung",
+            "ru": "Валюта"
+          },
           "type": "text",
           "col": 2,
           "maxLength": 3,
@@ -79,37 +115,65 @@
     },
     {
       "name": "adjustments",
-      "label": {"en": "Adjustments", "de": "Anpassungen", "ru": "Корректировки"},
+      "label": {
+        "en": "Adjustments",
+        "de": "Anpassungen",
+        "ru": "Корректировки"
+      },
       "type": "list",
       "col": 12,
       "required": false,
-      "addLabel": {"en": "Add adjustment", "de": "Anpassung hinzufügen", "ru": "Добавить корректировку"},
-      "help": {"en": "Adjustments may be positive or negative.", "de": "Anpassungen dürfen positiv oder negativ sein.", "ru": "Корректировки могут быть положительными или отрицательными."},
+      "addLabel": {
+        "en": "Add adjustment",
+        "de": "Anpassung hinzufügen",
+        "ru": "Добавить корректировку"
+      },
+      "help": {
+        "en": "Adjustments may be positive or negative.",
+        "de": "Anpassungen dürfen positiv oder negativ sein.",
+        "ru": "Корректировки могут быть положительными или отрицательными."
+      },
       "itemFields": [
         {
           "name": "description",
-          "label": {"en": "Description", "de": "Beschreibung", "ru": "Описание"},
+          "label": {
+            "en": "Description",
+            "de": "Beschreibung",
+            "ru": "Описание"
+          },
           "type": "text",
           "col": 5,
           "maxLength": 200
         },
         {
           "name": "amount",
-          "label": {"en": "Amount", "de": "Betrag", "ru": "Сумма"},
+          "label": {
+            "en": "Amount",
+            "de": "Betrag",
+            "ru": "Сумма"
+          },
           "type": "text",
           "col": 2,
           "placeholder": "-1.00"
         },
         {
           "name": "unit",
-          "label": {"en": "Unit", "de": "Einheit", "ru": "Единица"},
+          "label": {
+            "en": "Unit",
+            "de": "Einheit",
+            "ru": "Единица"
+          },
           "type": "select",
           "col": 2,
           "optionsSource": "skywriterBillingPricingUnits"
         },
         {
           "name": "currency",
-          "label": {"en": "Currency", "de": "Währung", "ru": "Валюта"},
+          "label": {
+            "en": "Currency",
+            "de": "Währung",
+            "ru": "Валюта"
+          },
           "type": "text",
           "col": 2,
           "maxLength": 3
@@ -118,13 +182,21 @@
     },
     {
       "name": "taxNotes",
-      "label": {"en": "Tax notes", "de": "Steuerhinweise", "ru": "Налоговые примечания"},
+      "label": {
+        "en": "Tax notes",
+        "de": "Steuerhinweise",
+        "ru": "Налоговые примечания"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 1000,
       "rows": 2,
-      "help": {"en": "Free-text note only; no tax calculation engine runs in core.", "de": "Nur Freitext; in Core läuft keine Steuerberechnung.", "ru": "Только текстовое примечание; в ядре нет расчёта налогов."}
+      "help": {
+        "en": "Free-text note only; no tax calculation engine runs in core.",
+        "de": "Nur Freitext; in Core läuft keine Steuerberechnung.",
+        "ru": "Только текстовое примечание; в ядре нет расчёта налогов."
+      }
     }
   ]
 }

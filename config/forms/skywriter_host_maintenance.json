@@ -49,7 +49,7 @@
         "de": "Zielhost-Überschreibung",
         "ru": "Переопределение целевого хоста"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "skywriterHosts",

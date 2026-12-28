@@ -98,6 +98,7 @@ export class FormRenderer {
     this.wrappers = {};
     this.autocompleteWidgets = new Map();
     this.multiSelectWidgets = new Map();
+    this.listControlCounter = 0;
     this.pendingMultiSelectTables = [];
     this.values = {};
     this.requiredState = {};
@@ -484,7 +485,7 @@ export class FormRenderer {
     }
 
     const labelHtml = `<label class="form-label tt-label" for="${controlId}">${escapeHtml(fieldLabel(field))} ${this.requiredMark()}</label>`;
-    const placeholderValue = fieldPlaceholder(field);
+    const placeholderValue = fieldPlaceholder(field) || fieldEmptyOption(field);
     const placeholder = placeholderValue !== undefined ? ` placeholder="${escapeHtml(placeholderValue)}"` : '';
     const autocomplete = field.autocomplete ? ` autocomplete="${escapeHtml(field.autocomplete)}"` : '';
     const value = this.values[field.name] ?? '';
@@ -651,6 +652,22 @@ export class FormRenderer {
   listSubfieldHtml(sub, value) {
     const col = Number(sub.col) || 3;
     const label = `<label class="visually-hidden">${escapeHtml(fieldLabel(sub))}</label>`;
+    if (sub.type === 'autocomplete') {
+      const options = this.optionsFor(sub);
+      const current = value === null || value === undefined ? '' : String(value);
+      const selected = options.find((option) => String(option.value) === current);
+      const display = current === '' ? '' : (selected ? selected.label : current);
+      const id = `tt-list-ac-${this.uid}-${++this.listControlCounter}-${String(sub.name).replace(/[^A-Za-z0-9_-]/g, '_')}`;
+      const placeholder = fieldPlaceholder(sub) || fieldEmptyOption(sub);
+      return `<div class="col-12 col-md-${col}" data-list-autocomplete-field="${escapeHtml(sub.name)}">${label}${autocompleteHtml({
+        id,
+        value: current,
+        displayValue: display,
+        placeholder,
+        extraHiddenAttrs: ` data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(fieldLabel(sub))}"`,
+        extraInputAttrs: ` aria-label="${escapeHtml(fieldLabel(sub))}"`,
+      })}</div>`;
+    }
     if (sub.type === 'select') {
       const options = this.optionsFor(sub);
       const selectHtml = this.selectOptionsHtml({ ...sub, emptyOption: sub.emptyOption !== undefined ? sub.emptyOption : '' }, options, value ?? '');
@@ -678,6 +695,20 @@ export class FormRenderer {
     const rows = Array.isArray(this.values[field.name]) ? this.values[field.name] : [];
     host.innerHTML = rows.map((row) => this.listRowHtml(field, row)).join('');
     host.hidden = rows.length === 0;
+    (field.itemFields || []).forEach((sub) => {
+      if (sub.type !== 'autocomplete') return;
+      const options = this.optionsFor(sub);
+      host.querySelectorAll(`[data-list-autocomplete-field="${String(sub.name).replace(/"/g, '\\"')}"] [data-autocomplete]`).forEach((root) => {
+        if (root.dataset.autocompleteBound === '1') return;
+        root.dataset.autocompleteBound = '1';
+        new AutocompleteWidget(root, {
+          options,
+          allowCustom: false,
+          formatExistingValue: (existing) => t('ui.formRenderer.existingValue', { value: existing }),
+          noResultsText: t('ui.formRenderer.noResults'),
+        });
+      });
+    });
   }
 
   syncListFromDom(field, wrapper) {
@@ -687,7 +718,11 @@ export class FormRenderer {
       let any = false;
       (field.itemFields || []).forEach((sub) => {
         const control = rowEl.querySelector(`[data-list-field="${sub.name}"]`);
-        let value = control ? control.value : '';
+        let value = '';
+        if (control) {
+          if (control.matches('select, input, textarea')) value = control.value;
+          else value = control.querySelector('[data-autocomplete-value]')?.value ?? control.value ?? '';
+        }
         if (sub.type === 'number' && value !== '') value = Number(value);
         row[sub.name] = value;
         if (value !== '' && value !== null && value !== undefined) any = true;
@@ -926,7 +961,7 @@ export class FormRenderer {
       this.syncFromDom();
       if (changed && changed.name) {
         this.fields.forEach((field) => {
-          if (field.parentField === changed.name) {
+          if (field.parentField === changed.name || field.filterByField === changed.name) {
             this.refreshDependentOptions(field);
           }
         });
