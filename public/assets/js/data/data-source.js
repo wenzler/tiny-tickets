@@ -977,7 +977,6 @@ export class HttpDataSource {
   async enrollSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/enroll`, payload)).data; }
   async reimageSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/reimage`, payload)).data; }
   async retireSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/retire`, payload)).data; }
-  async resolveSkywriterHostIla(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/resolve-ila`, payload)).data; }
   async listSkywriterCmdbLinks(params = {}) { return (await this.http.get('/skywriter/cmdb-links', params)).data; }
   async linkSkywriterHostCmdb(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/cmdb-link`, payload)).data; }
   async unlinkSkywriterHostCmdb(id) { return (await this.http.delete(`/skywriter/hosts/${encodeURIComponent(id)}/cmdb-link`)).data; }

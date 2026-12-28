@@ -3805,7 +3805,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(isset($demoReport['services'][0]['vulnerabilities']['summary']));
     $masterDemoCtx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
 
-    // Skywriter stage 1 demo fixtures: local mock fleet/hosts/ILA, storage/network/VM shells,
+    // Skywriter stage 1 demo fixtures: local mock fleet/hosts/ILO links, storage/network/VM shells,
     // pending approval, metadata-only secret refs and bounded usage summaries.
     ok(in_array('skywriter', $app->workspacePlugins->enabledIds($tenant->id), true), 'demo tenant has Skywriter plugin enabled');
     $demoSkywriterOverview = $app->skywriterService->overview($demoCtx);
@@ -3816,8 +3816,8 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(($masterSkywriterOverview['counts']['secretRefs'] ?? 0) >= 3, 'demo seeds Skywriter secret reference metadata across scopes');
     $demoSkywriterHosts = $app->skywriterService->listHosts($masterDemoCtx, ['search' => 'Northwind Demo']);
     same(2, $demoSkywriterHosts['total'] ?? null);
-    $demoIlaHosts = array_values(array_filter($demoSkywriterHosts['items'], static fn (array $h): bool => is_array($h['ilaRef'] ?? null) && str_contains((string) ($h['ilaRef']['url'] ?? ''), '.example')));
-    same(2, count($demoIlaHosts), 'demo Skywriter hosts carry safe .example ILA pointers');
+    $demoIloHosts = array_values(array_filter($demoSkywriterHosts['items'], static fn (array $h): bool => is_string($h['iloUrl'] ?? null) && str_contains($h['iloUrl'], '.example')));
+    same(2, count($demoIloHosts), 'demo Skywriter hosts carry safe .example ILO links');
     $demoHostStates = array_values(array_unique(array_column($demoSkywriterHosts['items'], 'state')));
     sort($demoHostStates);
     ok(in_array('ready', $demoHostStates, true) && in_array('quarantined', $demoHostStates, true), 'demo Skywriter hosts showcase lifecycle states');
@@ -3868,9 +3868,9 @@ test('demo tenant can be added to an existing installation, switched to and perm
         if (in_array($linkRow->status, ['conflict'], true) && $linkRow->errorCode === 'ci_decommissioned') { $demoConflictLink = $linkRow; break; }
     }
     ok($demoConflictLink !== null, 'demo seeds an explicit CMDB conflict sample');
-    $demoHostLink = $app->skywriterRepo->findPlatformCmdbLinkForResource('host', (string) ($demoIlaHosts[0]['id'] ?? ''));
+    $demoHostLink = $app->skywriterRepo->findPlatformCmdbLinkForResource('host', (string) ($demoIloHosts[0]['id'] ?? ''));
     if ($demoHostLink === null) {
-        foreach ($demoIlaHosts as $hostRow) { $demoHostLink = $app->skywriterRepo->findPlatformCmdbLinkForResource('host', (string) ($hostRow['id'] ?? '')); if ($demoHostLink !== null) break; }
+        foreach ($demoIloHosts as $hostRow) { $demoHostLink = $app->skywriterRepo->findPlatformCmdbLinkForResource('host', (string) ($hostRow['id'] ?? '')); if ($demoHostLink !== null) break; }
     }
     ok($demoHostLink !== null && $demoHostLink->scope === 'platform', 'demo seeds platform-scoped host CMDB link');
     $demoCellRows = array_values(array_filter($app->skywriterRepo->siteCells(), static fn ($cell): bool => $cell->name === 'Northwind Demo Primary Cell'));
@@ -3969,7 +3969,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
 
     // Clean up demo platform fleet fixtures so later tests start from an empty fleet.
     foreach ($app->skywriterRepo->platformGuestImages() as $row) if ($row->name === 'Northwind Debian 12 Cloud Base') $app->skywriterRepo->deletePlatformGuestImage($row->id);
-    foreach ($app->skywriterRepo->platformCmdbLinks() as $row) if ($row->resourceType === 'host' && in_array($row->resourceId, array_column($demoIlaHosts, 'id'), true)) $app->skywriterRepo->deletePlatformCmdbLink($row->id);
+    foreach ($app->skywriterRepo->platformCmdbLinks() as $row) if ($row->resourceType === 'host' && in_array($row->resourceId, array_column($demoIloHosts, 'id'), true)) $app->skywriterRepo->deletePlatformCmdbLink($row->id);
     foreach ($app->skywriterRepo->identityCredentials() as $row) if ($row->targetType === 'site_cell' && in_array($row->targetId, array_map(static fn ($cell) => $cell->id, array_values(array_filter($app->skywriterRepo->siteCells(), static fn ($cell): bool => $cell->name === 'Northwind Demo Primary Cell'))), true)) $app->skywriterRepo->deleteIdentityCredential($row->id);
     foreach ($app->skywriterRepo->siteCells() as $row) if ($row->name === 'Northwind Demo Primary Cell') $app->skywriterRepo->deleteSiteCell($row->id);
     foreach ($app->skywriterRepo->siteSnapshots() as $row) $app->skywriterRepo->deleteSiteSnapshot($row->siteId, $row->id);
@@ -27167,7 +27167,7 @@ test('Skywriter provider callbacks authenticate actorless scoped tokens, enforce
     // Host observed callback updates only observed fields; desired lifecycle state is preserved.
     $cbHost = $app->skywriterService->createHost($ctx, [
         'name' => 'Callback KVM ' . $tag, 'siteId' => $siteId,
-        'ilaRef' => ['id' => 'ila-cb-' . $tag],
+        'iloUrl' => 'https://ilo-cb-' . $tag . '.example/',
     ]);
     $cbHostId = (string) $cbHost['id'];
     same('quarantined', $cbHost['state'], 'new callback host starts quarantined');
@@ -27337,9 +27337,9 @@ test('Skywriter core image, compose profiles and mTLS override contract validate
 });
 
 
-echo "\nSkywriter fleet sites, KVM hosts, ILA pointer and lifecycle\n";
+echo "\nSkywriter fleet sites, KVM hosts, ILO link and lifecycle\n";
 
-test('Skywriter clusters, KVM hosts, ILA pointer validation, redaction and lifecycle transitions work end to end', function () use ($app, &$adminCtx): void {
+test('Skywriter clusters, KVM hosts, ILO URL validation, redaction and lifecycle transitions work end to end', function () use ($app, &$adminCtx): void {
     $tag = strtolower(bin2hex(random_bytes(3)));
     $tenant = $app->tenantService->create($adminCtx, [
         'name' => 'Skywriter Fleet ' . $tag, 'slug' => 'skywriter-fleet-' . $tag,
@@ -27359,7 +27359,8 @@ test('Skywriter clusters, KVM hosts, ILA pointer validation, redaction and lifec
         ok($forms->has($formName), 'skywriter form auto-discovered: ' . $formName);
     }
     $hostForm = $forms->get('skywriter_host');
-    ok(in_array('ilaRef', array_column($hostForm['fields'] ?? [], 'name'), true) && in_array('ilaRefUrl', array_column($hostForm['fields'] ?? [], 'name'), true), 'host form exposes ILA pointer fields');
+    $hostFormFields = array_column($hostForm['fields'] ?? [], 'name');
+    ok(in_array('iloUrl', $hostFormFields, true) && !in_array('ilaRef', $hostFormFields, true), 'host form exposes a first-class ILO URL field');
     foreach (['skywriter_cluster', 'skywriter_kvm_host', 'skywriter_host_image', 'skywriter_host_config'] as $objectType) {
         ok($app->authorizationPolicies->hasObjectType($objectType), 'fleet policy object type registered: ' . $objectType);
     }
@@ -27384,79 +27385,73 @@ test('Skywriter clusters, KVM hosts, ILA pointer validation, redaction and lifec
     same(1, $clusters['total']);
     ok(!array_key_exists('createdBy', $clusters['items'][0]) && in_array('createdBy', $clusters['items'][0]['redactedFields'] ?? [], true), 'viewer cluster projection redacts audit fields');
 
-    // ILA pointer validation rejects unsafe IDs, URLs, labels, unknown keys and credentials.
+    // ILO URL validation rejects unsafe/non-management links and the removed legacy pointer field.
     $baseHost = ['name' => 'Invalid Host ' . $tag, 'siteId' => $siteId];
     foreach ([
-        [['ilaRef' => 'https://ila.example/hosts/1'], 'ilaRef'],
-        [['ilaRef' => ['url' => 'https://ila.example/hosts/1']], 'ilaRef'],
-        [['ilaRef' => ['id' => 'bad id!']], 'ilaRef'],
-        [['ilaRef' => ['id' => str_repeat('a', 161)]], 'ilaRef'],
-        [['ilaRef' => ['id' => 'ila-1', 'url' => 'https://user:pass@ila.example/hosts/1']], 'ilaRefUrl'],
-        [['ilaRef' => ['id' => 'ila-1', 'url' => 'https://ila.example/hosts/1?token=secret']], 'ilaRefUrl'],
-        [['ilaRef' => ['id' => 'ila-1', 'url' => 'ftp://ila.example/hosts/1']], 'ilaRefUrl'],
-        [['ilaRef' => ['id' => 'ila-1', 'label' => str_repeat('l', 161)]], 'ilaRefLabel'],
-        [['ilaRef' => ['id' => 'ila-1', 'credentials' => 'secret']], 'ilaRef'],
-        [['ilaRef' => ['id' => 'ila-1', 'lastResolvedAt' => 'not-a-date']], 'ilaRefLastResolvedAt'],
+        [['iloUrl' => 'not-a-url'], 'iloUrl'],
+        [['iloUrl' => ['url' => 'https://user:pass@ilo.example/']], 'iloUrl'],
+        [['iloUrl' => 'https://user:pass@ilo.example/'], 'iloUrl'],
+        [['iloUrl' => 'https://ilo.example/?token=secret'], 'iloUrl'],
+        [['iloUrl' => 'https://ilo.example/#fragment'], 'iloUrl'],
+        [['iloUrl' => 'ftp://ilo.example/'], 'iloUrl'],
+        [['iloUrl' => 'https://ilo.example/' . str_repeat('a', 500)], 'iloUrl'],
+        [['ilaRef' => ['id' => 'legacy', 'url' => 'https://ilo.example/']], 'ilaRef'],
         [['state' => 'ready'], 'state'],
         [['hostname' => 'bad host name'], 'hostname'],
     ] as [$override, $field]) {
         $error = expectHttp(fn () => $app->skywriterService->createHost($ctx, $baseHost + $override), 422, 'validation_failed');
-        ok(isset($error->details['fields'][$field]), 'ILA/host validation reports field ' . $field);
+        ok(isset($error->details['fields'][$field]), 'ILO/host validation reports field ' . $field);
     }
     $badClusterHost = expectHttp(fn () => $app->skywriterService->createHost($ctx, $baseHost + ['clusterId' => 'swc_missing']), 422, 'validation_failed');
     ok(isset($badClusterHost->details['fields']['clusterId']));
 
-    $ila = [
-        'id' => 'ila-host-' . $tag,
-        'url' => 'https://ila.example/hosts/ila-host-' . $tag,
-        'label' => 'Frankfurt KVM 01',
-    ];
+    $iloUrl = 'https://ilo-kvm-01.' . $tag . '.example/';
     $host = $app->skywriterService->createHost($ctx, [
         'name' => 'Fleet Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId,
         'hostname' => 'kvm-01.' . $tag . '.example', 'description' => 'Primary KVM host.',
-        'cpuCores' => 32, 'memoryGiB' => 256, 'ilaRef' => $ila,
+        'cpuCores' => 32, 'memoryGiB' => 256, 'iloUrl' => $iloUrl,
     ]);
     $hostId = (string) $host['id'];
     ok(str_starts_with($hostId, 'swh_'));
     same('quarantined', $host['state'], 'unknown KVM hardware starts quarantined');
     same('discovered', $host['observedState']);
-    same($ila, $host['ilaRef'], 'validated ILA pointer persisted');
+    same($iloUrl, $host['iloUrl'], 'first-class ILO URL persisted');
+    ok(!array_key_exists('ilaRef', $host), 'legacy external pointer field is absent');
     $fleetDoc = $app->store->readTenant($tenant->id, 'skywriter_fleet.json', []);
     same([], $fleetDoc, 'fleet records not stored in tenant volume');
     $fleetRaw = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
-    ok(str_contains($fleetRaw, 'ila-host-' . $tag) && str_contains($fleetRaw, 'Frankfurt KVM 01'));
+    ok(str_contains($fleetRaw, '"iloUrl"') && str_contains($fleetRaw, 'ilo-kvm-01.' . $tag . '.example'));
     ok(!str_contains($fleetRaw, 'password') && !str_contains($fleetRaw, 'secret'), 'platform fleet stores no credentials');
     $dupHost = expectHttp(fn () => $app->skywriterService->createHost($ctx, ['name' => 'Fleet Host ' . $tag, 'siteId' => $siteId]), 422, 'validation_failed');
     ok(isset($dupHost->details['fields']['name']));
     $dupHostname = expectHttp(fn () => $app->skywriterService->createHost($ctx, ['name' => 'Other Host ' . $tag, 'siteId' => $siteId, 'hostname' => 'kvm-01.' . $tag . '.example']), 422, 'validation_failed');
     ok(isset($dupHostname->details['fields']['hostname']));
 
-    // Host list supports ILA search/filter and tenant redaction.
-    $byIla = $app->skywriterService->listHosts($ctx, ['search' => 'ila-host-' . $tag]);
-    same(1, $byIla['total']);
-    same($hostId, $byIla['items'][0]['id'] ?? null);
-    $byIlaLabel = $app->skywriterService->listHosts($ctx, ['search' => 'Frankfurt KVM 01']);
-    same(1, $byIlaLabel['total']);
-    $linked = $app->skywriterService->listHosts($ctx, ['ila' => 'linked']);
+    // Host list supports ILO URL search/filter and tenant redaction.
+    $byIlo = $app->skywriterService->listHosts($ctx, ['search' => 'ilo-kvm-01.' . $tag . '.example']);
+    same(1, $byIlo['total']);
+    same($hostId, $byIlo['items'][0]['id'] ?? null);
+    $linked = $app->skywriterService->listHosts($ctx, ['ilo' => 'linked']);
     ok(in_array($hostId, array_column($linked['items'], 'id'), true));
-    $unlinked = $app->skywriterService->listHosts($ctx, ['ila' => 'unlinked']);
+    $unlinked = $app->skywriterService->listHosts($ctx, ['ilo' => 'unlinked']);
     ok(!in_array($hostId, array_column($unlinked['items'], 'id'), true));
     $siteFiltered = $app->skywriterService->listHosts($ctx, ['siteId' => $siteId, 'clusterId' => $clusterId, 'state' => 'quarantined']);
     same(1, $siteFiltered['total']);
     $viewerHosts = $app->skywriterService->listHosts($viewerCtx);
     $viewerHost = $viewerHosts['items'][0];
-    ok(!array_key_exists('ilaRef', $viewerHost) && !array_key_exists('observed', $viewerHost) && !array_key_exists('createdBy', $viewerHost), 'tenant host projection redacts ILA pointer, observed facts and audit fields');
-    ok(in_array('ilaRef', $viewerHost['redactedFields'] ?? [], true));
+    ok(!array_key_exists('iloUrl', $viewerHost) && !array_key_exists('observed', $viewerHost) && !array_key_exists('createdBy', $viewerHost), 'tenant host projection redacts ILO URL, observed facts and audit fields');
+    ok(in_array('iloUrl', $viewerHost['redactedFields'] ?? [], true));
     expectHttp(fn () => $app->skywriterService->createHost($viewerCtx, ['name' => 'Viewer Host ' . $tag, 'siteId' => $siteId]), 403, 'forbidden');
     expectHttp(fn () => $app->skywriterService->enrollHost($viewerCtx, $hostId), 403, 'forbidden');
 
-    // Clearing and updating the ILA pointer works without provider availability.
-    $cleared = $app->skywriterService->updateHost($ctx, $hostId, ['ilaRef' => null]);
-    ok(($cleared['ilaRef'] ?? null) === null, 'ILA pointer can be cleared');
+    // Clearing and updating the ILO URL works without provider availability.
+    $cleared = $app->skywriterService->updateHost($ctx, $hostId, ['iloUrl' => null]);
+    ok(($cleared['iloUrl'] ?? null) === null, 'ILO URL can be cleared');
     same('succeeded', $cleared['operation']['status'] ?? null);
-    $updatedHost = $app->skywriterService->updateHost($ctx, $hostId, ['ilaRef' => $ila + ['lastResolvedAt' => '2026-12-25T10:00:00Z']]);
-    same($ila['id'], $updatedHost['ilaRef']['id'] ?? null);
-    same('2026-12-25T10:00:00Z', $updatedHost['ilaRef']['lastResolvedAt'] ?? null);
+    $newIloUrl = 'https://ilo-kvm-01-new.' . $tag . '.example/';
+    $updatedHost = $app->skywriterService->updateHost($ctx, $hostId, ['iloUrl' => $newIloUrl]);
+    same($newIloUrl, $updatedHost['iloUrl'] ?? null, 'ILO URL can be updated directly');
+    expectHttp(fn () => $app->skywriterService->updateHost($ctx, $hostId, ['ilaRef' => ['url' => $iloUrl]]), 422, 'validation_failed');
     $stateEdit = expectHttp(fn () => $app->skywriterService->updateHost($ctx, $hostId, ['state' => 'ready']), 422, 'validation_failed');
     ok(isset($stateEdit->details['fields']['state']));
 
@@ -29267,7 +29262,7 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
     ]);
     $approverCtx = $app->auth->contextForUser($approver, $tenant->id);
 
-    // Fleet + ILA pointer + storage/network + VM shell/console via local mock provider.
+    // Fleet + ILO link + storage/network + VM shell/console via local mock provider.
     $site = $app->skywriterService->createSite($ctx, ['name' => 'Stage1 Site ' . $tag, 'location' => 'London']);
     $siteId = (string) $site['id'];
     same('ready', $site['status']);
@@ -29277,7 +29272,7 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
     $host = $app->skywriterService->createHost($ctx, [
         'name' => 'Stage1 Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId,
         'hostname' => 'stage1-host.' . $tag . '.example', 'cpuCores' => 16, 'memoryGiB' => 64,
-        'ilaRef' => ['id' => 'ila-stage1-' . $tag, 'url' => 'https://ila.example/hosts/ila-stage1-' . $tag, 'label' => 'Stage1 Host'],
+        'iloUrl' => 'https://ilo-stage1-' . $tag . '.example/',
     ]);
     $hostId = (string) $host['id'];
     $enrolledHost = $app->skywriterService->enrollHost($ctx, $hostId);
@@ -35331,9 +35326,9 @@ test('HA topology readiness rejects node-local stores and shared sessions, throt
 });
 
 
-echo "\nSkywriter async ILA resolution, host packaging and backup target adapter contracts\n";
+echo "\nSkywriter ILO links, host packaging and backup target adapter contracts\n";
 
-test('Skywriter ILA resolution is provider-mediated with stale/malformed rejection, packaging checks stay hardened and backup target adapter is deterministic metadata-only', function () use ($app, &$adminCtx, $config, $root): void {
+test('Skywriter ILO URLs, packaging checks, offline migration and backup target adapter are validated end to end', function () use ($app, &$adminCtx, $config, $root): void {
     $tag = strtolower(bin2hex(random_bytes(3)));
     $tenant = $app->tenantService->create($adminCtx, [
         'name' => 'Skywriter Extensions ' . $tag, 'slug' => 'skywriter-ext-' . $tag,
@@ -35352,190 +35347,73 @@ test('Skywriter ILA resolution is provider-mediated with stale/malformed rejecti
         'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
     ]);
     $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
-    $platformOperator = $app->userService->create($ctx, [
-        'name' => 'Extensions Platform Op ' . $tag, 'email' => 'sky.ext.platform.' . $tag . '@example.test',
-        'assignments' => [['role' => 'app:skywriter:platform_admin', 'scopeType' => 'platform', 'scopeId' => null]],
-        'password' => $password, 'active' => true,
-    ]);
-    $platformCtx = $app->auth->contextForUser($platformOperator, $tenant->id);
 
+    // Removed external-pointer resolver contract must not linger in config, metadata or policies.
     $skyConfig = $app->itsm->get('skywriter', []);
-    ok(in_array('host.resolve_ila', array_column($skyConfig['operationTypes'] ?? [], 'id'), true), '#111 config operation type present: host.resolve_ila');
+    ok(!in_array('host.resolve_ila', array_column($skyConfig['operationTypes'] ?? [], 'id'), true), 'legacy host.resolve_ila operation type is removed');
+    ok(!array_key_exists('ilaRef', $skyConfig) && isset($skyConfig['iloUrl']['maxUrlLength']), 'configuration uses first-class iloUrl limits');
     $metadata = $app->skywriterService->metadataOptions($ctx);
-    ok(in_array('host.resolve_ila', array_column($metadata['operationTypes'] ?? [], 'id'), true), '#111 metadata exposes host.resolve_ila');
+    ok(!in_array('host.resolve_ila', array_column($metadata['operationTypes'] ?? [], 'id'), true), 'metadata does not expose legacy external pointer resolver operation');
     $capabilities = $app->skywriterService->providerCapabilities($ctx);
-    ok(in_array('host.resolve_ila', $capabilities['capabilities']['operationTypes'] ?? [], true), '#111 local mock provider advertises host.resolve_ila');
+    ok(!in_array('host.resolve_ila', $capabilities['capabilities']['operationTypes'] ?? [], true), 'local mock provider does not advertise legacy external pointer resolver operation');
     $hostPolicy = $app->authorizationPolicies->objectType('skywriter_kvm_host');
-    ok(isset($hostPolicy['operations']['resolve_ila']), '#111 host policy exposes resolve_ila operation');
+    ok(!isset($hostPolicy['operations']['resolve_ila']), 'host policy no longer exposes resolve_ila');
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['host.ila_resolution_requested', 'host.ila_resolved', 'host.ila_resolution_failed'] as $eventType) {
-        ok(in_array($eventType, $manifest['events'] ?? [], true), '#111 event declared in manifest: ' . $eventType);
+        ok(!in_array($eventType, $manifest['events'] ?? [], true), 'removed external pointer resolver event absent from manifest: ' . $eventType);
     }
 
     $site = $app->skywriterService->createSite($ctx, ['name' => 'Extensions Site ' . $tag, 'location' => 'Munich']);
     $siteId = (string) $site['id'];
-    $ila = ['id' => 'ila-ext-' . $tag, 'url' => 'https://ila.example/hosts/ila-ext-' . $tag, 'label' => 'Initial ILA label'];
+    $iloUrl = 'https://ilo-ext-kvm-' . $tag . '.example/';
     $host = $app->skywriterService->createHost($ctx, [
         'name' => 'Extensions Host ' . $tag, 'siteId' => $siteId, 'hostname' => 'ext-' . $tag . '.example',
-        'cpuCores' => 8, 'memoryGiB' => 32, 'ilaRef' => $ila,
+        'cpuCores' => 8, 'memoryGiB' => 32, 'iloUrl' => $iloUrl,
     ]);
     $hostId = (string) $host['id'];
-    $app->skywriterService->enrollHost($ctx, $hostId);
-    $app->skywriterService->transitionHost($ctx, $hostId, ['state' => 'available']);
-    $baseline = $app->skywriterRepo->findHost($hostId);
-    ok($baseline !== null);
-    $plainHost = $app->skywriterService->createHost($ctx, [
-        'name' => 'No ILA Host ' . $tag, 'siteId' => $siteId, 'hostname' => 'noila-' . $tag . '.example',
-    ]);
-    $plainHostId = (string) $plainHost['id'];
-
-    expectHttp(fn () => $app->skywriterService->requestIlaResolution($ctx, $plainHostId), 409, 'ila_ref_missing');
-    expectHttp(fn () => $app->skywriterService->requestIlaResolution($operatorCtx, $hostId), 403, 'forbidden');
-    expectHttp(fn () => $app->skywriterService->requestIlaResolution($viewerCtx, $hostId), 403, 'forbidden');
-    expectHttp(fn () => $app->skywriterService->requestIlaResolution($ctx, $hostId, ['secretValue' => 'never-store-' . $tag]), 422, 'validation_failed');
-    expectHttp(fn () => $app->skywriterService->requestIlaResolution($ctx, $hostId, ['simulate' => 'unknown-mode']), 422, 'validation_failed');
-    expectHttp(fn () => $app->skywriterService->requestIlaResolution($ctx, 'swh_missing_' . $tag), 404, 'not_found');
-    expectHttp(fn () => $app->skywriterService->createOperation($operatorCtx, [
-        'type' => 'host.resolve_ila', 'resourceType' => 'host', 'resourceId' => $hostId, 'input' => ['ilaRefId' => $ila['id']],
-    ]), 403, 'forbidden');
-    expectHttp(fn () => $app->skywriterService->createOperation($ctx, [
-        'type' => 'host.resolve_ila', 'resourceType' => 'host', 'resourceId' => $hostId, 'input' => ['ilaRefId' => 'ila-wrong-' . $tag],
-    ]), 422, 'validation_failed');
+    same($iloUrl, $host['iloUrl'] ?? null, 'host stores its Integrated Lights-Out management URL');
     $viewerHost = $app->skywriterService->showHost($viewerCtx, $hostId);
-    ok(!array_key_exists('ilaRef', $viewerHost) && in_array('ilaRef', $viewerHost['redactedFields'] ?? [], true), '#111 tenant host projection redacts ILA pointer');
-    same(false, $viewerHost['permissions']['canResolveIla'] ?? null, '#111 viewer cannot resolve ILA');
-    same(true, $app->skywriterService->showHost($platformCtx, $hostId)['permissions']['canResolveIla'] ?? null, '#111 platform admin can resolve ILA');
-
-    // Local mock resolves immediately and updates only display label/lastResolvedAt.
-    $resolved = $app->skywriterService->requestIlaResolution($ctx, $hostId, []);
-    $operation = $resolved['operation'] ?? [];
-    same('host.resolve_ila', $operation['type'] ?? null);
-    same('succeeded', $operation['status'] ?? null, 'local mock ILA resolution succeeds');
-    same($ila['id'], $operation['result']['ilaRef']['id'] ?? null, 'provider result carries resolved ILA metadata');
-    $after = $app->skywriterRepo->findHost($hostId);
-    ok($after !== null);
-    same($ila['id'], $after->ilaRef['id'] ?? null, 'ILA id preserved after resolution');
-    same($ila['url'], $after->ilaRef['url'] ?? null, 'ILA URL preserved after resolution');
-    ok(($after->ilaRef['label'] ?? '') !== $ila['label'], 'ILA display label updated from resolution');
-    ok(($after->ilaRef['lastResolvedAt'] ?? '') !== '', 'ILA lastResolvedAt updated');
-    same($baseline->state, $after->state, 'ILA resolution does not change desired host state');
-    same($baseline->observedState, $after->observedState, 'ILA resolution does not change observed host state');
-    same($baseline->desiredGeneration, $after->desiredGeneration, 'ILA resolution does not advance desired generation');
-    same($baseline->observedGeneration, $after->observedGeneration, 'ILA resolution does not advance observed generation');
-    same($baseline->hostEpoch, $after->hostEpoch, 'ILA resolution does not advance host epoch');
-    same($baseline->observed, $after->observed, 'ILA resolution does not rewrite observed facts');
-    ok((int) ($app->skywriterService->auditLog($ctx, ['action' => 'host.ila_resolved', 'limit' => 5])['total'] ?? 0) >= 1, '#111 ILA resolution is audited');
-
-    // Unavailable and malformed provider responses never mutate host display metadata and never block host edits.
-    $failed = $app->skywriterService->requestIlaResolution($ctx, $hostId, ['simulate' => 'ila_unavailable']);
-    same('failed', $failed['operation']['status'] ?? null, 'ILA unavailable provider failure is recorded');
-    ok(($failed['operation']['error'] ?? '') !== '', 'ILA failure exposes a safe error');
-    $afterFailed = $app->skywriterRepo->findHost($hostId);
-    same($after->ilaRef, $afterFailed?->ilaRef, 'failed ILA lookup leaves host pointer unchanged');
-    ok((int) ($app->skywriterService->auditLog($ctx, ['action' => 'host.ila_resolution_failed', 'limit' => 5])['total'] ?? 0) >= 1, '#111 failed ILA lookup is audited');
-    $malformed = $app->skywriterService->requestIlaResolution($ctx, $hostId, ['simulate' => 'ila_malformed']);
-    same('failed', $malformed['operation']['status'] ?? null, 'malformed ILA response is rejected safely');
-    $afterMalformed = $app->skywriterRepo->findHost($hostId);
-    same($after->ilaRef, $afterMalformed?->ilaRef, 'malformed ILA response never updates host display metadata');
-    $fleetRaw = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
-    ok(!str_contains($fleetRaw, 'should-never-persist'), '#111 malformed ILA payload never persists sensitive fields');
-    $auditRaw = (string) json_encode($app->skywriterService->auditLog($ctx, ['limit' => 300]));
-    ok(!str_contains($auditRaw, 'never-store-' . $tag) && !str_contains($auditRaw, 'should-never-persist'), '#111 ILA audit contains no secret/raw payload');
-
-    // Provider callback path: valid success, stale pointer, mismatched id, malformed metadata and failed outcome.
-    $callbackCredential = $app->platformService->createAppCredential($ctx, 'skywriter', [
-        'providerApp' => 'skywriter', 'name' => 'Extensions ILA callback worker ' . $tag,
-        'actorless' => true, 'scopes' => ['provider.observed', 'provider.operations', 'provider.heartbeat'],
-    ]);
-    $issuedToken = $app->appTokens->issueClientCredentials(['clientId' => (string) $callbackCredential['clientId'], 'clientSecret' => (string) $callbackCredential['clientSecret']]);
-    $bearer = (string) $issuedToken['token'];
-    $call = function (string $path, array $body, string $idem) use ($app, $bearer): array {
-        $_SESSION = [];
-        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
-        $request = new \TinyTickets\Core\Request('POST', $path, [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
-        $response = @$app->handle($request);
-        $app->auth->setRequest(null);
-        $_SESSION = [];
-        return [$response->status, $response->data];
-    };
-    $savePendingIlaOp = function (string $opId, object $host) use ($app, $tenant, $platformCtx, $tag): void {
-        $app->skywriterRepo->saveOperation(new \TinyTickets\Dto\SkywriterOperationDTO(
-            id: $opId, tenantId: $tenant->id, type: 'host.resolve_ila', siteId: $host->siteId,
-            resourceType: 'host', resourceId: $host->id, status: 'running', desiredGeneration: $host->desiredGeneration,
-            providerStatus: 'running', idempotencyKey: 'ila-cb-' . $opId, requestedBy: $platformCtx->actorId(),
-            input: ['hostId' => $host->id, 'ilaRefId' => (string) ($host->ilaRef['id'] ?? ''), 'expectedHostEpoch' => $host->hostEpoch, 'requestedAt' => \TinyTickets\Support\Dates::now()],
-            createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(), startedAt: \TinyTickets\Support\Dates::now(),
-        ));
-    };
-    $cbHostBefore = $app->skywriterRepo->findHost($hostId);
-    $opSuccessId = \TinyTickets\Support\Ids::new('swop');
-    $savePendingIlaOp($opSuccessId, $cbHostBefore);
-    $callbackLabel = 'Callback ILA label ' . $tag;
-    $callbackResolvedAt = \TinyTickets\Support\Dates::now();
-    [$status, $okCallback] = $call('/api/skywriter/provider/operations', [
-        'operationId' => $opSuccessId, 'status' => 'succeeded', 'observedGeneration' => $cbHostBefore->desiredGeneration,
-        'result' => ['ilaRef' => ['id' => $ila['id'], 'label' => $callbackLabel, 'lastResolvedAt' => $callbackResolvedAt]],
-    ], 'ext-ila-ok-' . $tag);
-    same(200, $status, 'valid ILA callback accepted: ' . json_encode($okCallback));
-    $cbHostAfter = $app->skywriterRepo->findHost($hostId);
-    same($callbackLabel, $cbHostAfter?->ilaRef['label'] ?? null, 'callback updates ILA display label');
-    same($callbackResolvedAt, $cbHostAfter?->ilaRef['lastResolvedAt'] ?? null, 'callback updates ILA lastResolvedAt');
-    same($cbHostBefore->state, $cbHostAfter?->state, 'callback leaves host desired state intact');
-    same($cbHostBefore->observedState, $cbHostAfter?->observedState, 'callback leaves host observed state intact');
-    same($cbHostBefore->desiredGeneration, $cbHostAfter?->desiredGeneration, 'callback leaves host desired generation intact');
-
-    // Stale pointer: request was issued for the old ILA id, host pointer changes first.
-    $oldPointerHost = $app->skywriterRepo->findHost($hostId);
-    $staleOpId = \TinyTickets\Support\Ids::new('swop');
-    $savePendingIlaOp($staleOpId, $oldPointerHost);
-    $newIlaId = 'ila-new-' . $tag;
-    $app->skywriterService->updateHost($ctx, $hostId, ['ilaRef' => ['id' => $newIlaId, 'label' => 'New pointer label ' . $tag]]);
-    $newPointerHost = $app->skywriterRepo->findHost($hostId);
-    [$status, $staleError] = $call('/api/skywriter/provider/operations', [
-        'operationId' => $staleOpId, 'status' => 'succeeded', 'observedGeneration' => $newPointerHost->desiredGeneration,
-        'result' => ['ilaRef' => ['id' => $ila['id'], 'label' => 'Stale label ' . $tag, 'lastResolvedAt' => \TinyTickets\Support\Dates::now()]],
-    ], 'ext-ila-stale-' . $tag);
-    same(409, $status, 'stale ILA pointer callback rejected');
-    same('ila_ref_stale', $staleError['error']['code'] ?? null);
-    same('New pointer label ' . $tag, $app->skywriterRepo->findHost($hostId)?->ilaRef['label'] ?? null, 'stale ILA callback never overwrites new pointer label');
-    same('running', $app->skywriterRepo->findOperation($tenant->id, $staleOpId)?->status, 'rejected stale ILA callback leaves operation unchanged');
-
-    // Mismatched resolved id and malformed metadata are rejected.
-    $currentHost = $app->skywriterRepo->findHost($hostId);
-    $mismatchOpId = \TinyTickets\Support\Ids::new('swop');
-    $savePendingIlaOp($mismatchOpId, $currentHost);
-    [$status, $mismatchError] = $call('/api/skywriter/provider/operations', [
-        'operationId' => $mismatchOpId, 'status' => 'succeeded', 'observedGeneration' => $currentHost->desiredGeneration,
-        'result' => ['ilaRef' => ['id' => 'ila-other-' . $tag, 'label' => 'Wrong record', 'lastResolvedAt' => \TinyTickets\Support\Dates::now()]],
-    ], 'ext-ila-mismatch-' . $tag);
-    same(409, $status, 'mismatched ILA id callback rejected');
-    same('ila_ref_mismatch', $mismatchError['error']['code'] ?? null);
-    $malformedOpId = \TinyTickets\Support\Ids::new('swop');
-    $savePendingIlaOp($malformedOpId, $currentHost);
-    [$status, $malformedError] = $call('/api/skywriter/provider/operations', [
-        'operationId' => $malformedOpId, 'status' => 'succeeded', 'observedGeneration' => $currentHost->desiredGeneration,
-        'result' => ['ilaRef' => ['id' => $newIlaId, 'label' => str_repeat('x', 170), 'lastResolvedAt' => 'not-a-date', 'secretValue' => 'nope']],
-    ], 'ext-ila-malformed-' . $tag);
-    same(422, $status, 'malformed ILA callback metadata rejected');
-    same('validation_failed', $malformedError['error']['code'] ?? null);
-    same('New pointer label ' . $tag, $app->skywriterRepo->findHost($hostId)?->ilaRef['label'] ?? null, 'malformed ILA callback leaves host pointer unchanged');
-
-    // Failed callback leaves host unchanged and host edits remain available.
-    $failedOpId = \TinyTickets\Support\Ids::new('swop');
-    $savePendingIlaOp($failedOpId, $currentHost);
-    [$status, $failedCallback] = $call('/api/skywriter/provider/operations', [
-        'operationId' => $failedOpId, 'status' => 'failed', 'error' => 'External ILA lookup unavailable.',
-    ], 'ext-ila-failed-' . $tag);
-    same(200, $status, 'failed ILA callback accepted as metadata-only operational event: ' . json_encode($failedCallback));
-    same('failed', $app->skywriterRepo->findOperation($tenant->id, $failedOpId)?->status);
-    same('New pointer label ' . $tag, $app->skywriterRepo->findHost($hostId)?->ilaRef['label'] ?? null, 'failed ILA callback leaves host pointer unchanged');
-    $edited = $app->skywriterService->updateHost($ctx, $hostId, ['description' => 'Host edit after ILA failure ' . $tag]);
-    same('Host edit after ILA failure ' . $tag, $edited['description'] ?? null, 'host edits stay available after unavailable ILA responses');
+    ok(!array_key_exists('iloUrl', $viewerHost) && in_array('iloUrl', $viewerHost['redactedFields'] ?? [], true), 'tenant host projection redacts ILO URL');
+    ok(!array_key_exists('canResolveIla', $viewerHost['permissions'] ?? []), 'viewer permissions contain no removed external pointer resolver action');
+    expectHttp(fn () => $app->skywriterService->createHost($operatorCtx, [
+        'name' => 'Operator ILO Host ' . $tag, 'siteId' => $siteId, 'iloUrl' => 'https://ilo-denied.example/',
+    ]), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->createHost($ctx, [
+        'name' => 'Legacy Pointer Host ' . $tag, 'siteId' => $siteId,
+        'ilaRef' => ['id' => 'ila-legacy', 'url' => 'https://ilo-legacy.example/'],
+    ]), 422, 'validation_failed');
 
     $roConfig = $config; $roConfig['read_only'] = true;
     $roApp = new \TinyTickets\App($roConfig);
     $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
-    expectHttp(fn () => $roApp->skywriterService->requestIlaResolution($roCtx, $hostId), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->updateHost($roCtx, $hostId, ['iloUrl' => 'https://ilo-readonly.example/']), 403, 'read_only');
+
+    // Offline migration converts legacy ilaRef rows to first-class iloUrl links.
+    $migDir = $app->store->directory() . '/ilo-migration-' . $tag;
+    @mkdir($migDir, 0770, true);
+    $legacyFleet = ['hosts' => [[
+        'id' => 'swh_legacy_' . $tag, 'name' => 'Legacy Host', 'siteId' => 'sws_legacy',
+        'ilaRef' => ['id' => 'ila-legacy-' . $tag, 'url' => 'https://ilo-legacy-' . $tag . '.example/', 'label' => 'Legacy pointer'],
+    ], [
+        'id' => 'swh_plain_' . $tag, 'name' => 'Plain Host', 'siteId' => 'sws_legacy',
+    ]]];
+    file_put_contents($migDir . '/skywriter_fleet.json', json_encode($legacyFleet, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    $migScript = $root . '/bin/migrate-skywriter-ilo-url';
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' --dry-run 2>&1', $migOut, $migCode);
+    same(0, $migCode, 'ILO URL migration dry-run succeeds: ' . implode("\n", $migOut));
+    $beforeMig = json_decode((string) file_get_contents($migDir . '/skywriter_fleet.json'), true);
+    ok(isset($beforeMig['hosts'][0]['ilaRef']) && !isset($beforeMig['hosts'][0]['iloUrl']), 'dry-run leaves legacy fleet unchanged');
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut2, $migCode2);
+    same(0, $migCode2, 'ILO URL migration applies: ' . implode("\n", $migOut2));
+    $afterMig = json_decode((string) file_get_contents($migDir . '/skywriter_fleet.json'), true);
+    same('https://ilo-legacy-' . $tag . '.example/', $afterMig['hosts'][0]['iloUrl'] ?? null);
+    ok(!array_key_exists('ilaRef', $afterMig['hosts'][0] ?? []), 'legacy external pointer field removed by migration');
+    ok(array_key_exists('iloUrl', $afterMig['hosts'][1]) && $afterMig['hosts'][1]['iloUrl'] === null, 'migration adds null iloUrl to hosts without a legacy pointer');
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut3, $migCode3);
+    same(0, $migCode3);
+    ok(str_contains(implode("\n", $migOut3), '0 host change(s), 0 file(s)'), 'ILO URL migration is idempotent');
+    @unlink($migDir . '/skywriter_fleet.json');
+    @rmdir($migDir);
 
     // Host packaging/static contract and thin-agent threat-model validation.
     exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/skywriter-compose-check') . ' --static-only', $checkOutput, $checkCode);
@@ -35622,7 +35500,6 @@ test('Skywriter ILA resolution is provider-mediated with stale/malformed rejecti
 
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
     $app->skywriterRepo->deleteHost($hostId);
-    $app->skywriterRepo->deleteHost($plainHostId);
     $app->skywriterRepo->deleteSite($siteId);
 });
 
@@ -36292,7 +36169,7 @@ test('Skywriter stage 2 end-to-end local mock flow covers guest image, CMDB, pla
     $host = $app->skywriterService->createHost($ctx, [
         'name' => 'Stage2 Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId,
         'hostname' => 'stage2-host.' . $tag . '.example', 'cpuCores' => 16, 'memoryGiB' => 64,
-        'ilaRef' => ['id' => 'ila-stage2-' . $tag, 'url' => 'https://ila.example/hosts/ila-stage2-' . $tag, 'label' => 'Stage2 Host'],
+        'iloUrl' => 'https://ilo-stage2-' . $tag . '.example/',
     ]);
     $hostId = (string) $host['id'];
     $app->skywriterService->enrollHost($ctx, $hostId);

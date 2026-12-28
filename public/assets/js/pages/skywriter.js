@@ -578,34 +578,33 @@ function safeExternalUrl(value) {
   }
 }
 
-function ilaPointerHtml(ilaRef, { detailed = false } = {}) {
-  if (!ilaRef || !ilaRef.id) {
+function iloLinkHtml(iloUrl, { detailed = false } = {}) {
+  const url = safeExternalUrl(iloUrl);
+  if (!url) {
     return detailed
-      ? `<span class="text-body-secondary" data-skywriter-ila-empty>${escapeHtml(t('pages.skywriter.host.noIlaPointer'))}</span>`
+      ? `<span class="text-body-secondary" data-skywriter-ilo-empty>${escapeHtml(t('pages.skywriter.host.noIloUrl'))}</span>`
       : '-';
   }
-  const label = ilaRef.label || ilaRef.id;
-  const url = safeExternalUrl(ilaRef.url);
-  const link = url
-    ? `<a class="fw-semibold" href="${skywriterEscape(url)}" target="_blank" rel="noopener noreferrer" data-skywriter-ila-link="${skywriterEscape(ilaRef.id)}">${skywriterEscape(label)} <i class="bi bi-box-arrow-up-right small" aria-hidden="true"></i></a>`
-    : `<span class="fw-semibold" data-skywriter-ila-text="${skywriterEscape(ilaRef.id)}">${skywriterEscape(label)}</span>`;
+  const label = t('pages.skywriter.host.openIlo');
+  const hint = t('pages.skywriter.host.openIloHint');
+  const link = `<a class="fw-semibold" href="${skywriterEscape(url)}" target="_blank" rel="noopener noreferrer" title="${skywriterEscape(hint)}" aria-label="${skywriterEscape(hint)}" data-skywriter-ilo-link="${skywriterEscape(url)}">${escapeHtml(label)} <i class="bi bi-box-arrow-up-right small" aria-hidden="true"></i></a>`;
   if (!detailed) return link;
-  return `<div data-skywriter-ila-pointer="${skywriterEscape(ilaRef.id)}">${link}<div class="small text-body-secondary tt-mono">${skywriterEscape(ilaRef.id)}</div>${url ? `<div class="small text-break">${skywriterEscape(url)}</div>` : ''}${ilaRef.lastResolvedAt ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.host.lastResolved', { time: skywriterDate(ilaRef.lastResolvedAt) }))}</div>` : ''}</div>`;
+  return `<div data-skywriter-ilo-url="${skywriterEscape(url)}">${link}<div class="small text-body-secondary text-break">${skywriterEscape(url)}</div><div class="small text-body-secondary mt-1">${escapeHtml(t('pages.skywriter.host.iloHint'))}</div></div>`;
 }
 
 function hostRowHtml(host, canManage) {
   const canEdit = canOperation('skywriter_kvm_host', 'update', host, { capabilityFallback: [] });
   const canDelete = canOperation('skywriter_kvm_host', 'delete', host, { capabilityFallback: [] });
   const redacted = Array.isArray(host.redactedFields) ? host.redactedFields : [];
-  const ilaCell = redacted.includes('ilaRef')
-    ? `<span class="text-body-secondary small">${escapeHtml(t('pages.skywriter.host.ilaHidden'))}</span>`
-    : ilaPointerHtml(host.ilaRef);
+  const iloCell = redacted.includes('iloUrl')
+    ? `<span class="text-body-secondary small">${escapeHtml(t('pages.skywriter.host.iloHidden'))}</span>`
+    : iloLinkHtml(host.iloUrl);
   return `<tr data-skywriter-host-row="${skywriterEscape(host.id)}">
     <td><a class="fw-semibold" href="#/skywriter/hosts/${encodeURIComponent(host.id)}">${skywriterEscape(host.name)}</a><div class="small text-body-secondary">${skywriterEscape(host.hostname || host.description || '-')}</div></td>
     <td>${skywriterEscape(host.siteName || host.siteId || '-')}${host.clusterName ? `<div class="small text-body-secondary">${skywriterEscape(host.clusterName)}</div>` : ''}</td>
     <td>${skywriterStatusBadge(host.state, host.stateLabel || skywriterStateLabel(host.state))}${Number(host.desiredGeneration || 0) ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.host.desiredGenerationShort', { value: String(host.desiredGeneration) }))}</div>` : ''}</td>
     <td>${skywriterStatusBadge(host.observedState, host.observedStateLabel || skywriterStateLabel(host.observedState))}${host.hasDrift ? ` ${badge(t('pages.skywriter.host.drift'), 'warning')}` : ''}</td>
-    <td data-skywriter-host-ila-cell>${ilaCell}</td>
+    <td data-skywriter-host-ilo-cell>${iloCell}</td>
     <td class="small text-body-secondary">${skywriterEscape(skywriterDate(host.lastObservedAt))}</td>
     <td class="text-end text-nowrap">
       <a class="btn btn-outline-secondary btn-sm" href="#/skywriter/hosts/${encodeURIComponent(host.id)}">${escapeHtml(t('pages.skywriter.viewDetails'))}</a>
@@ -712,11 +711,10 @@ function hostConfigsCardHtml(configs, canManage) {
 
 async function openHostModal(host = null, done = null) {
   try {
-    const ila = host && host.ilaRef ? host.ilaRef : {};
     const values = host ? {
       name: host.name || '', hostname: host.hostname || '', siteId: host.siteId || '', clusterId: host.clusterId || '',
       cpuCores: host.cpuCores ?? 0, memoryGiB: host.memoryGiB ?? 0,
-      ilaRef: ila.id || '', ilaRefUrl: ila.url || '', ilaRefLabel: ila.label || '',
+      iloUrl: host.iloUrl || '',
       description: host.description || '',
     } : {};
     const result = await openFormModal({
@@ -725,17 +723,10 @@ async function openHostModal(host = null, done = null) {
       values,
       submitLabel: host ? t('pages.skywriter.saveHost') : t('pages.skywriter.addHost'),
       onSubmit: async (payload) => {
-        const ilaPayload = {};
-        const ilaId = String(payload.ilaRef || '').trim();
-        const ilaUrl = String(payload.ilaRefUrl || '').trim();
-        const ilaLabel = String(payload.ilaRefLabel || '').trim();
-        if (ilaId) ilaPayload.id = ilaId;
-        if (ilaUrl) ilaPayload.url = ilaUrl;
-        if (ilaLabel) ilaPayload.label = ilaLabel;
         const body = {
           name: payload.name, hostname: payload.hostname, siteId: payload.siteId, clusterId: payload.clusterId || '',
           cpuCores: payload.cpuCores, memoryGiB: payload.memoryGiB, description: payload.description,
-          ilaRef: Object.keys(ilaPayload).length ? ilaPayload : null,
+          iloUrl: String(payload.iloUrl || '').trim() || null,
         };
         if (host) return dataSource.updateSkywriterHost(host.id, body);
         return dataSource.createSkywriterHost(body);
@@ -1022,11 +1013,11 @@ async function renderHosts(shell, navCtx) {
               </select>
             </div>` : ''}
             <div class="col-md-3">
-              <label class="form-label small mb-1" for="skywriter-host-ila-filter">${escapeHtml(t('pages.skywriter.hosts.ilaFilter'))}</label>
-              <select class="form-select form-select-sm" id="skywriter-host-ila-filter" name="ila">
-                <option value="">${escapeHtml(t('pages.skywriter.hosts.ilaAny'))}</option>
-                <option value="linked"${filters.ila === 'linked' ? ' selected' : ''}>${escapeHtml(t('pages.skywriter.hosts.ilaLinked'))}</option>
-                <option value="unlinked"${filters.ila === 'unlinked' ? ' selected' : ''}>${escapeHtml(t('pages.skywriter.hosts.ilaUnlinked'))}</option>
+              <label class="form-label small mb-1" for="skywriter-host-ilo-filter">${escapeHtml(t('pages.skywriter.hosts.iloFilter'))}</label>
+              <select class="form-select form-select-sm" id="skywriter-host-ilo-filter" name="ilo">
+                <option value="">${escapeHtml(t('pages.skywriter.hosts.iloAny'))}</option>
+                <option value="linked"${filters.ilo === 'linked' ? ' selected' : ''}>${escapeHtml(t('pages.skywriter.hosts.iloLinked'))}</option>
+                <option value="unlinked"${filters.ilo === 'unlinked' ? ' selected' : ''}>${escapeHtml(t('pages.skywriter.hosts.iloUnlinked'))}</option>
               </select>
             </div>
             <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">${escapeHtml(t('pages.skywriter.hosts.filter'))}</button></div>
@@ -1042,7 +1033,7 @@ async function renderHosts(shell, navCtx) {
               <th scope="col">${escapeHtml(t('pages.skywriter.colSite'))}</th>
               <th scope="col">${escapeHtml(t('pages.skywriter.hosts.desiredState'))}</th>
               <th scope="col">${escapeHtml(t('pages.skywriter.hosts.observedState'))}</th>
-              <th scope="col">${escapeHtml(t('pages.skywriter.host.ilaPointer'))}</th>
+              <th scope="col">${escapeHtml(t('pages.skywriter.host.iloLink'))}</th>
               <th scope="col">${escapeHtml(t('pages.skywriter.colLastObserved'))}</th>
               <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
             </tr></thead>
@@ -1060,7 +1051,7 @@ async function renderHosts(shell, navCtx) {
       event.preventDefault();
       const form = event.currentTarget;
       filters.search = form.querySelector('[name="search"]')?.value || '';
-      filters.ila = form.querySelector('[name="ila"]')?.value || '';
+      filters.ilo = form.querySelector('[name="ilo"]')?.value || '';
       const siteField = form.querySelector('[name="siteId"]');
       filters.siteId = siteField ? siteField.value : '';
       try { await load(); } catch (error) { showLoadFailed(error); }
@@ -1246,7 +1237,6 @@ async function renderHostDetail(shell, hostId) {
     const canEvacuate = canManage && !hostFenced && host.state !== 'retired' && host.drainState !== 'evacuated' && hostPermissions.canEvacuate !== false;
     const canResume = canManage && !hostFenced && hostPermissions.canResume !== false && (host.state === 'maintenance' || (host.drainState && host.drainState !== 'none'));
     const canReplace = canManage && !hostFenced && host.state !== 'retired' && !host.replacedByHostId && hostPermissions.canReplace !== false;
-    const canResolveIla = canManage && !hostFenced && hostPermissions.canResolveIla !== false && host.ilaRef && host.ilaRef.id;
     const cmdbLink = host.cmdbLink && typeof host.cmdbLink === 'object' ? host.cmdbLink : null;
     const canManageCmdb = hostPermissions.canManageCmdb !== undefined ? Boolean(hostPermissions.canManageCmdb) : canManage;
     shell.setHeader({
@@ -1254,9 +1244,9 @@ async function renderHostDetail(shell, hostId) {
       subtitle: t('pages.skywriter.host.subtitle'),
       actionsHtml: `<a class="btn btn-outline-secondary btn-sm" href="#/skywriter/hosts">${escapeHtml(t('pages.skywriter.backToHosts'))}</a>${canEnroll ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-enroll-host="${skywriterEscape(host.id)}">${escapeHtml(t('pages.skywriter.enrollHost'))}</button>` : ''}${canReimage ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-reimage-host="${skywriterEscape(host.id)}">${escapeHtml(t('pages.skywriter.reimageHost'))}</button>` : ''}${canRetire ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-retire-host="${skywriterEscape(host.id)}">${escapeHtml(t('pages.skywriter.retireHost'))}</button>` : ''}${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-host="${skywriterEscape(host.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button>` : ''}`,
     });
-    const ilaHtml = redacted.includes('ilaRef')
-      ? `<div class="text-body-secondary small" data-skywriter-ila-redacted>${escapeHtml(t('pages.skywriter.host.ilaHidden'))}</div>`
-      : ilaPointerHtml(host.ilaRef, { detailed: true });
+    const iloHtml = redacted.includes('iloUrl')
+      ? `<div class="text-body-secondary small" data-skywriter-ilo-redacted>${escapeHtml(t('pages.skywriter.host.iloHidden'))}</div>`
+      : iloLinkHtml(host.iloUrl, { detailed: true });
     shell.contentEl.innerHTML = `<div data-skywriter-host-detail="${skywriterEscape(host.id)}">
       <div class="row g-3 mb-3">
         <div class="col-lg-6">
@@ -1300,9 +1290,9 @@ async function renderHostDetail(shell, hostId) {
       </div>
       <div class="row g-3 mb-3">
         <div class="col-lg-5">
-          <section class="tt-card h-100" data-skywriter-host-ila>
-            ${renderCardHead({ titleHtml: `<i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.ilaPointer'))}`, actionsHtml: canResolveIla ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh-ila="${skywriterEscape(host.id)}"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.refreshIla'))}</button>` : '' })}
-            <div class="tt-card-body">${ilaHtml}${canResolveIla ? `<div class="small text-body-secondary mt-2">${escapeHtml(t('pages.skywriter.host.ilaResolveHint'))}</div>` : ''}</div>
+          <section class="tt-card h-100" data-skywriter-host-ilo>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-network me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.iloLink'))}` })}
+            <div class="tt-card-body">${iloHtml}</div>
           </section>
         </div>
         <div class="col-lg-7">
@@ -1375,23 +1365,6 @@ async function renderHostDetail(shell, hostId) {
     shell.contentEl.querySelector('[data-skywriter-evacuate-host]')?.addEventListener('click', () => openHostMaintenanceModal(host, 'evacuate', load));
     shell.contentEl.querySelector('[data-skywriter-resume-host]')?.addEventListener('click', (event) => runAction(event.currentTarget, () => dataSource.resumeSkywriterHost(host.id, { state: 'available', reason: 'maintenance' }), 'pages.skywriter.hostResumed'));
     shell.contentEl.querySelector('[data-skywriter-replace-host]')?.addEventListener('click', () => openHostReplaceModal(host, load));
-    shell.contentEl.querySelector('[data-skywriter-refresh-ila]')?.addEventListener('click', async (event) => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try {
-        const result = await dataSource.resolveSkywriterHostIla(host.id, {});
-        const operation = result && typeof result.operation === 'object' ? result.operation : {};
-        if (String(operation.status || '') === 'succeeded') {
-          toast(t('pages.skywriter.host.ilaResolved'), { type: 'success', title: t('pages.skywriter.title') });
-        } else {
-          toast(operation.error || t('pages.skywriter.host.ilaRefreshFailed'), { type: 'danger', title: t('pages.skywriter.title') });
-        }
-        await load();
-      } catch (error) {
-        button.disabled = false;
-        toast(error?.message || t('pages.skywriter.host.ilaRefreshFailed'), { type: 'danger', title: t('pages.skywriter.title') });
-      }
-    });
     shell.contentEl.querySelector('[data-skywriter-host-cmdb-link]')?.addEventListener('click', async () => {
       await openCmdbLinkForm('host', { id: host.id, name: host.name }, cmdbLink, load);
     });

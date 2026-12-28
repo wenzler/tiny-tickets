@@ -2338,7 +2338,7 @@ final class DemoSeeder
 
     /**
      * Stage 1 Skywriter demo fixtures using the deterministic local provider:
-     * platform fleet site/cluster/KVM hosts with ILA pointers, host image/config,
+     * platform fleet site/cluster/KVM hosts with ILO links, host image/config,
      * storage/network/volume/snapshot, VM spec/pool/template/ISO, running and
      * stopped VM shells, a pending high-risk approval/requested operation,
      * metadata-only secret references, usage rollups and quotas. No external
@@ -2414,10 +2414,7 @@ final class DemoSeeder
                     'name' => 'Northwind Demo KVM 01', 'siteId' => $siteId, 'clusterId' => $clusterId,
                     'hostname' => 'kvm-01.northwind.example', 'description' => 'Primary demo KVM host.',
                     'cpuCores' => 32, 'memoryGiB' => 256,
-                    'ilaRef' => [
-                        'id' => 'ila-demo-kvm-01', 'url' => 'https://ila.northwind.example/hosts/ila-demo-kvm-01',
-                        'label' => 'Northwind Demo KVM 01',
-                    ],
+                    'iloUrl' => 'https://ilo-kvm-01.northwind.example/',
                 ]);
                 $host1 = $repo->findHost((string) ($created['id'] ?? ''));
             }
@@ -2438,10 +2435,7 @@ final class DemoSeeder
                     'name' => 'Northwind Demo KVM 02', 'siteId' => $siteId, 'clusterId' => $clusterId,
                     'hostname' => 'kvm-02.northwind.example', 'description' => 'Quarantined demo KVM host awaiting enrollment.',
                     'state' => 'quarantined', 'cpuCores' => 16, 'memoryGiB' => 128,
-                    'ilaRef' => [
-                        'id' => 'ila-demo-kvm-02', 'url' => 'https://ila.northwind.example/hosts/ila-demo-kvm-02',
-                        'label' => 'Northwind Demo KVM 02',
-                    ],
+                    'iloUrl' => 'https://ilo-kvm-02.northwind.example/',
                 ]);
                 $host2 = $repo->findHost((string) ($created['id'] ?? ''));
             }

@@ -416,11 +416,6 @@
         "resourceType": "host"
       },
       {
-        "id": "host.resolve_ila",
-        "label": "Resolve ILA metadata",
-        "resourceType": "host"
-      },
-      {
         "id": "restore.apply",
         "label": "Apply restore",
         "resourceType": "site"
@@ -1158,17 +1153,6 @@
         "label": "Disk"
       }
     ],
-    "ilaRef": {
-      "maxIdLength": 160,
-      "maxUrlLength": 500,
-      "maxLabelLength": 160,
-      "allowedKeys": [
-        "id",
-        "url",
-        "label",
-        "lastResolvedAt"
-      ]
-    },
     "storageBackends": [
       {
         "id": "ceph",
@@ -3674,6 +3658,9 @@
       "maxNetworkConfigBytes": 4096,
       "maxConsolePasswordLength": 128,
       "maxSizeBytes": 1099511627776
+    },
+    "iloUrl": {
+      "maxUrlLength": 500
     }
   }
 }

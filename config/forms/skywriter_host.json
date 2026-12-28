@@ -6,9 +6,9 @@
     "ru": "Хост KVM Skywriter"
   },
   "description": {
-    "en": "A platform-scoped KVM host record. Desired lifecycle state is managed with policy-gated transitions; unknown hardware starts quarantined. The ILA pointer is an optional external reference only and never stores credentials.",
-    "de": "Ein KVM-Host auf Plattformebene. Der gewünschte Lebenszyklusstatus wird über richtlinienbasierte Übergänge verwaltet; unbekannte Hardware startet unter Quarantäne. Der ILA-Zeiger ist nur eine optionale externe Referenz und enthält niemals Anmeldedaten.",
-    "ru": "Хост KVM уровня платформы. Желаемое состояние жизненного цикла управляется переходами по политике; неизвестное оборудование начинается в карантине. Указатель ILA — только необязательная внешняя ссылка и никогда не хранит учётные данные."
+    "en": "A platform-scoped KVM host record. Desired lifecycle state is managed with policy-gated transitions; unknown hardware starts quarantined. The ILO URL is the Integrated Lights-Out (BMC/iLO) management link for the physical server and never stores credentials.",
+    "de": "Ein KVM-Host auf Plattformebene. Der gewünschte Lebenszyklusstatus wird über richtlinienbasierte Übergänge verwaltet; unbekannte Hardware startet unter Quarantäne. Die ILO-URL ist der Integrated-Lights-Out-Verwaltungslink (BMC/iLO) für den physischen Server und enthält niemals Anmeldedaten.",
+    "ru": "Хост KVM уровня платформы. Желаемое состояние жизненного цикла управляется переходами по политике; неизвестное оборудование начинается в карантине. URL ILO — ссылка управления Integrated Lights-Out (BMC/iLO) физического сервера и никогда не содержит учётные данные."
   },
   "submitLabel": {
     "en": "Save host",
@@ -115,59 +115,25 @@
       "default": 64
     },
     {
-      "name": "ilaRef",
+      "name": "iloUrl",
       "label": {
-        "en": "ILA pointer",
-        "de": "ILA-Zeiger",
-        "ru": "Указатель ILA"
-      },
-      "type": "text",
-      "col": 4,
-      "required": false,
-      "maxLength": 160,
-      "placeholder": {
-        "en": "e.g. ila-host-123",
-        "de": "z.B. ila-host-123",
-        "ru": "напр. ila-host-123"
-      },
-      "help": {
-        "en": "Optional external ILA record ID. Saving never depends on ILA availability.",
-        "de": "Optionale externe ILA-Datensatz-ID. Speichern hängt nie von der Verfügbarkeit von ILA ab.",
-        "ru": "Необязательный идентификатор внешней записи ILA. Сохранение не зависит от доступности ILA."
-      }
-    },
-    {
-      "name": "ilaRefUrl",
-      "label": {
-        "en": "ILA pointer URL",
-        "de": "ILA-Zeiger-URL",
-        "ru": "URL указателя ILA"
+        "en": "ILO URL",
+        "de": "ILO-URL",
+        "ru": "URL ILO"
       },
       "type": "url",
-      "col": 4,
+      "col": 12,
       "required": false,
       "maxLength": 500,
       "placeholder": {
-        "en": "https://ila.example/hosts/ila-host-123",
-        "de": "https://ila.example/hosts/ila-host-123",
-        "ru": "https://ila.example/hosts/ila-host-123"
-      }
-    },
-    {
-      "name": "ilaRefLabel",
-      "label": {
-        "en": "ILA pointer label",
-        "de": "ILA-Zeiger-Bezeichnung",
-        "ru": "Метка указателя ILA"
+        "en": "https://ilo-kvm-01.example/",
+        "de": "https://ilo-kvm-01.example/",
+        "ru": "https://ilo-kvm-01.example/"
       },
-      "type": "text",
-      "col": 4,
-      "required": false,
-      "maxLength": 160,
-      "placeholder": {
-        "en": "e.g. Frankfurt KVM 01",
-        "de": "z.B. Frankfurt KVM 01",
-        "ru": "напр. Frankfurt KVM 01"
+      "help": {
+        "en": "Integrated Lights-Out (BMC/iLO) management URL for this physical server. Opens in a new tab; never include credentials or tokens.",
+        "de": "Integrated-Lights-Out-Verwaltungs-URL (BMC/iLO) für diesen physischen Server. Wird in einem neuen Tab geöffnet; niemals Anmeldedaten oder Tokens einfügen.",
+        "ru": "URL управления Integrated Lights-Out (BMC/iLO) для этого физического сервера. Открывается в новой вкладке; никогда не указывайте учётные данные или токены."
       }
     },
     {

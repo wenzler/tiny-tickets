@@ -314,7 +314,7 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
   assert.match(audit.textContent, /site\.created/);
 });
 
-test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions use the fleet API', async () => {
+test('Skywriter hosts list, ILO link, host form and lifecycle detail actions use the fleet API', async () => {
   const listCalls = [];
   const created = [];
   const updated = [];
@@ -323,16 +323,15 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
   const reimaged = [];
   const retired = [];
   const transitioned = [];
-  const ilaResolved = [];
-  const ila = { id: 'ila-host-1', url: 'https://ila.example/hosts/ila-host-1', label: 'Frankfurt KVM 01' };
+  const iloUrl = 'https://ilo-kvm-01.example/';
   let host = {
     id: 'swh_1', name: 'Frankfurt KVM 01', hostname: 'kvm-01.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
     clusterId: 'swc_1', clusterName: 'Cluster 1', cpuCores: 16, memoryGiB: 64, description: 'Primary KVM host.',
     state: 'quarantined', stateLabel: 'Quarantined', observedState: 'discovered', observedStateLabel: 'Discovered',
     providerStatus: 'discovered', desiredGeneration: 1, observedGeneration: 0, lastObservedAt: null, lastError: null,
-    ilaRef: ila, availableTransitions: ['enrolled', 'retired'], hasDrift: true,
+    iloUrl, availableTransitions: ['enrolled', 'retired'], hasDrift: true,
     access: { read: true, update: true, delete: true, manage: true, enroll: true, retire: true },
-    permissions: { canResolveIla: true },
+    permissions: {},
     operations: [{
       id: 'swop_h1', type: 'host.discover', typeLabel: 'Discover host', status: 'succeeded', statusLabel: 'Succeeded',
       siteId: 'sws_1', resourceType: 'host', resourceId: 'swh_1', desiredGeneration: 1, observedGeneration: 1,
@@ -344,7 +343,7 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
   const redactedHost = {
     id: 'swh_2', name: 'Redacted KVM 02', hostname: 'kvm-02.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
     state: 'available', stateLabel: 'Available', observedState: 'available', observedStateLabel: 'Available',
-    desiredGeneration: 2, observedGeneration: 2, hasDrift: false, redactedFields: ['ilaRef', 'observed', 'createdBy', 'updatedBy'],
+    desiredGeneration: 2, observedGeneration: 2, hasDrift: false, redactedFields: ['iloUrl', 'observed', 'createdBy', 'updatedBy'],
     access: { read: true, update: false, delete: false, manage: false },
   };
   store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1', label: 'Frankfurt DC 1' }];
@@ -364,11 +363,6 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
     reimageSkywriterHost: async (id) => { reimaged.push(id); return { ...host, state: 'ready' }; },
     retireSkywriterHost: async (id) => { retired.push(id); return { ...host, state: 'retired' }; },
     transitionSkywriterHost: async (id, payload) => { transitioned.push({ id, payload }); return { ...host, state: payload.state }; },
-    resolveSkywriterHostIla: async (id, payload) => {
-      ilaResolved.push({ id, payload });
-      host = { ...host, ilaRef: { ...host.ilaRef, label: 'Resolved ILA ' + id, lastResolvedAt: '2026-12-27T10:00:00Z' } };
-      return { ...host, operation: { id: 'swop_ila', type: 'host.resolve_ila', status: 'succeeded' } };
-    },
     listSkywriterClusters: async () => ({ items: [{ id: 'swc_1', name: 'Cluster 1', siteName: 'Frankfurt DC 1', siteId: 'sws_1', status: 'active', statusLabel: 'Active', hostCount: 1 }], total: 1, permissions: { canManageHosts: true } }),
     listSkywriterHostImages: async () => ({ items: [], total: 0, permissions: { canManageHosts: true } }),
     listSkywriterHostConfigs: async () => ({ items: [], total: 0, permissions: { canManageHosts: true } }),
@@ -379,55 +373,52 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
   assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="hosts"].active') !== null, true);
   assert.ok(hostPage.querySelector('[data-skywriter-host-row="swh_1"]'));
   assert.ok(hostPage.querySelector('[data-skywriter-cluster-row="swc_1"]'));
-  const ilaLink = hostPage.querySelector('[data-skywriter-host-row="swh_1"] [data-skywriter-ila-link="ila-host-1"]');
-  assert.ok(ilaLink, 'host list renders ILA pointer link');
-  assert.equal(ilaLink.getAttribute('href'), ila.url);
-  assert.equal(ilaLink.getAttribute('target'), '_blank');
-  assert.equal(ilaLink.getAttribute('rel'), 'noopener noreferrer');
-  assert.match(ilaLink.textContent, /Frankfurt KVM 01/);
-  assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_2"] [data-skywriter-host-ila-cell]').textContent, /Hidden for your role/);
+  const iloLink = hostPage.querySelector('[data-skywriter-host-row="swh_1"] [data-skywriter-ilo-link="https://ilo-kvm-01.example/"]');
+  assert.ok(iloLink, 'host list renders ILO management link');
+  assert.equal(iloLink.getAttribute('href'), iloUrl);
+  assert.equal(iloLink.getAttribute('target'), '_blank');
+  assert.equal(iloLink.getAttribute('rel'), 'noopener noreferrer');
+  assert.match(iloLink.textContent, /Manage server \(ILO\)/);
+  assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_2"] [data-skywriter-host-ilo-cell]').textContent, /Hidden for your role/);
   assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_1"]').textContent, /Quarantined/);
   assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_1"]').textContent, /Drift/);
 
-  // Host list filter submits search and ILA filter to the API.
+  // Host list filter submits search and ILO filter to the API.
   hostPage.querySelector('#skywriter-host-search').value = 'KVM';
-  hostPage.querySelector('#skywriter-host-ila-filter').value = 'linked';
+  hostPage.querySelector('#skywriter-host-ilo-filter').value = 'linked';
   hostPage.querySelector('[data-skywriter-host-filter-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => listCalls.length === 2);
   assert.equal(listCalls[1].search, 'KVM');
-  assert.equal(listCalls[1].ila, 'linked');
+  assert.equal(listCalls[1].ilo, 'linked');
 
-  // Add host modal maps flattened ILA pointer fields to the ilaRef API object.
+  // Add host modal stores the first-class ILO URL.
   document.querySelector('[data-skywriter-add-host]').click();
   const addModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => addModal.querySelector('input[name="name"]'));
   addModal.querySelector('input[name="name"]').value = 'Leeds KVM 01';
   addModal.querySelector('input[name="hostname"]').value = 'kvm-01.leeds.example';
   addModal.querySelector('select[name="siteId"]').value = 'sws_1';
-  addModal.querySelector('input[name="ilaRef"]').value = 'ila-host-leeds';
-  addModal.querySelector('input[name="ilaRefUrl"]').value = 'https://ila.example/hosts/ila-host-leeds';
-  addModal.querySelector('input[name="ilaRefLabel"]').value = 'Leeds KVM 01';
+  addModal.querySelector('input[name="iloUrl"]').value = 'https://ilo-leeds.example/';
   addModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => created.length === 1);
   assert.equal(created[0].name, 'Leeds KVM 01');
   assert.equal(created[0].siteId, 'sws_1');
-  assert.deepEqual(created[0].ilaRef, { id: 'ila-host-leeds', url: 'https://ila.example/hosts/ila-host-leeds', label: 'Leeds KVM 01' });
+  assert.equal(created[0].iloUrl, 'https://ilo-leeds.example/');
   await waitFor(() => !document.querySelector('.modal.show'));
 
-  // Edit host modal preserves ILA pointer fields and updates the host.
+  // Edit host modal preserves the ILO URL and updates the host.
   const hostPage2 = await waitFor(() => document.querySelector('[data-skywriter-host-row="swh_1"]'));
   hostPage2.querySelector('[data-skywriter-edit-host="swh_1"]').click();
   const editModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => editModal.querySelector('input[name="name"]'));
-  assert.equal(editModal.querySelector('input[name="ilaRef"]').value, 'ila-host-1');
-  assert.equal(editModal.querySelector('input[name="ilaRefUrl"]').value, ila.url);
+  assert.equal(editModal.querySelector('input[name="iloUrl"]').value, iloUrl);
   editModal.querySelector('input[name="name"]').value = 'Frankfurt KVM 01b';
-  editModal.querySelector('input[name="ilaRefLabel"]').value = 'Frankfurt KVM 01b';
+  editModal.querySelector('input[name="iloUrl"]').value = 'https://ilo-kvm-01b.example/';
   editModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => updated.length === 1);
   assert.equal(updated[0].id, 'swh_1');
   assert.equal(updated[0].payload.name, 'Frankfurt KVM 01b');
-  assert.equal(updated[0].payload.ilaRef.id, 'ila-host-1');
+  assert.equal(updated[0].payload.iloUrl, 'https://ilo-kvm-01b.example/');
   await waitFor(() => !document.querySelector('.modal.show'));
 
   // Delete host from list.
@@ -438,21 +429,18 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
   assert.equal(deleted[0], 'swh_1');
   await waitFor(() => !document.querySelector('.modal.show'));
 
-  // Host detail shows desired vs observed, ILA pointer and lifecycle actions.
+  // Host detail shows desired vs observed, ILO link and lifecycle actions.
   await renderSkywriterPage({ path: '/skywriter/hosts/swh_1', query: {}, isCurrent: () => true });
   let detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
   assert.match(detail.querySelector('[data-skywriter-host-desired]').textContent, /Desired state/);
   assert.match(detail.querySelector('[data-skywriter-host-desired]').textContent, /Frankfurt KVM 01/);
   assert.match(detail.querySelector('[data-skywriter-host-observed]').textContent, /Observed state/);
   assert.match(detail.querySelector('[data-skywriter-host-observed]').textContent, /Discovered|Quarantined/);
-  assert.ok(detail.querySelector('[data-skywriter-host-ila] [data-skywriter-ila-link="ila-host-1"]'));
-  assert.ok(detail.querySelector('[data-skywriter-host-ila] [data-skywriter-refresh-ila="swh_1"]'));
+  const detailIloLink = detail.querySelector('[data-skywriter-host-ilo] [data-skywriter-ilo-link="https://ilo-kvm-01b.example/"]');
+  assert.ok(detailIloLink, 'host detail shows the updated ILO management link');
+  assert.equal(detailIloLink.getAttribute('href'), 'https://ilo-kvm-01b.example/');
+  assert.equal(detail.querySelector('[data-skywriter-refresh-ila]'), null);
   assert.ok(detail.querySelector('[data-skywriter-host-operations] [data-skywriter-operation-row="swop_h1"]'));
-  detail.querySelector('[data-skywriter-refresh-ila="swh_1"]').click();
-  await waitFor(() => ilaResolved.length === 1);
-  assert.equal(ilaResolved[0].id, 'swh_1');
-  assert.deepEqual(ilaResolved[0].payload, {});
-  await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-host-ila]').textContent.includes('Resolved ILA swh_1'));
   detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
   assert.ok(detail.querySelector('[data-skywriter-transition-host][data-skywriter-transition-state="retired"]'));
 
@@ -3361,19 +3349,25 @@ test('Skywriter production security UI manages enrollments, identity credentials
   assert.equal(readOnlyHost.querySelector('[data-skywriter-revoke-console-signing-key]'), null);
 });
 
-test('Skywriter host detail hides ILA refresh without platform host manage permission', async () => {
+test('Skywriter host detail shows the read-only ILO management link without management or legacy refresh actions', async () => {
   const host = {
     id: 'swh_ro', name: 'Readonly KVM', hostname: 'kvm-ro.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
     state: 'ready', stateLabel: 'Ready', observedState: 'ready', observedStateLabel: 'Ready', desiredGeneration: 2, observedGeneration: 2,
-    ilaRef: { id: 'ila-ro', url: 'https://ila.example/hosts/ila-ro', label: 'Readonly ILA' },
-    access: { read: true, update: false, delete: false, manage: false }, permissions: { canResolveIla: false },
+    iloUrl: 'https://ilo-kvm-ro.example/',
+    access: { read: true, update: false, delete: false, manage: false }, permissions: {},
     operations: [], observations: [], latestObservation: null,
   };
   stubDataSource({ getSkywriterHost: async () => host });
   await renderSkywriterPage({ path: '/skywriter/hosts/swh_ro', query: {}, isCurrent: () => true });
   const detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_ro"]'));
-  assert.ok(detail.querySelector('[data-skywriter-host-ila] [data-skywriter-ila-link="ila-ro"]'));
+  const link = detail.querySelector('[data-skywriter-host-ilo] [data-skywriter-ilo-link="https://ilo-kvm-ro.example/"]');
+  assert.ok(link);
+  assert.equal(link.getAttribute('href'), 'https://ilo-kvm-ro.example/');
+  assert.equal(link.getAttribute('target'), '_blank');
+  assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+  assert.match(link.textContent, /Manage server \(ILO\)/);
   assert.equal(detail.querySelector('[data-skywriter-refresh-ila]'), null);
+  assert.equal(detail.querySelector('[data-skywriter-edit-host]'), null);
 });
 
 test('Skywriter CMDB host card, VM modal and link/reconcile/unlink actions use the CMDB APIs', async () => {

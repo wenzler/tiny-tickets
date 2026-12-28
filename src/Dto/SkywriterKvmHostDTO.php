@@ -17,7 +17,6 @@ final class SkywriterKvmHostDTO
 
     /**
      * @param array<string, mixed> $observed
-     * @param array<string, mixed>|null $ilaRef
      */
     public function __construct(
         public string $id,
@@ -36,7 +35,7 @@ final class SkywriterKvmHostDTO
         public ?string $lastObservedAt = null,
         public ?string $lastError = null,
         public array $observed = [],
-        public ?array $ilaRef = null,
+        public ?string $iloUrl = null,
         public string $createdBy = '',
         public string $updatedBy = '',
         public string $createdAt = '',
@@ -69,16 +68,9 @@ final class SkywriterKvmHostDTO
         if (!in_array($observedState, self::OBSERVED_STATES, true)) {
             $observedState = 'unknown';
         }
-        $ilaRef = null;
-        if (is_array($data['ilaRef'] ?? null) && trim((string) ($data['ilaRef']['id'] ?? '')) !== '') {
-            $source = $data['ilaRef'];
-            $ilaRef = ['id' => trim((string) $source['id'])];
-            foreach (['url', 'label', 'lastResolvedAt'] as $key) {
-                if (isset($source[$key]) && is_scalar($source[$key]) && trim((string) $source[$key]) !== '') {
-                    $ilaRef[$key] = trim((string) $source[$key]);
-                }
-            }
-        }
+        $iloUrl = isset($data['iloUrl']) && is_scalar($data['iloUrl']) && trim((string) $data['iloUrl']) !== ''
+            ? trim((string) $data['iloUrl'])
+            : null;
         $window = [];
         if (is_array($data['maintenanceWindow'] ?? null)) {
             foreach (['mode', 'startAt', 'endAt', 'timezone', 'reason'] as $key) {
@@ -105,7 +97,7 @@ final class SkywriterKvmHostDTO
             $nullable('lastObservedAt'),
             $nullable('lastError'),
             is_array($data['observed'] ?? null) ? $data['observed'] : [],
-            $ilaRef,
+            $iloUrl,
             (string) ($data['createdBy'] ?? ''),
             (string) ($data['updatedBy'] ?? ''),
             (string) ($data['createdAt'] ?? ''),
@@ -147,7 +139,7 @@ final class SkywriterKvmHostDTO
             'lastObservedAt' => $this->lastObservedAt,
             'lastError' => $this->lastError,
             'observed' => $this->observed,
-            'ilaRef' => $this->ilaRef,
+            'iloUrl' => $this->iloUrl,
             'createdBy' => $this->createdBy,
             'updatedBy' => $this->updatedBy,
             'createdAt' => $this->createdAt,

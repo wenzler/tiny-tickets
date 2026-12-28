@@ -1,0 +1,104 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for the Skywriter KVM host ILO/Integrated Lights-Out link (#112 correction).
+ *
+ * Rewrites current-generation skywriter_fleet.json host rows from the legacy
+ * external-record `ilaRef` object to the first-class `iloUrl` link. Idempotent
+ * and safe to run with --dry-run; stop the app or take a backup first.
+ *
+ * Usage:
+ *   php bin/migrate-skywriter-ilo-url [--data-dir=DIR] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-skywriter-ilo-url [--data-dir=DIR] [--dry-run]\n";
+        echo "Converts Skywriter platform KVM hosts from ilaRef objects to first-class iloUrl Integrated Lights-Out links.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$changes = 0;
+$filesChanged = 0;
+
+$readDoc = static function (string $path): ?array {
+    if (!is_file($path)) {
+        return null;
+    }
+    $raw = file_get_contents($path);
+    $doc = $raw === false ? null : json_decode($raw, true);
+    return is_array($doc) ? $doc : null;
+};
+
+$writeDoc = static function (string $path, array $doc): bool {
+    $encoded = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($encoded === false) {
+        return false;
+    }
+    $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $encoded . "\n", LOCK_EX) === false || !rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+};
+
+try {
+    $fleetPath = $dataDir . '/skywriter_fleet.json';
+    $fleet = $readDoc($fleetPath);
+    if ($fleet !== null) {
+        $changed = false;
+        $hosts = is_array($fleet['hosts'] ?? null) ? $fleet['hosts'] : [];
+        foreach ($hosts as $index => $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $hadLegacy = array_key_exists('ilaRef', $row);
+            if ($hadLegacy) {
+                $legacy = is_array($row['ilaRef']) ? $row['ilaRef'] : [];
+                $url = isset($legacy['url']) && is_scalar($legacy['url']) ? trim((string) $legacy['url']) : '';
+                if (!array_key_exists('iloUrl', $row) || trim((string) ($row['iloUrl'] ?? '')) === '') {
+                    $hosts[$index]['iloUrl'] = $url !== '' ? $url : null;
+                }
+                unset($hosts[$index]['ilaRef']);
+                $changed = true;
+                $changes++;
+            }
+            if (!array_key_exists('iloUrl', $hosts[$index])) {
+                $hosts[$index]['iloUrl'] = null;
+                $changed = true;
+                $changes++;
+            }
+        }
+        if ($changed) {
+            $fleet['hosts'] = array_values($hosts);
+            $filesChanged++;
+            if (!$dryRun && !$writeDoc($fleetPath, $fleet)) {
+                throw new RuntimeException('Failed to write ' . $fleetPath);
+            }
+        }
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Skywriter ILO URL migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+echo ($dryRun ? '[dry-run] ' : '') . "Skywriter ILO URL migration: {$changes} host change(s), {$filesChanged} file(s).\n";
+exit(0);

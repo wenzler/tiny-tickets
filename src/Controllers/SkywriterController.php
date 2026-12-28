@@ -405,12 +405,6 @@ final class SkywriterController
         return Response::json(['data' => $this->skywriter->reimageHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
-    public function resolveHostIla(Request $request, array $params): Response
-    {
-        $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->skywriter->requestIlaResolution($ctx, (string) ($params['id'] ?? ''), $request->json())]);
-    }
-
     public function retireHost(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
