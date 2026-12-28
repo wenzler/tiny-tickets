@@ -10448,6 +10448,40 @@
         "Route guards and page-level path checks reject projected denied views before fetching API data while API authorization still enforces access",
         "Other apps can migrate by contributing UI gatekeeping descriptors; until then their existing capability route/nav guards remain the documented fallback"
       ]
+    },
+    {
+      "id": "DEC-100",
+      "title": "Redesign the framework around an application object/method model, manager/team ownership and one effective-access projection",
+      "status": "accepted",
+      "date": "2026-12-28",
+      "context": "The provisional UI gatekeeping layer added on top of existing app modules did not meet the framework direction: apps still hand-wrote routes, sidebars, page shells and metadata; objects, endpoints, policies, queries and forms were separate declarations; role bundles gave flat tenant-wide capabilities without manager ownership or consuming-team relationships; and a second UI authorization-like projection leaked role/policy internals to the browser. The owner directed a redesign first, then framework implementation, then app porting one by one later.",
+      "decision": "Adopt docs/framework-redesign.md as the target kernel design. Apps declare schema-versioned AppModel object trees, methods (HTTP mapping, handler binding, policy/scope/ownership hooks, query contracts, input/output forms, audit/events/approvals and UI actions) and screens/custom slots; the kernel validates them and compiles routes, policy descriptors, scoped query validation, OpenAPI, UI model/navigation and one effective-access/query projection consumed by generic framework screens. Extend shared Teams/groups and authorization with first-class manager/owner/team-member/consuming-team relationships and resource ownerId/ownerTeamId; tenant remains isolation, not org structure; role definitions stay shared capability/scope metadata plus object hints, not per-app URL maps. Remove the provisional UiGatekeeping*/access.ui/core/gatekeeping.js/Skywriter-specific sidebar descriptor as framework and ports replace it. During the transition unported apps use one explicitly bounded legacy module adapter; ported apps use only AppModel with no mixed route/sidebar/screen sources. Port Sale Sail, Work Plaza, Skywriter, Scope Crepe/Doc Drawer, Governance and Tiny Tickets one by one later, using offline migrations for persisted ownership fields.",
+      "rationale": "A single application model eliminates duplicate route/policy/query/form/UI/nav declarations, lets the framework run apps rather than each app rebuilding the shell, makes ownership/team authority explicit and query-enforceable for managers and consuming teams, avoids leaking policy internals while keeping endpoint/UI decisions aligned, and gives a bounded migration path without permanent parallel layers or new core dependencies.",
+      "alternatives": [
+        "Extend the provisional per-app UiGatekeeping view descriptors and access.ui projection",
+        "Keep manual per-app routes, sidebars, pages and authorization policies with only incremental role checks",
+        "Add manager/team ownership ad hoc inside individual apps instead of shared team/ownership primitives",
+        "Port all apps at once before the kernel contracts and generic runtime exist",
+        "Keep both legacy and AppModel runtime paths permanently as parallel APIs"
+      ],
+      "components": [
+        "platform_core",
+        "directory_identity",
+        "skywriter"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Design phase completes with docs/framework-redesign.md; framework kernel/runtime implementation is the next phase and app porting follows one app at a time",
+        "Objects, methods, object trees, query contracts, forms/screens, navigation, OpenAPI and effective-access projection derive from one AppModel",
+        "Teams gain manager/member/consumer semantics and resources gain ownership fields; manager-owned and team-consumed access is enforced consistently in queries and UI projection",
+        "The provisional UiGatekeeping*/access.ui layer is marked superseded and is removed rather than extended",
+        "Ported apps have no bespoke sidebar, route list or page-shell metadata; unported apps use a temporary bounded legacy adapter that is removed after porting"
+      ]
     }
   ]
 }

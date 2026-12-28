@@ -103,6 +103,9 @@ php bin/product-model --role=service_manager --features
 # Full role x view fit matrix (markdown)
 php bin/product-model --matrix
 
+
+37. **Framework redesign: AppModel, manager/team ownership and effective-access projection (2026-12-28, `DEC-100`):** [`framework-redesign.md`](../framework-redesign.md) defines the target kernel design before framework implementation and app porting. Apps will declare schema-versioned AppModel objects, objects trees, methods (HTTP mapping/handler/policy/scopes/ownership/query/input-output/audit-events-approvals/UI action) and screens/custom slots; the kernel compiles endpoints, policy descriptors, scoped query validation, OpenAPI, UI model/navigation and one effective-access/query projection consumed by generic framework screens. Shared Teams/groups and authorization gain first-class manager/owner/member/consuming-team relations and resource ownerId/ownerTeamId; role definitions remain shared capabilities/scopes/object hints without per-app URL maps; tenant remains isolation. The provisional `UiGatekeeping*`/`access.ui`/`core/gatekeeping.js`/Skywriter-specific sidebar descriptor is explicitly superseded and must be removed during framework implementation and the Skywriter port, not extended. Migration phases: design (this phase), framework core/runtime (next), then apps ported one by one (Sale Sail, Work Plaza, Skywriter, Scope Crepe/Doc Drawer, Governance, Tiny Tickets) using a temporary bounded legacy adapter only for unported apps and offline migrations for persisted ownership fields. See [`framework-redesign.md`](../framework-redesign.md).
+
 # Gap register and decision log
 php bin/product-model --gaps
 php bin/product-model --decisions
