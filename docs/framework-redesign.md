@@ -339,6 +339,13 @@ The browser runtime is generic and context-aware:
 
 No step adds compatibility/legacy adapters or a permanent parallel source. Breaking intermediate states are expected; only the framework steps are sequenced before app ports, and the milestone closes only when all apps are ported and tests pass.
 
+### Sequencing with UI design and Skywriter backend
+
+- **UI overhaul design** is a separate design-only milestone **18** (`docs/ui-overhaul.md`, #153–#159), consuming this framework design and defining persona homes, Skywriter cloud-management screens, role dashboards/saved views, ownership/cost, approvals/bulk, form/maturity standards and the backend/UI slice map. It adds no UI implementation.
+- **UI implementation is bundled with backend slices**: milestone 16 (#120–#132) is retitled backend **+ paired UI**; each backend issue implements/tests its paired UI from milestone 18's design once the handler/API exists, so there are no production-looking UIs against missing endpoints. Backend contract work can proceed in parallel with design milestone 18.
+- **Port order decision:** Sale Sail (#141) and Work Plaza (#142) remain first as small framework proofs; Skywriter remains the largest/highest-risk app, so framework tests include a Skywriter-shaped complex fixture (#133: platform+tenant tree, team ownership/sharing, role slots, context/attributes/workflow/time, query pushdown/cache, custom slots) before ports, and any gap is fixed before Skywriter #143/#144. Skywriter UI consumes milestone 18 specs and bundles backend-dependent screens with milestone 16 issues.
+- **Skywriter host lifecycle/config management** is planned as milestone **19** (#160–#162): external config-management executor selection (Ansible/AWX/SSH leading candidate), SSH trust bootstrap for KVM hosts/VMs, and controlled KVM host OS/package updates with maintenance/drain/rollout/rollback/drift; hosts first, guest day-2 config after; no new core dependencies.
+
 ### Framework core/runtime steps
 
 | Step | Issue | Outcome |

@@ -92,6 +92,7 @@ Operational commands and scheduled processes are documented in their owning docs
 | Skywriter local mock + single-site KVM MVP getting started | [`docs/skywriter-getting-started.md`](docs/skywriter-getting-started.md) |
 | Stateless multi-node HA and PostgreSQL topology | [`docs/ha-operations.md`](docs/ha-operations.md) |
 | Framework redesign (AppModel, team ownership, effective access) | [`docs/framework-redesign.md`](docs/framework-redesign.md) |
+| Role-centered UI overhaul design and backlog decisions | [`docs/ui-overhaul.md`](docs/ui-overhaul.md) |
 | UI, i18n and design system | [`docs/design-system.md`](docs/design-system.md), [`docs/i18n.md`](docs/i18n.md) |
 | Demo tenant, testing and product model | [`docs/demo.md`](docs/demo.md), [`docs/testing.md`](docs/testing.md), [`docs/product/application-model.json`](docs/product/application-model.json), [`docs/product/design-guide.md`](docs/product/design-guide.md) |
 | Full feature catalogue (moved README detail) | [`docs/feature-overview.md`](docs/feature-overview.md) |

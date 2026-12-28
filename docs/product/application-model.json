@@ -7308,6 +7308,51 @@
         "#151",
         "#152"
       ]
+    },
+    {
+      "id": "gap_role_centered_ui",
+      "title": "Skywriter and suite UI remains admin/contract-oriented; role-centered UI overhaul design is planned, not implemented",
+      "description": "Design-only milestone 18 (#153-#159, docs/ui-overhaul.md, DEC-103) defines persona homes, app-centric navigation, Skywriter cloud-management/resource workspaces, Work Plaza subscription inventory boundary, curated app-local role dashboards/saved views, ITIL/CMDB ownership + showback/internal chargeback model, per-app approvals/bulk changes, form/settings/feature-maturity standards and paired backend/UI slice plan. UI implementation is bundled with milestone 16 backend issues (#120-#132) and framework AppModel ports (#139/#143/#144); no UI is built against missing backend. Existing Skywriter pages are still contract/admin-oriented until those issues land.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "skywriter",
+        "platform_core"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#153",
+        "#154",
+        "#155",
+        "#156",
+        "#157",
+        "#158",
+        "#159"
+      ]
+    },
+    {
+      "id": "gap_skywriter_host_config_management",
+      "title": "Skywriter KVM host lifecycle updates and day-2 configuration management not yet implemented",
+      "description": "Milestone 19 (#160-#162, DEC-103) plans host-first controlled KVM OS/package update lifecycle/drift, SSH trust bootstrap/key lifecycle for hosts/VMs, and external configuration-management executor/provider selection (Ansible/AWX/SSH leading candidate, secrets external, core dependency-free). Guest day-2 configuration follows host lifecycle; monitoring/alerts consume external tool observed facts without embedding tools in core; ILO remains a link-only host property.",
+      "affectedRoles": [
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "skywriter"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#160",
+        "#161",
+        "#162"
+      ]
     }
   ],
   "decisions": [
@@ -10584,6 +10629,39 @@
         "Relationship/attribute evaluation is a bounded internal kernel model: canonical resolver projections, typed attributes, common declarative conditions, typed domain hooks and obligations; no general policy DSL/engine",
         "List/count/search/export queries compile relationship/attribute predicates into indexed scoped queries; post-load hidden-row filtering is forbidden where it can leak counts or cause unbounded per-row evaluation",
         "Cache entries are versioned/dependency-tracked, tenant-partitioned and invalidated on principal/team/ownership/ACL/role-slot/object/workflow/time/policy/app changes; server remains authoritative and cache bypass stays correct"
+      ]
+    },
+    {
+      "id": "DEC-103",
+      "title": "Plan role-centered UI overhaul as design-only milestone 18, pair UI with backend slices, and queue Skywriter host lifecycle/config management milestone 19",
+      "status": "accepted",
+      "date": "2026-12-28",
+      "context": "The Skywriter UI critique identified role-centered IA, resource workspaces, reports/views purpose, approvals/bulk UX, form/CMDB/settings cleanliness and backend-maturity issues. Owner decided: milestone 16 is Skywriter backend; UI overhaul should be a design-only milestone so backend work is not disrupted; UI implementation should be bundled with backend handlers so one backend+UI pair is tested rather than many UIs against absent backend; apps should be independently usable on the IT/SM framework core; search is app-centric (no global search); reports are app-local with no scheduled exports/user report builder; role dashboards use curated blocks with collapse/reactivate; ITIL/CMDB-aligned ownership; per-app approvals for cost/destructive actions; KVM host lifecycle updates and configuration management need a nearby milestone with external executor/provider (Ansible/AWX/SSH candidate) without core dependencies.",
+      "decision": "Create design-only milestone 18 (#153-#159) and docs/ui-overhaul.md covering persona homes/app-centric IA/navigation, Skywriter cloud-management UX and Work Plaza subscription-inventory boundary, role dashboards/saved views/app-local reports, ITIL/CMDB ownership/cost/showback/monthly internal chargeback statement model, per-app cost/destructive approvals/bulk-change UX, form/table/action/settings/feature-maturity standards and the backend/UI slice map. No UI implementation in milestone 18. Revamp milestone 16 title/description/issues #120-#132 as Skywriter backend + paired UI: each backend issue implements/tests its paired UI from milestone 18 once the handler/API exists; local mock/dev fixtures labelled only; no fake UI against missing backend. Update framework milestone 17 (#133/#139/#143/#144 and description) with UI design dependency, Skywriter-shaped framework fixture before ports, and port order decision: Sale Sail/Work Plaza first proofs, then Skywriter. Create planned milestone 19 (#160-#162): external configuration-management executor/provider selection (Ansible/AWX/SSH leading candidate; secrets external), SSH trust bootstrap/key lifecycle for KVM hosts/VMs, and controlled KVM host OS/package update lifecycle with maintenance/drain/rollout/rollback/drift (hosts first, guest day-2 config after, no new core dependencies, ILO link-only).",
+      "rationale": "Keeps backend development stable and testable as backend+UI pairs, prevents mock/contract-only UI sprawl, captures product competitors-informed placement and ownership/cost/approval decisions before implementation, keeps apps independently usable with app-centric search/reports, and closes the real KVM host update/config-management gap without making core an interactive SSH/config engine or adding dependencies.",
+      "alternatives": [
+        "Build UI overhaul as a separate implementation milestone before backend work or against mocks only",
+        "Insert UI implementation into milestone 16 without first designing the paired UX/backend slices",
+        "Add global cross-app search/reports/scheduled exports or a user-configurable report builder",
+        "Make Skywriter the first port proof despite its size without a complex framework fixture",
+        "Embed Ansible/SSH/monitoring binaries or host credentials in dependency-free core"
+      ],
+      "components": [
+        "platform_core",
+        "skywriter"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Design-only milestone 18 (#153-#159) produces UI/IA/report/ownership/approval/form/backend-slice specs with no implementation code",
+        "Milestone 16 backend issues bundle paired UI and acceptance tests per feature; backend can proceed while design milestone completes; no production UI against missing backend",
+        "Framework 17 tests a Skywriter-shaped complex fixture before ports; Sale Sail/Work Plaza remain first port proofs; Skywriter follows with UI design dependency",
+        "Milestone 19 (#160-#162) plans host-first controlled OS/package updates, SSH trust bootstrap for hosts/VMs, and external configuration-management provider (Ansible/AWX/SSH candidate) without new core dependencies",
+        "App-centric search and app-local curated role dashboards/reports remain product rules; no global search, report builder or scheduled exports in the new UI design"
       ]
     }
   ]
