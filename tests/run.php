@@ -7771,6 +7771,286 @@ test('JSON store reads complete snapshots without requiring writable directories
 });
 
 
+test('AppModel registry validates object/method/tree/capability/role/context/relation/screen contracts atomically', function () use ($app, $root): void {
+    $forms = \TinyTickets\Forms\FormRegistry::fromDirectory($root . '/config/forms');
+    $forms->register('fixture_vm', ['id' => 'fixture_vm', 'fields' => [
+        ['name' => 'name', 'type' => 'text'],
+        ['name' => 'state', 'type' => 'select'],
+    ]]);
+    $appModels = $app->appModels;
+    ok($appModels instanceof \TinyTickets\Services\AppModelRegistry, 'App composes an AppModelRegistry');
+    same('tiny-tickets-app-model-v1', $appModels->catalogMetadata()['schema'] ?? null);
+    ok(is_array($appModels->routeCoverage()), 'empty app model registry exposes route coverage list');
+
+    $vmId = 'app:skywriter_fixture:virtual_machine';
+    $siteId = 'app:skywriter_fixture:site';
+    $hostId = 'app:skywriter_fixture:host';
+    $model = [
+        'appId' => 'skywriter_fixture',
+        'schemaVersion' => 1,
+        'modelVersion' => '1',
+        'objects' => [
+            [
+                'id' => $siteId, 'label' => 'Site', 'scope' => 'platform', 'icon' => 'bi-geo-alt',
+                'fields' => ['id', 'name', 'ownerTeamId'], 'ownershipFields' => ['ownerTeamId'],
+                'navigation' => ['group' => 'Fleet', 'order' => 10],
+                'methods' => [
+                    ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/sites', 'handler' => 'generic:list',
+                        'capability' => 'app:skywriter_fixture:site.read', 'scopeKinds' => ['platform', 'tenant'],
+                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'read'],
+                        'query' => ['filters' => ['name' => ['field' => 'name', 'operators' => ['eq', 'prefix']]], 'search' => ['name'], 'sorts' => ['name'], 'defaultSort' => 'name', 'scopeKinds' => ['platform']],
+                        'action' => ['placement' => 'global', 'labelKey' => 'pages.skywriter.nav.sites']],
+                    ['operation' => 'read', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/sites/{id}', 'handler' => 'generic:read',
+                        'capability' => 'app:skywriter_fixture:site.read', 'scopeKinds' => ['platform'],
+                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'read']],
+                ],
+            ],
+            [
+                'id' => 'app:skywriter_fixture:cluster', 'label' => 'Cluster', 'scope' => 'platform', 'parent' => $siteId,
+                'fields' => ['id', 'name', 'ownerTeamId'], 'ownershipFields' => ['ownerTeamId'],
+                'methods' => [
+                    ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/clusters', 'handler' => 'generic:list',
+                        'capability' => 'app:skywriter_fixture:cluster.read', 'scopeKinds' => ['platform'],
+                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'read'],
+                        'query' => ['filters' => ['name' => 'name'], 'search' => ['name'], 'sorts' => ['name'], 'scopeKinds' => ['platform']]],
+                ],
+            ],
+            [
+                'id' => $hostId, 'label' => 'Host', 'scope' => 'platform', 'parent' => 'app:skywriter_fixture:cluster',
+                'fields' => ['id', 'name', 'state', 'ownerTeamId'], 'ownershipFields' => ['ownerTeamId'],
+                'methods' => [
+                    ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/hosts', 'handler' => 'generic:list',
+                        'capability' => 'app:skywriter_fixture:host.read', 'scopeKinds' => ['platform'],
+                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'read'],
+                        'query' => ['filters' => ['state' => 'state'], 'search' => ['name'], 'sorts' => ['name', 'state'], 'scopeKinds' => ['platform']]],
+                    ['operation' => 'update', 'httpMethod' => 'PATCH', 'path' => '/api/skywriter_fixture/hosts/{id}', 'handler' => 'generic:update',
+                        'capability' => 'app:skywriter_fixture:host.manage', 'scopeKinds' => ['platform'], 'ownershipFields' => ['ownerTeamId'],
+                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'update'],
+                        'audit' => 'skywriter_fixture.host.updated'],
+                ],
+            ],
+            [
+                'id' => $vmId, 'label' => 'Virtual machine', 'scope' => 'tenant', 'parent' => $hostId, 'icon' => 'bi-pc-display',
+                'fields' => [
+                    'id', 'name', 'siteId', 'state', 'ownerId', 'ownerTeamId', 'sharedWith',
+                    ['name' => 'cloudInit', 'type' => 'json'], ['name' => 'sharedWith', 'type' => 'string_list'],
+                ],
+                'ownershipFields' => ['ownerId', 'ownerTeamId'],
+                'forms' => ['create' => 'fixture_vm', 'edit' => 'fixture_vm'],
+                'storage' => 'skywriter_fixture_vms.json',
+                'lifecycle' => ['archive' => true, 'delete' => true, 'versionField' => 'version'],
+                'navigation' => ['group' => 'Fleet', 'order' => 40, 'labelKey' => 'pages.skywriter.nav.virtualMachines'],
+                'methods' => [
+                    ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/vms', 'handler' => 'generic:list',
+                        'capability' => 'app:skywriter_fixture:virtual_machine.read',
+                        'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                        'ownershipFields' => ['ownerId', 'ownerTeamId'],
+                        'query' => [
+                            'filters' => ['state' => ['field' => 'state', 'operators' => ['eq', 'in']], 'siteId' => 'siteId', 'ownerTeamId' => ['field' => 'ownerTeamId', 'operators' => ['eq']]],
+                            'search' => ['name'], 'sorts' => ['name', 'state'], 'defaultSort' => 'name', 'defaultOrder' => 'asc',
+                            'defaultLimit' => 25, 'maxLimit' => 100,
+                            'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                            'expands' => ['app:skywriter_fixture:rel.owner_team'],
+                        ],
+                        'conditions' => [
+                            ['attribute' => 'app:skywriter_fixture:attr.vm.state', 'op' => 'neq', 'value' => 'deleted'],
+                            ['relation' => 'app:skywriter_fixture:rel.owner_team', 'op' => 'related', 'value' => 'subject.teams'],
+                        ],
+                        'obligations' => [
+                            ['type' => 'redact_fields', 'fields' => ['cloudInit']],
+                            ['type' => 'require_approval', 'roles' => ['app:skywriter_fixture:team_manager'], 'config' => ['reason' => 'cost']],
+                        ],
+                        'dependencies' => [
+                            ['type' => 'object', 'key' => $vmId, 'versioned' => true],
+                            ['type' => 'relation', 'key' => 'app:skywriter_fixture:rel.owner_team'],
+                            ['type' => 'workflow', 'key' => 'approval'],
+                            ['type' => 'time', 'key' => 'validity'],
+                        ],
+                        'policy' => ['objectType' => 'skywriter_virtual_machine', 'operation' => 'read'],
+                        'input' => ['form' => 'fixture_vm', 'fields' => ['name', 'state']],
+                        'output' => ['fields' => ['name', 'state', 'ownerTeamId'], 'redact' => ['cloudInit']],
+                        'action' => ['placement' => 'detail', 'labelKey' => 'pages.skywriter.viewDetails']],
+                    ['operation' => 'create', 'httpMethod' => 'POST', 'path' => '/api/skywriter_fixture/vms', 'handler' => 'generic:create',
+                        'capability' => 'app:skywriter_fixture:virtual_machine.create', 'scopeKinds' => ['tenant', 'team'],
+                        'ownershipFields' => ['ownerId', 'ownerTeamId'], 'input' => ['form' => 'fixture_vm', 'fields' => ['name']],
+                        'approval' => ['required' => false], 'policy' => ['objectType' => 'skywriter_virtual_machine', 'operation' => 'create'],
+                        'audit' => 'skywriter_fixture.vm.created', 'domainEvent' => 'skywriter_fixture.vm.created',
+                        'action' => ['placement' => 'global', 'label' => 'Create VM']],
+                    ['operation' => 'start', 'httpMethod' => 'POST', 'path' => '/api/skywriter_fixture/vms/{id}/start', 'handler' => 'fixture.vm.start',
+                        'capability' => 'app:skywriter_fixture:virtual_machine.start', 'scopeKinds' => ['tenant', 'owner', 'consuming_team'],
+                        'conditions' => [['attribute' => 'app:skywriter_fixture:attr.vm.state', 'op' => 'eq', 'value' => 'stopped']],
+                        'policy' => ['objectType' => 'skywriter_virtual_machine', 'operation' => 'start'],
+                        'action' => ['placement' => 'row', 'labelKey' => 'pages.skywriter.startVm']],
+                    ['operation' => 'delete', 'httpMethod' => 'DELETE', 'path' => '/api/skywriter_fixture/vms/{id}', 'handler' => 'generic:delete',
+                        'capability' => 'app:skywriter_fixture:virtual_machine.delete', 'scopeKinds' => ['tenant', 'team', 'owner'],
+                        'obligations' => [['type' => 'four_eyes'], ['type' => 'audit', 'config' => ['action' => 'vm.delete']]],
+                        'policy' => ['objectType' => 'skywriter_virtual_machine', 'operation' => 'delete']],
+                ],
+            ],
+        ],
+        'routes' => [
+            ['id' => 'app:skywriter_fixture:route.provider.observed', 'httpMethod' => 'POST', 'path' => '/api/skywriter_fixture/provider/observed', 'classification' => 'provider', 'handler' => 'fixture.provider.observed'],
+            ['id' => 'app:skywriter_fixture:route.public.status', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/public/status', 'classification' => 'public', 'handler' => 'fixture.public.status'],
+        ],
+        'capabilities' => [
+            ['id' => 'app:skywriter_fixture:site.read', 'label' => 'Read sites', 'object' => $siteId, 'operation' => 'read'],
+            ['id' => 'app:skywriter_fixture:cluster.read', 'label' => 'Read clusters', 'object' => 'app:skywriter_fixture:cluster', 'operation' => 'list'],
+            ['id' => 'app:skywriter_fixture:host.read', 'label' => 'Read hosts', 'object' => $hostId, 'operation' => 'list'],
+            ['id' => 'app:skywriter_fixture:host.manage', 'label' => 'Manage hosts', 'object' => $hostId, 'operation' => 'update'],
+            ['id' => 'app:skywriter_fixture:virtual_machine.read', 'label' => 'Read VMs', 'object' => $vmId, 'operation' => 'list', 'scopeKinds' => ['tenant', 'team', 'owner']],
+            ['id' => 'app:skywriter_fixture:virtual_machine.create', 'label' => 'Create VMs', 'object' => $vmId, 'operation' => 'create'],
+            ['id' => 'app:skywriter_fixture:virtual_machine.start', 'label' => 'Start VMs', 'object' => $vmId, 'operation' => 'start'],
+            ['id' => 'app:skywriter_fixture:virtual_machine.delete', 'label' => 'Delete VMs', 'object' => $vmId, 'operation' => 'delete'],
+        ],
+        'rolePacks' => [[
+            'id' => 'app:skywriter_fixture:role_pack.core', 'label' => 'Skywriter fixture roles', 'version' => '2026.12',
+            'roles' => [
+                ['id' => 'app:skywriter_fixture:platform_operator', 'label' => 'Platform operator',
+                    'capabilities' => ['app:skywriter_fixture:site.read', 'app:skywriter_fixture:cluster.read', 'app:skywriter_fixture:host.read', 'app:skywriter_fixture:host.manage', 'app:skywriter_fixture:virtual_machine.read'],
+                    'allowedScopes' => ['platform', 'tenant', 'team'], 'allowedActorKinds' => ['user'],
+                    'objectHints' => ['primary' => $vmId]],
+                ['id' => 'app:skywriter_fixture:team_manager', 'label' => 'Team manager',
+                    'capabilities' => ['app:skywriter_fixture:virtual_machine.read', 'app:skywriter_fixture:virtual_machine.create', 'app:skywriter_fixture:virtual_machine.start', 'app:skywriter_fixture:virtual_machine.delete'],
+                    'allowedScopes' => ['tenant', 'team', 'team_subtree', 'owner', 'consuming_team'], 'allowedActorKinds' => ['user'],
+                    'objectHints' => ['primary' => $vmId]],
+                ['id' => 'app:skywriter_fixture:automation_bot', 'label' => 'Automation bot',
+                    'capabilities' => ['app:skywriter_fixture:virtual_machine.read', 'app:skywriter_fixture:virtual_machine.start'],
+                    'allowedScopes' => ['tenant', 'team'], 'allowedActorKinds' => ['service_account', 'delegated_app']],
+            ],
+        ]],
+        'roleSlots' => [[
+            'id' => 'app:skywriter_fixture:slot.vm_owner', 'label' => 'VM owner', 'objectType' => $vmId,
+            'allowedPrincipalKinds' => ['user'], 'minOccupants' => 1, 'maxOccupants' => 1,
+            'incompatibleWith' => ['app:skywriter_fixture:platform_operator'],
+            'decisionRights' => ['app:skywriter_fixture:virtual_machine.delete'], 'delegable' => true,
+        ]],
+        'attributes' => [
+            ['id' => 'app:skywriter_fixture:attr.vm.state', 'label' => 'VM state', 'namespace' => 'resource', 'type' => 'enum', 'source' => 'stored', 'object' => $vmId, 'enum' => ['stopped', 'running', 'deleted']],
+            ['id' => 'app:skywriter_fixture:attr.actor.teams', 'label' => 'Actor teams', 'namespace' => 'subject', 'type' => 'string_list', 'source' => 'context'],
+            ['id' => 'app:skywriter_fixture:attr.workflow.approval_state', 'label' => 'Approval state', 'namespace' => 'workflow', 'type' => 'string', 'source' => 'workflow'],
+            ['id' => 'app:skywriter_fixture:attr.vm.owner_team', 'label' => 'VM owner team', 'namespace' => 'resource', 'type' => 'reference', 'source' => 'relation', 'object' => $vmId, 'relation' => 'app:skywriter_fixture:rel.owner_team'],
+        ],
+        'relations' => [
+            ['id' => 'app:skywriter_fixture:rel.owner_team', 'label' => 'Owner team', 'fromType' => $vmId, 'toType' => 'team', 'scopeKind' => 'owner', 'traversal' => 'direct', 'resolver' => 'app:skywriter_fixture:ownership', 'maxDepth' => 1],
+            ['id' => 'app:skywriter_fixture:rel.shared_with', 'label' => 'Shared with team', 'fromType' => $vmId, 'toType' => 'team', 'scopeKind' => 'consuming_team', 'traversal' => 'direct', 'resolver' => 'app:skywriter_fixture:sharing', 'maxDepth' => 1],
+            ['id' => 'app:skywriter_fixture:rel.team_subtree', 'label' => 'Team subtree', 'fromType' => 'team', 'toType' => 'team', 'scopeKind' => 'team_subtree', 'traversal' => 'subtree', 'resolver' => 'app:skywriter_fixture:membership', 'maxDepth' => 4],
+        ],
+        'relationResolvers' => [
+            ['id' => 'app:skywriter_fixture:ownership', 'kind' => 'ownership'],
+            ['id' => 'app:skywriter_fixture:sharing', 'kind' => 'sharing'],
+            ['id' => 'app:skywriter_fixture:membership', 'kind' => 'membership'],
+        ],
+        'contextProviders' => [
+            ['id' => 'app:skywriter_fixture:context.object_state', 'label' => 'Object state context', 'source' => 'object',
+                'attributes' => ['app:skywriter_fixture:attr.vm.state', 'app:skywriter_fixture:attr.vm.owner_team'],
+                'relations' => ['app:skywriter_fixture:rel.owner_team', 'app:skywriter_fixture:rel.shared_with']],
+            ['id' => 'app:skywriter_fixture:context.actor_teams', 'label' => 'Actor teams context', 'source' => 'request',
+                'attributes' => ['app:skywriter_fixture:attr.actor.teams'],
+                'relations' => ['app:skywriter_fixture:rel.team_subtree']],
+            ['id' => 'app:skywriter_fixture:context.approval', 'label' => 'Approval workflow context', 'source' => 'workflow',
+                'attributes' => ['app:skywriter_fixture:attr.workflow.approval_state'], 'relations' => []],
+        ],
+        'screens' => [
+            ['id' => 'app:skywriter_fixture:screen.vm_list', 'object' => $vmId, 'kind' => 'list', 'title' => 'Virtual machines',
+                'form' => 'fixture_vm', 'template' => 'tt-table-card',
+                'slots' => [['id' => 'vm_list_toolbar', 'region' => 'toolbar', 'component' => 'fixture-vm-toolbar']]],
+            ['id' => 'app:skywriter_fixture:screen.vm_detail', 'object' => $vmId, 'kind' => 'detail', 'title' => 'Virtual machine',
+                'form' => 'fixture_vm', 'template' => 'tt-page-layout',
+                'slots' => [['id' => 'vm_console', 'region' => 'main', 'component' => 'fixture-vm-console']]],
+        ],
+    ];
+
+    $registry = new \TinyTickets\Services\AppModelRegistry($forms, $app->authorizationPolicies);
+    $contributor = new class($model) implements \TinyTickets\Contracts\AppModelContributorInterface {
+        public function __construct(private array $model) {}
+        public function appModel(): array { return $this->model; }
+    };
+    $registry->registerContributor($contributor, 'skywriter_fixture');
+    ok($registry->has('skywriter_fixture'), 'valid complex fixture AppModel registered');
+    $catalog = $registry->catalogMetadata();
+    same('tiny-tickets-app-model-v1', $catalog['schema'] ?? null);
+    same('2026.12', $registry->get('skywriter_fixture')->rolePacks['app:skywriter_fixture:role_pack.core']->version);
+    $coverage = $registry->routeCoverage();
+    $classifications = array_values(array_unique(array_column($coverage, 'classification')));
+    sort($classifications);
+    same(['method', 'provider', 'public'], $classifications, 'route coverage includes method/public/provider classifications');
+    same(11, count($coverage), 'fixture route coverage count');
+    ok(count($registry->capabilities()) === 8, 'capability catalog includes fixture capabilities with ABAC/ReBAC metadata');
+
+    $result = new \TinyTickets\Model\PolicyDecisionResult(
+        true,
+        'allowed',
+        [\TinyTickets\Model\PolicyObligation::fromArray(['type' => 'redact_fields', 'fields' => ['cloudInit']])],
+        [\TinyTickets\Model\DependencyDefinition::fromArray(['type' => 'object', 'key' => $vmId . ':1', 'version' => '3'])],
+        'policy-v1',
+        'rolepack-v1',
+        'ctx-fingerprint'
+    );
+    same('redact_fields', $result->toArray()['obligations'][0]['type'] ?? null, 'policy decision result preserves obligations');
+    same('object', $result->toArray()['dependencies'][0]['type'] ?? null, 'policy decision result preserves dependency metadata');
+
+    $mustFail = static function (callable $fn, string $needle, string $message): void {
+        try {
+            $fn();
+            throw new \RuntimeException($message . ' did not fail');
+        } catch (\Throwable $e) {
+            if (str_contains($e->getMessage(), $message . ' did not fail')) {
+                throw $e;
+            }
+            if (!str_contains($e->getMessage(), $needle)) {
+                throw new \RuntimeException($message . ' failed with unexpected message: ' . $e->getMessage());
+            }
+        }
+    };
+    $fresh = static function () use ($forms, $app): \TinyTickets\Services\AppModelRegistry {
+        return new \TinyTickets\Services\AppModelRegistry($forms, $app->authorizationPolicies);
+    };
+    $mutate = static function (array $base, callable $fn): array {
+        $copy = $base;
+        $fn($copy);
+        return $copy;
+    };
+    $mustFail(fn () => $registry->registerDescriptor($model, 'duplicate fixture'), 'already registered', 'duplicate app model registration');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['screens'][0]['template'] = 'missing-template'; })), 'unknown template', 'unknown screen template');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m) use ($vmId): void { $m['objects'][3]['forms']['create'] = 'missing_form'; })), 'not registered', 'unknown object form');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['rolePacks'][0]['roles'][0]['capabilities'][] = 'app:skywriter_fixture:missing.capability'; })), 'unknown capability', 'unknown role capability');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][3]['methods'][0]['capability'] = 'app:skywriter_fixture:virtual_machine.missing'; })), 'unknown capability', 'unknown method capability');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][3]['methods'][0]['policy']['operation'] = 'missing_policy_op'; })), 'unknown policy operation', 'unknown policy reference');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][3]['methods'][1]['ownershipFields'] = ['ghostOwner']; })), 'undeclared ownership field', 'undeclared method ownership field');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][3]['methods'][0]['query']['filters']['ghost'] = ['field' => 'ghostField', 'operators' => ['eq']]; })), 'undeclared field', 'undeclared query field');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][1]['parent'] = 'app:skywriter_fixture:missing'; })), 'missing parent', 'unknown object parent');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m) use ($hostId, $siteId): void { $m['objects'][0]['parent'] = $hostId; })), 'cycle', 'malformed object tree cycle');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][0]['children'] = ['app:skywriter_fixture:host']; })), 'does not declare parent', 'tree child/parent mismatch');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][3]['methods'][0]['conditions'][0]['attribute'] = 'app:skywriter_fixture:attr.missing'; })), 'unknown attribute', 'unknown condition attribute');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][3]['methods'][0]['conditions'][1]['relation'] = 'app:skywriter_fixture:rel.missing'; })), 'unknown relation', 'unknown condition relation');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['relations'][0]['resolver'] = 'unregistered_resolver'; })), 'unregistered resolver', 'unknown relation resolver');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['contextProviders'][0]['attributes'][] = 'app:skywriter_fixture:attr.missing'; })), 'unknown attribute', 'unknown context provider attribute');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][3]['methods'][0]['scopeKinds'][] = 'planet'; })), 'unknown scope', 'unknown method scope');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][3]['methods'][0]['path'] = '/api/skywriter_fixture/sites'; })), 'duplicate route', 'duplicate endpoint path');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['routes'][1]['classification'] = 'internal'; })), 'Invalid route classification', 'invalid route classification');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['schemaVersion'] = 2; })), 'unsupported AppModel schemaVersion', 'unsupported schema version');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['capabilities'][] = $m['capabilities'][0]; })), 'Duplicate AppModel capability id', 'duplicate capability descriptor');
+    $mustFail(fn () => $fresh()->registerDescriptor($mutate($model, static function (array &$m): void { $m['objects'][] = $m['objects'][0]; })), 'Duplicate AppModel descriptor id', 'duplicate object descriptor');
+
+    // Failed registration must be atomic and leave existing models untouched.
+    $atomic = $fresh();
+    $atomic->registerDescriptor($model, 'atomic fixture');
+    $second = [
+        'appId' => 'skywriter_fixture_second',
+        'schemaVersion' => 1,
+        'modelVersion' => '1',
+        'objects' => [[
+            'id' => 'app:skywriter_fixture_second:widget', 'label' => 'Widget', 'fields' => ['id'],
+            'methods' => [[
+                'operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/sites',
+                'handler' => 'generic:list', 'capability' => 'app:skywriter_fixture_second:widget.read',
+            ]],
+        ]],
+    ];
+    $mustFail(fn () => $atomic->registerDescriptor($second, 'atomic second fixture'), 'duplicate route', 'second model duplicate route');
+    same(['skywriter_fixture'], array_keys($atomic->apps()), 'failed registration does not partially register a model');
+});
+
 test('application model JSON is internally consistent and aligned with role catalogue', function () use ($app): void {
     $path = dirname(__DIR__) . '/docs/product/application-model.json';
     $raw = (string) file_get_contents($path);

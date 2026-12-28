@@ -103,6 +103,26 @@ Composition fails if any model breaks these invariants:
 - generated route policy, OpenAPI, UI model and query contracts agree with the same model (no post-hoc drift catalog).
 - a ported app has no remaining legacy route/sidebar/page/UI-gatekeeping source.
 
+### 3.5 Implemented AppModel contract schema (#133)
+
+The kernel model contracts live under `src/Model/` with contributor interface `src/Contracts/AppModelContributorInterface.php` and registry/validator `src/Services/AppModelRegistry.php` (`AppModelRegistry` is composed on `App` as `$app->appModels`; `AppRuntimeProviderInterface` implementations may implement `AppModelContributorInterface::appModel()`). Schema id: `tiny-tickets-app-model-v1`, schema version `1`.
+
+Top-level `AppModelDefinition` keys: `appId`, `schemaVersion`, `modelVersion`, `objects`, `routes`, `capabilities`, `rolePacks`, `roleSlots`, `contextProviders`, `attributes`, `relations`, `relationResolvers`, `screens`, `metadata`.
+
+- `ObjectDefinition`: namespaced id `app:<appId>:<name>`, label/description/icon, `parent`/`children` tree links, `scope` (`tenant`/`platform`), declared typed `fields` (must include `id`), `ownershipFields` (subset of fields), forms (`create`/`edit`/`filter` references to `FormRegistry`), storage/lifecycle/navigation metadata, and `methods`.
+- `MethodDefinition`: operation, HTTP verb/path, handler binding, capability, allowed scope kinds, ownership fields, optional `policy` reference to an existing authorization policy object/operation, `query` (`QueryContractDefinition` filters/operators/search/sorts/default sort/order/limits/scope kinds/expands), input form/fields, output fields/redaction, bounded `conditions` (`PolicyCondition`), `obligations` (`PolicyObligation`), versioned `dependencies` (`DependencyDefinition`), audit/domain-event/approval metadata and UI action metadata.
+- `RouteDefinition`: explicit non-object-method endpoint with unique id, GET/POST/PUT/PATCH/DELETE verb, path, handler and classification `public`/`auth`/`provider`; method routes are classified `method` and every route must be unique/classified.
+- `CapabilityDefinition`: namespaced capability id/label/description, optional object+operation binding, source declared/generated, scope/actor kinds. No core domain role taxonomy.
+- `RolePackDefinition`/`RoleDefinition`: app-owned versioned role packs (version required) with role capabilities, allowed scopes, allowed actor kinds (`user`/`service_account`/`delegated_app`/`actorless_provider`), object hints and metadata; IDs namespaced under the app.
+- `RoleSlotDefinition`: app-owned contextual accountability slot (objectType, allowed principal kinds, min/max occupants, incompatibleWith roles/slots, decisionRights capabilities, delegable) for PRINCE2/ITIL-style extensions.
+- `AttributeDefinition`: typed attribute id/label/namespace (`subject`/`team`/`resource`/`action`/`environment`/`workflow`/`time`/`role_slot`), type, source, optional object/relation and enum values.
+- `RelationDefinition` + `relationResolvers`: canonical resolver declaration, from/to endpoints (object or principal/team/user), scopeKind, traversal (`direct`/`subtree`/`inherited`) and bounded maxDepth; relations are projections over canonical domain records, never a parallel tuple store.
+- `ContextProviderDefinition`: provider id/source and declared attributes/relations it supplies.
+- `ScreenDefinition`/`ScreenSlotDefinition`: object-bound screen kind (`list`/`detail`/`create`/`edit`/`action`/`custom`), form/template references and custom region/component slots.
+- `PolicyCondition` (bounded all/any/not/attribute/relation AST), `PolicyObligation` (standard redact/write-deny/approval/four-eyes/read-only/audit/actor-kind/deny obligations) and `PolicyDecisionResult` (allowed/reason/obligations/dependencies/policyVersion/rolePackVersion/contextFingerprint) define the evaluation/caching contract used by #134–#152.
+
+Startup validation is atomic and fails deterministically on schema/version/namespace/duplicate object/route/capability/role/attribute/relation/provider/screen IDs, unknown forms/templates, undeclared ownership/query/input/output/obligation fields, invalid/missing object parents/children/cycles, unknown capabilities/policy object-ops/attributes/relations/resolvers/context refs, invalid route classifications and unknown scope/actor kinds. Tests include a Skywriter-shaped synthetic fixture (platform+tenant site→cluster→host→VM tree, team owner/consumer relations, role pack/slot, attributes/conditions/obligations/dependencies, query contract, screens/custom slots, method/public/provider routes) plus an invalid-descriptor/atomicity matrix.
+
 ## 4. Capability RBAC, app-owned roles and principals
 
 ### 4.1 Split of ownership
