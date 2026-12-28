@@ -394,7 +394,6 @@ final class SkywriterService
             'guestImageProvisioningModes' => $this->config()['guestImageProvisioningModes'] ?? [],
             'guestImageStatuses' => $this->config()['guestImageStatuses'] ?? [],
             'guestImageLimits' => $this->config()['guestImageLimits'] ?? [],
-            'iloUrlLimits' => $this->config()['iloUrl'] ?? [],
             'storageBackends' => $this->config()['storageBackends'] ?? [],
             'storageDeviceClasses' => $this->config()['storageDeviceClasses'] ?? [],
             'storageStatuses' => $this->config()['storageStatuses'] ?? [],
@@ -1227,10 +1226,6 @@ final class SkywriterService
         $clusterId = trim((string) ($filters['clusterId'] ?? ''));
         $state = trim((string) ($filters['state'] ?? ''));
         $observedState = trim((string) ($filters['observedState'] ?? ''));
-        $ilo = strtolower(trim((string) ($filters['ilo'] ?? '')));
-        if (!in_array($ilo, ['', 'linked', 'unlinked'], true)) {
-            $ilo = '';
-        }
         $siteNames = [];
         foreach ($this->repo->sites() as $site) {
             $siteNames[$site->id] = $site->name;
@@ -1253,14 +1248,7 @@ final class SkywriterService
             if ($observedState !== '' && $host->observedState !== $observedState) {
                 continue;
             }
-            $hasIlo = $host->iloUrl !== null && trim($host->iloUrl) !== '';
-            if ($ilo === 'linked' && !$hasIlo) {
-                continue;
-            }
-            if ($ilo === 'unlinked' && $hasIlo) {
-                continue;
-            }
-            $haystack = strtolower($host->name . ' ' . $host->hostname . ' ' . $host->description . ' ' . ($siteNames[$host->siteId] ?? '') . ' ' . ($clusterNames[(string) $host->clusterId] ?? '') . ' ' . ($host->iloUrl ?? ''));
+            $haystack = strtolower($host->name . ' ' . $host->hostname . ' ' . $host->description . ' ' . ($siteNames[$host->siteId] ?? '') . ' ' . ($clusterNames[(string) $host->clusterId] ?? ''));
             if ($search !== '' && !str_contains($haystack, $search)) {
                 continue;
             }
@@ -1271,7 +1259,7 @@ final class SkywriterService
             'total' => count($items),
             'filters' => [
                 'search' => $search, 'siteId' => $siteId, 'clusterId' => $clusterId,
-                'state' => $state, 'observedState' => $observedState, 'ilo' => $ilo,
+                'state' => $state, 'observedState' => $observedState,
             ],
             'permissions' => ['canManageHosts' => SkywriterPolicies::fleetMutable($ctx)],
         ];
@@ -1308,9 +1296,6 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
         $errors = [];
-        if (array_key_exists('ilaRef', $input)) {
-            $errors['ilaRef'] = 'Use iloUrl for the Integrated Lights-Out management URL.';
-        }
         $name = trim((string) ($input['name'] ?? ''));
         $siteId = trim((string) ($input['siteId'] ?? ''));
         $clusterId = trim((string) ($input['clusterId'] ?? ''));
@@ -1417,9 +1402,6 @@ final class SkywriterService
         $host = $this->findHostOrFail($id);
         $previousCiId = $host->ciId;
         $errors = [];
-        if (array_key_exists('ilaRef', $input)) {
-            $errors['ilaRef'] = 'Use iloUrl for the Integrated Lights-Out management URL.';
-        }
         if (array_key_exists('name', $input)) {
             $host->name = trim((string) $input['name']);
             $this->validateFleetName($host->name, $errors, 'name');
@@ -8747,9 +8729,6 @@ final class SkywriterService
             'cpuCores' => $host->cpuCores,
             'memoryGiB' => $host->memoryGiB,
         ];
-        if ($host->iloUrl !== null) {
-            $input['iloUrl'] = $host->iloUrl;
-        }
         return $input;
     }
 
@@ -10767,7 +10746,7 @@ final class SkywriterService
     private function validateSecretRefData(array $input, array &$errors): array
     {
         $provider = strtolower(trim((string) ($input['provider'] ?? 'openbao')));
-        $purpose = strtolower(trim((string) ($input['purpose'] ?? 'ilo')));
+        $purpose = strtolower(trim((string) ($input['purpose'] ?? 'site_join')));
         $scope = strtolower(trim((string) ($input['scope'] ?? 'tenant')));
         $path = trim((string) ($input['path'] ?? ''));
         $key = trim((string) ($input['key'] ?? ''));
@@ -10782,7 +10761,7 @@ final class SkywriterService
         $lastRotatedAt = trim((string) ($input['lastRotatedAt'] ?? ''));
         $active = ($input['active'] ?? true) !== false;
         if (!in_array($provider, $this->configIds('secretProviders', ['openbao', 'vault', 'docker_secret', 'kubernetes_secret', 'dev_file']), true)) $errors['provider'] = 'Select a valid external secret provider.';
-        if (!in_array($purpose, $this->configIds('secretPurposes', ['ilo', 'site_join', 'mtls_client', 'object_store', 'console_signing', 'provider_api', 'registry', 'backup']), true)) $errors['purpose'] = 'Select a valid secret purpose.';
+        if (!in_array($purpose, $this->configIds('secretPurposes', ['site_join', 'mtls_client', 'object_store', 'console_signing', 'provider_api', 'registry', 'backup']), true)) $errors['purpose'] = 'Select a valid secret purpose.';
         if (!in_array($scope, $this->configIds('secretScopes', ['platform', 'site', 'host', 'tenant']), true)) $errors['scope'] = 'Select a valid secret scope.';
         $limits = is_array($this->config()['secretRefLimits'] ?? null) ? $this->config()['secretRefLimits'] : [];
         $maxPath = max(64, min(500, (int) ($limits['maxPathLength'] ?? 255)));

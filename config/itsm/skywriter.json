@@ -1634,10 +1634,6 @@
     ],
     "secretPurposes": [
       {
-        "id": "ilo",
-        "label": "ILO credential"
-      },
-      {
         "id": "site_join",
         "label": "Site join token"
       },
@@ -3658,9 +3654,6 @@
       "maxNetworkConfigBytes": 4096,
       "maxConsolePasswordLength": 128,
       "maxSizeBytes": 1099511627776
-    },
-    "iloUrl": {
-      "maxUrlLength": 500
     }
   }
 }

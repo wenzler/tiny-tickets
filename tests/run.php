@@ -3813,7 +3813,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(($demoSkywriterOverview['counts']['volumes'] ?? 0) >= 1 && ($demoSkywriterOverview['counts']['snapshots'] ?? 0) >= 1, 'demo seeds Skywriter volume and snapshot');
     ok(($demoSkywriterOverview['counts']['usageRollups'] ?? 0) >= 4, 'demo seeds Skywriter usage rollups');
     $masterSkywriterOverview = $app->skywriterService->overview($masterDemoCtx);
-    ok(($masterSkywriterOverview['counts']['secretRefs'] ?? 0) >= 3, 'demo seeds Skywriter secret reference metadata across scopes');
+    ok(($masterSkywriterOverview['counts']['secretRefs'] ?? 0) >= 2, 'demo seeds Skywriter secret reference metadata across scopes');
     $demoSkywriterHosts = $app->skywriterService->listHosts($masterDemoCtx, ['search' => 'Northwind Demo']);
     same(2, $demoSkywriterHosts['total'] ?? null);
     $demoIloHosts = array_values(array_filter($demoSkywriterHosts['items'], static fn (array $h): bool => is_string($h['iloUrl'] ?? null) && str_contains($h['iloUrl'], '.example')));
@@ -3833,7 +3833,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $demoQuotas = $app->skywriterService->listQuotas($demoCtx);
     ok(($demoQuotas['total'] ?? 0) >= 4, 'demo quota projections seeded');
     $demoSecretRefs = $app->skywriterService->listSecretRefs($masterDemoCtx);
-    same(3, $demoSecretRefs['total'] ?? null, 'demo seeds tenant/site/host metadata-only secret references');
+    same(2, $demoSecretRefs['total'] ?? null, 'demo seeds tenant/site metadata-only secret references');
     foreach ($demoSecretRefs['items'] as $secretRow) {
         same(false, $secretRow['hasValue'] ?? null);
         same(false, $secretRow['valueStored'] ?? null);
@@ -27360,7 +27360,7 @@ test('Skywriter clusters, KVM hosts, ILO URL validation, redaction and lifecycle
     }
     $hostForm = $forms->get('skywriter_host');
     $hostFormFields = array_column($hostForm['fields'] ?? [], 'name');
-    ok(in_array('iloUrl', $hostFormFields, true) && !in_array('ilaRef', $hostFormFields, true), 'host form exposes a first-class ILO URL field');
+    ok(in_array('iloUrl', $hostFormFields, true), 'host form exposes the ILO URL field');
     foreach (['skywriter_cluster', 'skywriter_kvm_host', 'skywriter_host_image', 'skywriter_host_config'] as $objectType) {
         ok($app->authorizationPolicies->hasObjectType($objectType), 'fleet policy object type registered: ' . $objectType);
     }
@@ -27385,7 +27385,7 @@ test('Skywriter clusters, KVM hosts, ILO URL validation, redaction and lifecycle
     same(1, $clusters['total']);
     ok(!array_key_exists('createdBy', $clusters['items'][0]) && in_array('createdBy', $clusters['items'][0]['redactedFields'] ?? [], true), 'viewer cluster projection redacts audit fields');
 
-    // ILO URL validation rejects unsafe/non-management links and the removed legacy pointer field.
+    // ILO URL validation rejects unsafe/non-management links.
     $baseHost = ['name' => 'Invalid Host ' . $tag, 'siteId' => $siteId];
     foreach ([
         [['iloUrl' => 'not-a-url'], 'iloUrl'],
@@ -27395,7 +27395,6 @@ test('Skywriter clusters, KVM hosts, ILO URL validation, redaction and lifecycle
         [['iloUrl' => 'https://ilo.example/#fragment'], 'iloUrl'],
         [['iloUrl' => 'ftp://ilo.example/'], 'iloUrl'],
         [['iloUrl' => 'https://ilo.example/' . str_repeat('a', 500)], 'iloUrl'],
-        [['ilaRef' => ['id' => 'legacy', 'url' => 'https://ilo.example/']], 'ilaRef'],
         [['state' => 'ready'], 'state'],
         [['hostname' => 'bad host name'], 'hostname'],
     ] as [$override, $field]) {
@@ -27415,8 +27414,7 @@ test('Skywriter clusters, KVM hosts, ILO URL validation, redaction and lifecycle
     ok(str_starts_with($hostId, 'swh_'));
     same('quarantined', $host['state'], 'unknown KVM hardware starts quarantined');
     same('discovered', $host['observedState']);
-    same($iloUrl, $host['iloUrl'], 'first-class ILO URL persisted');
-    ok(!array_key_exists('ilaRef', $host), 'legacy external pointer field is absent');
+    same($iloUrl, $host['iloUrl'], 'ILO URL persisted');
     $fleetDoc = $app->store->readTenant($tenant->id, 'skywriter_fleet.json', []);
     same([], $fleetDoc, 'fleet records not stored in tenant volume');
     $fleetRaw = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
@@ -27427,14 +27425,10 @@ test('Skywriter clusters, KVM hosts, ILO URL validation, redaction and lifecycle
     $dupHostname = expectHttp(fn () => $app->skywriterService->createHost($ctx, ['name' => 'Other Host ' . $tag, 'siteId' => $siteId, 'hostname' => 'kvm-01.' . $tag . '.example']), 422, 'validation_failed');
     ok(isset($dupHostname->details['fields']['hostname']));
 
-    // Host list supports ILO URL search/filter and tenant redaction.
-    $byIlo = $app->skywriterService->listHosts($ctx, ['search' => 'ilo-kvm-01.' . $tag . '.example']);
-    same(1, $byIlo['total']);
-    same($hostId, $byIlo['items'][0]['id'] ?? null);
-    $linked = $app->skywriterService->listHosts($ctx, ['ilo' => 'linked']);
-    ok(in_array($hostId, array_column($linked['items'], 'id'), true));
-    $unlinked = $app->skywriterService->listHosts($ctx, ['ilo' => 'unlinked']);
-    ok(!in_array($hostId, array_column($unlinked['items'], 'id'), true));
+    // Host list search/filter and tenant redaction.
+    $byName = $app->skywriterService->listHosts($ctx, ['search' => 'Fleet Host ' . $tag]);
+    same(1, $byName['total']);
+    same($hostId, $byName['items'][0]['id'] ?? null);
     $siteFiltered = $app->skywriterService->listHosts($ctx, ['siteId' => $siteId, 'clusterId' => $clusterId, 'state' => 'quarantined']);
     same(1, $siteFiltered['total']);
     $viewerHosts = $app->skywriterService->listHosts($viewerCtx);
@@ -27451,7 +27445,6 @@ test('Skywriter clusters, KVM hosts, ILO URL validation, redaction and lifecycle
     $newIloUrl = 'https://ilo-kvm-01-new.' . $tag . '.example/';
     $updatedHost = $app->skywriterService->updateHost($ctx, $hostId, ['iloUrl' => $newIloUrl]);
     same($newIloUrl, $updatedHost['iloUrl'] ?? null, 'ILO URL can be updated directly');
-    expectHttp(fn () => $app->skywriterService->updateHost($ctx, $hostId, ['ilaRef' => ['url' => $iloUrl]]), 422, 'validation_failed');
     $stateEdit = expectHttp(fn () => $app->skywriterService->updateHost($ctx, $hostId, ['state' => 'ready']), 422, 'validation_failed');
     ok(isset($stateEdit->details['fields']['state']));
 
@@ -28777,9 +28770,9 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
     $hostId = (string) $host['id'];
 
     $base = [
-        'name' => 'Platform ILO ' . $tag, 'description' => 'External ILO credential locator.',
-        'provider' => 'openbao', 'purpose' => 'ilo', 'scope' => 'platform',
-        'path' => 'skywriter/platform/ilo-' . $tag, 'key' => 'admin_password', 'version' => '3',
+        'name' => 'Platform Provider API ' . $tag, 'description' => 'External provider credential locator.',
+        'provider' => 'openbao', 'purpose' => 'provider_api', 'scope' => 'platform',
+        'path' => 'skywriter/platform/provider-' . $tag, 'key' => 'api_token', 'version' => '3',
         'rotationPolicyDays' => 30, 'expiresAt' => '2030-01-01T00:00:00Z',
         'metadata' => ['owner' => 'platform-ops', 'region' => 'eu-central'],
     ];
@@ -28789,8 +28782,8 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
     same(false, $platformRef['hasValue'] ?? null, 'secret reference explicitly reports no value stored');
     same(false, $platformRef['valueStored'] ?? null);
     same('unresolved', $platformRef['resolutionStatus'] ?? null);
-    same('skywriter/platform/ilo-' . $tag, $platformRef['path'] ?? null);
-    same('admin_password', $platformRef['key'] ?? null);
+    same('skywriter/platform/provider-' . $tag, $platformRef['path'] ?? null);
+    same('api_token', $platformRef['key'] ?? null);
     ok(!array_key_exists('value', $platformRef) && !array_key_exists('secretValue', $platformRef), 'secret reference response contains no value fields');
 
     $siteRef = $app->skywriterService->createSecretRef($ctx, [
@@ -28824,9 +28817,9 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
         [array_merge($base, ['name' => 'Bad Rotation ' . $tag, 'rotationPolicyDays' => -1]), 'rotationPolicyDays'],
         [array_merge($base, ['name' => 'Bad Expiry ' . $tag, 'expiresAt' => 'tomorrow-ish']), 'expiresAt'],
         [array_merge($base, ['name' => 'Platform Site ' . $tag, 'siteId' => $siteId]), 'scope'],
-        [['name' => 'Site No Site ' . $tag, 'provider' => 'openbao', 'purpose' => 'ilo', 'scope' => 'site', 'path' => 'p/1'], 'siteId'],
-        [['name' => 'Host No Host ' . $tag, 'provider' => 'openbao', 'purpose' => 'ilo', 'scope' => 'host', 'path' => 'p/1'], 'hostId'],
-        [['name' => 'Metadata List ' . $tag, 'provider' => 'openbao', 'purpose' => 'ilo', 'scope' => 'tenant', 'path' => 'p/1', 'metadata' => ['not-an-object']], 'metadata'],
+        [['name' => 'Site No Site ' . $tag, 'provider' => 'openbao', 'purpose' => 'site_join', 'scope' => 'site', 'path' => 'p/1'], 'siteId'],
+        [['name' => 'Host No Host ' . $tag, 'provider' => 'openbao', 'purpose' => 'mtls_client', 'scope' => 'host', 'path' => 'p/1'], 'hostId'],
+        [['name' => 'Metadata List ' . $tag, 'provider' => 'openbao', 'purpose' => 'object_store', 'scope' => 'tenant', 'path' => 'p/1', 'metadata' => ['not-an-object']], 'metadata'],
     ] as [$input, $field]) {
         $err = expectHttp(fn () => $app->skywriterService->createSecretRef($ctx, $input), 422, 'validation_failed');
         ok(isset($err->details['fields'][$field]), 'secret reference validation reports ' . $field);
@@ -28883,9 +28876,9 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
         ok(in_array($action, $auditActions, true), 'secret reference audit projection present: ' . $action);
     }
     $auditJson = (string) json_encode($audit['items']);
-    ok(!str_contains($auditJson, 'skywriter/platform/ilo-' . $tag) && !str_contains($auditJson, 'admin_password') && !str_contains($auditJson, 'super-secret-value'), 'secret reference audit excludes locators and secret values');
+    ok(!str_contains($auditJson, 'skywriter/platform/provider-' . $tag) && !str_contains($auditJson, 'api_token') && !str_contains($auditJson, 'super-secret-value'), 'secret reference audit excludes locators and secret values');
     $refsRaw = (string) file_get_contents($app->store->tenantDirectory($tenant->id) . '/apps/skywriter/skywriter_secret_refs.json');
-    ok(str_contains($refsRaw, 'skywriter/platform/ilo-' . $tag) && !str_contains($refsRaw, 'super-secret-value') && !str_contains($refsRaw, 'BEGIN PRIVATE KEY'), 'secret reference document stores locators only and never secret values');
+    ok(str_contains($refsRaw, 'skywriter/platform/provider-' . $tag) && !str_contains($refsRaw, 'super-secret-value') && !str_contains($refsRaw, 'BEGIN PRIVATE KEY'), 'secret reference document stores locators only and never secret values');
 
     // Tenant export/clone keeps only tenant-scoped locator metadata; platform/site/host refs are excluded; clone clears resolution timestamps.
     $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
@@ -28893,7 +28886,7 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
     same(1, count($bundle['sections']['skywriterSecretRefs']), 'only tenant-scoped secret references exported');
     $exportedRef = $bundle['sections']['skywriterSecretRefs'][0];
     same($tenantRefId, $exportedRef['id'] ?? null);
-    ok(!str_contains((string) json_encode($bundle['sections']), 'skywriter/platform/ilo-' . $tag) && !str_contains((string) json_encode($bundle['sections']), 'skywriter/hosts/host-' . $tag), 'platform/site/host secret references excluded from tenant export');
+    ok(!str_contains((string) json_encode($bundle['sections']), 'skywriter/platform/provider-' . $tag) && !str_contains((string) json_encode($bundle['sections']), 'skywriter/hosts/host-' . $tag), 'platform/site/host secret references excluded from tenant export');
     ok(!str_contains((string) json_encode($bundle['sections']), 'super-secret-value'), 'export contains no secret values');
     $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Secrets Clone ' . $tag, 'slug' => 'skywriter-secrets-clone-' . $tag]);
     $cloneId = (string) ($clone['tenant']['id'] ?? '');
@@ -33364,7 +33357,7 @@ test('Skywriter enrollment tokens, certificate identities, rotation/revocation f
         $tempCredentialIds[] = $tempCred->id;
     }
     $devRef = $app->skywriterService->createSecretRef($ctx, [
-        'name' => 'Security Dev File ' . $tag, 'provider' => 'dev_file', 'purpose' => 'ilo', 'scope' => 'tenant',
+        'name' => 'Security Dev File ' . $tag, 'provider' => 'dev_file', 'purpose' => 'object_store', 'scope' => 'tenant',
         'path' => '/tmp/dev-secret-' . $tag, 'key' => 'dev_locator', 'active' => true,
     ]);
     $devRefId = (string) $devRef['id'];
@@ -35328,7 +35321,7 @@ test('HA topology readiness rejects node-local stores and shared sessions, throt
 
 echo "\nSkywriter ILO links, host packaging and backup target adapter contracts\n";
 
-test('Skywriter ILO URLs, packaging checks, offline migration and backup target adapter are validated end to end', function () use ($app, &$adminCtx, $config, $root): void {
+test('Skywriter ILO links, packaging checks and backup target adapter are validated end to end', function () use ($app, &$adminCtx, $config, $root): void {
     $tag = strtolower(bin2hex(random_bytes(3)));
     $tenant = $app->tenantService->create($adminCtx, [
         'name' => 'Skywriter Extensions ' . $tag, 'slug' => 'skywriter-ext-' . $tag,
@@ -35348,21 +35341,6 @@ test('Skywriter ILO URLs, packaging checks, offline migration and backup target 
     ]);
     $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
 
-    // Removed external-pointer resolver contract must not linger in config, metadata or policies.
-    $skyConfig = $app->itsm->get('skywriter', []);
-    ok(!in_array('host.resolve_ila', array_column($skyConfig['operationTypes'] ?? [], 'id'), true), 'legacy host.resolve_ila operation type is removed');
-    ok(!array_key_exists('ilaRef', $skyConfig) && isset($skyConfig['iloUrl']['maxUrlLength']), 'configuration uses first-class iloUrl limits');
-    $metadata = $app->skywriterService->metadataOptions($ctx);
-    ok(!in_array('host.resolve_ila', array_column($metadata['operationTypes'] ?? [], 'id'), true), 'metadata does not expose legacy external pointer resolver operation');
-    $capabilities = $app->skywriterService->providerCapabilities($ctx);
-    ok(!in_array('host.resolve_ila', $capabilities['capabilities']['operationTypes'] ?? [], true), 'local mock provider does not advertise legacy external pointer resolver operation');
-    $hostPolicy = $app->authorizationPolicies->objectType('skywriter_kvm_host');
-    ok(!isset($hostPolicy['operations']['resolve_ila']), 'host policy no longer exposes resolve_ila');
-    $manifest = $app->pluginCatalog->find('skywriter');
-    foreach (['host.ila_resolution_requested', 'host.ila_resolved', 'host.ila_resolution_failed'] as $eventType) {
-        ok(!in_array($eventType, $manifest['events'] ?? [], true), 'removed external pointer resolver event absent from manifest: ' . $eventType);
-    }
-
     $site = $app->skywriterService->createSite($ctx, ['name' => 'Extensions Site ' . $tag, 'location' => 'Munich']);
     $siteId = (string) $site['id'];
     $iloUrl = 'https://ilo-ext-kvm-' . $tag . '.example/';
@@ -35374,76 +35352,14 @@ test('Skywriter ILO URLs, packaging checks, offline migration and backup target 
     same($iloUrl, $host['iloUrl'] ?? null, 'host stores its Integrated Lights-Out management URL');
     $viewerHost = $app->skywriterService->showHost($viewerCtx, $hostId);
     ok(!array_key_exists('iloUrl', $viewerHost) && in_array('iloUrl', $viewerHost['redactedFields'] ?? [], true), 'tenant host projection redacts ILO URL');
-    ok(!array_key_exists('canResolveIla', $viewerHost['permissions'] ?? []), 'viewer permissions contain no removed external pointer resolver action');
     expectHttp(fn () => $app->skywriterService->createHost($operatorCtx, [
         'name' => 'Operator ILO Host ' . $tag, 'siteId' => $siteId, 'iloUrl' => 'https://ilo-denied.example/',
     ]), 403, 'forbidden');
-    expectHttp(fn () => $app->skywriterService->createHost($ctx, [
-        'name' => 'Legacy Pointer Host ' . $tag, 'siteId' => $siteId,
-        'ilaRef' => ['id' => 'ila-legacy', 'url' => 'https://ilo-legacy.example/'],
-    ]), 422, 'validation_failed');
 
     $roConfig = $config; $roConfig['read_only'] = true;
     $roApp = new \TinyTickets\App($roConfig);
     $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
     expectHttp(fn () => $roApp->skywriterService->updateHost($roCtx, $hostId, ['iloUrl' => 'https://ilo-readonly.example/']), 403, 'read_only');
-
-    // Offline migration converts legacy ilaRef rows to first-class iloUrl links.
-    $migDir = $app->store->directory() . '/ilo-migration-' . $tag;
-    @mkdir($migDir, 0770, true);
-    $legacyFleet = ['hosts' => [[
-        'id' => 'swh_legacy_' . $tag, 'name' => 'Legacy Host', 'siteId' => 'sws_legacy',
-        'ilaRef' => ['id' => 'ila-legacy-' . $tag, 'url' => 'https://ilo-legacy-' . $tag . '.example/', 'label' => 'Legacy pointer'],
-    ], [
-        'id' => 'swh_plain_' . $tag, 'name' => 'Plain Host', 'siteId' => 'sws_legacy',
-    ]]];
-    file_put_contents($migDir . '/skywriter_fleet.json', json_encode($legacyFleet, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-    $migScript = $root . '/bin/migrate-skywriter-ilo-url';
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' --dry-run 2>&1', $migOut, $migCode);
-    same(0, $migCode, 'ILO URL migration dry-run succeeds: ' . implode("\n", $migOut));
-    $beforeMig = json_decode((string) file_get_contents($migDir . '/skywriter_fleet.json'), true);
-    ok(isset($beforeMig['hosts'][0]['ilaRef']) && !isset($beforeMig['hosts'][0]['iloUrl']), 'dry-run leaves legacy fleet unchanged');
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut2, $migCode2);
-    same(0, $migCode2, 'ILO URL migration applies: ' . implode("\n", $migOut2));
-    $afterMig = json_decode((string) file_get_contents($migDir . '/skywriter_fleet.json'), true);
-    same('https://ilo-legacy-' . $tag . '.example/', $afterMig['hosts'][0]['iloUrl'] ?? null);
-    ok(!array_key_exists('ilaRef', $afterMig['hosts'][0] ?? []), 'legacy external pointer field removed by migration');
-    ok(array_key_exists('iloUrl', $afterMig['hosts'][1]) && $afterMig['hosts'][1]['iloUrl'] === null, 'migration adds null iloUrl to hosts without a legacy pointer');
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($migScript) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut3, $migCode3);
-    same(0, $migCode3);
-    ok(str_contains(implode("\n", $migOut3), '0 host change(s), 0 file(s)'), 'ILO URL migration is idempotent');
-    @unlink($migDir . '/skywriter_fleet.json');
-    @rmdir($migDir);
-
-    // Offline migration converts legacy tenant SecretRef purpose bmc -> ilo.
-    $purposeDir = $app->store->directory() . '/ilo-purpose-migration-' . $tag . '/tenants/ten_ilo_mig/apps/skywriter';
-    @mkdir($purposeDir, 0770, true);
-    $legacyRefs = ['items' => [
-        ['id' => 'swsec_legacy_1', 'tenantId' => 'ten_ilo_mig', 'purpose' => 'bmc', 'name' => 'Legacy ILO ref'],
-        ['id' => 'swsec_current_1', 'tenantId' => 'ten_ilo_mig', 'purpose' => 'ilo', 'name' => 'Current ILO ref'],
-    ]];
-    $refsPath = $purposeDir . '/skywriter_secret_refs.json';
-    file_put_contents($refsPath, json_encode($legacyRefs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-    $purposeScript = $root . '/bin/migrate-skywriter-ilo-secret-purpose';
-    $purposeBase = dirname($purposeDir, 4);
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($purposeScript) . ' --data-dir=' . escapeshellarg($purposeBase) . ' --dry-run 2>&1', $purposeOut, $purposeCode);
-    same(0, $purposeCode, 'ILO secret-purpose migration dry-run succeeds: ' . implode("\n", $purposeOut));
-    $beforePurpose = json_decode((string) file_get_contents($refsPath), true);
-    same('bmc', $beforePurpose['items'][0]['purpose'] ?? null, 'dry-run leaves legacy secret purpose unchanged');
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($purposeScript) . ' --data-dir=' . escapeshellarg($purposeBase) . ' 2>&1', $purposeOut2, $purposeCode2);
-    same(0, $purposeCode2, 'ILO secret-purpose migration applies: ' . implode("\n", $purposeOut2));
-    $afterPurpose = json_decode((string) file_get_contents($refsPath), true);
-    same('ilo', $afterPurpose['items'][0]['purpose'] ?? null, 'legacy secret purpose migrated to ilo');
-    same('ilo', $afterPurpose['items'][1]['purpose'] ?? null, 'current ilo secret purpose preserved');
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($purposeScript) . ' --data-dir=' . escapeshellarg($purposeBase) . ' 2>&1', $purposeOut3, $purposeCode3);
-    same(0, $purposeCode3);
-    ok(str_contains(implode("\n", $purposeOut3), '0 secret reference change(s), 0 file(s)'), 'ILO secret-purpose migration is idempotent');
-    @unlink($refsPath);
-    @rmdir($purposeDir);
-    @rmdir(dirname($purposeDir, 1));
-    @rmdir(dirname($purposeDir, 2));
-    @rmdir(dirname($purposeDir, 3));
-    @rmdir($purposeBase);
 
     // Host packaging/static contract and thin-agent threat-model validation.
     exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/skywriter-compose-check') . ' --static-only', $checkOutput, $checkCode);

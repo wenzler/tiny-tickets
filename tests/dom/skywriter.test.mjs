@@ -105,7 +105,7 @@ function baseMeta() {
     skywriterDeploymentModes: [{ id: 'development', label: 'Development' }, { id: 'production', label: 'Production' }],
     skywriterSiteSnapshots: [],
     skywriterSecretProviders: [{ id: 'openbao', label: 'OpenBao' }, { id: 'vault', label: 'Vault' }, { id: 'docker_secret', label: 'Docker secret' }, { id: 'kubernetes_secret', label: 'Kubernetes secret' }, { id: 'dev_file', label: 'Dev file' }],
-    skywriterSecretPurposes: [{ id: 'ilo', label: 'ILO' }, { id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
+    skywriterSecretPurposes: [{ id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
     skywriterSecretScopes: [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'host', label: 'Host' }, { id: 'tenant', label: 'Tenant' }],
     skywriterMetrics: [
       { id: 'compute.vcpu', label: 'vCPU allocation', unit: 'vcpu_hour', billableCandidate: true },
@@ -406,13 +406,12 @@ test('Skywriter hosts list, ILO link, host form and lifecycle detail actions use
   assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_1"]').textContent, /Quarantined/);
   assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_1"]').textContent, /Drift/);
 
-  // Host list filter submits search and ILO filter to the API.
+  // Host list filter submits search to the API.
   hostPage.querySelector('#skywriter-host-search').value = 'KVM';
-  hostPage.querySelector('#skywriter-host-ilo-filter').value = 'linked';
   hostPage.querySelector('[data-skywriter-host-filter-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => listCalls.length === 2);
   assert.equal(listCalls[1].search, 'KVM');
-  assert.equal(listCalls[1].ilo, 'linked');
+  assert.equal(listCalls[1].ilo, undefined);
 
   // Add host modal stores the first-class ILO URL.
   document.querySelector('[data-skywriter-add-host]').click();
@@ -464,7 +463,6 @@ test('Skywriter hosts list, ILO link, host form and lifecycle detail actions use
   const detailIloLink = detail.querySelector('[data-skywriter-host-ilo] [data-skywriter-ilo-link="https://ilo-kvm-01b.example/"]');
   assert.ok(detailIloLink, 'host detail shows the updated ILO management link');
   assert.equal(detailIloLink.getAttribute('href'), 'https://ilo-kvm-01b.example/');
-  assert.equal(detail.querySelector('[data-skywriter-refresh-ila]'), null);
   assert.ok(detail.querySelector('[data-skywriter-host-operations] [data-skywriter-operation-row="swop_h1"]'));
   detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
   assert.ok(detail.querySelector('[data-skywriter-transition-host][data-skywriter-transition-state="retired"]'));
@@ -1095,13 +1093,13 @@ test('Skywriter settings secret references list metadata, redact locators and ma
   host.querySelector('[data-skywriter-add-secret-ref]').click();
   const addModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => addModal.querySelector('input[name="name"]'));
-  addModal.querySelector('input[name="name"]').value = 'Platform ILO';
-  addModal.querySelector('input[name="path"]').value = 'skywriter/platform/ilo';
+  addModal.querySelector('input[name="name"]').value = 'Platform Provider API';
+  addModal.querySelector('input[name="path"]').value = 'skywriter/platform/provider';
   addModal.querySelector('input[name="key"]').value = 'admin_password';
   addModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => created.length === 1);
-  assert.equal(created[0].name, 'Platform ILO');
-  assert.equal(created[0].path, 'skywriter/platform/ilo');
+  assert.equal(created[0].name, 'Platform Provider API');
+  assert.equal(created[0].path, 'skywriter/platform/provider');
   assert.equal(created[0].key, 'admin_password');
   assert.equal(created[0].active, true);
   assert.equal('secretValue' in created[0], false);
@@ -3393,7 +3391,6 @@ test('Skywriter host detail shows the read-only ILO management link without mana
   assert.equal(link.getAttribute('target'), '_blank');
   assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
   assert.match(link.textContent, /Manage server \(ILO\)/);
-  assert.equal(detail.querySelector('[data-skywriter-refresh-ila]'), null);
   assert.equal(detail.querySelector('[data-skywriter-edit-host]'), null);
 });
 
@@ -3412,7 +3409,7 @@ test('Skywriter CMDB host card, VM modal and link/reconcile/unlink actions use t
     state: 'ready', stateLabel: 'Ready', observedState: 'ready', observedStateLabel: 'Ready', desiredGeneration: 2, observedGeneration: 2,
     drainState: 'none', drainStateLabel: 'None', maintenanceReason: '', maintenanceReasonLabel: '', maintenanceWindow: null,
     hostEpoch: 2, ciId: 'ast_host_1', fenced: false, availableTransitions: [], hasDrift: false,
-    permissions: { canManageCmdb: true, canDrain: false, canEvacuate: false, canResume: false, canReplace: false, canResolveIla: false },
+    permissions: { canManageCmdb: true, canDrain: false, canEvacuate: false, canResume: false, canReplace: false },
     access: { read: true, update: true, delete: true, manage: true }, operations: [], observations: [],
   };
   let vm = {

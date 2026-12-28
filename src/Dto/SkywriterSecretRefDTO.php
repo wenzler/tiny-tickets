@@ -17,7 +17,7 @@ final class SkywriterSecretRefDTO
         public string $tenantId,
         public string $name,
         public string $provider = 'openbao',
-        public string $purpose = 'ilo',
+        public string $purpose = 'site_join',
         public string $scope = 'tenant',
         public string $path = '',
         public string $key = '',
@@ -43,7 +43,7 @@ final class SkywriterSecretRefDTO
         $nullable = static fn (string $key): ?string => isset($data[$key]) && $data[$key] !== '' ? (string) $data[$key] : null;
         return new self(
             (string) ($data['id'] ?? ''), (string) ($data['tenantId'] ?? ''), (string) ($data['name'] ?? ''),
-            (string) ($data['provider'] ?? 'openbao'), (string) ($data['purpose'] ?? 'ilo'),
+            (string) ($data['provider'] ?? 'openbao'), (string) ($data['purpose'] ?? 'site_join'),
             (string) ($data['scope'] ?? 'tenant'), (string) ($data['path'] ?? ''), (string) ($data['key'] ?? ''),
             (string) ($data['version'] ?? ''), (string) ($data['description'] ?? ''),
             $nullable('siteId'), $nullable('hostId'), max(0, (int) ($data['rotationPolicyDays'] ?? 0)),

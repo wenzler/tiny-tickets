@@ -318,7 +318,7 @@ final class SkywriterController
     public function hosts(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->skywriter->listHosts($ctx, $this->query($request, ['search', 'q', 'siteId', 'clusterId', 'state', 'observedState', 'ila']))]);
+        return Response::json(['data' => $this->skywriter->listHosts($ctx, $this->query($request, ['search', 'q', 'siteId', 'clusterId', 'state', 'observedState']))]);
     }
 
     public function createHost(Request $request): Response

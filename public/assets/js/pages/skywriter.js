@@ -984,7 +984,7 @@ function bindFleetCards(shell, data, reload) {
 }
 
 async function renderHosts(shell, navCtx) {
-  const filters = { search: '', ila: '' };
+  const filters = { search: '', siteId: '' };
   const load = async () => {
     const [hostResult, clusterResult, imageResult, configResult] = await Promise.allSettled([
       dataSource.listSkywriterHosts(filters),
@@ -1010,7 +1010,7 @@ async function renderHosts(shell, navCtx) {
         ${renderCardHead({ titleHtml: `<i class="bi bi-funnel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.hosts.filter'))}` })}
         <div class="tt-card-body">
           <form class="row g-2 align-items-end" data-skywriter-host-filter-form>
-            <div class="col-md-5">
+            <div class="col-md-7">
               <label class="form-label small mb-1" for="skywriter-host-search">${escapeHtml(t('pages.skywriter.hosts.searchLabel'))}</label>
               <input class="form-control form-control-sm" id="skywriter-host-search" name="search" maxlength="160" value="${skywriterEscape(filters.search)}" placeholder="${skywriterEscape(t('pages.skywriter.hosts.searchPlaceholder'))}">
             </div>
@@ -1021,14 +1021,6 @@ async function renderHosts(shell, navCtx) {
                 ${sites.map((site) => `<option value="${skywriterEscape(site.id)}"${filters.siteId === site.id ? ' selected' : ''}>${skywriterEscape(site.name || site.label || site.id)}</option>`).join('')}
               </select>
             </div>` : ''}
-            <div class="col-md-3">
-              <label class="form-label small mb-1" for="skywriter-host-ilo-filter">${escapeHtml(t('pages.skywriter.hosts.iloFilter'))}</label>
-              <select class="form-select form-select-sm" id="skywriter-host-ilo-filter" name="ilo">
-                <option value="">${escapeHtml(t('pages.skywriter.hosts.iloAny'))}</option>
-                <option value="linked"${filters.ilo === 'linked' ? ' selected' : ''}>${escapeHtml(t('pages.skywriter.hosts.iloLinked'))}</option>
-                <option value="unlinked"${filters.ilo === 'unlinked' ? ' selected' : ''}>${escapeHtml(t('pages.skywriter.hosts.iloUnlinked'))}</option>
-              </select>
-            </div>
             <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">${escapeHtml(t('pages.skywriter.hosts.filter'))}</button></div>
           </form>
         </div>
@@ -1061,7 +1053,6 @@ async function renderHosts(shell, navCtx) {
       event.preventDefault();
       const form = event.currentTarget;
       filters.search = form.querySelector('[name="search"]')?.value || '';
-      filters.ilo = form.querySelector('[name="ilo"]')?.value || '';
       const siteField = form.querySelector('[name="siteId"]');
       filters.siteId = siteField ? siteField.value : '';
       try { await load(); } catch (error) { showLoadFailed(error); }

@@ -2898,12 +2898,6 @@ final class DemoSeeder
                     'path' => 'skywriter/sites/northwind-demo/join', 'key' => 'token_locator',
                     'rotationPolicyDays' => 7, 'metadata' => ['owner' => 'platform-ops'],
                 ],
-                [
-                    'name' => 'Northwind Demo ILO KVM 01', 'description' => 'Metadata locator for demo primary KVM ILO credential.',
-                    'provider' => 'vault', 'purpose' => 'ilo', 'scope' => 'host', 'hostId' => $host1Id,
-                    'path' => 'skywriter/hosts/northwind-kvm-01/ilo', 'key' => 'admin_password_locator',
-                    'rotationPolicyDays' => 30, 'metadata' => ['vendor' => 'example'],
-                ],
             ];
             foreach ($secretDefs as $secretDef) {
                 if (($secretDef['scope'] ?? '') === 'host' && ($secretDef['hostId'] ?? '') === '') continue;
