@@ -6726,7 +6726,7 @@
     {
       "id": "gap_enterprise_authorization_layering",
       "title": "Enterprise universal authorization/identity/operations layering remains above the application framework",
-      "description": "Tiny Tickets provides tenant isolation, additive capabilities, scoped assignments, an in-process object policy resolver, field redaction, cross-app grant/scope boundaries and audit/lifecycle hooks. It is not a universal enterprise IAM/policy platform: deeper layering is still required for a versioned ABAC/ReBAC policy engine with simulation/obligations, organisation/team/tenant hierarchies and directory team sync, external identity federation (SAML/WebAuthn/SCIM group lifecycle/governance), just-in-time delegation/impersonation and SoD conflict engines, unified declarative row/column entitlements with policy-aware query pushdown, WORM/SIEM audit integrity, central KMS/BYOK/classification/DLP, residency-aware routing/search, distributed session/rate-limit/HA runtime, and sandboxed integration/event-bus isolation. See docs/authorization-layering.md for the canonical gap table and boundaries.",
+      "description": "Tiny Tickets provides tenant isolation, additive capabilities, scoped assignments, an in-process object policy resolver, field redaction, cross-app grant/scope boundaries and audit/lifecycle hooks. It is not a universal enterprise IAM/policy platform: deeper layering is still required for a versioned ABAC/ReBAC policy engine with simulation/obligations, organisation/team/tenant hierarchies and directory team sync, external identity federation (SAML/WebAuthn/SCIM group lifecycle/governance), just-in-time delegation/impersonation and SoD conflict engines, unified declarative row/column/action/view entitlements with policy-aware query pushdown (basic generic server-projected view/navigation gatekeeping derived from object policies and shared role definitions is implemented in DEC-099; full section/field/action descriptor authoring and simulation across every app remains open), WORM/SIEM audit integrity, central KMS/BYOK/classification/DLP, residency-aware routing/search, distributed session/rate-limit/HA runtime, and sandboxed integration/event-bus isolation. See docs/authorization-layering.md for the canonical gap table and boundaries.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -10416,6 +10416,37 @@
         "Skywriter status badges now resolve through the domain decorator layer and are available as the skywriter.status named table renderer",
         "VM pool rows without a site name show the localized All sites label",
         "The design-system rollout claim now matches the code and tests cover the Skywriter decorator"
+      ]
+    },
+    {
+      "id": "DEC-099",
+      "title": "Derive a generic role-based UI gatekeeping projection from object policies and shared role definitions",
+      "status": "accepted",
+      "date": "2026-12-28",
+      "context": "Authorization and visibility were enforced server-side, but Skywriter navigation and routes used one hardcoded sidebar and route permission for every role, showing internal or platform-only pages to tenant roles and no settings shortcut. The owner required a generic gatekeeping layer for what each role sees and can operate, derived from authorization objects and a role definition shared between PHP and JS rather than duplicated role matrices in page code.",
+      "decision": "Add UiGatekeepingContributorInterface, UiGatekeepingRegistry and UiGatekeepingService. Modules contribute navigation groups and views whose require/anyOf conditions reference existing authorization object types/operations/scopes; the registry validates them against AuthorizationPolicyRegistry. The service evaluates them through AuthorizationService using app enablement and emits a versioned access.ui projection (tiny-tickets-ui-gate-v1) with actor roles/team ids, per-app default route/navigation/views, route decisions and requirements on /api/auth/context and /api/auth/access. Enrich the shared security catalog role definitions with label/description/rank/color/platformScoped/landingRoutes from config/itsm/roles.json and permissions, and let role definitions choose preferred app landing routes. Add public/assets/js/core/gatekeeping.js as the sole browser consumer; routeDecision/app.js gate routes and concrete paths, the Skywriter sidebar renders projected navigation including a settings link, and Skywriter pages check projected path views before API calls. Migrate Skywriter with views for overview/sites/site-cells/hosts/VMs/storage/networks/templates/images/operations/plans/usage/billing/backups/recovery/upgrades/healing/alerts/approvals/audit/settings and role landing routes for approver, billing admins, tenant operator, viewer and platform operators; document remaining apps' legacy route/nav migration boundary.",
+      "rationale": "Keeps one source of truth for object operations and role definitions, derives role-centered navigation/landing/route visibility server-side, lets PHP and JS share the same role/catalog definitions without hardcoding role ids/permissions in pages, and makes dead-end hidden routes/links testable by role while API authorization remains authoritative.",
+      "alternatives": [
+        "Hardcode role-specific sidebars or route lists in each page or module",
+        "Expose the same object read permission for every UI view so every role sees the same navigation",
+        "Keep server authorization only and continue hiding individual buttons on identical pages",
+        "Let the browser compute view accessibility from local role and permission strings instead of a server projection"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Auth context and access responses include access.ui; PHP and JS consume the same object-policy-derived view/route/navigation decisions and shared role definitions",
+        "Skywriter roles receive role-relevant navigation, landing routes and a settings link; platform fleet/billing/approval/upgrade views are omitted for roles that cannot use them",
+        "Route guards and page-level path checks reject projected denied views before fetching API data while API authorization still enforces access",
+        "Other apps can migrate by contributing UI gatekeeping descriptors; until then their existing capability route/nav guards remain the documented fallback"
       ]
     }
   ]

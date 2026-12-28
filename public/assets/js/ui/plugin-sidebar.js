@@ -10,6 +10,7 @@ import { activePluginForPath, appEnabled } from '../modules/index.js';
 import { WORK_PLAZA_TAB_ROUTES, workPlazaPath } from '../modules/work-plaza.js';
 import { applyResolvedNavActive } from '../config/navigation.js';
 import { hasCapability, canOperation } from '../core/authorization.js';
+import { appNavigation, getAppGate } from '../core/gatekeeping.js';
 import { t, tOptional } from '../i18n/messages.js';
 
 const PRIMARY_ACTION_LABEL_KEYS = {
@@ -494,48 +495,84 @@ export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', l
   shell.sidebarBodyEl.innerHTML = saleSailSidebarBodyHtml({ active, leadId, leadLabel });
 }
 
+const SKYWRITER_FALLBACK_GROUPS = [
+  { key: 'fleet', labelKey: 'pages.skywriter.nav.fleet', icon: 'bi-hdd-rack', links: [
+    { key: 'overview', href: '#/skywriter', labelKey: 'pages.skywriter.nav.overview', icon: 'bi-speedometer2' },
+    { key: 'sites', href: '#/skywriter/sites', labelKey: 'pages.skywriter.nav.sites', icon: 'bi-geo-alt' },
+    { key: 'site-cells', href: '#/skywriter/site-cells', labelKey: 'pages.skywriter.nav.siteCells', icon: 'bi-broadcast' },
+    { key: 'hosts', href: '#/skywriter/hosts', labelKey: 'pages.skywriter.nav.hosts', icon: 'bi-hdd-rack' },
+    { key: 'virtual-machines', href: '#/skywriter/virtual-machines', labelKey: 'pages.skywriter.nav.virtualMachines', icon: 'bi-pc-display' },
+  ] },
+  { key: 'resources', labelKey: 'pages.skywriter.nav.resources', icon: 'bi-boxes', links: [
+    { key: 'storage', href: '#/skywriter/storage', labelKey: 'pages.skywriter.nav.storage', icon: 'bi-hdd-stack' },
+    { key: 'networks', href: '#/skywriter/networks', labelKey: 'pages.skywriter.nav.networks', icon: 'bi-diagram-3' },
+    { key: 'templates', href: '#/skywriter/templates', labelKey: 'pages.skywriter.nav.templates', icon: 'bi-file-earmark-richtext' },
+    { key: 'images', href: '#/skywriter/images', labelKey: 'pages.skywriter.nav.images', icon: 'bi-disc' },
+  ] },
+  { key: 'operations', labelKey: 'pages.skywriter.nav.operationsGroup', icon: 'bi-arrow-repeat', links: [
+    { key: 'operations', href: '#/skywriter/operations', labelKey: 'pages.skywriter.nav.operations', icon: 'bi-arrow-repeat' },
+    { key: 'plans', href: '#/skywriter/plans', labelKey: 'pages.skywriter.nav.plans', icon: 'bi-diagram-3-fill' },
+    { key: 'usage', href: '#/skywriter/usage', labelKey: 'pages.skywriter.nav.usage', icon: 'bi-bar-chart-line' },
+    { key: 'billing', href: '#/skywriter/billing', labelKey: 'pages.skywriter.nav.billing', icon: 'bi-receipt' },
+    { key: 'backups', href: '#/skywriter/backups', labelKey: 'pages.skywriter.nav.backups', icon: 'bi-cloud-arrow-up' },
+    { key: 'recovery', href: '#/skywriter/recovery', labelKey: 'pages.skywriter.nav.recovery', icon: 'bi-life-preserver' },
+    { key: 'upgrades', href: '#/skywriter/upgrades', labelKey: 'pages.skywriter.nav.upgrades', icon: 'bi-arrow-up-circle' },
+    { key: 'healing', href: '#/skywriter/healing', labelKey: 'pages.skywriter.nav.healing', icon: 'bi-heart-pulse' },
+    { key: 'alerts', href: '#/skywriter/alerts', labelKey: 'pages.skywriter.nav.alerts', icon: 'bi-bell' },
+    { key: 'approvals', href: '#/skywriter/approvals', labelKey: 'pages.skywriter.nav.approvals', icon: 'bi-check2-square' },
+    { key: 'audit-log', href: '#/skywriter/audit-log', labelKey: 'pages.skywriter.nav.auditLog', icon: 'bi-journal-check' },
+  ] },
+];
+
+function gateLabel(labelKey, fallback) {
+  const translated = labelKey ? tOptional(labelKey) : null;
+  return translated ?? fallback;
+}
+
 /** Skywriter infrastructure control-plane navigation tree. */
-export function skywriterSidebarBodyHtml({ active = 'overview' } = {}) {
-  const groups = [
-    { key: 'fleet', label: t('pages.skywriter.nav.fleet'), icon: 'bi-hdd-rack', links: [
-      { key: 'overview', href: '#/skywriter', label: t('pages.skywriter.nav.overview'), icon: 'bi-speedometer2' },
-      { key: 'sites', href: '#/skywriter/sites', label: t('pages.skywriter.nav.sites'), icon: 'bi-geo-alt' },
-      { key: 'site-cells', href: '#/skywriter/site-cells', label: t('pages.skywriter.nav.siteCells'), icon: 'bi-broadcast' },
-      { key: 'hosts', href: '#/skywriter/hosts', label: t('pages.skywriter.nav.hosts'), icon: 'bi-hdd-rack' },
-      { key: 'virtual-machines', href: '#/skywriter/virtual-machines', label: t('pages.skywriter.nav.virtualMachines'), icon: 'bi-pc-display' },
-    ] },
-    { key: 'resources', label: t('pages.skywriter.nav.resources'), icon: 'bi-boxes', links: [
-      { key: 'storage', href: '#/skywriter/storage', label: t('pages.skywriter.nav.storage'), icon: 'bi-hdd-stack' },
-      { key: 'networks', href: '#/skywriter/networks', label: t('pages.skywriter.nav.networks'), icon: 'bi-diagram-3' },
-      { key: 'templates', href: '#/skywriter/templates', label: t('pages.skywriter.nav.templates'), icon: 'bi-file-earmark-richtext' },
-      { key: 'images', href: '#/skywriter/images', label: t('pages.skywriter.nav.images'), icon: 'bi-disc' },
-    ] },
-    { key: 'operations', label: t('pages.skywriter.nav.operationsGroup'), icon: 'bi-arrow-repeat', links: [
-      { key: 'operations', href: '#/skywriter/operations', label: t('pages.skywriter.nav.operations'), icon: 'bi-arrow-repeat' },
-      { key: 'plans', href: '#/skywriter/plans', label: t('pages.skywriter.nav.plans'), icon: 'bi-diagram-3-fill' },
-      { key: 'usage', href: '#/skywriter/usage', label: t('pages.skywriter.nav.usage'), icon: 'bi-bar-chart-line' },
-      { key: 'billing', href: '#/skywriter/billing', label: t('pages.skywriter.nav.billing'), icon: 'bi-receipt' },
-      { key: 'backups', href: '#/skywriter/backups', label: t('pages.skywriter.nav.backups'), icon: 'bi-cloud-arrow-up' },
-      { key: 'recovery', href: '#/skywriter/recovery', label: t('pages.skywriter.nav.recovery'), icon: 'bi-life-preserver' },
-      { key: 'upgrades', href: '#/skywriter/upgrades', label: t('pages.skywriter.nav.upgrades'), icon: 'bi-arrow-up-circle' },
-      { key: 'healing', href: '#/skywriter/healing', label: t('pages.skywriter.nav.healing'), icon: 'bi-heart-pulse' },
-      { key: 'alerts', href: '#/skywriter/alerts', label: t('pages.skywriter.nav.alerts'), icon: 'bi-bell' },
-      { key: 'approvals', href: '#/skywriter/approvals', label: t('pages.skywriter.nav.approvals'), icon: 'bi-check2-square' },
-      { key: 'audit-log', href: '#/skywriter/audit-log', label: t('pages.skywriter.nav.auditLog'), icon: 'bi-journal-check' },
-    ] },
-  ];
-  const linksHtml = (links) => links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-skywriter-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('');
+export function skywriterSidebarBodyHtml({ active = 'overview', path = '' } = {}) {
+  let groups = null;
+  if (getAppGate('skywriter')) {
+    const projected = appNavigation('skywriter') || [];
+    groups = projected.map((group) => {
+      let links = (group.links || []).map((link) => ({
+        key: link.key,
+        href: link.href || `#${link.match || link.route || ''}`,
+        match: link.match || link.route || '',
+        labelKey: link.labelKey || '',
+        label: link.label || link.key,
+        icon: link.icon || 'bi-square',
+        view: link.view || null,
+      }));
+      links = path
+        ? applyResolvedNavActive(links, path)
+        : links.map((link) => ({ ...link, active: link.key === active }));
+      return {
+        key: group.id || group.key,
+        labelKey: group.labelKey || '',
+        label: group.label || group.id || '',
+        icon: group.icon || 'bi-folder2',
+        links,
+      };
+    }).filter((group) => group.links.length);
+  } else {
+    groups = SKYWRITER_FALLBACK_GROUPS.map((group) => ({
+      ...group,
+      links: group.links.map((link) => ({ ...link, active: link.key === active })),
+    }));
+  }
+  const linksHtml = (links) => links.map((link) => `<a class="tt-tree-link${link.active ? ' active' : ''}" href="${escapeHtml(link.href)}"${link.active ? ' aria-current="page"' : ''} data-skywriter-nav="${escapeHtml(link.key)}"><i class="bi ${escapeHtml(link.icon)}" aria-hidden="true"></i><span>${escapeHtml(gateLabel(link.labelKey, link.label || link.key))}</span></a>`).join('');
   return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.skywriter.nav.navigation'))}" data-skywriter-sidebar>
-    ${groups.map((group) => `<div class="tt-tree-group" data-skywriter-nav-group="${group.key}">
-      <div class="tt-tree-label"><i class="bi ${group.icon}" aria-hidden="true"></i>${escapeHtml(group.label)}</div>
+    ${groups.map((group) => `<div class="tt-tree-group" data-skywriter-nav-group="${escapeHtml(group.key)}">
+      <div class="tt-tree-label"><i class="bi ${escapeHtml(group.icon)}" aria-hidden="true"></i>${escapeHtml(gateLabel(group.labelKey, group.label || group.key))}</div>
       <div class="tt-tree-links">${linksHtml(group.links)}</div>
     </div>`).join('')}
   </nav>`;
 }
 
-export function renderSkywriterSidebar(shell, active = 'overview') {
+export function renderSkywriterSidebar(shell, active = 'overview', path = '') {
   if (!shell?.sidebarBodyEl) return;
-  shell.sidebarBodyEl.innerHTML = skywriterSidebarBodyHtml({ active });
+  shell.sidebarBodyEl.innerHTML = skywriterSidebarBodyHtml({ active, path });
 }
 
 /** Governance app navigation tree (used by the app and non-403 error pages). */
@@ -625,7 +662,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     else if (path.startsWith('/skywriter/alerts')) active = 'alerts';
     else if (path.startsWith('/skywriter/approvals')) active = 'approvals';
     else if (path.startsWith('/skywriter/audit-log')) active = 'audit-log';
-    renderSkywriterSidebar(shell, active);
+    renderSkywriterSidebar(shell, active, path);
     return true;
   }
   if (id === 'sale_sail') {

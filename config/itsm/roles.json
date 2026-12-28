@@ -386,7 +386,10 @@
       "rank": 46,
       "color": "danger",
       "permission": "app:skywriter:site.manage",
-      "platformScoped": true
+      "platformScoped": true,
+      "landingRoutes": {
+        "skywriter": "/skywriter"
+      }
     },
     {
       "id": "app:skywriter:platform_operator",
@@ -395,7 +398,10 @@
       "rank": 36,
       "color": "info",
       "permission": "app:skywriter:site.manage",
-      "platformScoped": true
+      "platformScoped": true,
+      "landingRoutes": {
+        "skywriter": "/skywriter"
+      }
     },
     {
       "id": "app:skywriter:site_operator",
@@ -403,7 +409,10 @@
       "description": "Operates sites and workload operations within granted site/team scopes; does not manage platform fleet or provider settings.",
       "rank": 32,
       "color": "info",
-      "permission": "app:skywriter:operation.manage"
+      "permission": "app:skywriter:operation.manage",
+      "landingRoutes": {
+        "skywriter": "/skywriter"
+      }
     },
     {
       "id": "app:skywriter:approver",
@@ -411,7 +420,10 @@
       "description": "Reviews and decides Skywriter high-risk operation approvals and can read desired/observed state.",
       "rank": 34,
       "color": "warning",
-      "permission": "app:skywriter:approve"
+      "permission": "app:skywriter:approve",
+      "landingRoutes": {
+        "skywriter": "/skywriter/approvals"
+      }
     },
     {
       "id": "app:skywriter:tenant_operator",
@@ -419,7 +431,10 @@
       "description": "Creates and tracks tenant-scoped infrastructure operations and observations for enabled Skywriter sites.",
       "rank": 28,
       "color": "primary",
-      "permission": "app:skywriter:operation.manage"
+      "permission": "app:skywriter:operation.manage",
+      "landingRoutes": {
+        "skywriter": "/skywriter/virtual-machines"
+      }
     },
     {
       "id": "app:skywriter:viewer",
@@ -427,7 +442,10 @@
       "description": "Read-only visibility of Skywriter sites, operations, observations, audit entries and provider settings.",
       "rank": 20,
       "color": "secondary",
-      "permission": "app:skywriter:view"
+      "permission": "app:skywriter:view",
+      "landingRoutes": {
+        "skywriter": "/skywriter"
+      }
     },
     {
       "id": "app:skywriter:provider_agent",
@@ -443,7 +461,10 @@
       "description": "Maintains tenant rate cards, billing accounts and invoice drafts for showback/chargeback; does not approve finance drafts.",
       "rank": 30,
       "color": "info",
-      "permission": "app:skywriter:billing.manage"
+      "permission": "app:skywriter:billing.manage",
+      "landingRoutes": {
+        "skywriter": "/skywriter/billing"
+      }
     },
     {
       "id": "app:skywriter:billing_approver",
@@ -451,7 +472,10 @@
       "description": "Four-eyes finance approver for Skywriter rate cards and invoice drafts, including export and void actions; does not edit rate cards or accounts.",
       "rank": 35,
       "color": "warning",
-      "permission": "app:skywriter:billing.approve"
+      "permission": "app:skywriter:billing.approve",
+      "landingRoutes": {
+        "skywriter": "/skywriter/billing"
+      }
     }
   ]
 }

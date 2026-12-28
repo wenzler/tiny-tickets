@@ -26387,6 +26387,93 @@ test('Skywriter enablement, platform-scoped role assignment and API gating enfor
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
 });
 
+test('UI gatekeeping projection derives Skywriter navigation, settings and route decisions from object policies and shared role definitions', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Gate Tenant ' . $tag, 'slug' => 'skywriter-gate-' . $tag,
+        'supportEmail' => 'sky.gate.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $make = static function (string $label, array $input) use ($app, $ctx, $password): \TinyTickets\Dto\AuthContextDTO {
+        $input += ['name' => $label, 'email' => strtolower(str_replace(' ', '.', $label)) . '@example.test', 'password' => $password, 'active' => true, 'groupIds' => []];
+        $user = $app->userService->create($ctx, $input);
+        return $app->auth->contextForUser($user, $ctx->tenant->id);
+    };
+    $viewerCtx = $make('Sky Gate Viewer ' . $tag, ['role' => 'app:skywriter:viewer']);
+    $operatorCtx = $make('Sky Gate Operator ' . $tag, ['role' => 'app:skywriter:tenant_operator']);
+    $approverCtx = $make('Sky Gate Approver ' . $tag, ['role' => 'app:skywriter:approver']);
+    $billingCtx = $make('Sky Gate Billing ' . $tag, ['role' => 'app:skywriter:billing_admin']);
+    $platformCtx = $make('Sky Gate Platform ' . $tag, ['assignments' => [['role' => 'app:skywriter:platform_operator', 'scopeType' => 'platform', 'scopeId' => null]]]);
+
+    $catalog = $app->authorization->catalog($approverCtx);
+    $approverDefinition = $catalog['roles']['app:skywriter:approver'] ?? null;
+    ok(is_array($approverDefinition), 'security catalog exposes shared role definitions');
+    same('Skywriter approver', $approverDefinition['label'] ?? null);
+    same('/skywriter/approvals', $approverDefinition['landingRoutes']['skywriter'] ?? null, 'shared role definition carries role landing route');
+    ok(in_array('app:skywriter:approve', $approverDefinition['permissions'] ?? [], true), 'shared role definition carries permissions');
+
+    $project = static function (\TinyTickets\Dto\AuthContextDTO $actor) use ($app): array {
+        $projection = $app->uiGatekeeping->project($actor);
+        same('tiny-tickets-ui-gate-v1', $projection['schema'] ?? null);
+        return $projection['apps']['skywriter'];
+    };
+    $allowed = static function (array $app, string $view): bool {
+        return (bool) ($app['views'][$view]['allowed'] ?? false);
+    };
+
+    $viewer = $project($viewerCtx);
+    ok($viewer['enabled'], 'enabled Skywriter app is projected');
+    ok($allowed($viewer, 'skywriter.overview') && $allowed($viewer, 'skywriter.sites') && $allowed($viewer, 'skywriter.virtual-machines') && $allowed($viewer, 'skywriter.audit-log') && $allowed($viewer, 'skywriter.settings'), 'viewer gets read views and settings');
+    ok(!$allowed($viewer, 'skywriter.hosts') && !$allowed($viewer, 'skywriter.site-cells') && !$allowed($viewer, 'skywriter.billing') && !$allowed($viewer, 'skywriter.upgrades') && !$allowed($viewer, 'skywriter.approvals'), 'viewer does not get platform fleet, billing, upgrade or approval views');
+    same('denied_domain_constraint', $viewer['views']['skywriter.hosts']['reason'] ?? null, 'denied view exposes a stable policy reason');
+    same('/skywriter', $viewer['defaultRoute'] ?? null, 'viewer landing route comes from role definition');
+    $viewerNavKeys = array_merge(...array_map(static fn (array $group): array => array_column($group['links'], 'key'), $viewer['navigation']));
+    ok(in_array('settings', $viewerNavKeys, true), 'settings link is in projected navigation');
+    ok(!in_array('hosts', $viewerNavKeys, true), 'denied Hosts link is absent from projected navigation');
+
+    $operator = $project($operatorCtx);
+    ok($allowed($operator, 'skywriter.approvals') && $allowed($operator, 'skywriter.virtual-machines'), 'tenant operator gets operations/approval workflow views');
+    ok(!$allowed($operator, 'skywriter.hosts') && !$allowed($operator, 'skywriter.billing'), 'tenant operator does not get platform fleet or billing views');
+    same('/skywriter/virtual-machines', $operator['defaultRoute'] ?? null, 'tenant operator lands on its role-relevant view');
+
+    $approver = $project($approverCtx);
+    ok($allowed($approver, 'skywriter.approvals') && $allowed($approver, 'skywriter.upgrades'), 'approver gets approvals and upgrade rollout views');
+    ok(!$allowed($approver, 'skywriter.billing') && !$allowed($approver, 'skywriter.settings') && !$allowed($approver, 'skywriter.hosts'), 'approver does not get billing, settings or fleet mutation views');
+    same('/skywriter/approvals', $approver['defaultRoute'] ?? null, 'approver landing route comes from shared role definition');
+    same('Skywriter approver', $app->uiGatekeeping->project($approverCtx)['actor']['roleDefinitions']['app:skywriter:approver']['label'] ?? null, 'projection actor carries shared role metadata');
+
+    $billing = $project($billingCtx);
+    ok($allowed($billing, 'skywriter.billing') && $allowed($billing, 'skywriter.settings'), 'billing administrator gets billing view and settings');
+    ok(!$allowed($billing, 'skywriter.approvals') && !$allowed($billing, 'skywriter.hosts'), 'billing administrator does not get approvals or fleet views');
+    same('/skywriter/billing', $billing['defaultRoute'] ?? null, 'billing administrator landing route comes from role definition');
+
+    $platform = $project($platformCtx);
+    ok($allowed($platform, 'skywriter.overview') && $allowed($platform, 'skywriter.sites') && $allowed($platform, 'skywriter.site-cells') && $allowed($platform, 'skywriter.hosts') && $allowed($platform, 'skywriter.upgrades') && $allowed($platform, 'skywriter.settings'), 'platform operator gets fleet, site-cell, upgrades and settings views');
+    ok(!$allowed($platform, 'skywriter.billing') && !$allowed($platform, 'skywriter.approvals') && !$allowed($platform, 'skywriter.virtual-machines'), 'platform operator projection is scoped away from tenant billing/approval/workload views');
+
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', false);
+    $disabledViewer = $project($viewerCtx);
+    ok(!$disabledViewer['enabled'] && !$allowed($disabledViewer, 'skywriter.overview'), 'disabling the app denies all projected views');
+    same('app_disabled', $disabledViewer['views']['skywriter.overview']['reason'] ?? null);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+
+    $token = $app->userService->createApiToken($ctx, $approverCtx->user->id, ['name' => 'UI gate API ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $app->auth->setRequest(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer ' . $token]));
+    $response = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1'));
+    same(200, $response->status);
+    $payload = json_decode(json_encode($response->data), true);
+    same('tiny-tickets-ui-gate-v1', $payload['data']['access']['ui']['schema'] ?? null, 'auth context includes UI gatekeeping projection');
+    same(true, $payload['data']['access']['ui']['apps']['skywriter']['views']['skywriter.approvals']['allowed'] ?? null, 'HTTP context projects approvals view for approver');
+    same(false, $payload['data']['access']['ui']['apps']['skywriter']['views']['skywriter.hosts']['allowed'] ?? null, 'HTTP context denies fleet host view for approver');
+    $app->auth->setRequest(null);
+    $_SESSION = [];
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
 test('Skywriter local mock exercises desired -> operation -> observed -> audit with idempotency and tenant isolation', function () use ($app, &$adminCtx): void {
     $tag = strtolower(bin2hex(random_bytes(3)));
     $tenantA = $app->tenantService->create($adminCtx, [

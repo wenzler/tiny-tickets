@@ -22,7 +22,7 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | GET | `/api/auth/session` | `{initialized, authenticated, csrfToken, loginContext}`; resolves tenant from `/t/<slug>/`, host/domain/subdomain or `tenant` query and returns pre-auth tenant branding/modules. |
 | POST | `/api/auth/login` | Email, password and optional `tenant` slug; tenant-scoped login (duplicate emails allowed across tenants); session regenerated. Throttled. |
 | POST | `/api/auth/logout` | Destroys the session. |
-| GET | `/api/auth/context` | Current user (incl. scoped `assignments`), active tenant, permissions, accessible tenants (master only) and `meta` bundle. |
+| GET | `/api/auth/context` | Current user (incl. scoped `assignments`), active tenant, permissions, accessible tenants (master only), `meta` bundle and `access` security catalog (`roles` definitions + actor capabilities + object policies; `/api/auth/access` returns the same catalog) including server-projected `access.ui` UI gatekeeping (per-app enabled/default route/navigation/views/routes, actor roles, shared role landing routes). |
 | POST | `/api/auth/switch-tenant` | Master administrator only; sets active tenant (not available to API tokens). |
 | GET | `/api/auth/tenants` | Public tenant directory for shared-host login selector (slug/name/branding/domains only). |
 | GET | `/api/meta/forms/{name}` | Form template JSON. Setup template is public only before setup; all others need a session. |

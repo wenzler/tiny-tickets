@@ -50,6 +50,7 @@ use TinyTickets\Modules\RoutingRuleModule;
 use TinyTickets\Modules\DataAdminModule;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
+use TinyTickets\Contracts\UiGatekeepingContributorInterface;
 use TinyTickets\Data\Json\JsonAccessGrantRepository;
 use TinyTickets\Services\AccessGrantService;
 use TinyTickets\Services\ProviderOperationRegistry;
@@ -58,6 +59,8 @@ use TinyTickets\Controllers\ProviderOperationController;
 use TinyTickets\Services\AppContractRegistry;
 use TinyTickets\Services\AuthorizationPolicyRegistry;
 use TinyTickets\Services\AuthorizationService;
+use TinyTickets\Services\UiGatekeepingRegistry;
+use TinyTickets\Services\UiGatekeepingService;
 use TinyTickets\Services\DataAdminRegistry;
 use TinyTickets\Services\DataAuditService;
 use TinyTickets\Services\DataLifecycleService;
@@ -321,6 +324,8 @@ final class App
     public PluginCatalog $pluginCatalog;
     public AuthorizationPolicyRegistry $authorizationPolicies;
     public AuthorizationService $authorization;
+    public UiGatekeepingRegistry $uiGatekeepingRegistry;
+    public UiGatekeepingService $uiGatekeeping;
     public FieldAccessService $fieldAccess;
     public bool $readOnly;
     public string $baseUrl;
@@ -781,6 +786,21 @@ final class App
                 );
             }
         }
+        $this->uiGatekeepingRegistry = new UiGatekeepingRegistry();
+        foreach ($this->modules->all() as $module) {
+            if ($module instanceof UiGatekeepingContributorInterface) {
+                $this->uiGatekeepingRegistry->registerContributor(
+                    $module,
+                    $this->pluginCatalog->appForModule($module->id()) ?? 'core',
+                    $this->authorizationPolicies
+                );
+            }
+        }
+        $this->uiGatekeeping = new UiGatekeepingService(
+            $this->authorization,
+            $this->uiGatekeepingRegistry,
+            $this->workspacePlugins
+        );
         foreach ($this->modules->all() as $module) {
             if ($module instanceof DataAdminContributorInterface) {
                 $this->dataAdminRegistry->registerContribution(

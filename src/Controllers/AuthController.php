@@ -21,6 +21,7 @@ use TinyTickets\Services\MetaService;
 use TinyTickets\Services\PluginCatalog;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\StandaloneAuthService;
+use TinyTickets\Services\UiGatekeepingService;
 use TinyTickets\Services\TenantService;
 use TinyTickets\Services\WorkspacePluginService;
 use TinyTickets\Support\Dates;
@@ -47,6 +48,7 @@ final class AuthController
         private readonly ?AuthSecurityService $security = null,
         private readonly ?OidcService $oidc = null,
         private readonly ?StandaloneAuthService $standaloneAuth = null,
+        private readonly ?UiGatekeepingService $uiGatekeeping = null,
     ) {
     }
 
@@ -341,7 +343,7 @@ final class AuthController
         if ($this->authorization === null) {
             throw new HttpException(500, 'server_error', 'Authorization catalog is not available.');
         }
-        return Response::json(['data' => $this->authorization->catalog($ctx)]);
+        return Response::json(['data' => $this->accessCatalog($ctx)]);
     }
 
     public function switchTenant(Request $request): Response
@@ -382,8 +384,18 @@ final class AuthController
             'storage' => ($this->tenantStorage !== null ? $this->tenantStorage->capabilitiesForTenant($ctx->tenant->id) : $this->storage)?->toArray(),
         ];
         if ($this->authorization !== null) {
-            $data['access'] = $this->authorization->catalog($ctx);
+            $data['access'] = $this->accessCatalog($ctx);
         }
         return $data;
+    }
+
+    /** @return array<string, mixed> */
+    private function accessCatalog(AuthContextDTO $ctx): array
+    {
+        $catalog = $this->authorization->catalog($ctx);
+        if ($this->uiGatekeeping !== null) {
+            $catalog['ui'] = $this->uiGatekeeping->project($ctx);
+        }
+        return $catalog;
     }
 }

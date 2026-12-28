@@ -820,7 +820,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     if ($operation === 'manage') {
                         return $manage;
                     }
-                    return $manage || $ctx->can('app:skywriter:view') || $ctx->can('app:skywriter:settings.read');
+                    return $manage || $ctx->can('app:skywriter:settings.read');
                 },
             ),
         ];

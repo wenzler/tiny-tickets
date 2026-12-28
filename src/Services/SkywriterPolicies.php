@@ -1491,7 +1491,7 @@ final class SkywriterPolicies
                 'allowMasterOverride' => true,
                 'scopeTypes' => ['tenant'],
                 'operations' => [
-                    'read' => ['permissions' => ['app:skywriter:view', 'app:skywriter:settings.read']],
+                    'read' => ['permission' => 'app:skywriter:settings.read'],
                     'manage' => ['permission' => 'app:skywriter:settings.manage'],
                 ],
                 'roleGrants' => [

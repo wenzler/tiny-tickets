@@ -53,13 +53,41 @@ final class AuthorizationPolicyRegistry
                     $clean[] = trim($permission);
                 }
             }
-            $this->roles[$roleId] = ['permissions' => $clean];
+            $definition = $config->role($roleId) ?? [];
+            $landingRoutes = [];
+            foreach (is_array($definition['landingRoutes'] ?? null) ? $definition['landingRoutes'] : [] as $appId => $route) {
+                if (is_string($appId) && trim($appId) !== '' && is_string($route) && str_starts_with(trim($route), '/')) {
+                    $landingRoutes[trim($appId)] = trim($route);
+                }
+            }
+            $this->roles[$roleId] = [
+                'id' => $roleId,
+                'label' => (string) ($definition['label'] ?? $roleId),
+                'description' => (string) ($definition['description'] ?? ''),
+                'rank' => (int) ($definition['rank'] ?? 0),
+                'color' => (string) ($definition['color'] ?? 'secondary'),
+                'platformScoped' => (bool) ($definition['platformScoped'] ?? false),
+                'landingRoutes' => $landingRoutes,
+                'permissions' => $clean,
+            ];
             foreach ($clean as $permission) {
                 $this->permissions[$permission] = true;
             }
         }
         $this->permissions['*'] = true;
         ksort($this->permissions);
+    }
+
+    /** @return array<string, array<string, mixed>> shared role definitions keyed by canonical role id */
+    public function roleDefinitions(): array
+    {
+        return $this->roles;
+    }
+
+    public function hasOperation(string $objectType, string $operation): bool
+    {
+        $policy = $this->objectTypes[strtolower(trim($objectType))] ?? null;
+        return $policy !== null && isset($policy['operations'][strtolower(trim($operation))]);
     }
 
     public function registerContributor(AuthorizationPolicyContributorInterface $contributor, ?string $defaultAppId = null): void

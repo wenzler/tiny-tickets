@@ -7,6 +7,7 @@ namespace TinyTickets\Modules;
 use TinyTickets\App;
 use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
+use TinyTickets\Contracts\UiGatekeepingContributorInterface;
 use TinyTickets\Controllers\SkywriterController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
@@ -14,7 +15,7 @@ use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Services\SkywriterPolicies;
 
 /** Built-in Skywriter infrastructure control-plane app module. */
-final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
+final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContributorInterface, UiGatekeepingContributorInterface, AppModuleInterface
 {
     use AppModuleContractTrait;
 
@@ -498,5 +499,75 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
     public function authorizationPolicy(): array
     {
         return SkywriterPolicies::policy();
+    }
+
+    /**
+     * UI views map to Skywriter authorization object operations; the shared
+     * gatekeeper resolves role visibility and navigation from those policies.
+     */
+    public function uiGatekeeping(): array
+    {
+        $siteRead = ['object' => 'skywriter_site', 'operation' => 'read', 'scope' => 'platform'];
+        $tenant = static fn (array $condition): array => $condition + ['scope' => 'tenant'];
+        $platform = static fn (array $condition): array => $condition + ['scope' => 'platform'];
+        $view = static fn (string $id, string $route, array $routePatterns, array $requirements, ?array $nav = null): array => array_filter([
+            'id' => 'skywriter.' . $id,
+            'route' => $route,
+            'routePatterns' => $routePatterns,
+            'require' => $requirements['require'] ?? null,
+            'anyOf' => $requirements['anyOf'] ?? null,
+            'nav' => $nav,
+        ], static fn ($value): bool => $value !== null);
+        $nav = static fn (string $group, string $key, string $labelKey, string $icon, int $order): array => [
+            'group' => $group,
+            'key' => $key,
+            'labelKey' => $labelKey,
+            'icon' => $icon,
+            'order' => $order,
+        ];
+        return [
+            'appId' => 'skywriter',
+            'groups' => [
+                ['id' => 'fleet', 'labelKey' => 'pages.skywriter.nav.fleet', 'icon' => 'bi-hdd-rack', 'order' => 10],
+                ['id' => 'resources', 'labelKey' => 'pages.skywriter.nav.resources', 'icon' => 'bi-boxes', 'order' => 20],
+                ['id' => 'operations', 'labelKey' => 'pages.skywriter.nav.operationsGroup', 'icon' => 'bi-arrow-repeat', 'order' => 30],
+                ['id' => 'administration', 'labelKey' => 'shell.administration', 'icon' => 'bi-gear', 'order' => 90],
+            ],
+            'views' => [
+                $view('overview', '/skywriter', ['/skywriter'], ['require' => [$siteRead]], $nav('fleet', 'overview', 'pages.skywriter.nav.overview', 'bi-speedometer2', 10)),
+                $view('sites', '/skywriter/sites', ['/skywriter/sites', '/skywriter/sites/:id'], ['require' => [$siteRead]], $nav('fleet', 'sites', 'pages.skywriter.nav.sites', 'bi-geo-alt', 20)),
+                $view('site-cells', '/skywriter/site-cells', ['/skywriter/site-cells', '/skywriter/site-cells/:id'], ['require' => [$platform(['object' => 'skywriter_site_cell', 'operation' => 'manage'])]], $nav('fleet', 'site-cells', 'pages.skywriter.nav.siteCells', 'bi-broadcast', 30)),
+                $view('hosts', '/skywriter/hosts', ['/skywriter/hosts', '/skywriter/hosts/:id'], ['require' => [$platform(['object' => 'skywriter_kvm_host', 'operation' => 'manage'])]], $nav('fleet', 'hosts', 'pages.skywriter.nav.hosts', 'bi-hdd-rack', 40)),
+                $view('virtual-machines', '/skywriter/virtual-machines', ['/skywriter/virtual-machines'], ['require' => [$tenant(['object' => 'skywriter_virtual_machine', 'operation' => 'read'])]], $nav('fleet', 'virtual-machines', 'pages.skywriter.nav.virtualMachines', 'bi-pc-display', 50)),
+                $view('storage', '/skywriter/storage', ['/skywriter/storage'], ['require' => [$siteRead]], $nav('resources', 'storage', 'pages.skywriter.nav.storage', 'bi-hdd-stack', 10)),
+                $view('networks', '/skywriter/networks', ['/skywriter/networks'], ['require' => [$siteRead]], $nav('resources', 'networks', 'pages.skywriter.nav.networks', 'bi-diagram-3', 20)),
+                $view('templates', '/skywriter/templates', ['/skywriter/templates'], ['require' => [$tenant(['object' => 'skywriter_template', 'operation' => 'read'])]], $nav('resources', 'templates', 'pages.skywriter.nav.templates', 'bi-file-earmark-richtext', 30)),
+                $view('images', '/skywriter/images', ['/skywriter/images'], ['require' => [$tenant(['object' => 'skywriter_guest_image', 'operation' => 'read'])]], $nav('resources', 'images', 'pages.skywriter.nav.images', 'bi-disc', 40)),
+                $view('operations', '/skywriter/operations', ['/skywriter/operations', '/skywriter/operations/:id'], ['require' => [$tenant(['object' => 'skywriter_operation', 'operation' => 'read'])]], $nav('operations', 'operations', 'pages.skywriter.nav.operations', 'bi-arrow-repeat', 10)),
+                $view('plans', '/skywriter/plans', ['/skywriter/plans', '/skywriter/plans/:id'], ['require' => [$tenant(['object' => 'skywriter_plan', 'operation' => 'read'])]], $nav('operations', 'plans', 'pages.skywriter.nav.plans', 'bi-diagram-3-fill', 20)),
+                $view('usage', '/skywriter/usage', ['/skywriter/usage'], ['require' => [$tenant(['object' => 'skywriter_usage', 'operation' => 'read'])]], $nav('operations', 'usage', 'pages.skywriter.nav.usage', 'bi-bar-chart-line', 30)),
+                $view('billing', '/skywriter/billing', ['/skywriter/billing'], ['anyOf' => [
+                    $tenant(['object' => 'skywriter_rate_card', 'operation' => 'manage']),
+                    $tenant(['object' => 'skywriter_invoice_draft', 'operation' => 'approve']),
+                ]], $nav('operations', 'billing', 'pages.skywriter.nav.billing', 'bi-receipt', 40)),
+                $view('backups', '/skywriter/backups', ['/skywriter/backups'], ['require' => [$tenant(['object' => 'skywriter_backup_policy', 'operation' => 'read'])]], $nav('operations', 'backups', 'pages.skywriter.nav.backups', 'bi-cloud-arrow-up', 50)),
+                $view('recovery', '/skywriter/recovery', ['/skywriter/recovery'], ['require' => [$tenant(['object' => 'skywriter_recovery_plan', 'operation' => 'read'])]], $nav('operations', 'recovery', 'pages.skywriter.nav.recovery', 'bi-life-preserver', 60)),
+                $view('upgrades', '/skywriter/upgrades', ['/skywriter/upgrades', '/skywriter/upgrades/:id'], ['anyOf' => [
+                    $platform(['object' => 'skywriter_rollout', 'operation' => 'manage']),
+                    $tenant(['object' => 'skywriter_rollout', 'operation' => 'approve']),
+                ]], $nav('operations', 'upgrades', 'pages.skywriter.nav.upgrades', 'bi-arrow-up-circle', 70)),
+                $view('healing', '/skywriter/healing', ['/skywriter/healing'], ['require' => [$tenant(['object' => 'skywriter_healing_policy', 'operation' => 'read'])]], $nav('operations', 'healing', 'pages.skywriter.nav.healing', 'bi-heart-pulse', 80)),
+                $view('alerts', '/skywriter/alerts', ['/skywriter/alerts'], ['require' => [$tenant(['object' => 'skywriter_alert', 'operation' => 'read'])]], $nav('operations', 'alerts', 'pages.skywriter.nav.alerts', 'bi-bell', 90)),
+                $view('approvals', '/skywriter/approvals', ['/skywriter/approvals'], ['anyOf' => [
+                    $tenant(['object' => 'skywriter_operation', 'operation' => 'manage']),
+                    $tenant(['object' => 'skywriter_plan', 'operation' => 'approve']),
+                ]], $nav('operations', 'approvals', 'pages.skywriter.nav.approvals', 'bi-check2-square', 100)),
+                $view('audit-log', '/skywriter/audit-log', ['/skywriter/audit-log'], ['require' => [$tenant(['object' => 'skywriter_audit_log', 'operation' => 'read'])]], $nav('operations', 'audit-log', 'pages.skywriter.nav.auditLog', 'bi-journal-check', 110)),
+                $view('settings', '/admin/skywriter/settings', ['/admin/skywriter/settings'], ['anyOf' => [
+                    $tenant(['object' => 'skywriter_settings', 'operation' => 'read']),
+                    $platform(['object' => 'skywriter_site_cell', 'operation' => 'manage']),
+                ]], $nav('administration', 'settings', 'pages.skywriterSettings.title', 'bi-gear', 10)),
+            ],
+        ];
     }
 }

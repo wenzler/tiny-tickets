@@ -92001,13 +92001,11 @@
                             "read"
                         ],
                         "permissions": [
-                            "app:skywriter:view",
                             "app:skywriter:settings.read"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
-                                    "app:skywriter:view",
                                     "app:skywriter:settings.read"
                                 ],
                                 "scopeTypes": [
@@ -120212,6 +120210,13 @@
         ],
         "roles": {
             "core:platform_administrator": {
+                "id": "core:platform_administrator",
+                "label": "Platform Administrator",
+                "description": "Platform control-plane principal: provisions tenants, domains, platform providers/settings and health. No tenant business data access unless also granted tenant administrator assignments.",
+                "rank": 65,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:admin.platform",
                     "core:admin.tenants",
@@ -120219,11 +120224,25 @@
                 ]
             },
             "core:master_administrator": {
+                "id": "core:master_administrator",
+                "label": "Master Administrator",
+                "description": "Owns the installation and all tenants. Only master administrators create tenants, manage instance settings and grant tenant administrator roles.",
+                "rank": 60,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "*"
                 ]
             },
             "core:tenant_administrator": {
+                "id": "core:tenant_administrator",
+                "label": "Tenant Administrator",
+                "description": "Administers one tenant: users, teams, authentication, workspace settings, app enablement, messaging and grants workspace roles. Only master and tenant administrators access Administration.",
+                "rank": 50,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:doc_drawer:drawer.edit",
                     "app:doc_drawer:drawer.manage",
@@ -120317,6 +120336,13 @@
                 ]
             },
             "core:delegated_admin": {
+                "id": "core:delegated_admin",
+                "label": "Delegated Administrator",
+                "description": "Tenant administrator delegate with bounded area scopes (users, groups, mail accounts or audit logs). Cannot edit tenant administrators, grant delegated/privileged roles unless also tenant administrator, or change tenant settings.",
+                "rank": 48,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:delegated.users",
                     "core:delegated.groups",
@@ -120325,6 +120351,13 @@
                 ]
             },
             "core:governance_manager": {
+                "id": "core:governance_manager",
+                "label": "Governance Manager",
+                "description": "Governance/GRC lead: manages lifecycle policies, assessment templates/schedules and reviews, and facilitates governance evidence.",
+                "rank": 44,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:governance.view",
                     "core:governance.manage",
@@ -120334,12 +120367,26 @@
                 ]
             },
             "core:governance_risk_manager": {
+                "id": "core:governance_risk_manager",
+                "label": "Governance Risk Manager",
+                "description": "Risk and obligation owner: manages risk/control assessments, findings and treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board and does not manage archive lifecycle or approve its own high risks.",
+                "rank": 44,
+                "color": "warning",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:governance.respond",
                     "core:governance.risk.manage"
                 ]
             },
             "core:governance_board": {
+                "id": "core:governance_board",
+                "label": "Governance Board",
+                "description": "Governing Body member: directs governance, approves risk treatment/acceptance, exceptions and management-review outputs, and reads governance evidence.",
+                "rank": 45,
+                "color": "secondary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:governance.view",
                     "core:governance.approve",
@@ -120347,6 +120394,13 @@
                 ]
             },
             "core:governance_reviewer": {
+                "id": "core:governance_reviewer",
+                "label": "Governance Reviewer",
+                "description": "Governance team reviewer: reviews assessment submissions, requests changes, verifies evidence and findings, and can respond to assigned assessments.",
+                "rank": 43,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:governance.view",
                     "core:governance.respond",
@@ -120354,12 +120408,26 @@
                 ]
             },
             "core:governance_auditor": {
+                "id": "core:governance_auditor",
+                "label": "Governance Auditor",
+                "description": "Read-only internal or external auditor: reads approved governance evidence, audit history and reports without editing.",
+                "rank": 42,
+                "color": "secondary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:governance.view",
                     "core:governance.audit"
                 ]
             },
             "app:tiny_tickets:change_manager": {
+                "id": "app:tiny_tickets:change_manager",
+                "label": "Change Manager",
+                "description": "Authorises changes through the approval procedure, manages the change schedule and sees every change in full. Combine with another role for day-to-day work.",
+                "rank": 42,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:changes.viewAll",
                     "app:tiny_tickets:changes.manage",
@@ -120379,6 +120447,13 @@
                 ]
             },
             "app:tiny_tickets:problem_manager": {
+                "id": "app:tiny_tickets:problem_manager",
+                "label": "Problem Manager",
+                "description": "Owns the problem process, closes problems and publishes known errors.",
+                "rank": 41,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:problems.viewAll",
                     "app:tiny_tickets:problems.create",
@@ -120399,6 +120474,13 @@
                 ]
             },
             "app:tiny_tickets:incident_manager": {
+                "id": "app:tiny_tickets:incident_manager",
+                "label": "Incident Manager",
+                "description": "Sees every incident in the tenant, declares and commands major incidents, manages configuration items, routing rules and groups, and can review the email outbox.",
+                "rank": 40,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:approvals.decide",
                     "app:tiny_tickets:approvals.manage",
@@ -120437,6 +120519,13 @@
                 ]
             },
             "app:sale_sail:sales_manager": {
+                "id": "app:sale_sail:sales_manager",
+                "label": "Sales Manager",
+                "description": "Owns the sale pipeline team view: sees and assigns all tenant Sale Sail records, approves rep-prepared offers and requests changes, reviews conversion and forecast reports, and converts qualified leads into Tiny Tickets customers, contacts and draft contracts.",
+                "rank": 40,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:sale_sail:manage",
                     "app:sale_sail:reports.view",
@@ -120452,6 +120541,13 @@
                 ]
             },
             "app:tiny_tickets:service_request_manager": {
+                "id": "app:tiny_tickets:service_request_manager",
+                "label": "Service Request Manager",
+                "description": "Manages the service request catalogue, approves and closes service requests.",
+                "rank": 39,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:service_requests.viewAll",
                     "app:tiny_tickets:service_requests.create",
@@ -120474,6 +120570,13 @@
                 ]
             },
             "app:tiny_tickets:knowledge_manager": {
+                "id": "app:tiny_tickets:knowledge_manager",
+                "label": "Knowledge Manager",
+                "description": "Owns the knowledge process, reviews, publishes and archives KCS articles.",
+                "rank": 38,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:knowledge.viewAll",
                     "app:tiny_tickets:knowledge.create",
@@ -120491,6 +120594,13 @@
                 ]
             },
             "app:tiny_tickets:change_coordinator": {
+                "id": "app:tiny_tickets:change_coordinator",
+                "label": "Change Coordinator",
+                "description": "Creates and coordinates changes, submits them for approval and records implementation. Sees every change in full but cannot approve changes.",
+                "rank": 36,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:changes.viewAll",
                     "app:tiny_tickets:changes.manage",
@@ -120505,6 +120615,13 @@
                 ]
             },
             "app:tiny_tickets:problem_coordinator": {
+                "id": "app:tiny_tickets:problem_coordinator",
+                "label": "Problem Coordinator",
+                "description": "Investigates problems, links incidents/changes/CIs and records workarounds and root causes.",
+                "rank": 35,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:problems.viewAll",
                     "app:tiny_tickets:problems.create",
@@ -120520,6 +120637,13 @@
                 ]
             },
             "app:tiny_tickets:service_request_coordinator": {
+                "id": "app:tiny_tickets:service_request_coordinator",
+                "label": "Service Request Coordinator",
+                "description": "Coordinates service-request queues: starts, assigns and fulfils requests in their support queues.",
+                "rank": 33,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:service_requests.create",
                     "app:tiny_tickets:service_requests.createOnBehalf",
@@ -120536,6 +120660,13 @@
                 ]
             },
             "app:tiny_tickets:support_agent": {
+                "id": "app:tiny_tickets:support_agent",
+                "label": "Support Agent",
+                "description": "Frontline support engineer/agent: works incidents and service requests assigned to them or in their support queues, adds internal/public updates, links CIs and contributes to fulfilment.",
+                "rank": 30,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:assets.view",
                     "app:tiny_tickets:changes.viewBasic",
@@ -120558,6 +120689,13 @@
                 ]
             },
             "app:tiny_tickets:knowledge_coordinator": {
+                "id": "app:tiny_tickets:knowledge_coordinator",
+                "label": "Knowledge Coordinator",
+                "description": "Creates and edits knowledge articles and KCS drafts.",
+                "rank": 32,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:knowledge.viewAll",
                     "app:tiny_tickets:knowledge.create",
@@ -120566,6 +120704,13 @@
                 ]
             },
             "app:tiny_tickets:configuration_manager": {
+                "id": "app:tiny_tickets:configuration_manager",
+                "label": "Configuration Manager",
+                "description": "Maintains configuration items, services, dependencies, racks/DCIM and CI lifecycle under Service Configuration Management.",
+                "rank": 30,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:assets.view",
                     "app:tiny_tickets:assets.manage",
@@ -120583,6 +120728,13 @@
                 ]
             },
             "app:tiny_tickets:security_manager": {
+                "id": "app:tiny_tickets:security_manager",
+                "label": "Security Manager",
+                "description": "Owns vulnerability management: imports external vulnerability data, reviews matched CI findings and tracks exposure across services.",
+                "rank": 31,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:assets.view",
                     "app:tiny_tickets:vulnerabilities.view",
@@ -120592,6 +120744,13 @@
                 ]
             },
             "app:tiny_tickets:data_manager": {
+                "id": "app:tiny_tickets:data_manager",
+                "label": "Data Manager",
+                "description": "Head of tenant data management: approves or rejects all submitted data-management changes and owns data governance in the Tiny Tickets workspace. No Administration access.",
+                "rank": 34,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:data.manage",
                     "app:tiny_tickets:data.approve",
@@ -120609,6 +120768,13 @@
                 ]
             },
             "app:sale_sail:sales_rep": {
+                "id": "app:sale_sail:sales_rep",
+                "label": "Sales Representative",
+                "description": "Works their own Sale Sail leads, opportunities and plain-text mail: records calls, emails and meetings, updates checklist steps, prepares priced offers with wording and PDF for manager approval, sends CRM mail directly, and can transfer a lead to another rep.",
+                "rank": 29,
+                "color": "success",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:sale_sail:manage",
                     "app:sale_sail:view",
@@ -120617,6 +120783,13 @@
                 ]
             },
             "app:tiny_tickets:data_admin": {
+                "id": "app:tiny_tickets:data_admin",
+                "label": "Data Administrator",
+                "description": "Implements and submits all data-management changes (support groups/queues, routing rules, categories, option lists, SLA levels, customers and contracts) for data manager approval.",
+                "rank": 27,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:data.manage",
                     "app:tiny_tickets:customers.view",
@@ -120632,6 +120805,13 @@
                 ]
             },
             "app:tiny_tickets:incident_coordinator": {
+                "id": "app:tiny_tickets:incident_coordinator",
+                "label": "Incident Coordinator",
+                "description": "Works on incidents assigned to them or routed to their support queues, coordinates major incident command roles and can view configuration items to relate them to incidents.",
+                "rank": 26,
+                "color": "success",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:approvals.decide",
                     "app:tiny_tickets:approvals.request",
@@ -120655,6 +120835,13 @@
                 ]
             },
             "app:tiny_tickets:problem_user": {
+                "id": "app:tiny_tickets:problem_user",
+                "label": "Problem User",
+                "description": "Creates and follows problem investigations.",
+                "rank": 24,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:problems.viewAll",
                     "app:tiny_tickets:problems.create",
@@ -120663,28 +120850,63 @@
                 ]
             },
             "core:message_gateway": {
+                "id": "core:message_gateway",
+                "label": "Messaging Gateway",
+                "description": "Application principal for the mail agent: API tokens pull queued messages and report delivery results.",
+                "rank": 22,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:mail.agent"
                 ]
             },
             "app:tiny_tickets:knowledge_user": {
+                "id": "app:tiny_tickets:knowledge_user",
+                "label": "Knowledge User",
+                "description": "Contributes knowledge articles and views the knowledge base.",
+                "rank": 22,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:knowledge.viewAll",
                     "app:tiny_tickets:knowledge.create"
                 ]
             },
             "app:sale_sail:inbound_agent": {
+                "id": "app:sale_sail:inbound_agent",
+                "label": "Sales Inbound Mail Agent",
+                "description": "Application principal for the inbound mail agent: posts captured emails to Sale Sail where they become lead activities or new isolated leads.",
+                "rank": 22,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:sale_sail:inbound.receive"
                 ]
             },
             "app:tiny_tickets:ci_discovery": {
+                "id": "app:tiny_tickets:ci_discovery",
+                "label": "CI Discovery",
+                "description": "Application role for CI discovery/autoregistration tokens. Tokens restrict access to registering new CIs or registering and updating any CI.",
+                "rank": 20,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:ci.register",
                     "app:tiny_tickets:ci.updateAny"
                 ]
             },
             "app:tiny_tickets:monitoring_ingestor": {
+                "id": "app:tiny_tickets:monitoring_ingestor",
+                "label": "Monitoring Ingestor",
+                "description": "Application principal for an external monitoring/alert-management tool: creates incidents for qualified alerts, updates or resolves the incidents it reported, and adds internal occurrence notes through the normal incident API. No administration, other-module or tenant-wide read access.",
+                "rank": 19,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:tickets.create",
                     "app:tiny_tickets:tickets.update",
@@ -120692,16 +120914,37 @@
                 ]
             },
             "core:integration_client": {
+                "id": "core:integration_client",
+                "label": "Integration Client",
+                "description": "API-only integration principal for reading tenant-scoped domain events through the outbound event stream API. Cannot manage webhook subscriptions or tenant data.",
+                "rank": 18,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:events.read"
                 ]
             },
             "core:scim_provisioner": {
+                "id": "core:scim_provisioner",
+                "label": "SCIM Provisioner",
+                "description": "API-only provisioning principal for SCIM 2.0 user/group sync and deprovisioning within a single tenant. Cannot manage subscriptions, administration or tenant data.",
+                "rank": 17,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:scim.provision"
                 ]
             },
             "app:tiny_tickets:service_requester": {
+                "id": "app:tiny_tickets:service_requester",
+                "label": "Service Requester",
+                "description": "Self-service user who can report incidents and follow up on their own tickets.",
+                "rank": 10,
+                "color": "secondary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:tickets.create",
                     "app:tiny_tickets:service_requests.create",
@@ -120710,6 +120953,13 @@
                 ]
             },
             "app:scope_crepe:project_manager": {
+                "id": "app:scope_crepe:project_manager",
+                "label": "Project Manager",
+                "description": "Owns delivery projects: configures methodology, work items, sprints, roadmap and team membership.",
+                "rank": 37,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:scope_crepe:projects.ceremonies",
                     "app:scope_crepe:projects.manage",
@@ -120718,6 +120968,13 @@
                 ]
             },
             "app:scope_crepe:project_coordinator": {
+                "id": "app:scope_crepe:project_coordinator",
+                "label": "Project Coordinator",
+                "description": "Plans sprints, facilitates standups and sprint reviews and keeps delivery work items moving.",
+                "rank": 31,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:scope_crepe:projects.ceremonies",
                     "app:scope_crepe:projects.view",
@@ -120725,12 +120982,26 @@
                 ]
             },
             "app:scope_crepe:project_member": {
+                "id": "app:scope_crepe:project_member",
+                "label": "Project Member",
+                "description": "Updates assigned work items, comments and posts daily standup updates.",
+                "rank": 21,
+                "color": "success",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:scope_crepe:projects.view",
                     "app:scope_crepe:projects.work"
                 ]
             },
             "app:scope_crepe:project_product_owner": {
+                "id": "app:scope_crepe:project_product_owner",
+                "label": "Project Product Owner",
+                "description": "Prioritises the project backlog and roadmap and runs project planning and review ceremonies.",
+                "rank": 34,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:scope_crepe:projects.ceremonies",
                     "app:scope_crepe:projects.view",
@@ -120738,6 +121009,13 @@
                 ]
             },
             "app:doc_drawer:drawer_admin": {
+                "id": "app:doc_drawer:drawer_admin",
+                "label": "Drawer Admin",
+                "description": "Owns a Doc Drawer space: manages drawer settings, pages, files and (later) approval of restricted content.",
+                "rank": 36,
+                "color": "danger",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:doc_drawer:drawer.view",
                     "app:doc_drawer:drawer.edit",
@@ -120747,6 +121025,13 @@
                 ]
             },
             "app:doc_drawer:drawer_publisher": {
+                "id": "app:doc_drawer:drawer_publisher",
+                "label": "Drawer Publisher",
+                "description": "Creates and edits drafts, reviews submissions and approves/publishes documents in assigned drawers.",
+                "rank": 33,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:doc_drawer:drawer.view",
                     "app:doc_drawer:drawer.edit",
@@ -120755,33 +121040,75 @@
                 ]
             },
             "app:doc_drawer:drawer_reviewer": {
+                "id": "app:doc_drawer:drawer_reviewer",
+                "label": "Drawer Reviewer",
+                "description": "Reviews submitted document revisions and requests changes or comments in assigned drawers.",
+                "rank": 28,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:doc_drawer:drawer.view",
                     "app:doc_drawer:drawer.review"
                 ]
             },
             "app:doc_drawer:drawer_author": {
+                "id": "app:doc_drawer:drawer_author",
+                "label": "Drawer Author",
+                "description": "Creates and edits draft documents, uploads files and images in assigned drawers.",
+                "rank": 24,
+                "color": "success",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:doc_drawer:drawer.view",
                     "app:doc_drawer:drawer.edit"
                 ]
             },
             "app:doc_drawer:drawer_reader": {
+                "id": "app:doc_drawer:drawer_reader",
+                "label": "Drawer Reader",
+                "description": "Reads documents and files in assigned restricted drawers; tenant-public drawers are readable by every tenant user.",
+                "rank": 14,
+                "color": "secondary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:doc_drawer:drawer.view"
                 ]
             },
             "app:work_plaza:offering_owner": {
+                "id": "app:work_plaza:offering_owner",
+                "label": "Work Plaza Offering Owner",
+                "description": "Maintains the Work Plaza catalogue offerings they own: forms, pricing lines (token or currency), billing cadence, removal mapping and lifecycle. Cannot manage others offerings or reassign ownership; changes go through the shared data approval workflow.",
+                "rank": 29,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:tiny_tickets:service_catalog.manageOwn"
                 ]
             },
             "app:work_plaza:product_manager": {
+                "id": "app:work_plaza:product_manager",
+                "label": "Work Plaza Product Inventory Manager",
+                "description": "Reviews and corrects Work Plaza user product/subscription inventory entries, including quantities and stale or ghost entries left by external product removal.",
+                "rank": 25,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:work_plaza:products.manage"
                 ]
             },
             "core:governance_privacy_officer": {
+                "id": "core:governance_privacy_officer",
+                "label": "Privacy Officer",
+                "description": "Governance privacy handler: manages cross-app GDPR/privacy data-subject requests, cross-archive exports, erasure previews and privacy audit workflows.",
+                "rank": 46,
+                "color": "success",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "core:governance.privacy.manage",
                     "app:tiny_tickets:tickets.viewAll",
@@ -120792,11 +121119,27 @@
                 ]
             },
             "app:sale_sail:mail_agent": {
+                "id": "app:sale_sail:mail_agent",
+                "label": "Sales Mail Gateway Agent",
+                "description": "Application principal for the Sale Sail mail agent: leases plain-text CRM messages, reports delivery results and downloads outbound attachments.",
+                "rank": 22,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:sale_sail:mail.agent"
                 ]
             },
             "app:skywriter:platform_admin": {
+                "id": "app:skywriter:platform_admin",
+                "label": "Skywriter platform administrator",
+                "description": "Platform-scoped owner of Skywriter fleet sites, provider settings, approvals and secret-reference metadata; no tenant business data access unless separately granted.",
+                "rank": 46,
+                "color": "danger",
+                "platformScoped": true,
+                "landingRoutes": {
+                    "skywriter": "/skywriter"
+                },
                 "permissions": [
                     "app:skywriter:view",
                     "app:skywriter:site.manage",
@@ -120821,6 +121164,15 @@
                 ]
             },
             "app:skywriter:platform_operator": {
+                "id": "app:skywriter:platform_operator",
+                "label": "Skywriter platform operator",
+                "description": "Platform-scoped operator who manages Skywriter sites and operations and reads provider settings without editing them.",
+                "rank": 36,
+                "color": "info",
+                "platformScoped": true,
+                "landingRoutes": {
+                    "skywriter": "/skywriter"
+                },
                 "permissions": [
                     "app:skywriter:view",
                     "app:skywriter:site.manage",
@@ -120840,6 +121192,15 @@
                 ]
             },
             "app:skywriter:site_operator": {
+                "id": "app:skywriter:site_operator",
+                "label": "Skywriter site operator",
+                "description": "Operates sites and workload operations within granted site/team scopes; does not manage platform fleet or provider settings.",
+                "rank": 32,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": {
+                    "skywriter": "/skywriter"
+                },
                 "permissions": [
                     "app:skywriter:view",
                     "app:skywriter:operation.manage",
@@ -120856,12 +121217,30 @@
                 ]
             },
             "app:skywriter:approver": {
+                "id": "app:skywriter:approver",
+                "label": "Skywriter approver",
+                "description": "Reviews and decides Skywriter high-risk operation approvals and can read desired/observed state.",
+                "rank": 34,
+                "color": "warning",
+                "platformScoped": false,
+                "landingRoutes": {
+                    "skywriter": "/skywriter/approvals"
+                },
                 "permissions": [
                     "app:skywriter:view",
                     "app:skywriter:approve"
                 ]
             },
             "app:skywriter:tenant_operator": {
+                "id": "app:skywriter:tenant_operator",
+                "label": "Skywriter tenant operator",
+                "description": "Creates and tracks tenant-scoped infrastructure operations and observations for enabled Skywriter sites.",
+                "rank": 28,
+                "color": "primary",
+                "platformScoped": false,
+                "landingRoutes": {
+                    "skywriter": "/skywriter/virtual-machines"
+                },
                 "permissions": [
                     "app:skywriter:view",
                     "app:skywriter:operation.manage",
@@ -120878,12 +121257,28 @@
                 ]
             },
             "app:skywriter:viewer": {
+                "id": "app:skywriter:viewer",
+                "label": "Skywriter viewer",
+                "description": "Read-only visibility of Skywriter sites, operations, observations, audit entries and provider settings.",
+                "rank": 20,
+                "color": "secondary",
+                "platformScoped": false,
+                "landingRoutes": {
+                    "skywriter": "/skywriter"
+                },
                 "permissions": [
                     "app:skywriter:view",
                     "app:skywriter:settings.read"
                 ]
             },
             "app:skywriter:provider_agent": {
+                "id": "app:skywriter:provider_agent",
+                "label": "Skywriter provider agent",
+                "description": "External Skywriter control-plane service principal allowed to ingest operation observations and usage rollups; no interactive UI access.",
+                "rank": 12,
+                "color": "secondary",
+                "platformScoped": false,
+                "landingRoutes": [],
                 "permissions": [
                     "app:skywriter:provider.ingest",
                     "app:skywriter:provider.usage",
@@ -120891,6 +121286,15 @@
                 ]
             },
             "app:skywriter:billing_admin": {
+                "id": "app:skywriter:billing_admin",
+                "label": "Skywriter billing administrator",
+                "description": "Maintains tenant rate cards, billing accounts and invoice drafts for showback/chargeback; does not approve finance drafts.",
+                "rank": 30,
+                "color": "info",
+                "platformScoped": false,
+                "landingRoutes": {
+                    "skywriter": "/skywriter/billing"
+                },
                 "permissions": [
                     "app:skywriter:view",
                     "app:skywriter:settings.read",
@@ -120898,6 +121302,15 @@
                 ]
             },
             "app:skywriter:billing_approver": {
+                "id": "app:skywriter:billing_approver",
+                "label": "Skywriter billing approver",
+                "description": "Four-eyes finance approver for Skywriter rate cards and invoice drafts, including export and void actions; does not edit rate cards or accounts.",
+                "rank": 35,
+                "color": "warning",
+                "platformScoped": false,
+                "landingRoutes": {
+                    "skywriter": "/skywriter/billing"
+                },
                 "permissions": [
                     "app:skywriter:view",
                     "app:skywriter:settings.read",
@@ -146328,7 +146741,6 @@
                 "operationPolicies": {
                     "read": {
                         "permissions": [
-                            "app:skywriter:view",
                             "app:skywriter:settings.read"
                         ],
                         "tenantPermissions": null,

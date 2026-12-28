@@ -7,6 +7,7 @@ import { dataSource } from '../data/index.js';
 import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
 import { store } from '../core/store.js';
 import { canOperation, hasAnyCapability } from '../core/authorization.js';
+import { gateForPath } from '../core/gatekeeping.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
@@ -5071,13 +5072,23 @@ export async function renderSkywriterPage(ctx = {}) {
     });
     return;
   }
+  const gate = gateForPath(path, 'skywriter');
+  if (gate && gate.allowed !== true) {
+    renderErrorPage({
+      path,
+      kind: 'forbidden',
+      pluginId: 'skywriter',
+      message: t('pages.skywriter.noViewPermission'),
+    });
+    return;
+  }
   const shell = renderShell({
     path,
     title: t('pages.skywriter.title'),
     subtitle: t('pages.skywriter.subtitle'),
     contentHtml: renderLoadingCard({ title: t('pages.skywriter.loading'), lines: [70, 100] }),
   });
-  renderSkywriterSidebar(shell, activeKeyForPath(path));
+  renderSkywriterSidebar(shell, activeKeyForPath(path), path);
   try {
     const siteMatch = /^\/skywriter\/sites\/([^/]+)$/.exec(path);
     const hostMatch = /^\/skywriter\/hosts\/([^/]+)$/.exec(path);
