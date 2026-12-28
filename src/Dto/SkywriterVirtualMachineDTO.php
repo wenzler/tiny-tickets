@@ -60,6 +60,9 @@ final class SkywriterVirtualMachineDTO
         public ?string $migrationCompletedAt = null,
         public string $observedHostId = '',
         public ?string $ciId = null,
+        public ?string $guestImageId = null,
+        /** @var array<string, mixed> */
+        public array $cloudInit = [],
     ) {
     }
 
@@ -98,6 +101,8 @@ final class SkywriterVirtualMachineDTO
             $nullable('migrationCompletedAt'),
             (string) ($data['observedHostId'] ?? ''),
             $nullable('ciId'),
+            $nullable('guestImageId'),
+            is_array($data['cloudInit'] ?? null) ? $data['cloudInit'] : [],
         );
     }
 
@@ -131,6 +136,8 @@ final class SkywriterVirtualMachineDTO
             'migrationCompletedAt' => $this->migrationCompletedAt,
             'observedHostId' => $this->observedHostId,
             'ciId' => $this->ciId,
+            'guestImageId' => $this->guestImageId,
+            'cloudInit' => $this->cloudInit,
         ];
     }
 }

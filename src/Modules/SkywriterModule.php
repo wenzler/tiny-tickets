@@ -200,6 +200,12 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->get('/api/skywriter/isos/{id}', fn (Request $r, array $p) => $controller->showIso($r, $p));
         $router->patch('/api/skywriter/isos/{id}', fn (Request $r, array $p) => $controller->updateIso($r, $p));
         $router->delete('/api/skywriter/isos/{id}', fn (Request $r, array $p) => $controller->deleteIso($r, $p));
+        $router->get('/api/skywriter/guest-images', fn (Request $r, array $p = []) => $controller->guestImages($r));
+        $router->post('/api/skywriter/guest-images', fn (Request $r, array $p = []) => $controller->createGuestImage($r));
+        $router->get('/api/skywriter/guest-images/{id}', fn (Request $r, array $p) => $controller->showGuestImage($r, $p));
+        $router->patch('/api/skywriter/guest-images/{id}', fn (Request $r, array $p) => $controller->updateGuestImage($r, $p));
+        $router->delete('/api/skywriter/guest-images/{id}', fn (Request $r, array $p) => $controller->deleteGuestImage($r, $p));
+        $router->post('/api/skywriter/cloud-init/preview', fn (Request $r, array $p = []) => $controller->previewCloudInit($r));
         $router->get('/api/skywriter/templates', fn (Request $r, array $p = []) => $controller->templates($r));
         $router->post('/api/skywriter/templates', fn (Request $r, array $p = []) => $controller->createTemplate($r));
         $router->get('/api/skywriter/templates/{id}', fn (Request $r, array $p) => $controller->showTemplate($r, $p));
@@ -373,6 +379,15 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterIsos'] = $meta['skywriter']['isos'] ?? [];
         $meta['skywriterConsoleSessions'] = $meta['skywriter']['consoleSessions'] ?? [];
         $meta['skywriterVmFirmware'] = $meta['skywriter']['vmFirmware'] ?? [];
+        $meta['skywriterGuestImageScopes'] = $meta['skywriter']['guestImageScopes'] ?? [];
+        $meta['skywriterGuestImageDistros'] = $meta['skywriter']['guestImageDistros'] ?? [];
+        $meta['skywriterGuestImageArchitectures'] = $meta['skywriter']['guestImageArchitectures'] ?? [];
+        $meta['skywriterGuestImageFormats'] = $meta['skywriter']['guestImageFormats'] ?? [];
+        $meta['skywriterGuestImageFirmwares'] = $meta['skywriter']['guestImageFirmwares'] ?? [];
+        $meta['skywriterGuestImageSourceTypes'] = $meta['skywriter']['guestImageSourceTypes'] ?? [];
+        $meta['skywriterGuestImageProvisioningModes'] = $meta['skywriter']['guestImageProvisioningModes'] ?? [];
+        $meta['skywriterGuestImageStatuses'] = $meta['skywriter']['guestImageStatuses'] ?? [];
+        $meta['skywriterGuestImageLimits'] = $meta['skywriter']['guestImageLimits'] ?? [];
         $meta['skywriterVmDiskBuses'] = $meta['skywriter']['vmDiskBuses'] ?? [];
         $meta['skywriterVmNicModels'] = $meta['skywriter']['vmNicModels'] ?? [];
         $meta['skywriterVmBootDevices'] = $meta['skywriter']['vmBootDevices'] ?? [];

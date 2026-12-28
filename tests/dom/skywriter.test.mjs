@@ -3493,3 +3493,161 @@ test('Skywriter CMDB host card, VM modal and link/reconcile/unlink actions use t
   await waitFor(() => calls.listVms >= 4);
   await waitFor(() => document.querySelector('[data-skywriter-vm-row="swvm_cmdb"] [data-skywriter-vm-cmdb-cell]').textContent.includes('CI-000088'));
 });
+
+test('Skywriter guest image catalog renders metadata, handles CRUD modals and exposes VM cloud-init provisioning fields', async () => {
+  const formNames = ['skywriter_guest_image', 'skywriter_vm', 'skywriter_host', 'skywriter_site'];
+  const forms = Object.fromEntries(formNames.map((name) => [name, JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'))]));
+  const sha = 'a'.repeat(64);
+  let images = [
+    {
+      id: 'swgimg_1', name: 'Ubuntu 24.04 cloud', description: 'Curated cloud image', scope: 'tenant', scopeLabel: 'Tenant',
+      distro: 'ubuntu', distroLabel: 'Ubuntu', version: '24.04', release: 'LTS', architecture: 'x86_64',
+      format: 'qcow2', formatLabel: 'qcow2', sizeBytes: 4294967296, sizeGiB: 4, firmwares: ['bios', 'uefi'],
+      provisioningModes: ['cloud_init'], cloudInit: true, guestTools: true, checksum: `sha256:${sha}`,
+      sourceType: 'path', sourceLocator: '/var/lib/skywriter/images/ubuntu.qcow2', defaultUser: 'ubuntu',
+      status: 'active', statusLabel: 'Active', active: true, access: { read: true, update: true, delete: true },
+    },
+    {
+      id: 'swgimg_platform', name: 'Platform Debian', description: 'Shared curated image', scope: 'platform', scopeLabel: 'Platform',
+      distro: 'debian', distroLabel: 'Debian', version: '12', release: '', architecture: 'x86_64',
+      format: 'qcow2', formatLabel: 'qcow2', sizeBytes: 2147483648, sizeGiB: 2, firmwares: ['bios', 'uefi'],
+      provisioningModes: ['cloud_init'], cloudInit: true, guestTools: true, checksum: `sha256:${'b'.repeat(64)}`,
+      sourceType: 'url', sourceLocator: 'https://images.example/debian-12.qcow2', defaultUser: 'debian',
+      status: 'active', statusLabel: 'Active', active: true, access: { read: true, update: false, delete: false },
+    },
+  ];
+  const calls = { created: [], updated: [], deleted: [], vmCreated: [] };
+  const emitted = [];
+  stubDataSource({
+    getForm: async (name) => forms[name] || siteForm,
+    listSkywriterGuestImages: async (params) => ({ items: images.filter((row) => (!params.status || row.status === params.status) && (!params.scope || row.scope === params.scope)), total: images.length, permissions: { canManageVms: true, canManagePlatform: true }, filters: params }),
+    createSkywriterGuestImage: async (payload) => {
+      calls.created.push(payload);
+      const image = { ...images[0], ...payload, id: 'swgimg_new', status: payload.status || 'active', statusLabel: 'Active', active: true, access: { update: true, delete: true } };
+      images = [...images, image];
+      return image;
+    },
+    updateSkywriterGuestImage: async (id, payload) => {
+      calls.updated.push({ id, payload });
+      images = images.map((row) => (row.id === id ? { ...row, ...payload } : row));
+      return images.find((row) => row.id === id);
+    },
+    deleteSkywriterGuestImage: async (id) => {
+      calls.deleted.push(id);
+      images = images.filter((row) => row.id !== id);
+      return { id, deleted: true };
+    },
+    listSkywriterVms: async () => ({ items: [], total: 0, permissions: { canManageVms: true, canUseConsole: true } }),
+    listSkywriterVmPools: async () => ({ items: [], total: 0 }),
+    listSkywriterVmSpecs: async () => ({ items: [], total: 0 }),
+    listSkywriterTemplates: async () => ({ items: [], total: 0 }),
+    listSkywriterIsos: async () => ({ items: [], total: 0 }),
+    listSkywriterConsoleSessions: async () => ({ items: [], total: 0 }),
+    createSkywriterVm: async (payload) => { calls.vmCreated.push(payload); return { id: 'swvm_guest_new', ...payload, state: 'defined', observedState: 'defined' }; },
+  });
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }];
+  store.state.meta.skywriterClusters = [{ id: 'swc_1', name: 'Cluster 1', siteId: 'sws_1' }];
+  store.state.meta.skywriterHosts = [{ id: 'swh_1', name: 'Host 1', siteId: 'sws_1' }];
+  store.state.meta.skywriterGuestImageScopes = [{ id: 'tenant', label: 'Tenant' }, { id: 'platform', label: 'Platform' }];
+  store.state.meta.skywriterGuestImageStatuses = [{ id: 'active', label: 'Active' }, { id: 'disabled', label: 'Disabled' }];
+  store.state.meta.skywriterGuestImageProvisioningModes = [{ id: 'cloud_init', label: 'cloud-init NoCloud' }, { id: 'autoinstall', label: 'Ubuntu autoinstall' }];
+  store.state.meta.skywriterVmFirmware = [{ id: 'uefi', label: 'UEFI' }, { id: 'bios', label: 'BIOS' }];
+  store.state.meta.skywriterVmDiskBuses = [{ id: 'virtio', label: 'VirtIO' }];
+  store.state.meta.skywriterVmNicModels = [{ id: 'virtio', label: 'VirtIO' }];
+  store.state.meta.skywriterVmBootDevices = [{ id: 'disk', label: 'Disk' }, { id: 'network', label: 'Network' }];
+  store.state.meta.skywriterStoragePools = [{ id: 'swsp_1', name: 'ceph-fast', siteId: 'sws_1' }];
+  store.state.meta.skywriterNetworks = [{ id: 'swnet_1', name: 'Tenant Net', siteId: 'sws_1' }];
+  store.state.meta.skywriterSubnets = [];
+
+  await renderSkywriterPage({ path: '/skywriter/images', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-guest-images-page]'));
+  assert.ok(page.querySelector('[data-skywriter-guest-image-row="swgimg_1"]'));
+  assert.match(page.querySelector('[data-skywriter-guest-image-row="swgimg_1"]').textContent, /Ubuntu 24.04 cloud/);
+  assert.match(page.querySelector('[data-skywriter-guest-image-row="swgimg_1"]').textContent, /cloud-init/);
+  assert.match(page.querySelector('[data-skywriter-guest-image-row="swgimg_1"]').textContent, /UEFI/);
+  assert.ok(page.querySelector('[data-skywriter-edit-guest-image="swgimg_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-delete-guest-image="swgimg_1"]'));
+  assert.equal(page.querySelector('[data-skywriter-edit-guest-image="swgimg_platform"]'), null, 'platform image is read-only in tenant view');
+  assert.equal(page.querySelector('[data-skywriter-delete-guest-image="swgimg_platform"]'), null);
+
+  // Create through the data-driven guest image form.
+  document.querySelector('[data-skywriter-add-guest-image]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="name"]').value = 'Ubuntu 24.04 new';
+  modal.querySelector('select[name="scope"]').value = 'tenant';
+  modal.querySelector('select[name="status"]').value = 'active';
+  modal.querySelector('select[name="distro"]').value = 'ubuntu';
+  modal.querySelector('input[name="version"]').value = '24.04';
+  modal.querySelector('select[name="architecture"]').value = 'x86_64';
+  modal.querySelector('select[name="format"]').value = 'qcow2';
+  modal.querySelector('select[name="sourceType"]').value = 'path';
+  modal.querySelector('input[name="sourceLocator"]').value = '/var/lib/skywriter/images/new.qcow2';
+  modal.querySelector('input[name="checksum"]').value = `sha256:${'c'.repeat(64)}`;
+  modal.querySelector('input[name="sizeGiB"]').value = '8';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.created.length === 1);
+  assert.equal(calls.created[0].name, 'Ubuntu 24.04 new');
+  assert.equal(calls.created[0].sourceLocator, '/var/lib/skywriter/images/new.qcow2');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-skywriter-guest-image-row="swgimg_new"]'));
+
+  // Edit existing tenant image.
+  document.querySelector('[data-skywriter-edit-guest-image="swgimg_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  assert.equal(modal.querySelector('input[name="name"]').value, 'Ubuntu 24.04 cloud');
+  modal.querySelector('textarea[name="description"]').value = 'Edited description';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.updated.length === 1);
+  assert.equal(calls.updated[0].id, 'swgimg_1');
+  assert.equal(calls.updated[0].payload.description, 'Edited description');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Delete confirmation.
+  document.querySelector('[data-skywriter-delete-guest-image="swgimg_new"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => calls.deleted.length === 1);
+  assert.equal(calls.deleted[0], 'swgimg_new');
+  await waitFor(() => !document.querySelector('[data-skywriter-guest-image-row="swgimg_new"]'));
+
+  // VM create modal loads guest image options and cloud-init fields; payload converts SSH keys to a list.
+  await renderSkywriterPage({ path: '/skywriter/virtual-machines', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
+  document.querySelector('[data-skywriter-create-vm]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="guestImageId"]'));
+  const imageOptions = Array.from(modal.querySelectorAll('select[name="guestImageId"] option')).map((option) => option.value);
+  assert.ok(imageOptions.includes('swgimg_1'));
+  assert.ok(modal.querySelector('textarea[name="sshAuthorizedKeys"]'));
+  assert.ok(modal.querySelector('input[name="consolePassword"]'));
+  assert.ok(modal.querySelector('select[name="provisioningMode"]'));
+  modal.querySelector('input[name="name"]').value = 'Guest VM UI';
+  modal.querySelector('select[name="siteId"]').value = 'sws_1';
+  modal.querySelector('input[name="cpuCores"]').value = '2';
+  modal.querySelector('input[name="memoryGiB"]').value = '4';
+  modal.querySelector('select[name="guestImageId"]').value = 'swgimg_1';
+  modal.querySelector('input[name="hostname"]').value = 'guest-ui.example.test';
+  modal.querySelector('textarea[name="sshAuthorizedKeys"]').value = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeyFirst a@example\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKeySecond b@example';
+  modal.querySelector('input[name="consolePassword"]').value = 'ConsolePassword!123';
+  const diskWrapper = modal.querySelector('[data-field="disks"]');
+  diskWrapper.querySelector('[data-list-add]').click();
+  await waitFor(() => diskWrapper.querySelector('[data-list-field="sizeGiB"]'));
+  diskWrapper.querySelector('[data-list-field="sizeGiB"]').value = '20';
+  diskWrapper.querySelector('[data-list-field="storagePoolId"]').value = 'swsp_1';
+  diskWrapper.querySelector('[data-list-field="bus"]').value = 'virtio';
+  const nicWrapper = modal.querySelector('[data-field="nics"]');
+  nicWrapper.querySelector('[data-list-add]').click();
+  await waitFor(() => nicWrapper.querySelector('[data-list-field="networkId"]'));
+  nicWrapper.querySelector('[data-list-field="networkId"]').value = 'swnet_1';
+  nicWrapper.querySelector('[data-list-field="model"]').value = 'virtio';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.vmCreated.length === 1);
+  assert.equal(calls.vmCreated[0].guestImageId, 'swgimg_1');
+  assert.equal(calls.vmCreated[0].hostname, 'guest-ui.example.test');
+  assert.equal(calls.vmCreated[0].sshAuthorizedKeys.length, 2);
+  assert.equal(calls.vmCreated[0].consolePassword, 'ConsolePassword!123');
+  assert.equal(calls.vmCreated[0].provisioningMode, 'cloud_init');
+  emitted.push('ok');
+});

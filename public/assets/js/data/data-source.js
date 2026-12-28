@@ -1133,6 +1133,12 @@ export class HttpDataSource {
   async updateSkywriterIso(id, payload) { return (await this.http.patch(`/skywriter/isos/${encodeURIComponent(id)}`, payload)).data; }
   async deleteSkywriterIso(id) { return (await this.http.delete(`/skywriter/isos/${encodeURIComponent(id)}`)).data; }
   async listSkywriterTemplates(params = {}) { return (await this.http.get('/skywriter/templates', params)).data; }
+  async listSkywriterGuestImages(params = {}) { return (await this.http.get('/skywriter/guest-images', params)).data; }
+  async getSkywriterGuestImage(id) { return (await this.http.get(`/skywriter/guest-images/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterGuestImage(payload) { return (await this.http.post('/skywriter/guest-images', payload)).data; }
+  async updateSkywriterGuestImage(id, payload) { return (await this.http.patch(`/skywriter/guest-images/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterGuestImage(id) { return (await this.http.delete(`/skywriter/guest-images/${encodeURIComponent(id)}`)).data; }
+  async previewSkywriterCloudInit(payload) { return (await this.http.post('/skywriter/cloud-init/preview', payload)).data; }
   async getSkywriterTemplate(id) { return (await this.http.get(`/skywriter/templates/${encodeURIComponent(id)}`)).data; }
   async createSkywriterTemplate(payload) { return (await this.http.post('/skywriter/templates', payload)).data; }
   async updateSkywriterTemplate(id, payload) { return (await this.http.patch(`/skywriter/templates/${encodeURIComponent(id)}`, payload)).data; }

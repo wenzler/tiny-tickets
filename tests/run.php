@@ -33543,7 +33543,7 @@ test('Skywriter stage 1.5 reference control and host agent complete real-HTTP HT
         same('control-mvp', $capabilities['provider'] ?? null);
         same('v1', $capabilities['apiVersion'] ?? null);
         same('v1-2026.12', $capabilities['providerApiVersion'] ?? null);
-        same([], $capabilities['supportedFeatures'] ?? null);
+        same(['guest_images'], $capabilities['supportedFeatures'] ?? null);
         ok(in_array('virtual_machine.create', $capabilities['operationTypes'] ?? [], true));
 
         // Site -> reference control metadata operation.
@@ -35894,6 +35894,297 @@ test('Skywriter CMDB correlation enforces CI scope, provenance lifecycle sync, o
     // Cleanup fleet hosts and tenant data (platform fleet site/storage/network records remain platform-scoped).
     $app->skywriterService->deleteHost($platformCtx, $host1Id);
     $app->skywriterService->deleteHost($platformCtx, $host2Id);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+});
+
+
+echo "\nSkywriter stage 2 guest image catalog, cloud-init seed provisioning and image helper\n";
+
+test('Skywriter guest image catalog validates metadata, cloud-init profiles, permissions, lifecycle, transfer and audit boundaries', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Guest A ' . $tag, 'slug' => 'skywriter-guest-a-' . $tag,
+        'supportEmail' => 'sky.guest.a.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Guest B ' . $tag, 'slug' => 'skywriter-guest-b-' . $tag,
+        'supportEmail' => 'sky.guest.b.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Guest Viewer ' . $tag, 'email' => 'sky.guest.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Guest Operator ' . $tag, 'email' => 'sky.guest.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+
+    // #119 config, metadata, form, policy and event inventory.
+    $skyConfig = $app->itsm->get('skywriter', []);
+    foreach (['guestImageScopes', 'guestImageDistros', 'guestImageArchitectures', 'guestImageFormats', 'guestImageFirmwares', 'guestImageSourceTypes', 'guestImageProvisioningModes', 'guestImageStatuses', 'guestImageLimits'] as $key) {
+        ok(!empty($skyConfig[$key]), '#119 config present: ' . $key);
+    }
+    ok($app->forms->has('skywriter_guest_image'), '#119 guest image form discovered');
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    foreach (['guestImageScopes', 'guestImageDistros', 'guestImageArchitectures', 'guestImageFormats', 'guestImageFirmwares', 'guestImageSourceTypes', 'guestImageProvisioningModes', 'guestImageStatuses', 'guestImageLimits'] as $key) {
+        ok(!empty($metadata[$key]), '#119 metadata exposed: ' . $key);
+    }
+    $contextMeta = $app->metaService->build($ctx);
+    foreach (['skywriterGuestImageScopes', 'skywriterGuestImageDistros', 'skywriterGuestImageArchitectures', 'skywriterGuestImageFormats', 'skywriterGuestImageFirmwares', 'skywriterGuestImageSourceTypes', 'skywriterGuestImageProvisioningModes', 'skywriterGuestImageStatuses', 'skywriterGuestImageLimits'] as $key) {
+        ok(array_key_exists($key, $contextMeta), '#119 context metadata exposed: ' . $key);
+    }
+    $policy = $app->authorizationPolicies->objectType('skywriter_guest_image');
+    foreach (['read', 'create', 'update', 'delete', 'manage'] as $operation) {
+        ok(isset($policy['operations'][$operation]), '#119 guest image policy operation present: ' . $operation);
+    }
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['guest_image.created', 'guest_image.updated', 'guest_image.deleted'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), '#119 event declared in manifest: ' . $eventType);
+        ok($app->domainEvents->eventDefinition('skywriter', $eventType) !== null, '#119 event definition registered: ' . $eventType);
+    }
+    ok(in_array('guest_images', $app->skywriterService->providerCapabilities($ctx)['capabilities']['supportedFeatures'] ?? [], true), 'provider advertises guest_images feature');
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Guest Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'Guest Cluster ' . $tag, 'siteId' => $siteId]);
+    $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'Guest Storage ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph']);
+    $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'Guest Pool ' . $tag, 'storageClusterId' => (string) $storageCluster['id'], 'capacityGiB' => 500]);
+    $network = $app->skywriterService->createNetwork($ctx, ['name' => 'Guest Net ' . $tag, 'siteId' => $siteId, 'vlan' => 245]);
+    $baseVm = [
+        'siteId' => $siteId, 'clusterId' => (string) $cluster['id'], 'cpuCores' => 2, 'memoryGiB' => 4,
+        'disks' => [['sizeGiB' => 10, 'storagePoolId' => (string) $pool['id'], 'bus' => 'virtio']],
+        'nics' => [['networkId' => (string) $network['id'], 'model' => 'virtio']],
+    ];
+    $sha = hash('sha256', 'guest-base-' . $tag);
+    $sizeBytes = 4 * 1073741824;
+    $validImage = [
+        'scope' => 'tenant', 'name' => 'Ubuntu Cloud 24.04 ' . $tag, 'description' => 'Curated Ubuntu cloud image ' . $tag,
+        'distro' => 'ubuntu', 'version' => '24.04', 'release' => 'LTS', 'architecture' => 'x86_64', 'format' => 'qcow2',
+        'sourceType' => 'path', 'sourceLocator' => '/var/lib/skywriter/images/ubuntu-24.04-' . $tag . '.qcow2',
+        'checksum' => 'sha256:' . $sha, 'sizeBytes' => $sizeBytes,
+        'firmwares' => ['bios', 'uefi'], 'virtioDrivers' => true, 'cloudInit' => true, 'guestTools' => true,
+        'defaultUser' => 'ubuntu', 'provisioningModes' => ['cloud_init', 'autoinstall'], 'status' => 'active',
+    ];
+    $image = $app->skywriterService->createGuestImage($ctx, $validImage);
+    $imageId = (string) $image['id'];
+    same('tenant', $image['scope']);
+    same($tenant->id, $image['tenantId']);
+    same('active', $image['status']);
+    same(true, $image['active']);
+    same('ubuntu', $image['distro']);
+    same('cloud_init', $image['provisioningModes'][0] ?? null);
+    same('Tenant', $image['scopeLabel']);
+    same(4.0, $image['sizeGiB']);
+    ok(($image['access']['update'] ?? false) === true && ($image['access']['delete'] ?? false) === true, 'owner can manage tenant guest image');
+
+    // Validation rejects unsafe/ambiguous metadata.
+    foreach ([
+        [['distro' => 'not-a-distro'], 'distro'],
+        [['architecture' => 'sparc'], 'architecture'],
+        [['format' => 'vmdk'], 'format'],
+        [['firmwares' => ['coreboot']], 'firmwares'],
+        [['checksum' => 'sha256:bad'], 'checksum'],
+        [['sizeBytes' => 0], 'sizeBytes'],
+        [['sourceType' => 'url', 'sourceLocator' => 'https://user:pass@images.example/a.qcow2'], 'sourceLocator'],
+        [['sourceType' => 'url', 'sourceLocator' => 'https://images.example/a.qcow2?token=secret'], 'sourceLocator'],
+        [['sourceType' => 'path', 'sourceLocator' => '../escape.qcow2'], 'sourceLocator'],
+        [['sourceType' => 'path', 'sourceLocator' => '/images/../escape.qcow2'], 'sourceLocator'],
+        [['sourceType' => 'registry', 'sourceLocator' => 'registry.example/ubuntu:24.04', 'registryDigest' => 'sha256:bad'], 'registryDigest'],
+        [['defaultUser' => 'Root User'], 'defaultUser'],
+        [['provisioningModes' => ['shell']], 'provisioningModes'],
+        [['metadata' => ['password' => 'secret']], 'metadata'],
+    ] as [$override, $field]) {
+        $bad = expectHttp(fn () => $app->skywriterService->createGuestImage($ctx, array_merge($validImage, ['name' => 'Bad Guest ' . $tag], $override)), 422, 'validation_failed');
+        ok(isset($bad->details['fields'][$field]), '#119 validation reports field: ' . $field);
+    }
+    // URL/registry valid variants.
+    $urlImage = $app->skywriterService->createGuestImage($ctx, array_merge($validImage, ['name' => 'URL Guest ' . $tag, 'sourceType' => 'url', 'sourceLocator' => 'https://cloud-images.example/ubuntu-24.04-' . $tag . '.qcow2']));
+    ok(str_starts_with($urlImage['id'], 'swgimg_'), 'URL guest image created');
+    $regImage = $app->skywriterService->createGuestImage($ctx, array_merge($validImage, ['name' => 'Registry Guest ' . $tag, 'format' => 'raw', 'sourceType' => 'registry', 'sourceLocator' => 'registry.example/guest/ubuntu@sha256:' . $sha, 'registryDigest' => 'sha256:' . $sha]));
+    same('registry', $regImage['sourceType']);
+    same('sha256:' . $sha, $regImage['registryDigest']);
+    // Permissions and tenant isolation.
+    expectHttp(fn () => $app->skywriterService->createGuestImage($viewerCtx, array_merge($validImage, ['name' => 'Viewer Guest ' . $tag])), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->updateGuestImage($viewerCtx, $imageId, ['description' => 'Nope']), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->deleteGuestImage($viewerCtx, $imageId), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->createGuestImage($operatorCtx, array_merge($validImage, ['name' => 'Platform Guest Op ' . $tag, 'scope' => 'platform'])), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->showGuestImage($ctxB, $imageId), 404, 'skywriter_guest_image_not_found');
+    $viewerList = $app->skywriterService->listGuestImages($viewerCtx, []);
+    ok(($viewerList['items'][0]['access']['update'] ?? true) === false, 'viewer guest image access is read-only');
+    ok(!array_key_exists('metadata', $viewerList['items'][0] ?? []), 'viewer guest image metadata is redacted');
+    $tenantBList = $app->skywriterService->listGuestImages($ctxB, []);
+    ok(count(array_filter($tenantBList['items'] ?? [], static fn (array $row): bool => ($row['id'] ?? '') === $imageId)) === 0, 'guest image is tenant isolated');
+    // Platform scope read/write boundaries.
+    $platformImage = $app->skywriterService->createGuestImage($ctx, array_merge($validImage, ['scope' => 'platform', 'name' => 'Platform Cloud ' . $tag, 'sourceLocator' => '/var/lib/skywriter/images/platform-' . $tag . '.qcow2']));
+    same('platform', $platformImage['scope']);
+    same('', $platformImage['tenantId']);
+    $tenantBView = $app->skywriterService->showGuestImage($operatorCtx, (string) $platformImage['id']);
+    ok(($tenantBView['access']['update'] ?? true) === false && ($tenantBView['access']['delete'] ?? true) === false, 'tenant cannot manage platform guest image');
+    expectHttp(fn () => $app->skywriterService->updateGuestImage($operatorCtx, (string) $platformImage['id'], ['description' => 'Nope']), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->updateGuestImage($ctx, $imageId, ['scope' => 'platform']), 422, 'validation_failed');
+    $updated = $app->skywriterService->updateGuestImage($ctx, $imageId, ['status' => 'deprecated']);
+    same('deprecated', $updated['status']);
+    same(false, $updated['active']);
+    $updated = $app->skywriterService->updateGuestImage($ctx, $imageId, ['status' => 'active', 'description' => 'Updated guest image ' . $tag]);
+    same('active', $updated['status']);
+
+    // Cloud-init seed contract preview never exposes plaintext secrets.
+    $sshKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestGuestKeyMaterialOnlyForUnitTests skywriter-' . $tag . '@example.test';
+    $plainPassword = 'ConsoleSecret!' . $tag;
+    $preview = $app->skywriterService->previewCloudInitSeed($ctx, [
+        'guestImageId' => $imageId, 'hostname' => 'preview-' . $tag . '.example.test',
+        'sshAuthorizedKeys' => [$sshKey], 'consolePassword' => $plainPassword,
+        'networkConfig' => ['version' => 2, 'ethernets' => ['eth0' => ['dhcp4' => true]]],
+    ]);
+    same(true, $preview['metadataOnly']);
+    same(false, $preview['containsSecrets']);
+    ok(isset($preview['seedFiles']['user-data'], $preview['seedFiles']['meta-data'], $preview['seedFiles']['network-config']));
+    ok(str_contains($preview['seedFiles']['meta-data'], 'instance-id: iid-'), 'seed metadata carries unique instance-id');
+    ok(str_contains($preview['seedFiles']['user-data'], '#cloud-config') && str_contains($preview['seedFiles']['user-data'], $sshKey), 'seed user-data carries cloud-config and public key');
+    ok(str_contains($preview['seedFiles']['user-data'], 'passwd: "$6$'), 'seed user-data carries hashed console password');
+    ok(str_contains($preview['seedFiles']['user-data'], 'serial-getty@ttyS0'), 'seed user-data enables serial console');
+    ok(!str_contains((string) json_encode($preview), $plainPassword), 'preview never returns plaintext console password');
+    ok(!array_key_exists('consolePasswordHash', $preview['profile'] ?? []), 'preview profile omits password hash');
+    same(true, $preview['profile']['consolePasswordConfigured'] ?? null);
+    $badPreview = expectHttp(fn () => $app->skywriterService->previewCloudInitSeed($ctx, ['guestImageId' => $imageId, 'hostname' => 'x.example.test', 'sshAuthorizedKeys' => ['-----BEGIN OPENSSH PRIVATE KEY-----']]), 422, 'validation_failed');
+    ok(isset($badPreview->details['fields']['sshAuthorizedKeys']), 'private key rejected');
+    $secretPreview = expectHttp(fn () => $app->skywriterService->previewCloudInitSeed($ctx, ['guestImageId' => $imageId, 'hostname' => 'x.example.test', 'token' => 'never-store']), 422, 'validation_failed');
+    ok(isset($secretPreview->details['fields']['cloudInit']), 'secret fields rejected in cloud-init preview');
+    $inactiveImage = $app->skywriterService->createGuestImage($ctx, array_merge($validImage, ['name' => 'Disabled Guest ' . $tag, 'status' => 'disabled', 'sourceLocator' => '/var/lib/skywriter/images/disabled-' . $tag . '.qcow2']));
+    $inactiveErr = expectHttp(fn () => $app->skywriterService->createVm($ctx, array_merge($baseVm, ['name' => 'Inactive Guest VM ' . $tag, 'guestImageId' => (string) $inactiveImage['id']])), 422, 'validation_failed');
+    ok(isset($inactiveErr->details['fields']['guestImageId']), 'inactive guest image rejected for VM');
+
+    // VM provisioning profile, uniqueness, human-facing view and provider payload.
+    $vm = $app->skywriterService->createVm($ctx, array_merge($baseVm, [
+        'name' => 'Cloud VM ' . $tag, 'guestImageId' => $imageId, 'firmware' => 'uefi',
+        'hostname' => 'cloud-vm-' . $tag . '.example.test', 'sshAuthorizedKeys' => [$sshKey],
+        'consolePassword' => $plainPassword, 'networkConfig' => ['version' => 2, 'ethernets' => ['eth0' => ['dhcp4' => true]]],
+    ]));
+    $vmId = (string) $vm['id'];
+    same($imageId, $vm['guestImageId'] ?? null);
+    same('Ubuntu Cloud 24.04 ' . $tag, $vm['guestImageName'] ?? null);
+    same('cloud-vm-' . $tag . '.example.test', $vm['cloudInit']['hostname'] ?? null);
+    same(1, count($vm['cloudInit']['sshAuthorizedKeys'] ?? []));
+    same(true, $vm['cloudInit']['consolePasswordConfigured'] ?? null);
+    same('cloud_init', $vm['cloudInit']['provisioningMode'] ?? null);
+    ok(str_starts_with((string) ($vm['cloudInit']['instanceId'] ?? ''), 'iid-'), 'VM cloud-init instance id generated');
+    ok(str_starts_with((string) ($vm['cloudInit']['seedId'] ?? ''), 'swseed_'), 'VM cloud-init seed id generated');
+    ok(!array_key_exists('consolePasswordHash', $vm['cloudInit'] ?? []), 'VM view never exposes password hash');
+    ok(!str_contains((string) json_encode($vm), $plainPassword), 'VM view never exposes plaintext console password');
+    ok(!str_contains((string) json_encode($vm['operation']['input'] ?? []), $plainPassword), 'operation input never contains plaintext console password');
+    ok(isset($vm['operation']['input']['guestImage']['id']) && $vm['operation']['input']['guestImage']['id'] === $imageId, 'provider operation carries guest image metadata');
+    ok(isset($vm['operation']['input']['cloudInit']['instanceId']), 'provider operation carries per-VM cloud-init profile');
+    $rawVmDoc = (string) @file_get_contents($app->store->tenantDirectory($tenant->id) . '/skywriter_vms.json');
+    ok(!str_contains($rawVmDoc, $plainPassword), 'raw VM document never stores plaintext console password');
+    ok(!str_contains($rawVmDoc, 'BEGIN OPENSSH PRIVATE KEY'), 'raw VM document carries no private key');
+    // Update keeps instance-id when first-boot profile unchanged; running VM blocks profile changes.
+    $editedVm = $app->skywriterService->updateVm($ctx, $vmId, ['description' => 'Edited cloud VM ' . $tag]);
+    same($vm['cloudInit']['instanceId'], $editedVm['cloudInit']['instanceId'] ?? null, 'unrelated VM update keeps unique instance-id');
+    $updatedVm = $app->skywriterService->updateVm($ctx, $vmId, ['hostname' => 'cloud-vm-new-' . $tag . '.example.test']);
+    same('cloud-vm-new-' . $tag . '.example.test', $updatedVm['cloudInit']['hostname'] ?? null);
+    ok(($updatedVm['cloudInit']['instanceId'] ?? '') !== ($vm['cloudInit']['instanceId'] ?? ''), 'changed first-boot profile regenerates instance-id');
+    $app->skywriterService->startVm($ctx, $vmId);
+    expectHttp(fn () => $app->skywriterService->updateVm($ctx, $vmId, ['sshAuthorizedKeys' => [$sshKey]]), 409, 'skywriter_vm_running');
+    try { $app->skywriterService->stopVm($ctx, $vmId); } catch (\Throwable) {}
+    // Invalid VM cloud-init inputs and cross-tenant guest image.
+    $badVmKey = expectHttp(fn () => $app->skywriterService->createVm($ctx, array_merge($baseVm, ['name' => 'Bad Key VM ' . $tag, 'guestImageId' => $imageId, 'sshAuthorizedKeys' => ['-----BEGIN PRIVATE KEY-----']])), 422, 'validation_failed');
+    ok(isset($badVmKey->details['fields']['sshAuthorizedKeys']), 'VM creation rejects private key input');
+    $uefiOnly = $app->skywriterService->createGuestImage($ctx, array_merge($validImage, ['name' => 'UEFI Only Guest ' . $tag, 'firmwares' => ['uefi'], 'sourceLocator' => '/var/lib/skywriter/images/uefi-' . $tag . '.qcow2']));
+    $badVmFw = expectHttp(fn () => $app->skywriterService->createVm($ctx, array_merge($baseVm, ['name' => 'Bad FW VM ' . $tag, 'guestImageId' => (string) $uefiOnly['id'], 'firmware' => 'bios'])), 422, 'validation_failed');
+    ok(isset($badVmFw->details['fields']['firmware']), 'guest image firmware incompatibility rejected');
+    $badVmSecret = expectHttp(fn () => $app->skywriterService->createVm($ctx, array_merge($baseVm, ['name' => 'Bad Secret VM ' . $tag, 'guestImageId' => $imageId, 'secretValue' => 'never-store'])), 422, 'validation_failed');
+    ok(isset($badVmSecret->details['fields']['secretValue']), 'VM creation rejects secret fields');
+    $badVmMode = expectHttp(fn () => $app->skywriterService->createVm($ctx, array_merge($baseVm, ['name' => 'Bad Mode VM ' . $tag, 'guestImageId' => $imageId, 'provisioningMode' => 'kickstart'])), 422, 'validation_failed');
+    ok(isset($badVmMode->details['fields']['provisioningMode']), 'unsupported provisioning mode rejected for guest image');
+    $noImageCi = expectHttp(fn () => $app->skywriterService->createVm($ctx, array_merge($baseVm, ['name' => 'No Image CI VM ' . $tag, 'sshAuthorizedKeys' => [$sshKey]])), 422, 'validation_failed');
+    ok(isset($noImageCi->details['fields']['guestImageId']), 'cloud-init profile requires guest image');
+    // Clone VM regenerates unique identity/disk profile.
+    $clone = $app->skywriterService->cloneVm($ctx, $vmId, ['name' => 'Cloud VM Clone ' . $tag]);
+    ok(($clone['cloudInit']['instanceId'] ?? '') !== ($updatedVm['cloudInit']['instanceId'] ?? ''), 'VM clone gets a new cloud-init instance-id');
+    ok(($clone['cloudInit']['seedId'] ?? '') !== ($updatedVm['cloudInit']['seedId'] ?? ''), 'VM clone gets a new seed id');
+    same($imageId, $clone['guestImageId'] ?? null);
+    ok(isset($clone['operation']['input']['cloudInit']['instanceId']), 'clone operation carries unique cloud-init profile');
+    // Template stores guest image first-boot defaults and clones generate unique identity each time.
+    $template = $app->skywriterService->createTemplate($ctx, array_merge($baseVm, [
+        'name' => 'Cloud Template ' . $tag, 'guestImageId' => $imageId, 'firmware' => 'uefi',
+        'sshAuthorizedKeys' => [$sshKey], 'hostname' => 'template-vm-' . $tag . '.example.test',
+    ]));
+    $templateId = (string) $template['id'];
+    same($imageId, $template['guestImageId'] ?? null);
+    same('Ubuntu Cloud 24.04 ' . $tag, $template['guestImageName'] ?? null);
+    same(true, isset($template['cloudInit']['provisioningMode']));
+    $templateVm1 = $app->skywriterService->cloneVmFromTemplate($ctx, $templateId, ['name' => 'Template VM 1 ' . $tag]);
+    $templateVm2 = $app->skywriterService->cloneVmFromTemplate($ctx, $templateId, ['name' => 'Template VM 2 ' . $tag]);
+    same($imageId, $templateVm1['guestImageId'] ?? null);
+    ok(($templateVm1['cloudInit']['instanceId'] ?? '') !== ($templateVm2['cloudInit']['instanceId'] ?? ''), 'template clones get unique instance ids');
+    ok(($templateVm1['cloudInit']['seedId'] ?? '') !== ($templateVm2['cloudInit']['seedId'] ?? ''), 'template clones get unique seed ids');
+    ok(isset($templateVm1['operation']['input']['guestImage']['id']), 'template clone operation carries guest image metadata');
+    // In-use delete guard and delete of unreferenced image.
+    expectHttp(fn () => $app->skywriterService->deleteGuestImage($ctx, $imageId), 409, 'skywriter_guest_image_in_use');
+    $deletedImage = $app->skywriterService->deleteGuestImage($ctx, (string) $inactiveImage['id']);
+    same(true, $deletedImage['deleted'] ?? null);
+
+    // Viewer redaction and read-only deployment refusal.
+    $viewerVm = $app->skywriterService->showVm($viewerCtx, $vmId);
+    ok(!array_key_exists('cloudInit', $viewerVm), 'viewer VM projection hides cloud-init profile');
+    ok(in_array('cloudInit', $viewerVm['redactedFields'] ?? [], true), 'viewer VM redacts cloud-init profile');
+    $viewerTemplate = $app->skywriterService->showTemplate($viewerCtx, $templateId);
+    ok(!array_key_exists('cloudInit', $viewerTemplate) && in_array('cloudInit', $viewerTemplate['redactedFields'] ?? [], true), 'viewer template projects cloud-init redaction');
+    $roConfig = $config; $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    expectHttp(fn () => $roApp->skywriterService->createGuestImage($roCtx, array_merge($validImage, ['name' => 'RO Guest ' . $tag])), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->updateGuestImage($roCtx, $imageId, ['description' => 'RO']), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->deleteGuestImage($roCtx, (string) $urlImage['id']), 403, 'read_only');
+    $roPreview = $roApp->skywriterService->previewCloudInitSeed($roCtx, ['guestImageId' => $imageId, 'hostname' => 'ro.example.test']);
+    same(true, $roPreview['metadataOnly'] ?? null, 'read-only preview remains available');
+    $audit = $app->skywriterService->auditLog($ctx, ['limit' => 200]);
+    $actions = array_values(array_unique(array_column($audit['items'] ?? [], 'action')));
+    foreach (['guest_image.created', 'guest_image.updated', 'guest_image.deleted'] as $action) {
+        ok(in_array($action, $actions, true), 'guest image audit recorded action: ' . $action);
+    }
+    ok(!str_contains((string) json_encode($audit), $plainPassword), 'guest image audit contains no plaintext password');
+
+    // Tenant export/clone remaps guest images and VM/template references; platform image remains platform-scoped.
+    $tenantImage = $app->skywriterService->createGuestImage($ctx, array_merge($validImage, ['name' => 'Transfer Guest ' . $tag, 'sourceLocator' => '/var/lib/skywriter/images/transfer-' . $tag . '.qcow2']));
+    $transferTemplate = $app->skywriterService->createTemplate($ctx, array_merge($baseVm, ['name' => 'Transfer Template ' . $tag, 'guestImageId' => (string) $tenantImage['id'], 'firmware' => 'uefi', 'sshAuthorizedKeys' => [$sshKey]]));
+    $transferVm = $app->skywriterService->createVm($ctx, array_merge($baseVm, ['name' => 'Transfer VM ' . $tag, 'guestImageId' => (string) $tenantImage['id'], 'firmware' => 'uefi', 'hostname' => 'transfer-' . $tag . '.example.test']));
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(isset($bundle['sections']['skywriterGuestImages']) && count($bundle['sections']['skywriterGuestImages']) >= 2, 'tenant export includes tenant guest images');
+    ok(!str_contains((string) json_encode($bundle['sections']['skywriterGuestImages'] ?? []), (string) $platformImage['id']), 'tenant export excludes platform guest image');
+    $cloneName = 'Guest Clone ' . $tag;
+    $cloneSlug = 'guest-clone-' . $tag;
+    $cloneTenant = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => $cloneName, 'slug' => $cloneSlug]);
+    $cloneId = (string) ($cloneTenant['tenant']['id'] ?? '');
+    ok($cloneId !== '' && $cloneId !== $tenant->id);
+    $cloneImages = $app->skywriterRepo->guestImagesForTenant($cloneId);
+    $cloneGuestIds = array_map(static fn ($row): string => $row->id, $cloneImages);
+    ok(count($cloneGuestIds) >= 2 && !in_array((string) $tenantImage['id'], $cloneGuestIds, true), 'cloned tenant guest images receive new ids');
+    $clonedVm = null;
+    foreach ($app->skywriterRepo->vmsForTenant($cloneId) as $row) {
+        if ($row->name === 'Transfer VM ' . $tag) { $clonedVm = $row; break; }
+    }
+    ok($clonedVm !== null);
+    ok($clonedVm->guestImageId !== null && $clonedVm->guestImageId !== (string) $tenantImage['id'] && in_array($clonedVm->guestImageId, $cloneGuestIds, true), 'cloned VM guestImageId remaps to cloned tenant guest image');
+    ok(($clonedVm->cloudInit['instanceId'] ?? '') !== ($transferVm['cloudInit']['instanceId'] ?? ''), 'cloned VM gets a new cloud-init instance-id');
+    $clonedTemplate = null;
+    foreach ($app->skywriterRepo->templatesForTenant($cloneId) as $row) {
+        if ($row->name === 'Transfer Template ' . $tag) { $clonedTemplate = $row; break; }
+    }
+    ok($clonedTemplate !== null && $clonedTemplate->guestImageId !== null && in_array($clonedTemplate->guestImageId, $cloneGuestIds, true), 'cloned template guestImageId remaps');
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => $cloneSlug]);
+    same([], $app->skywriterRepo->guestImagesForTenant($cloneId), 'tenant deletion cascades guest images');
+    ok($app->skywriterRepo->findPlatformGuestImage((string) $platformImage['id']) !== null, 'platform guest image survives tenant deletion');
+    $app->skywriterService->deleteGuestImage($ctx, (string) $platformImage['id']);
+    // Cleanup remaining unreferenced images/tenant data.
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
     $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
 });

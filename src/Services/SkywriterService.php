@@ -17,6 +17,7 @@ use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
+use TinyTickets\Dto\SkywriterGuestImageDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterLeaseDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
@@ -384,6 +385,15 @@ final class SkywriterService
             'clusterStatuses' => $this->config()['clusterStatuses'] ?? [],
             'hostImageFormats' => $this->config()['hostImageFormats'] ?? [],
             'hostBootModes' => $this->config()['hostBootModes'] ?? [],
+            'guestImageScopes' => $this->config()['guestImageScopes'] ?? [],
+            'guestImageDistros' => $this->config()['guestImageDistros'] ?? [],
+            'guestImageArchitectures' => $this->config()['guestImageArchitectures'] ?? [],
+            'guestImageFormats' => $this->config()['guestImageFormats'] ?? [],
+            'guestImageFirmwares' => $this->config()['guestImageFirmwares'] ?? [],
+            'guestImageSourceTypes' => $this->config()['guestImageSourceTypes'] ?? [],
+            'guestImageProvisioningModes' => $this->config()['guestImageProvisioningModes'] ?? [],
+            'guestImageStatuses' => $this->config()['guestImageStatuses'] ?? [],
+            'guestImageLimits' => $this->config()['guestImageLimits'] ?? [],
             'ilaRefLimits' => $this->config()['ilaRef'] ?? [],
             'storageBackends' => $this->config()['storageBackends'] ?? [],
             'storageDeviceClasses' => $this->config()['storageDeviceClasses'] ?? [],
@@ -5648,6 +5658,190 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
+    public function listGuestImages(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanGuestImage($ctx, 'read', 'tenant', 'guest-images');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $scopeFilter = strtolower(trim((string) ($filters['scope'] ?? '')));
+        $distroFilter = strtolower(trim((string) ($filters['distro'] ?? '')));
+        $formatFilter = strtolower(trim((string) ($filters['format'] ?? '')));
+        $archFilter = strtolower(trim((string) ($filters['architecture'] ?? '')));
+        $statusFilter = strtolower(trim((string) ($filters['status'] ?? '')));
+        $activeFilter = array_key_exists('active', $filters) ? (($filters['active'] ?? true) !== false && (string) ($filters['active'] ?? '') !== '0' && strtolower((string) ($filters['active'] ?? '')) !== 'false') : null;
+        $items = [];
+        $all = $this->guestImageCatalog($ctx->tenant->id);
+        foreach ($all as $image) {
+            if ($scopeFilter !== '' && $image->scope !== $scopeFilter) continue;
+            if ($distroFilter !== '' && $image->distro !== $distroFilter) continue;
+            if ($formatFilter !== '' && $image->format !== $formatFilter) continue;
+            if ($archFilter !== '' && $image->architecture !== $archFilter) continue;
+            if ($statusFilter !== '' && $image->status !== $statusFilter) continue;
+            if ($activeFilter !== null && ($image->status === 'active') !== $activeFilter) continue;
+            if ($search !== '' && !str_contains(strtolower(implode(' ', [$image->id, $image->name, $image->description, $image->distro, $image->version, $image->release, $image->architecture, $image->format, $image->defaultUser])), $search)) continue;
+            $items[] = $this->guestImageView($ctx, $image);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'scope' => $scopeFilter, 'distro' => $distroFilter, 'format' => $formatFilter, 'architecture' => $archFilter, 'status' => $statusFilter],
+            'permissions' => [
+                'canManageVms' => SkywriterPolicies::vmTenantMutable($ctx),
+                'canManagePlatform' => SkywriterPolicies::fleetMutable($ctx),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showGuestImage(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $image = $this->findGuestImageForContext($ctx, $id);
+        if ($image === null) throw HttpException::notFound('Skywriter guest image not found.', 'skywriter_guest_image_not_found');
+        $this->assertCanGuestImage($ctx, 'read', $image->scope, $image->id);
+        return $this->guestImageView($ctx, $image);
+    }
+
+    /** @return array<string, mixed> */
+    public function createGuestImage(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $scope = strtolower(trim((string) ($input['scope'] ?? 'tenant')));
+        if (!in_array($scope, $this->configIds('guestImageScopes', SkywriterGuestImageDTO::SCOPES), true)) {
+            throw HttpException::validation(['scope' => 'Select a valid guest image scope.']);
+        }
+        $this->assertCanGuestImage($ctx, 'create', $scope, 'new');
+        $limits = $this->config()['guestImageLimits'] ?? [];
+        $max = $scope === 'platform' ? max(1, (int) ($limits['maxPlatform'] ?? 50)) : max(1, (int) ($limits['maxPerTenant'] ?? 100));
+        $count = $scope === 'platform' ? count($this->repo->platformGuestImages()) : count($this->repo->guestImagesForTenant($ctx->tenant->id));
+        if ($count >= $max) {
+            throw HttpException::conflict('The guest image catalog has reached its configured limit.', 'skywriter_guest_image_limit', ['scope' => $scope, 'limit' => $max]);
+        }
+        $errors = [];
+        $data = $this->validateGuestImageData($input, $ctx, null, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now();
+        $actor = $ctx->actorId() ?? $ctx->actorName();
+        $image = new SkywriterGuestImageDTO(
+            id: Ids::new('swgimg'), tenantId: $scope === 'tenant' ? $ctx->tenant->id : '', scope: $scope,
+            name: $data['name'], description: $data['description'], distro: $data['distro'],
+            version: $data['version'], release: $data['release'], architecture: $data['architecture'],
+            format: $data['format'], sourceType: $data['sourceType'], sourceLocator: $data['sourceLocator'],
+            registryDigest: $data['registryDigest'], checksum: $data['checksum'], sizeBytes: $data['sizeBytes'],
+            firmwares: $data['firmwares'], virtioDrivers: $data['virtioDrivers'], cloudInit: $data['cloudInit'],
+            guestTools: $data['guestTools'], defaultUser: $data['defaultUser'], provisioningModes: $data['provisioningModes'],
+            status: $data['status'], metadata: $data['metadata'], createdBy: $actor, updatedBy: $actor,
+            createdAt: $now, updatedAt: $now,
+        );
+        if ($scope === 'platform') $this->repo->savePlatformGuestImage($image); else $this->repo->saveGuestImage($image);
+        $this->publish($ctx, 'guest_image.created', $this->guestImageEventPayload($image), 'guest-image-created-' . $image->id);
+        return $this->guestImageView($ctx, $image);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateGuestImage(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $existing = $this->findGuestImageForContext($ctx, $id);
+        if ($existing === null) throw HttpException::notFound('Skywriter guest image not found.', 'skywriter_guest_image_not_found');
+        $this->assertCanGuestImage($ctx, 'update', $existing->scope, $existing->id);
+        $errors = [];
+        if (array_key_exists('scope', $input) && strtolower(trim((string) $input['scope'])) !== $existing->scope) {
+            $errors['scope'] = 'Guest image scope cannot be changed.';
+        }
+        $merged = array_merge($existing->toArray(), $input);
+        if (array_key_exists('active', $input) && !array_key_exists('status', $input)) {
+            $merged['status'] = ($input['active'] ?? true) !== false ? 'active' : 'disabled';
+        }
+        $data = $this->validateGuestImageData($merged, $ctx, $existing, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        foreach (['name','description','distro','version','release','architecture','format','sourceType','sourceLocator','registryDigest','checksum','sizeBytes','firmwares','virtioDrivers','cloudInit','guestTools','defaultUser','provisioningModes','status','metadata'] as $field) {
+            $existing->{$field} = $data[$field];
+        }
+        $existing->updatedBy = $ctx->actorId() ?? $ctx->actorName();
+        $existing->updatedAt = Dates::now();
+        if ($existing->scope === 'platform') $this->repo->savePlatformGuestImage($existing); else $this->repo->saveGuestImage($existing);
+        $this->publish($ctx, 'guest_image.updated', $this->guestImageEventPayload($existing), 'guest-image-updated-' . $existing->id . '-' . $existing->updatedAt);
+        return $this->guestImageView($ctx, $existing);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteGuestImage(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $image = $this->findGuestImageForContext($ctx, $id);
+        if ($image === null) throw HttpException::notFound('Skywriter guest image not found.', 'skywriter_guest_image_not_found');
+        $this->assertCanGuestImage($ctx, 'delete', $image->scope, $image->id);
+        $tenantId = $ctx->tenant->id;
+        foreach ($this->repo->templatesForTenant($tenantId) as $template) {
+            if ($template->guestImageId === $image->id || (($template->config['guestImageId'] ?? '') === $image->id)) {
+                throw HttpException::conflict('A virtual machine template still references this Skywriter guest image.', 'skywriter_guest_image_in_use', ['guestImageId' => $image->id, 'templateId' => $template->id]);
+            }
+        }
+        foreach ($this->repo->vmsForTenant($tenantId) as $vm) {
+            if ($vm->state !== 'deleted' && $vm->guestImageId === $image->id) {
+                throw HttpException::conflict('A virtual machine still references this Skywriter guest image.', 'skywriter_guest_image_in_use', ['guestImageId' => $image->id, 'vmId' => $vm->id]);
+            }
+        }
+        if ($image->scope === 'platform') $this->repo->deletePlatformGuestImage($image->id); else $this->repo->deleteGuestImage($image->tenantId, $image->id);
+        $this->publish($ctx, 'guest_image.deleted', $this->guestImageEventPayload($image) + ['status' => 'deleted'], 'guest-image-deleted-' . $image->id);
+        return ['id' => $image->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function previewCloudInitSeed(AuthContextDTO $ctx, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanGuestImage($ctx, 'read', 'tenant', 'cloud-init-preview');
+        $errors = [];
+        $guestImage = null;
+        $guestImageId = trim((string) ($input['guestImageId'] ?? ''));
+        if ($guestImageId === '') {
+            $errors['guestImageId'] = 'Choose an existing guest image.';
+        } else {
+            $guestImage = $this->findGuestImageRecord($ctx->tenant->id, $guestImageId);
+            if ($guestImage === null) $errors['guestImageId'] = 'Choose an existing guest image.';
+            elseif ($guestImage->status !== 'active') $errors['guestImageId'] = 'Choose an active guest image.';
+        }
+        $rawCi = [];
+        if (is_array($input['cloudInit'] ?? null)) $rawCi = $input['cloudInit'];
+        $allowedPreviewKeys = ['guestImageId', 'cloudInit', 'hostname', 'sshAuthorizedKeys', 'networkConfig', 'consolePassword', 'consolePasswordHash', 'enableSerialConsole', 'provisioningMode', 'vmId', 'vmName'];
+        foreach ($input as $inputKey => $inputValue) {
+            $name = (string) $inputKey;
+            if (!in_array($name, $allowedPreviewKeys, true) && preg_match('/(?:secretvalue|secretkey|private_?key|passphrase|credential|token|password|api_?key|access_?key)/i', $name) === 1) {
+                $errors['cloudInit'] = 'Secret fields are not accepted in cloud-init preview input.';
+                break;
+            }
+        }
+        foreach (['hostname','sshAuthorizedKeys','networkConfig','consolePassword','consolePasswordHash','enableSerialConsole','provisioningMode'] as $key) {
+            if (array_key_exists($key, $input)) $rawCi[$key] = $input[$key];
+        }
+        $ciErrors = [];
+        $options = SkywriterCloudInit::normalizeOptions($rawCi, $this->config, $ciErrors);
+        foreach ($ciErrors as $key => $message) {
+            $normalized = str_starts_with($key, 'cloudInit.') ? substr($key, 10) : $key;
+            $errors[$normalized] = $message;
+        }
+        if ($guestImage !== null) {
+            if (!in_array($options['provisioningMode'], $guestImage->provisioningModes, true)) $errors['provisioningMode'] = 'The selected guest image does not support this provisioning mode.';
+            if (!$guestImage->cloudInit && ($options['sshAuthorizedKeys'] !== [] || $options['consolePasswordHash'] !== '' || $options['networkConfig'] !== null || $options['hostname'] !== '' || $options['provisioningMode'] === 'cloud_init')) {
+                $errors['guestImageId'] = 'The selected guest image does not support cloud-init first-boot configuration.';
+            }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $profile = SkywriterCloudInit::buildProfile($options, $ctx->tenant->id, 'preview-' . trim((string) ($input['vmId'] ?? 'vm')), trim((string) ($input['vmName'] ?? $options['hostname'] ?? 'preview-vm')), $guestImage);
+        return [
+            'guestImageId' => $guestImage?->id ?? '',
+            'profile' => SkywriterCloudInit::publicView($profile),
+            'seedFiles' => SkywriterCloudInit::seedFiles($profile, $guestImage),
+            'containsSecrets' => false,
+            'metadataOnly' => true,
+        ];
+    }
+
+    /** @return array<string, mixed> */
     public function listTemplates(AuthContextDTO $ctx, array $filters = []): array
     {
         $this->requireEnabled($ctx);
@@ -5687,9 +5881,9 @@ final class SkywriterService
         if (!in_array($status, SkywriterTemplateDTO::STATUSES, true)) $errors['status'] = 'Select a valid template status.';
         if ($errors !== []) throw HttpException::validation($errors);
         $now = Dates::now(); $actorId = $ctx->actorId();
-        $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? '')), $config['siteId'], null, null, $config, $status, 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now);
+        $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? '')), $config['siteId'], null, null, $config, $status, 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now, $config['guestImageId'] ?? null, is_array($config['cloudInit'] ?? null) ? $config['cloudInit'] : []);
         $this->repo->saveTemplate($template);
-        $this->publish($ctx, 'template.created', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'desiredGeneration' => $template->desiredGeneration], 'template-created-' . $template->id);
+        $this->publish($ctx, 'template.created', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'guestImageId' => $template->guestImageId ?? '', 'status' => $template->status, 'desiredGeneration' => $template->desiredGeneration], 'template-created-' . $template->id);
         $operation = $this->recordOperation($ctx, ['type' => 'template.create', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => $template->desiredGeneration, 'idempotencyKey' => 'template-create-' . $template->id, 'input' => ['name' => $template->name, 'siteId' => $template->siteId]], false);
         $fresh = $this->repo->findTemplate($tenantId, $template->id) ?? $template;
         return $this->templateView($ctx, $fresh) + ['operation' => $operation];
@@ -5705,6 +5899,15 @@ final class SkywriterService
         $template = $this->findTemplateOrFail($ctx, $id);
         $errors = [];
         $merged = array_merge($template->config, $input);
+        if (array_key_exists('cloudInit', $input) && is_array($input['cloudInit'])) {
+            $merged['cloudInit'] = array_merge(is_array($merged['cloudInit'] ?? null) ? $merged['cloudInit'] : [], $input['cloudInit']);
+        }
+        foreach (['hostname', 'sshAuthorizedKeys', 'networkConfig', 'consolePassword', 'consolePasswordHash', 'enableSerialConsole', 'provisioningMode'] as $ciKey) {
+            if (array_key_exists($ciKey, $input)) {
+                if (!is_array($merged['cloudInit'] ?? null)) $merged['cloudInit'] = [];
+                $merged['cloudInit'][$ciKey] = $input[$ciKey];
+            }
+        }
         if (array_key_exists('name', $input)) {
             $template->name = trim((string) $input['name']);
             $this->validateVmName($template->name, $errors, 'name');
@@ -5719,10 +5922,12 @@ final class SkywriterService
         if ($errors !== []) throw HttpException::validation($errors);
         $template->description = array_key_exists('description', $input) ? trim((string) $input['description']) : $template->description;
         $template->siteId = $config['siteId']; $template->config = $config;
+        $template->guestImageId = $config['guestImageId'] ?? null;
+        $template->cloudInit = is_array($config['cloudInit'] ?? null) ? $config['cloudInit'] : [];
         $template->desiredGeneration++; $template->providerStatus = 'pending'; $template->lastError = null;
         $template->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $template->updatedAt = Dates::now();
         $this->repo->saveTemplate($template);
-        $this->publish($ctx, 'template.updated', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'desiredGeneration' => $template->desiredGeneration], 'template-updated-' . $template->id . '-g' . $template->desiredGeneration);
+        $this->publish($ctx, 'template.updated', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'guestImageId' => $template->guestImageId ?? '', 'status' => $template->status, 'desiredGeneration' => $template->desiredGeneration], 'template-updated-' . $template->id . '-g' . $template->desiredGeneration);
         $operation = $this->recordOperation($ctx, ['type' => 'template.update', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => $template->desiredGeneration, 'idempotencyKey' => 'template-update-' . $template->id . '-g' . $template->desiredGeneration, 'input' => ['name' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status]], false);
         $fresh = $this->repo->findTemplate($tenantId, $template->id) ?? $template;
         return $this->templateView($ctx, $fresh) + ['operation' => $operation];
@@ -5766,9 +5971,9 @@ final class SkywriterService
         if ($errors !== []) throw HttpException::validation($errors);
         $config = $this->vmConfigFromVm($vm);
         $now = Dates::now(); $actorId = $ctx->actorId();
-        $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? $vm->description)), $vm->siteId, $vm->id, $vm->vmSpecId, $config, 'active', 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now);
+        $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? $vm->description)), $vm->siteId, $vm->id, $vm->vmSpecId, $config, 'active', 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now, $config['guestImageId'] ?? null, is_array($config['cloudInit'] ?? null) ? $config['cloudInit'] : []);
         $this->repo->saveTemplate($template);
-        $this->publish($ctx, 'template.created', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'desiredGeneration' => 1], 'template-created-' . $template->id);
+        $this->publish($ctx, 'template.created', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'guestImageId' => $template->guestImageId ?? '', 'status' => $template->status, 'desiredGeneration' => 1], 'template-created-' . $template->id);
         $operation = $this->recordOperation($ctx, ['type' => 'template.convert', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => 1, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-convert-' . $vm->id . '-' . $template->id, 'input' => ['sourceVmId' => $vm->id, 'name' => $template->name], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findTemplate($tenantId, $template->id) ?? $template;
         return $this->templateView($ctx, $fresh) + ['operation' => $operation];
@@ -5792,6 +5997,8 @@ final class SkywriterService
         $pool = $poolId !== '' ? $this->repo->findVmPool($tenantId, $poolId) : null;
         if ($poolId !== '' && $pool === null) $errors['vmPoolId'] = 'Choose an existing Skywriter VM pool.';
         $config = $template->config;
+        if (!isset($config['guestImageId']) && $template->guestImageId !== null) $config['guestImageId'] = $template->guestImageId;
+        if (!isset($config['cloudInit']) && $template->cloudInit !== []) $config['cloudInit'] = $template->cloudInit;
         $config['ciId'] = null;
         $config['siteId'] = $config['siteId'] ?? $template->siteId;
         $this->validateVmConfig($config, $ctx, $errors);
@@ -5803,7 +6010,7 @@ final class SkywriterService
         $vm->templateId = $template->id;
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
-        $operation = $this->recordOperation($ctx, ['type' => 'template.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-clone-' . $template->id . '-' . $vm->id, 'input' => ['templateId' => $template->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'template.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-clone-' . $template->id . '-' . $vm->id, 'input' => ['templateId' => $template->id, 'name' => $vm->name, 'currentState' => 'defined'] + $this->vmOperationInput($vm, 'defined'), 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
         if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') { $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh); }
         $this->syncCmdbVm($ctx, $fresh, 'virtual_machine.clone', true, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->observedHostId !== '' ? $fresh->observedHostId : (string) ($fresh->hostId ?? ''), 'status' => $fresh->state]);
@@ -5904,7 +6111,8 @@ final class SkywriterService
         $vm = $this->findVmOrFail($ctx, $id);
         $previousCiId = $vm->ciId;
         if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot be updated.', 'skywriter_vm_deleted');
-        $configKeys = ['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'antiAffinityTags', 'ciId', 'vmPoolId'];
+        $cloudInitInputKeys = ['hostname', 'sshAuthorizedKeys', 'networkConfig', 'consolePassword', 'consolePasswordHash', 'enableSerialConsole', 'provisioningMode'];
+        $configKeys = array_merge(['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'antiAffinityTags', 'ciId', 'vmPoolId', 'guestImageId', 'cloudInit'], $cloudInitInputKeys);
         if ($vm->state === 'running') {
             foreach ($configKeys as $key) if (array_key_exists($key, $input)) throw HttpException::conflict('Stop the virtual machine before changing its configuration.', 'skywriter_vm_running');
         }
@@ -5913,8 +6121,17 @@ final class SkywriterService
         $this->validateVmName($name, $errors);
         $this->assertUniqueVmName($tenantId, 'vm', $name, $vm->id, $errors);
         $merged = $this->vmConfigFromVm($vm);
-        foreach (['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'antiAffinityTags', 'ciId'] as $key) {
+        foreach (['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'antiAffinityTags', 'ciId', 'guestImageId'] as $key) {
             if (array_key_exists($key, $input)) $merged[$key] = $input[$key];
+        }
+        if (array_key_exists('cloudInit', $input) && is_array($input['cloudInit'])) {
+            $merged['cloudInit'] = array_merge(is_array($merged['cloudInit'] ?? null) ? $merged['cloudInit'] : [], $input['cloudInit']);
+        }
+        foreach ($cloudInitInputKeys as $ciKey) {
+            if (array_key_exists($ciKey, $input)) {
+                if (!is_array($merged['cloudInit'] ?? null)) $merged['cloudInit'] = [];
+                $merged['cloudInit'][$ciKey] = $input[$ciKey];
+            }
         }
         $oldConfig = $this->vmConfigFromVm($vm);
         $config = $this->validateVmConfig($merged, $ctx, $errors);
@@ -6020,7 +6237,7 @@ final class SkywriterService
         $vm->attachedVolumeIds = [];
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
-        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-clone-' . $source->id . '-' . $vm->id, 'input' => ['sourceVmId' => $source->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-clone-' . $source->id . '-' . $vm->id, 'input' => ['sourceVmId' => $source->id, 'name' => $vm->name, 'currentState' => 'defined'] + $this->vmOperationInput($vm, 'defined'), 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
         if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') { $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh); }
         $this->syncCmdbVm($ctx, $fresh, 'virtual_machine.clone', true, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->observedHostId !== '' ? $fresh->observedHostId : (string) ($fresh->hostId ?? ''), 'status' => $fresh->state]);
@@ -9897,6 +10114,52 @@ final class SkywriterService
         if (count($antiAffinityTags) > $maxTags) $errors['antiAffinityTags'] = 'At most ' . $maxTags . ' anti-affinity tags are allowed.';
         $ciId = trim((string) ($input['ciId'] ?? ''));
         if ($ciId !== '') $this->validateCiReference($ctx, $ciId, $errors);
+        foreach ($input as $inputKey => $_) {
+            if (preg_match('/(?:secretvalue|secretkey|private_?key|passphrase|credential|api_?key|access_?key)/i', (string) $inputKey) === 1) {
+                $errors['secretValue'] = 'Secret values are not accepted in Skywriter virtual machine configuration.';
+                break;
+            }
+        }
+        $guestImageId = trim((string) ($input['guestImageId'] ?? ''));
+        $guestImage = null;
+        if ($guestImageId !== '') {
+            $guestImage = $this->findGuestImageRecord($ctx->tenant->id, $guestImageId);
+            if ($guestImage === null) $errors['guestImageId'] = 'Choose an existing Skywriter guest image.';
+            elseif ($guestImage->status !== 'active') $errors['guestImageId'] = 'Choose an active Skywriter guest image.';
+            elseif (!in_array($firmware, $guestImage->firmwares, true)) $errors['firmware'] = 'The selected guest image does not support this firmware mode.';
+        }
+        $rawCloudInit = is_array($input['cloudInit'] ?? null) ? $input['cloudInit'] : [];
+        foreach (['hostname', 'sshAuthorizedKeys', 'networkConfig', 'consolePassword', 'consolePasswordHash', 'enableSerialConsole', 'provisioningMode'] as $ciInputKey) {
+            if (array_key_exists($ciInputKey, $input)) $rawCloudInit[$ciInputKey] = $input[$ciInputKey];
+        }
+        $cloudInitOptions = [
+            'hostname' => '', 'sshAuthorizedKeys' => [], 'networkConfig' => null,
+            'consolePasswordHash' => '', 'enableSerialConsole' => true, 'provisioningMode' => 'cloud_init',
+        ];
+        if ($guestImageId !== '' || $rawCloudInit !== []) {
+            if ($guestImageId === '' && $rawCloudInit !== []) {
+                $errors['guestImageId'] = 'Choose a guest image before configuring first-boot cloud-init options.';
+            }
+            $ciErrors = [];
+            $cloudInitOptions = SkywriterCloudInit::normalizeOptions($rawCloudInit, $this->config, $ciErrors);
+            foreach ($ciErrors as $ciKey => $message) {
+                $normalized = str_starts_with($ciKey, 'cloudInit.') ? substr($ciKey, 10) : $ciKey;
+                if (!isset($errors[$normalized])) $errors[$normalized] = $message;
+            }
+            if ($guestImage !== null) {
+                if (!in_array($cloudInitOptions['provisioningMode'], $guestImage->provisioningModes, true)) {
+                    $errors['provisioningMode'] = 'The selected guest image does not support this provisioning mode.';
+                }
+                $hasCloudInitConfig = $cloudInitOptions['sshAuthorizedKeys'] !== []
+                    || $cloudInitOptions['consolePasswordHash'] !== ''
+                    || $cloudInitOptions['networkConfig'] !== null
+                    || $cloudInitOptions['hostname'] !== ''
+                    || $cloudInitOptions['provisioningMode'] === 'cloud_init';
+                if (!$guestImage->cloudInit && $hasCloudInitConfig) {
+                    $errors['guestImageId'] = 'The selected guest image does not support cloud-init first-boot configuration.';
+                }
+            }
+        }
         $rawNics = is_array($input['nics'] ?? null) ? $input['nics'] : [];
         $nics = [];
         if (count($rawNics) > 8) $errors['nics'] = 'At most 8 network interfaces can be configured.';
@@ -9927,6 +10190,262 @@ final class SkywriterService
             'firmware' => $firmware, 'tpmEnabled' => $tpmEnabled,
             'bootOrder' => $bootOrder, 'disks' => $disks, 'nics' => $nics,
             'antiAffinityTags' => $antiAffinityTags, 'ciId' => $ciId !== '' ? $ciId : null,
+            'guestImageId' => $guestImageId !== '' ? $guestImageId : null,
+            'cloudInit' => ($guestImageId !== '' || $rawCloudInit !== []) ? $cloudInitOptions : [],
+        ];
+    }
+
+    private function assertCanGuestImage(AuthContextDTO $ctx, string $operation, string $scope, string $id): void
+    {
+        $object = ['id' => $id, 'tenantId' => $scope === 'platform' ? '' : $ctx->tenant->id, 'scope' => $scope, 'resourceType' => 'guest_image'];
+        if (!$this->authorization->can($ctx, 'skywriter_guest_image', $operation, $object)) {
+            throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter guest images.');
+        }
+        if ($operation !== 'read' && $scope === 'platform' && !SkywriterPolicies::fleetMutable($ctx)) {
+            throw HttpException::forbidden('Platform authority is required to manage platform Skywriter guest images.');
+        }
+    }
+
+    private function findGuestImageForContext(AuthContextDTO $ctx, string $id): ?SkywriterGuestImageDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        $tenantImage = $this->repo->findGuestImage($ctx->tenant->id, $id);
+        if ($tenantImage !== null) return $tenantImage;
+        return $this->repo->findPlatformGuestImage($id);
+    }
+
+    private function findGuestImageRecord(string $tenantId, string $id): ?SkywriterGuestImageDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        return $this->repo->findGuestImage($tenantId, $id) ?? $this->repo->findPlatformGuestImage($id);
+    }
+
+    /** @return SkywriterGuestImageDTO[] */
+    private function guestImageCatalog(string $tenantId): array
+    {
+        $items = array_merge($this->repo->platformGuestImages(), $this->repo->guestImagesForTenant($tenantId));
+        usort($items, static fn (SkywriterGuestImageDTO $a, SkywriterGuestImageDTO $b): int => strcmp($a->scope, $b->scope) ?: strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    /** @param array<string, mixed> $input @param array<string, mixed> $errors @return array<string, mixed> */
+    private function validateGuestImageData(array $input, AuthContextDTO $ctx, ?SkywriterGuestImageDTO $existing, array &$errors): array
+    {
+        $limits = is_array($this->config()['guestImageLimits'] ?? null) ? $this->config()['guestImageLimits'] : [];
+        $scope = strtolower(trim((string) ($input['scope'] ?? $existing?->scope ?? 'tenant')));
+        if (!in_array($scope, $this->configIds('guestImageScopes', SkywriterGuestImageDTO::SCOPES), true)) {
+            $errors['scope'] = 'Select a valid guest image scope.';
+            $scope = 'tenant';
+        }
+        if ($existing !== null && $scope !== $existing->scope) $errors['scope'] = 'Guest image scope cannot be changed.';
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        if ($name !== '') {
+            $tenantId = $scope === 'platform' ? '' : $ctx->tenant->id;
+            $all = array_merge($this->repo->platformGuestImages(), $this->repo->guestImagesForTenant($ctx->tenant->id));
+            foreach ($all as $row) {
+                if ($existing !== null && $row->id === $existing->id) continue;
+                if ($row->scope !== $scope) continue;
+                if ($scope === 'tenant' && $row->tenantId !== $tenantId) continue;
+                if (strcasecmp($row->name, $name) === 0) {
+                    $errors['name'] = 'A guest image with this display name already exists in this scope.';
+                    break;
+                }
+            }
+        }
+        $description = trim((string) ($input['description'] ?? ''));
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        $distro = strtolower(trim((string) ($input['distro'] ?? '')));
+        if (!in_array($distro, $this->configIds('guestImageDistros', ['debian','ubuntu','rocky','alma','rhel','fedora','opensuse','generic']), true)) $errors['distro'] = 'Select a valid guest image distribution.';
+        $version = trim((string) ($input['version'] ?? ''));
+        if ($version === '') $errors['version'] = 'Enter a guest image version.';
+        elseif (mb_strlen($version) > 60) $errors['version'] = 'Version must be 60 characters or fewer.';
+        $release = trim((string) ($input['release'] ?? ''));
+        if (mb_strlen($release) > 60) $errors['release'] = 'Release must be 60 characters or fewer.';
+        $architecture = strtolower(trim((string) ($input['architecture'] ?? 'x86_64')));
+        if (!in_array($architecture, $this->configIds('guestImageArchitectures', SkywriterGuestImageDTO::ARCHITECTURES), true)) $errors['architecture'] = 'Select a valid guest image architecture.';
+        $format = strtolower(trim((string) ($input['format'] ?? 'qcow2')));
+        if (!in_array($format, $this->configIds('guestImageFormats', SkywriterGuestImageDTO::FORMATS), true)) $errors['format'] = 'Select a valid guest image format.';
+
+        $normalizeList = static function (mixed $raw): array {
+            if (is_string($raw)) $raw = preg_split('/[\s,]+/', trim($raw)) ?: [];
+            if (!is_array($raw)) return [];
+            $out = [];
+            foreach ($raw as $item) {
+                if (!is_scalar($item)) continue;
+                $value = strtolower(trim((string) $item));
+                if ($value !== '' && !in_array($value, $out, true)) $out[] = $value;
+            }
+            return $out;
+        };
+        $allowedFirmwares = $this->configIds('guestImageFirmwares', SkywriterGuestImageDTO::FIRMWARES);
+        $firmwares = array_key_exists('firmwares', $input) ? $normalizeList($input['firmwares']) : ($existing?->firmwares ?? ['bios', 'uefi']);
+        $ifEmpty = array_key_exists('firmware', $input) ? $normalizeList($input['firmware']) : [];
+        if ($firmwares === [] && $ifEmpty !== []) $firmwares = $ifEmpty;
+        if ($firmwares === []) $firmwares = ['bios', 'uefi'];
+        foreach ($firmwares as $fw) {
+            if (!in_array($fw, $allowedFirmwares, true)) { $errors['firmwares'] = 'Select valid firmware compatibility modes.'; break; }
+        }
+        $firmwares = array_values(array_intersect($allowedFirmwares, $firmwares));
+        if ($firmwares === [] && !isset($errors['firmwares'])) $firmwares = ['bios', 'uefi'];
+
+        $allowedModes = $this->configIds('guestImageProvisioningModes', SkywriterGuestImageDTO::PROVISIONING_MODES);
+        $provisioningModes = array_key_exists('provisioningModes', $input) ? $normalizeList($input['provisioningModes']) : ($existing?->provisioningModes ?? ['cloud_init']);
+        if ($provisioningModes === []) $provisioningModes = ['cloud_init'];
+        foreach ($provisioningModes as $mode) {
+            if (!in_array($mode, $allowedModes, true)) { $errors['provisioningModes'] = 'Select valid provisioning modes.'; break; }
+        }
+        $provisioningModes = array_values(array_intersect($allowedModes, $provisioningModes));
+        if ($provisioningModes === [] && !isset($errors['provisioningModes'])) $provisioningModes = ['cloud_init'];
+
+        $defaultUser = trim((string) ($input['defaultUser'] ?? ''));
+        if ($defaultUser !== '' && preg_match('/^[a-z_][a-z0-9_-]{0,31}$/', $defaultUser) !== 1) $errors['defaultUser'] = 'Default user must be a valid lower-case Linux user name.';
+        $virtioDrivers = ($input['virtioDrivers'] ?? $existing?->virtioDrivers ?? true) !== false;
+        $cloudInit = ($input['cloudInit'] ?? $existing?->cloudInit ?? true) !== false;
+        $guestTools = ($input['guestTools'] ?? $existing?->guestTools ?? true) !== false;
+
+        // Credential-free source locator validation.
+        $sourceType = strtolower(trim((string) ($input['sourceType'] ?? '')));
+        $rawUrl = trim((string) ($input['sourceUrl'] ?? ''));
+        $rawPath = trim((string) ($input['sourcePath'] ?? ''));
+        $sourceLocator = trim((string) ($input['sourceLocator'] ?? $input['source'] ?? ''));
+        if ($sourceLocator === '') $sourceLocator = $rawUrl !== '' ? $rawUrl : $rawPath;
+        $registryDigest = trim((string) ($input['registryDigest'] ?? ''));
+        if ($sourceType === '') {
+            if ($rawUrl !== '' || preg_match('#^https?://#i', $sourceLocator) === 1) $sourceType = 'url';
+            elseif ($rawPath !== '') $sourceType = 'path';
+            elseif ($registryDigest !== '' || preg_match('/@sha256:[a-f0-9]{64}$/i', $sourceLocator) === 1) $sourceType = 'registry';
+            else $sourceType = 'path';
+        }
+        if (!in_array($sourceType, $this->configIds('guestImageSourceTypes', SkywriterGuestImageDTO::SOURCE_TYPES), true)) {
+            $errors['sourceType'] = 'Select a valid guest image source type.';
+            $sourceType = 'path';
+        }
+        if ($sourceType === 'url') {
+            if ($sourceLocator === '') {
+                $errors['sourceLocator'] = 'Enter an HTTPS artifact URL.';
+            } else {
+                $this->validateHttpUrl($sourceLocator, $errors, 'sourceLocator', 'Enter a valid HTTP or HTTPS artifact URL without credentials, query strings or fragments.');
+                if (preg_match('/[?&#@]/', $sourceLocator) === 1 && !isset($errors['sourceLocator'])) $errors['sourceLocator'] = 'Enter a valid HTTP or HTTPS artifact URL without credentials, query strings or fragments.';
+            }
+        } elseif ($sourceType === 'path') {
+            if ($sourceLocator === '') $errors['sourceLocator'] = 'Enter a safe local artifact path.';
+            elseif (strlen($sourceLocator) > 500 || preg_match('#(^|[/\\\\])\.\.([/\\\\]|$)#', $sourceLocator) === 1 || preg_match('/[\x00-\x1F\x7F]/', $sourceLocator) === 1 || preg_match('/^[A-Za-z][A-Za-z0-9+.-]*:\/\//', $sourceLocator) === 1 || preg_match('#^[A-Za-z0-9._/-]+$#', $sourceLocator) !== 1) {
+                $errors['sourceLocator'] = 'Enter a safe relative or absolute artifact path without traversal, URL schemes, credentials or special characters.';
+            }
+        } else {
+            if ($sourceLocator === '' && $registryDigest !== '') $sourceLocator = $registryDigest;
+            if ($sourceLocator === '') $errors['sourceLocator'] = 'Enter a registry reference or digest.';
+            elseif (strlen($sourceLocator) > 300 || preg_match('/^[a-z0-9][a-z0-9._\/:-]*(?:@sha256:[a-f0-9]{64})?$/', $sourceLocator) !== 1) {
+                $errors['sourceLocator'] = 'Enter a valid lower-case registry reference (optional @sha256 digest).';
+            }
+            if ($registryDigest === '' && preg_match('/@(sha256:[a-f0-9]{64})$/', $sourceLocator, $m) === 1) $registryDigest = $m[1];
+            if ($registryDigest === '') $errors['registryDigest'] = 'Enter the registry SHA-256 digest.';
+        }
+        if ($registryDigest !== '') {
+            $registryDigest = strtolower($registryDigest);
+            if (preg_match('/^[a-f0-9]{64}$/', $registryDigest) === 1) $registryDigest = 'sha256:' . $registryDigest;
+            if (preg_match('/^sha256:[a-f0-9]{64}$/', $registryDigest) !== 1) $errors['registryDigest'] = 'Registry digest must use sha256:<64 lower-case hex>.';
+        }
+        $checksum = strtolower(trim((string) ($input['checksum'] ?? '')));
+        if ($checksum !== '' && preg_match('/^[a-f0-9]{64}$/', $checksum) === 1) $checksum = 'sha256:' . $checksum;
+        if ($checksum === '' || preg_match('/^sha256:[a-f0-9]{64}$/', $checksum) !== 1) $errors['checksum'] = 'Enter a SHA-256 checksum in sha256:<64 hex> format.';
+        $sizeBytes = (int) ($input['sizeBytes'] ?? 0);
+        if ($sizeBytes <= 0 && array_key_exists('sizeGiB', $input)) $sizeBytes = (int) round(max(0, (float) $input['sizeGiB']) * 1073741824);
+        $maxSize = max(1, (int) ($limits['maxSizeBytes'] ?? 1099511627776));
+        if ($sizeBytes < 1 || $sizeBytes > $maxSize) $errors['sizeBytes'] = 'Guest image size must be between 1 byte and ' . $maxSize . ' bytes (or specify sizeGiB).';
+
+        $status = strtolower(trim((string) ($input['status'] ?? ($existing?->status ?? ((($input['active'] ?? true) !== false) ? 'active' : 'disabled')))));
+        if (!in_array($status, $this->configIds('guestImageStatuses', SkywriterGuestImageDTO::STATUSES), true)) $errors['status'] = 'Select a valid guest image status.';
+        $metadata = is_array($input['metadata'] ?? null) ? $input['metadata'] : ($existing?->metadata ?? []);
+        if (array_is_list($metadata) && $metadata !== []) $errors['metadata'] = 'Metadata must be a key-value object.';
+        $maxMeta = max(256, (int) ($limits['maxMetadataBytes'] ?? 4096));
+        $metaCheck = [];
+        $this->assertNoGuestImageSecretFields($metadata, $errors, $metaCheck);
+        $encodedMeta = json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_string($encodedMeta) || strlen($encodedMeta) > $maxMeta) $errors['metadata'] = 'Guest image metadata must be at most ' . $maxMeta . ' bytes.';
+
+        return [
+            'name' => $name, 'description' => $description, 'distro' => $distro, 'version' => $version,
+            'release' => $release, 'architecture' => $architecture, 'format' => $format,
+            'sourceType' => $sourceType, 'sourceLocator' => $sourceLocator, 'registryDigest' => $registryDigest,
+            'checksum' => $checksum, 'sizeBytes' => $sizeBytes, 'firmwares' => $firmwares,
+            'virtioDrivers' => $virtioDrivers, 'cloudInit' => $cloudInit, 'guestTools' => $guestTools,
+            'defaultUser' => $defaultUser, 'provisioningModes' => $provisioningModes, 'status' => $status,
+            'metadata' => $metadata,
+        ];
+    }
+
+    /** @param array<string, mixed> $value @param array<string, mixed> $errors */
+    private function assertNoGuestImageSecretFields(array $value, array &$errors, array &$seen, int $depth = 0): void
+    {
+        if ($depth > 5) { $errors['metadata'] = 'Metadata is too deeply nested.'; return; }
+        foreach ($value as $key => $item) {
+            $name = (string) $key;
+            if (preg_match('/secret|password|passwd|private[_ -]?key|passphrase|credential|token|api[_ -]?key|access[_ -]?key|query/i', $name) === 1) {
+                $errors['metadata'] = 'Secret and credential fields are not accepted in guest image metadata.';
+                return;
+            }
+            if (is_array($item)) {
+                $this->assertNoGuestImageSecretFields($item, $errors, $seen, $depth + 1);
+                if (isset($errors['metadata'])) return;
+            } elseif (is_string($item) && (preg_match('/-----BEGIN [A-Z ]*PRIVATE KEY-----/', $item) === 1 || preg_match('#^[a-z][a-z0-9+.-]*://[^/\s]+:[^@\s]+@#i', $item) === 1)) {
+                $errors['metadata'] = 'Secret or credentialed values are not accepted in guest image metadata.';
+                return;
+            }
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function guestImageEventPayload(SkywriterGuestImageDTO $image): array
+    {
+        return [
+            'guestImageId' => $image->id, 'guestImageName' => $image->name, 'scope' => $image->scope,
+            'distro' => $image->distro, 'version' => $image->version, 'release' => $image->release,
+            'architecture' => $image->architecture, 'format' => $image->format,
+            'status' => $image->status, 'active' => $image->status === 'active',
+            'cloudInit' => $image->cloudInit, 'guestTools' => $image->guestTools,
+            'firmwares' => $image->firmwares, 'provisioningModes' => $image->provisioningModes,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function guestImageView(AuthContextDTO $ctx, SkywriterGuestImageDTO $image): array
+    {
+        $raw = $image->toArray();
+        $raw['scopeLabel'] = $this->optionLabel('guestImageScopes', $image->scope);
+        $raw['distroLabel'] = $this->optionLabel('guestImageDistros', $image->distro);
+        $raw['architectureLabel'] = $image->architecture;
+        $raw['formatLabel'] = $this->optionLabel('guestImageFormats', $image->format);
+        $raw['statusLabel'] = $this->optionLabel('guestImageStatuses', $image->status);
+        $raw['active'] = $image->status === 'active';
+        $raw['sizeGiB'] = round($image->sizeBytes / 1073741824, 3);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_guest_image', [
+            'id' => $image->id, 'tenantId' => $image->scope === 'tenant' ? $image->tenantId : '',
+            'scope' => $image->scope, 'resourceType' => 'guest_image',
+        ]);
+        if (!SkywriterPolicies::vmTenantMutable($ctx) && $image->scope === 'tenant') {
+            unset($raw['createdBy'], $raw['updatedBy'], $raw['metadata']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy', 'metadata'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function guestImageProvisioningPayload(?string $guestImageId, string $tenantId): ?array
+    {
+        if ($guestImageId === null || $guestImageId === '') return null;
+        $image = $this->findGuestImageRecord($tenantId, $guestImageId);
+        if ($image === null) return null;
+        return [
+            'id' => $image->id, 'name' => $image->name, 'distro' => $image->distro, 'version' => $image->version,
+            'release' => $image->release, 'architecture' => $image->architecture, 'format' => $image->format,
+            'sourceType' => $image->sourceType, 'sourceLocator' => $image->sourceLocator, 'registryDigest' => $image->registryDigest,
+            'checksum' => $image->checksum, 'sizeBytes' => $image->sizeBytes, 'firmwares' => $image->firmwares,
+            'virtioDrivers' => $image->virtioDrivers, 'cloudInit' => $image->cloudInit, 'guestTools' => $image->guestTools,
+            'defaultUser' => $image->defaultUser, 'provisioningModes' => $image->provisioningModes,
         ];
     }
 
@@ -9991,8 +10510,18 @@ final class SkywriterService
     /** @param array<string, mixed> $config */
     private function makeVmShell(string $tenantId, string $name, string $description, array $config, string $actorId, string $now, ?string $vmPoolId, ?string $templateId, ?string $vmSpecId, ?string $sourceVmId): SkywriterVirtualMachineDTO
     {
+        $vmId = Ids::new('swvm');
+        $guestImageId = isset($config['guestImageId']) && (string) $config['guestImageId'] !== '' ? (string) $config['guestImageId'] : null;
+        $guestImage = $guestImageId !== null ? $this->findGuestImageRecord($tenantId, $guestImageId) : null;
+        $cloudInit = [];
+        if ($guestImage !== null) {
+            $cloudInit = SkywriterCloudInit::buildProfile(
+                is_array($config['cloudInit'] ?? null) ? $config['cloudInit'] : [],
+                $tenantId, $vmId, $name, $guestImage
+            );
+        }
         return new SkywriterVirtualMachineDTO(
-            id: Ids::new('swvm'), tenantId: $tenantId, name: $name, description: $description,
+            id: $vmId, tenantId: $tenantId, name: $name, description: $description,
             vmSpecId: $vmSpecId, vmPoolId: $vmPoolId, templateId: $templateId, sourceVmId: $sourceVmId,
             siteId: $config['siteId'], clusterId: $config['clusterId'], hostId: $config['hostId'],
             cpuCores: $config['cpuCores'], memoryGiB: $config['memoryGiB'], numaEnabled: $config['numaEnabled'],
@@ -10002,7 +10531,27 @@ final class SkywriterService
             desiredGeneration: 1, observedGeneration: 0, createdBy: $actorId, updatedBy: $actorId,
             createdAt: $now, updatedAt: $now,
             antiAffinityTags: $config['antiAffinityTags'] ?? [], ciId: $config['ciId'] ?? null,
+            guestImageId: $guestImageId, cloudInit: $cloudInit,
         );
+    }
+
+    /** @param array<string, mixed> $profile @return array<string, mixed> */
+    private function cloudInitOptionsFromProfile(array $profile): array
+    {
+        return [
+            'hostname' => (string) ($profile['hostname'] ?? ''),
+            'sshAuthorizedKeys' => is_array($profile['sshAuthorizedKeys'] ?? null) ? array_values($profile['sshAuthorizedKeys']) : [],
+            'networkConfig' => $profile['networkConfig'] ?? null,
+            'consolePasswordHash' => (string) ($profile['consolePasswordHash'] ?? ''),
+            'enableSerialConsole' => ($profile['enableSerialConsole'] ?? true) !== false,
+            'provisioningMode' => (string) ($profile['provisioningMode'] ?? 'cloud_init'),
+        ];
+    }
+
+    /** @param array<string, mixed> $a @param array<string, mixed> $b */
+    private function cloudInitOptionsEqual(array $a, array $b): bool
+    {
+        return json_encode($a) === json_encode($b);
     }
 
     /** @return array<string, mixed> */
@@ -10014,6 +10563,8 @@ final class SkywriterService
             'numaEnabled' => $vm->numaEnabled, 'firmware' => $vm->firmware, 'tpmEnabled' => $vm->tpmEnabled,
             'bootOrder' => $vm->bootOrder, 'disks' => $vm->disks, 'nics' => $vm->nics,
             'antiAffinityTags' => $vm->antiAffinityTags, 'ciId' => $vm->ciId,
+            'guestImageId' => $vm->guestImageId,
+            'cloudInit' => $vm->cloudInit !== [] ? $this->cloudInitOptionsFromProfile($vm->cloudInit) : [],
         ];
     }
 
@@ -10027,6 +10578,20 @@ final class SkywriterService
         $vm->disks = $config['disks']; $vm->nics = $config['nics'];
         $vm->antiAffinityTags = is_array($config['antiAffinityTags'] ?? null) ? array_values($config['antiAffinityTags']) : [];
         $vm->ciId = isset($config['ciId']) && $config['ciId'] !== null && $config['ciId'] !== '' ? (string) $config['ciId'] : null;
+        $vm->guestImageId = isset($config['guestImageId']) && (string) $config['guestImageId'] !== '' ? (string) $config['guestImageId'] : null;
+        $guestImage = $vm->guestImageId !== null ? $this->findGuestImageRecord($vm->tenantId, $vm->guestImageId) : null;
+        if ($guestImage === null) {
+            $vm->cloudInit = [];
+            return;
+        }
+        $options = is_array($config['cloudInit'] ?? null) ? $config['cloudInit'] : [];
+        $existingOptions = $this->cloudInitOptionsFromProfile($vm->cloudInit);
+        $same = $vm->cloudInit !== []
+            && ($vm->cloudInit['guestImageId'] ?? null) === $vm->guestImageId
+            && $this->cloudInitOptionsEqual($existingOptions, $options);
+        if (!$same) {
+            $vm->cloudInit = SkywriterCloudInit::buildProfile($options, $vm->tenantId, $vm->id, $vm->name, $guestImage);
+        }
     }
 
     /** @return array<string, mixed> */
@@ -10039,6 +10604,9 @@ final class SkywriterService
             'cpuCores' => $vm->cpuCores, 'memoryGiB' => $vm->memoryGiB,
             'diskGiB' => $diskGiB, 'nicCount' => count($vm->nics),
             'volumeIds' => $vm->attachedVolumeIds,
+            'firmware' => $vm->firmware, 'guestImageId' => $vm->guestImageId,
+            'guestImage' => $this->guestImageProvisioningPayload($vm->guestImageId, $vm->tenantId),
+            'cloudInit' => $vm->cloudInit,
         ];
     }
 
@@ -10048,6 +10616,7 @@ final class SkywriterService
         return [
             'virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId,
             'vmPoolId' => $vm->vmPoolId ?? '', 'templateId' => $vm->templateId ?? '',
+            'guestImageId' => $vm->guestImageId ?? '', 'cloudInitConfigured' => $vm->cloudInit !== [],
             'state' => $vm->state, 'observedState' => $vm->observedState,
             'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration,
         ];
@@ -10129,9 +10698,10 @@ final class SkywriterService
     {
         $raw = $template->toArray();
         $raw['siteName'] = $this->repo->findSite($template->siteId)?->name ?? '';
+        $raw['guestImageName'] = $template->guestImageId !== null ? ($this->findGuestImageRecord($ctx->tenant->id, $template->guestImageId)?->name ?? '') : '';
         $raw['statusLabel'] = $this->optionLabel('templateStatuses', $template->status);
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_template', ['id' => $template->id, 'tenantId' => $ctx->tenant->id]);
-        if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['config'], $raw['sourceVmId'], $raw['createdBy'], $raw['updatedBy']); $raw['redactedFields'] = ['config', 'sourceVmId', 'createdBy', 'updatedBy']; }
+        if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['config'], $raw['sourceVmId'], $raw['createdBy'], $raw['updatedBy'], $raw['cloudInit']); $raw['redactedFields'] = ['config', 'sourceVmId', 'createdBy', 'updatedBy', 'cloudInit']; }
         return $raw;
     }
 
@@ -10152,6 +10722,8 @@ final class SkywriterService
         $raw['migrationTargetHostName'] = $vm->migrationTargetHostId !== null ? ($this->repo->findHost($vm->migrationTargetHostId)?->name ?? '') : '';
         $raw['migrationStateLabel'] = $this->labelFor('migrationStates', $vm->migrationState);
         $raw['migrationModeLabel'] = $vm->migrationMode !== '' ? $this->labelFor('migrationModes', $vm->migrationMode) : '';
+        $raw['guestImageName'] = $vm->guestImageId !== null ? ($this->findGuestImageRecord($ctx->tenant->id, $vm->guestImageId)?->name ?? '') : '';
+        $raw['cloudInit'] = SkywriterCloudInit::publicView($vm->cloudInit);
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_virtual_machine', ['id' => $vm->id, 'tenantId' => $ctx->tenant->id]);
         $raw['permissions'] = ['canManageCmdb' => $this->authorization->can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'resourceType' => 'virtual_machine'])];
         if ($this->cmdb !== null) {
@@ -10159,8 +10731,8 @@ final class SkywriterService
             if ($link !== null) $raw['cmdbLink'] = $link;
         }
         if (!SkywriterPolicies::vmTenantMutable($ctx)) {
-            unset($raw['clusterId'], $raw['hostId'], $raw['observedHostId'], $raw['observed'], $raw['createdBy'], $raw['updatedBy'], $raw['ciId'], $raw['antiAffinityTags'], $raw['migrationSourceHostId'], $raw['migrationTargetHostId']);
-            $raw['redactedFields'] = ['clusterId', 'hostId', 'observedHostId', 'observed', 'createdBy', 'updatedBy', 'ciId', 'antiAffinityTags', 'migrationSourceHostId', 'migrationTargetHostId'];
+            unset($raw['clusterId'], $raw['hostId'], $raw['observedHostId'], $raw['observed'], $raw['createdBy'], $raw['updatedBy'], $raw['ciId'], $raw['antiAffinityTags'], $raw['migrationSourceHostId'], $raw['migrationTargetHostId'], $raw['cloudInit']);
+            $raw['redactedFields'] = ['clusterId', 'hostId', 'observedHostId', 'observed', 'createdBy', 'updatedBy', 'ciId', 'antiAffinityTags', 'migrationSourceHostId', 'migrationTargetHostId', 'cloudInit'];
         }
         return $raw;
     }

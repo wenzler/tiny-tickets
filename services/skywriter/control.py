@@ -56,12 +56,13 @@ SUPPORTED_VM_TYPES = {
     'virtual_machine.start', 'virtual_machine.stop', 'virtual_machine.restart',
     'virtual_machine.delete', 'virtual_machine.clone',
 }
-ALL_OPERATION_TYPES = sorted(SUPPORTED_LOCAL_TYPES | SUPPORTED_HOST_TYPES | SUPPORTED_VM_TYPES)
+SUPPORTED_IMAGE_TYPES = {'guest_image.prepare', 'guest_image.verify', 'image.prepare', 'image.verify'}
+ALL_OPERATION_TYPES = sorted(SUPPORTED_LOCAL_TYPES | SUPPORTED_HOST_TYPES | SUPPORTED_VM_TYPES | SUPPORTED_IMAGE_TYPES)
 
 RESOURCE_TYPES = [
     'site', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet',
     'network_acl', 'ip_allocation', 'quota', 'virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool',
-    'console_session',
+    'console_session', 'guest_image',
 ]
 
 
@@ -94,7 +95,7 @@ class ControlService:
             'deterministic': False,
             'externalDependency': True,
             'features': ['sites', 'hosts', 'virtual_machines', 'operations', 'observed', 'metadata_storage_network'],
-            'supportedFeatures': [],
+            'supportedFeatures': ['guest_images'],
             'operationTypes': ALL_OPERATION_TYPES,
             'resourceTypes': RESOURCE_TYPES,
             'supportsSecrets': False,
@@ -136,7 +137,7 @@ class ControlService:
             'provider': 'control-mvp',
             'version': 'stage1.5-mvp',
             'providerApiVersion': PROVIDER_API_VERSION,
-            'supportedFeatures': [],
+            'supportedFeatures': ['guest_images'],
             'checkedAt': utc_now(),
             'hostAgent': agent,
             'message': 'Reference single-site control plane is ready.' if agent['available'] else 'Host agent is unavailable.',
@@ -252,11 +253,11 @@ class ControlService:
                 result = stored.get('result')
                 if isinstance(result, dict):
                     return dict(result, idempotentReplay=True)
-        if op_type not in (SUPPORTED_LOCAL_TYPES | SUPPORTED_HOST_TYPES | SUPPORTED_VM_TYPES):
+        if op_type not in (SUPPORTED_LOCAL_TYPES | SUPPORTED_HOST_TYPES | SUPPORTED_VM_TYPES | SUPPORTED_IMAGE_TYPES):
             raise ProviderError(422, 'provider_operation_unsupported', f'Operation type is not supported by the stage 1.5 MVP control service: {op_type}', {'type': op_type})
         desired_generation = max(1, int(request.get('desiredGeneration') or 1))
         site_id = str(request.get('siteId') or (resource_id if resource_type == 'site' else ''))
-        if op_type in SUPPORTED_HOST_TYPES or op_type in SUPPORTED_VM_TYPES:
+        if op_type in SUPPORTED_HOST_TYPES or op_type in SUPPORTED_VM_TYPES or op_type in SUPPORTED_IMAGE_TYPES:
             agent_result = self._call_host_agent('POST', '/v1/operations', {
                 'operationId': core_op_id,
                 'providerOperationId': provider_op_id,

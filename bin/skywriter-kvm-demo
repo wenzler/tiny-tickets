@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import glob
+import hashlib
 import ipaddress
 import json
 import os
@@ -272,23 +273,28 @@ def precheck_host(checks: Checks, args: argparse.Namespace, *, local_mode: bool,
     for command in commands:
         path = which(command)
         checks.check(f'command {command}', path is not None, path or 'not found', command_hints.get(command, ''))
-    initrd_existing = (args.work_dir / 'assets' / 'initrd-busybox.gz').is_file()
-    if args.initrd:
-        initrd_path = Path(args.initrd).expanduser()
-        checks.check('custom initrd readable', initrd_path.is_file() and os.access(initrd_path, os.R_OK), str(initrd_path))
-    elif initrd_existing:
-        step_ok('initrd already built: ' + str(args.work_dir / 'assets' / 'initrd-busybox.gz'))
+    guest_image = str(getattr(args, 'guest_image', '') or '').strip()
+    if guest_image:
+        guest_path = Path(guest_image).expanduser()
+        checks.check('guest cloud image readable', guest_path.is_file() and os.access(guest_path, os.R_OK), str(guest_path), 'Pass --image=/path/to/official-cloud-image.qcow2 (for example a Debian/Ubuntu cloud image).')
     else:
-        checks.check(
-            'busybox available for tiny initramfs',
-            which('busybox') is not None or Path('/usr/bin/busybox').is_file(),
-            hint='Install busybox-static or pass --initrd=/path/to/initrd with a custom initrd.',
-        )
-        checks.check(
-            'cpio/gzip available for initramfs build',
-            which('cpio') is not None and which('gzip') is not None,
-            hint='Install cpio and gzip, or pass --initrd=/path/to/initrd.',
-        )
+        initrd_existing = (args.work_dir / 'assets' / 'initrd-busybox.gz').is_file()
+        if args.initrd:
+            initrd_path = Path(args.initrd).expanduser()
+            checks.check('custom initrd readable', initrd_path.is_file() and os.access(initrd_path, os.R_OK), str(initrd_path))
+        elif initrd_existing:
+            step_ok('initrd already built: ' + str(args.work_dir / 'assets' / 'initrd-busybox.gz'))
+        else:
+            checks.check(
+                'busybox available for tiny initramfs',
+                which('busybox') is not None or Path('/usr/bin/busybox').is_file(),
+                hint='Install busybox-static or pass --initrd=/path/to/initrd with a custom initrd.',
+            )
+            checks.check(
+                'cpio/gzip available for initramfs build',
+                which('cpio') is not None and which('gzip') is not None,
+                hint='Install cpio and gzip, or pass --initrd=/path/to/initrd.',
+            )
     if local_mode:
         php = which('php')
         if php is None:
@@ -745,12 +751,17 @@ def start_reference_services(workdir: Path, args: argparse.Namespace, certs: dic
     if not agent_healthy:
         if pid_alive(agent_pid):
             raise DemoError(f'Host agent process {agent_pid} is running but not healthy; run --stop or check {workdir / "host-agent.log"}.')
+        guest_image = str(getattr(args, 'guest_image', '') or '').strip()
         agent_command = [
             sys.executable, str(ROOT / 'services/skywriter/host_agent.py'),
             '--listen', f'127.0.0.1:{args.agent_port}', '--backend', 'libvirt',
             '--state-dir', str(host_dir), '--vm-dir', str(vms_dir),
-            '--memory-mib', str(args.memory_mib), '--kernel', str(kernel), '--initrd', str(initrd), '--cmdline', cmdline,
         ]
+        if guest_image:
+            guest_path = Path(guest_image).expanduser().resolve()
+            agent_command += ['--image-dir', str(guest_path.parent), '--memory-mib', str(getattr(args, 'guest_memory_mib', 2048))]
+        else:
+            agent_command += ['--memory-mib', str(args.memory_mib), '--kernel', str(kernel), '--initrd', str(initrd), '--cmdline', cmdline]
         pid = start_detached(agent_command, workdir / 'host-agent.log')
         agent_pid_file.write_text(str(pid) + '\n', encoding='utf-8')
         if not wait_http(agent_url + '/healthz', timeout=15):
@@ -956,6 +967,72 @@ def ensure_demo_vm(api: Api, args: argparse.Namespace, resources: dict) -> dict 
     if args.no_vm:
         info('--no-vm specified; skipping demo VM creation/start.')
         return None
+    guest_image_arg = str(getattr(args, 'guest_image', '') or '').strip()
+    if guest_image_arg:
+        image_path = Path(guest_image_arg).expanduser()
+        if not image_path.is_file() or not os.access(image_path, os.R_OK):
+            raise DemoError(f'Guest image not readable: {image_path}')
+        guest_image = ensure_guest_image_catalog(api, args, image_path)
+        heading('Create/start lightweight cloud-image guest VM')
+        vm_name = args.vm_name or 'cloud-image-demo'
+        vms = api.get('/api/skywriter/virtual-machines').get('items') or []
+        vm = find_by_name(vms, vm_name)
+        if vm is None:
+            ssh_keys: list[str] = []
+            key_file = str(getattr(args, 'guest_ssh_pubkey_file', '') or '').strip()
+            if key_file:
+                try:
+                    ssh_keys = [line.strip() for line in Path(key_file).expanduser().read_text(encoding='utf-8').splitlines() if line.strip()]
+                except OSError as exc:
+                    raise DemoError(f'Unable to read --guest-ssh-pubkey-file {key_file}: {exc}')
+            if not ssh_keys:
+                step_warn('No --guest-ssh-pubkey-file supplied; cloud-init has no SSH public key. Use serial console/console password or supply a public key file for SSH login.')
+            memory_mib = max(512, int(getattr(args, 'guest_memory_mib', 2048) or 2048))
+            memory_gib = max(1, (memory_mib + 1023) // 1024)
+            firmware = str(getattr(args, 'guest_firmware', 'uefi') or 'uefi').lower()
+            hostname = re.sub(r'[^a-z0-9.-]+', '-', vm_name.lower()).strip('-') or 'cloud-vm'
+            if not hostname.endswith('.example.invalid') and '.' not in hostname:
+                hostname = hostname + '.example.invalid'
+            confirm_text = f"Create cloud guest VM '{vm_name}' from {guest_image.get('name')} ({memory_gib} GiB/{memory_mib} MiB, firmware={firmware})?"
+            if not confirm(confirm_text, args.yes):
+                return None
+            payload = {
+                'name': vm_name,
+                'description': f"Cloud guest VM provisioned from {guest_image.get('name')} by skywriter-kvm-demo",
+                'siteId': resources['siteId'], 'clusterId': resources['clusterId'], 'hostId': resources['hostId'],
+                'cpuCores': 2, 'memoryGiB': memory_gib, 'firmware': firmware, 'bootOrder': ['disk'],
+                'disks': [{'sizeGiB': 20, 'storagePoolId': resources['storagePoolId'], 'bus': 'virtio'}],
+                'nics': [{'networkId': resources['networkId'], 'model': 'virtio'}],
+                'guestImageId': guest_image['id'],
+                'hostname': hostname,
+                'sshAuthorizedKeys': ssh_keys,
+                'provisioningMode': 'cloud_init',
+                'enableSerialConsole': True,
+            }
+            vm = api.post('/api/skywriter/virtual-machines', payload)
+            op = require_operation(vm, 'VM create')
+            step_ok(f"created guest VM {vm.get('id')} ({op.get('status', '?')}, observed {vm.get('observedState', '?')})")
+        else:
+            step_ok(f"using existing VM {vm.get('id')} ({vm.get('name')})")
+        vm_id = str(vm['id'])
+        vm = api.get(f'/api/skywriter/virtual-machines/{vm_id}')
+        if str(vm.get('observedState') or '') != 'running':
+            result = api.post(f'/api/skywriter/virtual-machines/{vm_id}/start', {})
+            require_operation(result, 'VM start')
+            deadline = time.time() + 30
+            while time.time() < deadline:
+                vm = api.get(f'/api/skywriter/virtual-machines/{vm_id}')
+                if str(vm.get('observedState') or '') == 'running':
+                    break
+                time.sleep(0.5)
+            if str(vm.get('observedState') or '') != 'running':
+                raise DemoError(f"VM {vm_id} did not reach observed state 'running' within 30 seconds (observed {vm.get('observedState', '?')}).")
+            step_ok(f"started guest VM {vm_id} (desired {vm.get('state', '?')}, observed {vm.get('observedState', '?')})")
+        else:
+            step_ok(f"VM {vm_id} already observed running")
+        info(f"Cloud guest hostname: {vm.get('cloudInit', {}).get('hostname') or '-'}; seed/instance id: {vm.get('cloudInit', {}).get('instanceId') or '-'}")
+        info('First-boot access: use the SSH public key supplied with --guest-ssh-pubkey-file or the libvirt serial console.')
+        return {'id': vm_id, 'name': vm.get('name'), 'state': vm.get('state'), 'observedState': vm.get('observedState'), 'guestImageId': vm.get('guestImageId')}
     heading('Create/start tiny BusyBox demo VM')
     vm_name = args.vm_name or 'busybox-tiny-demo'
     vms = api.get('/api/skywriter/virtual-machines').get('items') or []
@@ -992,6 +1069,42 @@ def ensure_demo_vm(api: Api, args: argparse.Namespace, resources: dict) -> dict 
     else:
         step_ok(f"VM {vm_id} already observed running")
     return {'id': vm_id, 'name': vm.get('name'), 'state': vm.get('state'), 'observedState': vm.get('observedState')}
+
+
+def ensure_guest_image_catalog(api: Api, args: argparse.Namespace, image_path: Path) -> dict:
+    heading('Register local cloud guest image metadata')
+    resolved = image_path.resolve()
+    digest = hashlib.sha256()
+    with resolved.open('rb') as handle:
+        head = handle.read(8)
+        digest.update(head)
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    size_bytes = resolved.stat().st_size
+    fmt = 'qcow2' if head.startswith(b'QFI\xfb') else 'raw'
+    checksum = 'sha256:' + digest.hexdigest()
+    name = str(getattr(args, 'guest_image_name', '') or f"Demo cloud image {resolved.name}")[:120]
+    existing = api.get('/api/skywriter/guest-images').get('items') or []
+    for row in existing:
+        if str(row.get('sourceLocator') or '') == str(resolved) and row.get('checksum') == checksum:
+            step_ok(f"using existing guest image {row.get('id')} ({row.get('name')})")
+            return row
+    payload = {
+        'scope': 'tenant', 'name': name, 'description': f"Local cloud guest image imported by skywriter-kvm-demo from {resolved.name} (metadata only; source file remains local).",
+        'distro': str(getattr(args, 'guest_distro', 'generic') or 'generic'), 'version': str(getattr(args, 'guest_version', 'imported') or 'imported'),
+        'release': '', 'architecture': 'x86_64', 'format': fmt,
+        'sourceType': 'path', 'sourceLocator': str(resolved),
+        'checksum': checksum, 'sizeBytes': size_bytes,
+        'firmwares': ['bios', 'uefi'], 'virtioDrivers': True, 'cloudInit': True, 'guestTools': True,
+        'defaultUser': str(getattr(args, 'guest_default_user', 'ubuntu') or 'ubuntu'),
+        'provisioningModes': ['cloud_init'], 'status': 'active',
+    }
+    created = api.post('/api/skywriter/guest-images', payload)
+    step_ok(f"registered guest image {created.get('id')} ({created.get('name')}, {fmt}, {size_bytes} bytes, {checksum[:19]}...)")
+    return created
 
 
 def print_final_summary(*, mode: str, core_url: str, workdir: Path, admin_email: str, password_file: str | None, resources: dict, vm: dict | None, control_url: str, agent_port: int, certs: dict) -> None:
@@ -1052,6 +1165,8 @@ def build_parser() -> argparse.ArgumentParser:
   bin/skywriter-kvm-demo
   bin/skywriter-kvm-demo --check-only
   bin/skywriter-kvm-demo --yes --no-vm
+  bin/skywriter-kvm-demo --image=/path/to/debian-12-genericcloud-amd64.qcow2 \\
+    --guest-ssh-pubkey-file=~/.ssh/id_ed25519.pub --guest-default-user=debian
   bin/skywriter-kvm-demo --mode remote --remote-url=https://tickets.example \\
     --api-token-file=~/.config/tt-token --tenant=demo \\
     --control-public-url=https://kvm01.example:8443 \\
@@ -1080,8 +1195,16 @@ Remote mode API token setup (Tiny Tickets core):
     parser.add_argument('--yes', '-y', action='store_true', help='Non-interactive: auto-confirm check/continue prompts.')
     parser.add_argument('--check-only', action='store_true', help='Run preflight checks and exit without starting or changing anything.')
     parser.add_argument('--stop', action='store_true', help='Stop detached local/remote reference services recorded in --work-dir.')
-    parser.add_argument('--no-vm', action='store_true', help='Do not create/start the tiny BusyBox demo VM.')
+    parser.add_argument('--no-vm', action='store_true', help='Do not create/start the demo VM.')
     parser.add_argument('--vm-name', default='busybox-tiny-demo')
+    parser.add_argument('--image', '--guest-image', dest='guest_image', default='', help='Optional readable official cloud image (qcow2/raw) to boot with cloud-init NoCloud instead of the tiny BusyBox direct-kernel lab VM.')
+    parser.add_argument('--guest-image-name', default='', help='Optional catalog display name for --image.')
+    parser.add_argument('--guest-distro', default='generic', help='Catalog distro hint for --image (default generic).')
+    parser.add_argument('--guest-version', default='imported', help='Catalog version hint for --image (default imported).')
+    parser.add_argument('--guest-default-user', default='ubuntu', help='Cloud-init default user for --image (default ubuntu; use debian for Debian cloud images, etc.).')
+    parser.add_argument('--guest-firmware', default='uefi', choices=['uefi', 'bios'], help='Guest firmware for --image (default uefi; image must support it).')
+    parser.add_argument('--guest-memory-mib', type=int, default=2048, help='Guest memory in MiB for --image (default 2048; core UI records GiB).')
+    parser.add_argument('--guest-ssh-pubkey-file', default='', help='Optional file with OpenSSH public key line(s) injected via cloud-init for --image.')
     parser.add_argument('--web-port', type=int, default=8080)
     parser.add_argument('--control-port', type=int, default=8443)
     parser.add_argument('--agent-port', type=int, default=9100)
@@ -1148,7 +1271,7 @@ def main(argv: list[str] | None = None) -> int:
         control_hosts = list(args.cert_host)
         if args.mode == 'remote':
             control_hosts.append(url_host(args.control_public_url))
-        assets = ensure_boot_assets(args.work_dir, args)
+        assets = (Path(''), Path(''), '') if str(getattr(args, 'guest_image', '') or '').strip() else ensure_boot_assets(args.work_dir, args)
         certs = ensure_certs(args.work_dir, control_hosts, args)
         control_url, verify_ca_local = start_reference_services(args.work_dir, args, certs, assets, local_mode=local_mode)
         if local_mode:

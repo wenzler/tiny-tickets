@@ -14,6 +14,7 @@ use TinyTickets\Dto\SkywriterHealingActionDTO;
 use TinyTickets\Dto\SkywriterHealingPolicyDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
+use TinyTickets\Dto\SkywriterGuestImageDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
@@ -86,6 +87,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_vms.json',
             'skywriter_templates.json',
             'skywriter_isos.json',
+            'skywriter_guest_images.json',
             'skywriter_console_sessions.json',
             'skywriter_leases.json',
             'skywriter_secret_refs.json',
@@ -296,11 +298,14 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'iso.created' => ['skywriter_iso', 'isoId', 'isoName', ['version', 'active']],
             'iso.updated' => ['skywriter_iso', 'isoId', 'isoName', ['version', 'active']],
             'iso.deleted' => ['skywriter_iso', 'isoId', 'isoName', ['version', 'active']],
-            'template.created' => ['skywriter_template', 'templateId', 'templateName', ['siteId', 'status', 'desiredGeneration']],
-            'template.updated' => ['skywriter_template', 'templateId', 'templateName', ['siteId', 'status', 'desiredGeneration']],
+            'guest_image.created' => ['skywriter_guest_image', 'guestImageId', 'guestImageName', ['scope', 'distro', 'version', 'release', 'architecture', 'format', 'status', 'active', 'cloudInit', 'guestTools', 'firmwares', 'provisioningModes']],
+            'guest_image.updated' => ['skywriter_guest_image', 'guestImageId', 'guestImageName', ['scope', 'distro', 'version', 'release', 'architecture', 'format', 'status', 'active', 'cloudInit', 'guestTools', 'firmwares', 'provisioningModes']],
+            'guest_image.deleted' => ['skywriter_guest_image', 'guestImageId', 'guestImageName', ['scope', 'distro', 'version', 'release', 'architecture', 'format', 'status', 'active']],
+            'template.created' => ['skywriter_template', 'templateId', 'templateName', ['siteId', 'guestImageId', 'status', 'desiredGeneration']],
+            'template.updated' => ['skywriter_template', 'templateId', 'templateName', ['siteId', 'guestImageId', 'status', 'desiredGeneration']],
             'template.deleted' => ['skywriter_template', 'templateId', 'templateName', ['siteId', 'status']],
-            'virtual_machine.created' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'vmPoolId', 'templateId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
-            'virtual_machine.updated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
+            'virtual_machine.created' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'vmPoolId', 'templateId', 'guestImageId', 'cloudInitConfigured', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
+            'virtual_machine.updated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'guestImageId', 'cloudInitConfigured', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
             'virtual_machine.deleted' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
             'virtual_machine.transitioned' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'previousState', 'state', 'operationType', 'desiredGeneration', 'observedGeneration']],
             'virtual_machine.snapshot_requested' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'snapshotName', 'operationId']],
@@ -356,7 +361,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed', 'host.ila_resolution_failed', 'cmdb.conflict'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated', 'enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed', 'rate_card.created', 'rate_card.updated', 'rate_card.approval_requested', 'billing_account.created', 'billing_account.updated', 'invoice.draft_created', 'invoice.approval_requested', 'billing.period_closed', 'host.ila_resolution_requested', 'cmdb.linked', 'cmdb.synced', 'cmdb.decommissioned', 'cmdb.unlinked'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated', 'enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed', 'rate_card.created', 'rate_card.updated', 'rate_card.approval_requested', 'billing_account.created', 'billing_account.updated', 'invoice.draft_created', 'invoice.approval_requested', 'billing.period_closed', 'host.ila_resolution_requested', 'guest_image.created', 'guest_image.updated', 'guest_image.deleted', 'cmdb.linked', 'cmdb.synced', 'cmdb.decommissioned', 'cmdb.unlinked'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -1091,6 +1096,18 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $raw; },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVmPool(SkywriterVmPoolDTO::fromArray($row)); },
             ),
+            'skywriterGuestImages' => new AppTransferSection(
+                name: 'skywriterGuestImages', phase: 'transactions', fullOnly: true, idPrefix: 'swgimg', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterGuestImageDTO $row): array => $row->toArray(), $app->skywriterRepo->guestImagesForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['scope'] = 'tenant';
+                    $raw['tenantId'] = $ctx->targetTenantId;
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveGuestImage(SkywriterGuestImageDTO::fromArray($row)); },
+            ),
             'skywriterTemplates' => new AppTransferSection(
                 name: 'skywriterTemplates', phase: 'transactions', fullOnly: true, idPrefix: 'swtmpl', setTenantId: true,
                 export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterTemplateDTO $row): array => $row->toArray(), $app->skywriterRepo->templatesForTenant($tenantId)),
@@ -1099,6 +1116,11 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
                     $raw['sourceVmId'] = isset($raw['sourceVmId']) && is_string($raw['sourceVmId']) && $raw['sourceVmId'] !== '' ? ($ctx->plannedIds['skywriterVms'][$raw['sourceVmId']] ?? null) : null;
                     $raw['vmSpecId'] = isset($raw['vmSpecId']) && is_string($raw['vmSpecId']) && $raw['vmSpecId'] !== '' ? ($ctx->plannedIds['skywriterVmSpecs'][$raw['vmSpecId']] ?? null) : null;
+                    $guestImageId = is_string($raw['guestImageId'] ?? null) ? $raw['guestImageId'] : (is_string($raw['config']['guestImageId'] ?? null) ? $raw['config']['guestImageId'] : '');
+                    if ($guestImageId !== '' && isset($ctx->plannedIds['skywriterGuestImages'][$guestImageId])) {
+                        $raw['guestImageId'] = $ctx->plannedIds['skywriterGuestImages'][$guestImageId];
+                        if (is_array($raw['config'] ?? null)) $raw['config']['guestImageId'] = $raw['guestImageId'];
+                    }
                     return $raw;
                 },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveTemplate(SkywriterTemplateDTO::fromArray($row)); },
@@ -1126,6 +1148,15 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     $raw['attachedVolumeIds'] = $volumes;
                     $oldCi = is_string($raw['ciId'] ?? null) ? $raw['ciId'] : '';
                     $raw['ciId'] = $oldCi !== '' ? ($ctx->maps['asset'][$oldCi] ?? null) : null;
+                    $oldGuest = is_string($raw['guestImageId'] ?? null) ? $raw['guestImageId'] : '';
+                    if ($oldGuest !== '' && isset($ctx->plannedIds['skywriterGuestImages'][$oldGuest])) {
+                        $raw['guestImageId'] = $ctx->plannedIds['skywriterGuestImages'][$oldGuest];
+                    }
+                    if (is_array($raw['cloudInit'] ?? null) && $raw['cloudInit'] !== []) {
+                        $host = (string) ($raw['cloudInit']['hostname'] ?? '');
+                        $raw['cloudInit']['instanceId'] = 'iid-' . substr(hash('sha256', $ctx->targetTenantId . '|' . (string) ($raw['id'] ?? '') . '|' . $host), 0, 32);
+                        $raw['cloudInit']['seedId'] = 'swseed_' . substr(hash('sha256', 'seed|' . $ctx->targetTenantId . '|' . (string) ($raw['id'] ?? '') . '|' . $raw['cloudInit']['instanceId']), 0, 24);
+                    }
                     return $raw;
                 },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVm(SkywriterVirtualMachineDTO::fromArray($row)); },

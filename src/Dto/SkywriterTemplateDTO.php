@@ -29,6 +29,9 @@ final class SkywriterTemplateDTO
         public string $updatedBy = '',
         public string $createdAt = '',
         public string $updatedAt = '',
+        public ?string $guestImageId = null,
+        /** @var array<string, mixed> */
+        public array $cloudInit = [],
     ) {
     }
 
@@ -47,6 +50,8 @@ final class SkywriterTemplateDTO
             $nullable('lastObservedAt'), $nullable('lastError'),
             (string) ($data['createdBy'] ?? ''), (string) ($data['updatedBy'] ?? ''),
             (string) ($data['createdAt'] ?? ''), (string) ($data['updatedAt'] ?? ''),
+            $nullable('guestImageId'),
+            is_array($data['cloudInit'] ?? null) ? $data['cloudInit'] : [],
         );
     }
 
@@ -62,6 +67,7 @@ final class SkywriterTemplateDTO
             'lastObservedAt' => $this->lastObservedAt, 'lastError' => $this->lastError,
             'createdBy' => $this->createdBy, 'updatedBy' => $this->updatedBy,
             'createdAt' => $this->createdAt, 'updatedAt' => $this->updatedAt,
+            'guestImageId' => $this->guestImageId, 'cloudInit' => $this->cloudInit,
         ];
     }
 }

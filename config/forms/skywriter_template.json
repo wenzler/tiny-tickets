@@ -324,6 +324,134 @@
           }
         }
       ]
+    },
+    {
+      "name": "guestImageId",
+      "label": {
+        "en": "Guest image",
+        "de": "Gast-Image",
+        "ru": "Образ гостевой ОС"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterGuestImages",
+      "emptyOption": {
+        "en": "No guest image (blank disk)",
+        "de": "Kein Gast-Image (leerer Datenträger)",
+        "ru": "Без образа гостевой ОС (пустой диск)"
+      },
+      "help": {
+        "en": "Optional curated guest cloud image. Provisioning requires a provider/host-agent that can prepare the image and attach a per-VM cloud-init seed.",
+        "de": "Optionales kuratiertes Gast-Cloud-Image. Die Bereitstellung erfordert einen Provider/Host-Agenten, der das Image vorbereitet und einen Cloud-init-Seed pro VM anhängt.",
+        "ru": "Необязательный курируемый облачный образ. Для провижининга нужен провайдер/агент хоста, который подготовит образ и подключит cloud-init seed для каждой ВМ."
+      }
+    },
+    {
+      "name": "provisioningMode",
+      "label": {
+        "en": "Provisioning mode",
+        "de": "Bereitstellungsmodus",
+        "ru": "Режим подготовки"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterGuestImageProvisioningModes",
+      "default": "cloud_init",
+      "emptyOption": {
+        "en": "Image default",
+        "de": "Standard des Images",
+        "ru": "По умолчанию образа"
+      }
+    },
+    {
+      "name": "hostname",
+      "label": {
+        "en": "Guest hostname",
+        "de": "Gast-Hostname",
+        "ru": "Имя хоста гостя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 253,
+      "placeholder": {
+        "en": "e.g. web-01.example.test",
+        "de": "z.B. web-01.example.test",
+        "ru": "напр. web-01.example.test"
+      }
+    },
+    {
+      "name": "sshAuthorizedKeys",
+      "label": {
+        "en": "SSH public keys",
+        "de": "Öffentliche SSH-Schlüssel",
+        "ru": "Открытые SSH-ключи"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "rows": 3,
+      "maxLength": 4096,
+      "placeholder": {
+        "en": "ssh-ed25519 AAAA... user@example",
+        "de": "ssh-ed25519 AAAA... user@example",
+        "ru": "ssh-ed25519 AAAA... user@example"
+      },
+      "help": {
+        "en": "One OpenSSH public key per line. Never paste private keys or tenant tokens.",
+        "de": "Ein öffentlicher OpenSSH-Schlüssel pro Zeile. Niemals private Schlüssel oder Mandanten-Tokens einfügen.",
+        "ru": "По одному открытому ключу OpenSSH в строке. Никогда не вставляйте закрытые ключи или токены арендатора."
+      }
+    },
+    {
+      "name": "consolePassword",
+      "label": {
+        "en": "Console password (optional)",
+        "de": "Konsolenpasswort (optional)",
+        "ru": "Пароль консоли (необязательно)"
+      },
+      "type": "password",
+      "col": 6,
+      "required": false,
+      "maxLength": 128,
+      "autocomplete": "new-password",
+      "help": {
+        "en": "Hashed server-side and never stored or returned in plaintext; sent to the guest only as a cloud-init password hash.",
+        "de": "Wird serverseitig gehasht und niemals im Klartext gespeichert oder zurückgegeben; nur als Cloud-init-Passwort-Hash an den Gast gesendet.",
+        "ru": "Хешируется на сервере и никогда не хранится и не возвращается в открытом виде; гостю передаётся только хеш пароля cloud-init."
+      }
+    },
+    {
+      "name": "enableSerialConsole",
+      "label": {
+        "en": "Enable serial console",
+        "de": "Serielle Konsole aktivieren",
+        "ru": "Включить последовательную консоль"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "networkConfig",
+      "label": {
+        "en": "Network configuration (optional)",
+        "de": "Netzwerkkonfiguration (optional)",
+        "ru": "Сетевая конфигурация (необязательно)"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "rows": 3,
+      "maxLength": 4096,
+      "help": {
+        "en": "Optional safe cloud-init network-config YAML/JSON (no passwords, tokens or private keys).",
+        "de": "Optionale sichere cloud-init network-config (YAML/JSON; keine Passwörter, Tokens oder privaten Schlüssel).",
+        "ru": "Необязательный безопасный YAML/JSON network-config для cloud-init (без паролей, токенов и закрытых ключей)."
+      }
     }
   ]
 }

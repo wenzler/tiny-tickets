@@ -641,6 +641,13 @@ final class SkywriterPolicies
         $healthManageConstraint = static function ($ctx, $obj, $operation = null): bool {
             return $ctx instanceof AuthContextDTO && $ctx->tokenAllows('app:skywriter:alerts.manage') && $ctx->can('app:skywriter:alerts.manage');
         };
+        $guestImageConstraint = static function ($ctx, $obj, $operation = null): bool {
+            if (!$ctx instanceof AuthContextDTO) return false;
+            if (($obj['scope'] ?? 'tenant') === 'platform') {
+                return self::fleetMutable($ctx) && $ctx->tokenAllows('app:skywriter:vm.manage') && $ctx->can('app:skywriter:vm.manage');
+            }
+            return $ctx->tokenAllows('app:skywriter:vm.manage') && $ctx->can('app:skywriter:vm.manage');
+        };
         $cmdbLinkScopeConstraint = static function ($ctx, $obj, $operation = null): bool {
             if (!$ctx instanceof AuthContextDTO) return false;
             if (!$ctx->tokenAllows('app:skywriter:cmdb.manage') || !$ctx->can('app:skywriter:cmdb.manage')) return false;
@@ -1519,6 +1526,22 @@ final class SkywriterPolicies
                     self::ROLE_VIEWER => ['health', 'capabilities'],
                     self::ROLE_PROVIDER_AGENT => ['ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'],
                 ],
+            ],
+            'skywriter_guest_image' => [
+                'label' => 'Skywriter guest image',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:vm.manage'],
+                    'update' => ['permission' => 'app:skywriter:vm.manage'],
+                    'delete' => ['permission' => 'app:skywriter:vm.manage'],
+                    'manage' => ['permission' => 'app:skywriter:vm.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['create', 'update', 'delete', 'manage'], 'check' => $guestImageConstraint],
+                ],
+                'roleGrants' => $vmSimpleGrants,
             ],
             'skywriter_cmdb_link' => [
                 'label' => 'Skywriter CMDB link',

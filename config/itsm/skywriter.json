@@ -449,6 +449,16 @@
         "id": "console.key.rotate",
         "label": "Rotate console signing key",
         "resourceType": "console_gateway"
+      },
+      {
+        "id": "guest_image.prepare",
+        "label": "Prepare guest image",
+        "resourceType": "guest_image"
+      },
+      {
+        "id": "guest_image.verify",
+        "label": "Verify guest image",
+        "resourceType": "guest_image"
       }
     ],
     "operationStatuses": [
@@ -577,6 +587,10 @@
       {
         "id": "console_gateway",
         "label": "Console gateway"
+      },
+      {
+        "id": "guest_image",
+        "label": "Guest image"
       }
     ],
     "observationStates": [
@@ -3464,28 +3478,202 @@
       "maxPerTenant": 200
     },
     "cmdbLinkScopes": [
-      { "id": "platform", "label": "Platform" },
-      { "id": "tenant", "label": "Tenant" }
+      {
+        "id": "platform",
+        "label": "Platform"
+      },
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      }
     ],
     "cmdbResourceTypes": [
-      { "id": "virtual_machine", "label": "Virtual machine" },
-      { "id": "host", "label": "Host" }
+      {
+        "id": "virtual_machine",
+        "label": "Virtual machine"
+      },
+      {
+        "id": "host",
+        "label": "Host"
+      }
     ],
     "cmdbLinkSyncModes": [
-      { "id": "managed", "label": "Managed CI" },
-      { "id": "linked", "label": "Linked CI" }
+      {
+        "id": "managed",
+        "label": "Managed CI"
+      },
+      {
+        "id": "linked",
+        "label": "Linked CI"
+      }
     ],
     "cmdbLinkStatuses": [
-      { "id": "linked", "label": "Linked" },
-      { "id": "synced", "label": "Synced" },
-      { "id": "conflict", "label": "Conflict" },
-      { "id": "decommission_blocked", "label": "Decommission blocked" },
-      { "id": "decommissioned", "label": "Decommissioned" },
-      { "id": "orphaned", "label": "Orphaned" }
+      {
+        "id": "linked",
+        "label": "Linked"
+      },
+      {
+        "id": "synced",
+        "label": "Synced"
+      },
+      {
+        "id": "conflict",
+        "label": "Conflict"
+      },
+      {
+        "id": "decommission_blocked",
+        "label": "Decommission blocked"
+      },
+      {
+        "id": "decommissioned",
+        "label": "Decommissioned"
+      },
+      {
+        "id": "orphaned",
+        "label": "Orphaned"
+      }
     ],
     "cmdbLimits": {
       "maxLinksPerTenant": 500,
       "maxPlatformLinks": 200
+    },
+    "guestImageScopes": [
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      },
+      {
+        "id": "platform",
+        "label": "Platform"
+      }
+    ],
+    "guestImageDistros": [
+      {
+        "id": "debian",
+        "label": "Debian"
+      },
+      {
+        "id": "ubuntu",
+        "label": "Ubuntu"
+      },
+      {
+        "id": "rocky",
+        "label": "Rocky Linux"
+      },
+      {
+        "id": "alma",
+        "label": "AlmaLinux"
+      },
+      {
+        "id": "rhel",
+        "label": "Red Hat Enterprise Linux"
+      },
+      {
+        "id": "fedora",
+        "label": "Fedora"
+      },
+      {
+        "id": "opensuse",
+        "label": "openSUSE"
+      },
+      {
+        "id": "generic",
+        "label": "Generic cloud image"
+      }
+    ],
+    "guestImageArchitectures": [
+      {
+        "id": "x86_64",
+        "label": "x86_64"
+      },
+      {
+        "id": "aarch64",
+        "label": "aarch64"
+      }
+    ],
+    "guestImageFormats": [
+      {
+        "id": "qcow2",
+        "label": "qcow2"
+      },
+      {
+        "id": "raw",
+        "label": "raw"
+      },
+      {
+        "id": "iso",
+        "label": "ISO"
+      }
+    ],
+    "guestImageFirmwares": [
+      {
+        "id": "bios",
+        "label": "BIOS"
+      },
+      {
+        "id": "uefi",
+        "label": "UEFI"
+      }
+    ],
+    "guestImageSourceTypes": [
+      {
+        "id": "url",
+        "label": "HTTPS URL"
+      },
+      {
+        "id": "path",
+        "label": "Safe local path"
+      },
+      {
+        "id": "registry",
+        "label": "Registry digest"
+      }
+    ],
+    "guestImageProvisioningModes": [
+      {
+        "id": "cloud_init",
+        "label": "cloud-init NoCloud"
+      },
+      {
+        "id": "kickstart",
+        "label": "Kickstart"
+      },
+      {
+        "id": "preseed",
+        "label": "Debian preseed"
+      },
+      {
+        "id": "autoinstall",
+        "label": "Ubuntu autoinstall"
+      }
+    ],
+    "guestImageStatuses": [
+      {
+        "id": "draft",
+        "label": "Draft"
+      },
+      {
+        "id": "active",
+        "label": "Active"
+      },
+      {
+        "id": "deprecated",
+        "label": "Deprecated"
+      },
+      {
+        "id": "disabled",
+        "label": "Disabled"
+      }
+    ],
+    "guestImageLimits": {
+      "maxPerTenant": 100,
+      "maxPlatform": 50,
+      "maxMetadataBytes": 4096,
+      "maxSshAuthorizedKeys": 16,
+      "maxSshKeyLength": 2048,
+      "maxNetworkConfigBytes": 4096,
+      "maxConsolePasswordLength": 128,
+      "maxSizeBytes": 1099511627776
     }
   }
 }

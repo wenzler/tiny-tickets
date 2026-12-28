@@ -1,0 +1,290 @@
+{
+  "id": "skywriter_guest_image",
+  "title": {
+    "en": "Guest image",
+    "de": "Gast-Image",
+    "ru": "Образ гостевой ОС"
+  },
+  "description": {
+    "en": "Curated guest OS image metadata. Store checksum, size, firmware/cloud-init capability and a credential-free source reference only; no image binaries or secrets are stored in core.",
+    "de": "Kuratiere Metadaten für Gast-Betriebssystem-Images. Nur Prüfsumme, Größe, Firmware-/cloud-init-Fähigkeiten und eine zugangsdatenfreie Quellreferenz speichern; im Kern werden keine Image-Binärdateien oder Geheimnisse gespeichert.",
+    "ru": "Метаданные курируемого образа гостевой ОС. Храните только контрольную сумму, размер, поддержку прошивки/cloud-init и ссылку на источник без учётных данных; бинарные образы и секреты в ядре не хранятся."
+  },
+  "submitLabel": {
+    "en": "Save guest image",
+    "de": "Gast-Image speichern",
+    "ru": "Сохранить образ гостевой ОС"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "scope",
+      "label": {
+        "en": "Scope",
+        "de": "Bereich",
+        "ru": "Область"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterGuestImageScopes",
+      "default": "tenant"
+    },
+    {
+      "name": "status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterGuestImageStatuses",
+      "default": "active"
+    },
+    {
+      "name": "distro",
+      "label": {
+        "en": "Distribution",
+        "de": "Distribution",
+        "ru": "Дистрибутив"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterGuestImageDistros",
+      "default": "ubuntu"
+    },
+    {
+      "name": "version",
+      "label": {
+        "en": "Version",
+        "de": "Version",
+        "ru": "Версия"
+      },
+      "type": "text",
+      "col": 4,
+      "required": true,
+      "maxLength": 60,
+      "placeholder": {
+        "en": "e.g. 24.04 LTS",
+        "de": "z.B. 24.04 LTS",
+        "ru": "напр. 24.04 LTS"
+      }
+    },
+    {
+      "name": "release",
+      "label": {
+        "en": "Release",
+        "de": "Release",
+        "ru": "Релиз"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60
+    },
+    {
+      "name": "architecture",
+      "label": {
+        "en": "Architecture",
+        "de": "Architektur",
+        "ru": "Архитектура"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterGuestImageArchitectures",
+      "default": "x86_64"
+    },
+    {
+      "name": "format",
+      "label": {
+        "en": "Format",
+        "de": "Format",
+        "ru": "Формат"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterGuestImageFormats",
+      "default": "qcow2"
+    },
+    {
+      "name": "sourceType",
+      "label": {
+        "en": "Source type",
+        "de": "Quelltyp",
+        "ru": "Тип источника"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterGuestImageSourceTypes",
+      "default": "path"
+    },
+    {
+      "name": "sourceLocator",
+      "label": {
+        "en": "Source locator",
+        "de": "Quellreferenz",
+        "ru": "Ссылка на источник"
+      },
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "maxLength": 500,
+      "help": {
+        "en": "HTTPS URL without query/credentials, safe relative/absolute path, or registry reference. Never include tokens.",
+        "de": "HTTPS-URL ohne Abfrage/Anmeldedaten, sicherer relativer/absoluter Pfad oder Registry-Referenz. Keine Tokens angeben.",
+        "ru": "URL HTTPS без параметров/учётных данных, безопасный путь или ссылка на реестр. Никогда не указывайте токены."
+      }
+    },
+    {
+      "name": "registryDigest",
+      "label": {
+        "en": "Registry digest",
+        "de": "Registry-Digest",
+        "ru": "Дайджест реестра"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 160,
+      "placeholder": {
+        "en": "sha256:...",
+        "de": "sha256:...",
+        "ru": "sha256:..."
+      }
+    },
+    {
+      "name": "checksum",
+      "label": {
+        "en": "SHA-256 checksum",
+        "de": "SHA-256-Prüfsumme",
+        "ru": "Контрольная сумма SHA-256"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "maxLength": 80,
+      "placeholder": {
+        "en": "sha256:...",
+        "de": "sha256:...",
+        "ru": "sha256:..."
+      }
+    },
+    {
+      "name": "sizeGiB",
+      "label": {
+        "en": "Size (GiB)",
+        "de": "Größe (GiB)",
+        "ru": "Размер (ГиБ)"
+      },
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 1024,
+      "default": 10
+    },
+    {
+      "name": "defaultUser",
+      "label": {
+        "en": "Default user",
+        "de": "Standardbenutzer",
+        "ru": "Пользователь по умолчанию"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 32,
+      "placeholder": {
+        "en": "e.g. ubuntu",
+        "de": "z.B. ubuntu",
+        "ru": "напр. ubuntu"
+      }
+    },
+    {
+      "name": "firmwares",
+      "label": {
+        "en": "Firmware support",
+        "de": "Firmware-Unterstützung",
+        "ru": "Поддержка прошивок"
+      },
+      "type": "checkbox-group",
+      "col": 8,
+      "optionsSource": "skywriterGuestImageFirmwares"
+    },
+    {
+      "name": "provisioningModes",
+      "label": {
+        "en": "Provisioning modes",
+        "de": "Bereitstellungsmodi",
+        "ru": "Режимы подготовки"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "skywriterGuestImageProvisioningModes"
+    },
+    {
+      "name": "virtioDrivers",
+      "label": {
+        "en": "VirtIO drivers",
+        "de": "VirtIO-Treiber",
+        "ru": "Драйверы VirtIO"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "default": true
+    },
+    {
+      "name": "cloudInit",
+      "label": {
+        "en": "cloud-init capable",
+        "de": "cloud-init-fähig",
+        "ru": "Поддержка cloud-init"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "default": true
+    },
+    {
+      "name": "guestTools",
+      "label": {
+        "en": "Guest tools",
+        "de": "Gast-Tools",
+        "ru": "Гостевые инструменты"
+      },
+      "type": "checkbox",
+      "col": 4,
+      "default": true
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

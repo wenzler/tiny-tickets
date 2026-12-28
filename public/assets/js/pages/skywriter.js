@@ -2599,7 +2599,7 @@ function vmRowHtml(vm, canManage, canUseConsole) {
     : `<span class="small text-body-secondary">${escapeHtml(t('pages.skywriter.cmdb.notLinked'))}</span>`;
   const cmdbAction = canManageCmdb ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-cmdb="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.cmdb.manage'))}</button>` : '';
   return `<tr data-skywriter-vm-row="${skywriterEscape(vm.id)}">
-    <td><span class="fw-semibold">${skywriterEscape(vm.name)}</span><div class="small text-body-secondary">${skywriterEscape(vm.vmPoolName || vm.templateName || vm.description || '-')}</div>${vm.hostName || vm.observedHostName || (vm.migrationState && vm.migrationState !== 'idle') ? `<div class="small text-body-secondary" data-skywriter-vm-placement>${escapeHtml(t('pages.skywriter.vms.placement', { host: vm.hostName || vm.observedHostName || '-' }))}${vm.migrationState && vm.migrationState !== 'idle' ? ` · ${skywriterStatusBadge(vm.migrationState, vm.migrationStateLabel || skywriterStateLabel(vm.migrationState))}` : ''}</div>` : ''}</td>
+    <td><span class="fw-semibold">${skywriterEscape(vm.name)}</span><div class="small text-body-secondary">${skywriterEscape(vm.vmPoolName || vm.templateName || vm.description || '-')}</div>${vm.guestImageName || vm.guestImageId || (vm.cloudInit && vm.cloudInit.instanceId) ? `<div class="small text-body-secondary" data-skywriter-vm-guest-image>${skywriterEscape(t('pages.skywriter.vms.guestImage', { image: vm.guestImageName || vm.guestImageId || '-', instance: (vm.cloudInit && vm.cloudInit.instanceId) || '-' }))}</div>` : ''}${vm.hostName || vm.observedHostName || (vm.migrationState && vm.migrationState !== 'idle') ? `<div class="small text-body-secondary" data-skywriter-vm-placement>${escapeHtml(t('pages.skywriter.vms.placement', { host: vm.hostName || vm.observedHostName || '-' }))}${vm.migrationState && vm.migrationState !== 'idle' ? ` · ${skywriterStatusBadge(vm.migrationState, vm.migrationStateLabel || skywriterStateLabel(vm.migrationState))}` : ''}</div>` : ''}</td>
     <td>${skywriterEscape(vm.siteName || vm.siteId || '-')}</td>
     <td class="small">${skywriterEscape(String(vm.cpuCores ?? 0))} vCPU / ${skywriterEscape(String(vm.memoryGiB ?? 0))} GiB<div class="text-body-secondary">${escapeHtml(t('pages.skywriter.vms.diskSummary', { count: String((vm.disks || []).length), gib: String((vm.disks || []).reduce((sum, d) => sum + Number(d.sizeGiB || 0), 0)) }))}</div></td>
     <td>${skywriterStatusBadge(vm.state, vm.stateLabel || skywriterStateLabel(vm.state))}${Number(vm.desiredGeneration || 0) ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.host.desiredGenerationShort', { value: String(vm.desiredGeneration) }))}</div>` : ''}</td>
@@ -2628,10 +2628,24 @@ function normalizeVmPayload(payload) {
   if (Array.isArray(body.nics)) body.nics = body.nics.filter((row) => row && typeof row === 'object');
   body.numaEnabled = Boolean(body.numaEnabled);
   body.tpmEnabled = Boolean(body.tpmEnabled);
+  const rawKeys = body.sshAuthorizedKeys;
+  body.sshAuthorizedKeys = Array.isArray(rawKeys) ? rawKeys : String(rawKeys || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (body.networkConfig !== undefined) body.networkConfig = String(body.networkConfig || '').trim();
+  if (body.consolePassword !== undefined) {
+    const value = String(body.consolePassword || '');
+    if (value === '') delete body.consolePassword; else body.consolePassword = value;
+  }
+  if (body.hostname !== undefined) body.hostname = String(body.hostname || '').trim();
+  if (body.guestImageId !== undefined) body.guestImageId = String(body.guestImageId || '').trim();
+  if (body.provisioningMode !== undefined) body.provisioningMode = String(body.provisioningMode || '').trim() || 'cloud_init';
+  if (body.enableSerialConsole !== undefined) body.enableSerialConsole = Boolean(body.enableSerialConsole);
   return body;
 }
 
 function vmFormValues(vm) {
+  const ci = vm.cloudInit && typeof vm.cloudInit === 'object' ? vm.cloudInit : {};
+  const network = ci.networkConfig;
+  const networkText = typeof network === 'string' ? network : (network && typeof network === 'object' ? JSON.stringify(network, null, 2) : '');
   return {
     name: vm.name || '', description: vm.description || '', siteId: vm.siteId || '', clusterId: vm.clusterId || '',
     hostId: vm.hostId || '', vmPoolId: vm.vmPoolId || '', cpuCores: vm.cpuCores ?? 2, memoryGiB: vm.memoryGiB ?? 4,
@@ -2639,11 +2653,28 @@ function vmFormValues(vm) {
     bootOrder: (Array.isArray(vm.bootOrder) ? vm.bootOrder : []).map((device) => ({ device })),
     disks: Array.isArray(vm.disks) ? vm.disks.map((disk) => ({ sizeGiB: disk.sizeGiB ?? '', storagePoolId: disk.storagePoolId || '', bus: disk.bus || 'virtio' })) : [],
     nics: Array.isArray(vm.nics) ? vm.nics.map((nic) => ({ networkId: nic.networkId || '', subnetId: nic.subnetId || '', model: nic.model || 'virtio' })) : [],
+    guestImageId: vm.guestImageId || '', provisioningMode: ci.provisioningMode || 'cloud_init',
+    hostname: ci.hostname || '', sshAuthorizedKeys: Array.isArray(ci.sshAuthorizedKeys) ? ci.sshAuthorizedKeys.join('\n') : '',
+    consolePassword: '', networkConfig: networkText, enableSerialConsole: ci.enableSerialConsole !== false,
   };
+}
+
+async function ensureGuestImageOptions() {
+  try {
+    const result = await dataSource.listSkywriterGuestImages({ status: 'active' });
+    const items = Array.isArray(result?.items) ? result.items : [];
+    store.state.meta.skywriterGuestImages = items.map((row) => ({
+      id: row.id,
+      name: `${row.name || row.id} · ${row.distro || ''} ${row.version || ''} · ${row.format || ''}`.trim(),
+    }));
+  } catch (error) {
+    if (!Array.isArray(store.state.meta.skywriterGuestImages)) store.state.meta.skywriterGuestImages = [];
+  }
 }
 
 async function openVmModal(vm = null, done = null) {
   try {
+    await ensureGuestImageOptions();
     const result = await openFormModal({
       title: vm ? t('pages.skywriter.editVm') : t('pages.skywriter.createVm'),
       formName: 'skywriter_vm', values: vm ? vmFormValues(vm) : {},
@@ -2731,7 +2762,8 @@ async function openVmPoolModal(pool = null, done = null) {
 
 async function openTemplateModal(template = null, done = null) {
   try {
-    const values = template ? { ...vmFormValues({ ...(template.config || {}), name: template.name, description: template.description, siteId: template.siteId }) } : {};
+    await ensureGuestImageOptions();
+    const values = template ? { ...vmFormValues({ ...(template.config || {}), name: template.name, description: template.description, siteId: template.siteId, guestImageId: template.guestImageId || (template.config || {}).guestImageId || '', cloudInit: (template.config || {}).cloudInit || template.cloudInit || {} }) } : {};
     const result = await openFormModal({ title: template ? t('pages.skywriter.editTemplate') : t('pages.skywriter.addTemplate'), formName: 'skywriter_template', values, submitLabel: template ? t('pages.skywriter.saveTemplate') : t('pages.skywriter.addTemplate'), onSubmit: async (payload) => { const body = normalizeVmPayload(payload); return template ? dataSource.updateSkywriterTemplate(template.id, body) : dataSource.createSkywriterTemplate(body); } });
     if (!result) return;
     toast(t(template ? 'pages.skywriter.templateUpdated' : 'pages.skywriter.templateCreated'), { type: 'success', title: t('pages.skywriter.title') });
@@ -4852,6 +4884,122 @@ async function renderAlerts(shell) {
   try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.alerts.loadFailed')); }
 }
 
+async function openGuestImageModal(image = null, done = null) {
+  try {
+    const values = image ? {
+      name: image.name || '', description: image.description || '', scope: image.scope || 'tenant', status: image.status || 'active',
+      distro: image.distro || 'ubuntu', version: image.version || '', release: image.release || '',
+      architecture: image.architecture || 'x86_64', format: image.format || 'qcow2',
+      sourceType: image.sourceType || 'path', sourceLocator: image.sourceLocator || '', registryDigest: image.registryDigest || '',
+      checksum: image.checksum || '', sizeGiB: image.sizeGiB ?? 10, defaultUser: image.defaultUser || '',
+      firmwares: Array.isArray(image.firmwares) ? image.firmwares : ['bios', 'uefi'],
+      provisioningModes: Array.isArray(image.provisioningModes) ? image.provisioningModes : ['cloud_init'],
+      virtioDrivers: image.virtioDrivers !== false, cloudInit: image.cloudInit !== false, guestTools: image.guestTools !== false,
+    } : { scope: 'tenant', status: 'active', distro: 'ubuntu', architecture: 'x86_64', format: 'qcow2', sourceType: 'path', firmwares: ['bios', 'uefi'], provisioningModes: ['cloud_init'], virtioDrivers: true, cloudInit: true, guestTools: true };
+    const result = await openFormModal({
+      title: image ? t('pages.skywriter.guestImages.editTitle') : t('pages.skywriter.guestImages.addTitle'),
+      formName: 'skywriter_guest_image',
+      values,
+      submitLabel: image ? t('pages.skywriter.guestImages.save') : t('pages.skywriter.guestImages.add'),
+      onSubmit: async (payload) => (image ? dataSource.updateSkywriterGuestImage(image.id, payload) : dataSource.createSkywriterGuestImage(payload)),
+    });
+    if (!result) return;
+    toast(t(image ? 'pages.skywriter.guestImages.updatedToast' : 'pages.skywriter.guestImages.createdToast'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.guestImages.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+async function renderGuestImages(shell) {
+  const filters = { search: '', scope: '', status: '' };
+  const load = async () => {
+    const data = await dataSource.listSkywriterGuestImages(filters);
+    const images = Array.isArray(data.items) ? data.items : [];
+    const permissions = data.permissions || {};
+    const canCreate = Boolean(permissions.canManageVms || permissions.canManagePlatform);
+    const scopes = Array.isArray(store.state.meta?.skywriterGuestImageScopes) ? store.state.meta.skywriterGuestImageScopes : [{ id: 'tenant' }, { id: 'platform' }];
+    const statuses = Array.isArray(store.state.meta?.skywriterGuestImageStatuses) ? store.state.meta.skywriterGuestImageStatuses : [];
+    shell.setHeader({
+      title: t('pages.skywriter.guestImages.title'),
+      subtitle: t('pages.skywriter.guestImages.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canCreate ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-add-guest-image><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.guestImages.add'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-guest-images-page>
+      <section class="tt-card mb-3" data-skywriter-guest-image-filters>
+        <div class="tt-card-body">
+          <form class="row g-2 align-items-end" data-skywriter-guest-image-filter-form>
+            <div class="col-md-5"><label class="form-label small mb-1" for="skywriter-guest-image-search">${escapeHtml(t('pages.skywriter.guestImages.searchLabel'))}</label><input class="form-control form-control-sm" id="skywriter-guest-image-search" name="search" maxlength="160" value="${skywriterEscape(filters.search)}" placeholder="${escapeHtml(t('pages.skywriter.guestImages.searchPlaceholder'))}"></div>
+            <div class="col-md-3"><label class="form-label small mb-1" for="skywriter-guest-image-scope">${escapeHtml(t('pages.skywriter.guestImages.colScope'))}</label><select class="form-select form-select-sm" id="skywriter-guest-image-scope" name="scope"><option value="">${escapeHtml(t('pages.skywriter.guestImages.allScopes'))}</option>${scopes.map((row) => `<option value="${skywriterEscape(row.id)}"${filters.scope === row.id ? ' selected' : ''}>${escapeHtml(t(`domain.skywriter.guestImageScope.${row.id}`) || row.label || row.id)}</option>`).join('')}</select></div>
+            <div class="col-md-3"><label class="form-label small mb-1" for="skywriter-guest-image-status">${escapeHtml(t('pages.skywriter.colStatus'))}</label><select class="form-select form-select-sm" id="skywriter-guest-image-status" name="status"><option value="">${escapeHtml(t('pages.skywriter.guestImages.allStatuses'))}</option>${statuses.map((row) => `<option value="${skywriterEscape(row.id)}"${filters.status === row.id ? ' selected' : ''}>${escapeHtml(row.label || row.id)}</option>`).join('')}</select></div>
+            <div class="col-md-1 d-grid"><button type="submit" class="btn btn-outline-primary btn-sm">${escapeHtml(t('pages.skywriter.guestImages.apply'))}</button></div>
+          </form>
+        </div>
+      </section>
+      <section class="tt-card tt-table-card" data-skywriter-guest-images>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-cloud-arrow-down me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.guestImages.title'))} (${images.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.guestImages.subtitle')) })}
+        <div class="tt-card-body">${images.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-guest-images-table>
+          <thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.guestImages.colScope'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.guestImages.colImage'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.guestImages.colCapabilities'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.guestImages.colChecksum'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead>
+          <tbody>${images.map((image) => {
+            const access = image.access || {};
+            const canEdit = access.update === true;
+            const canDelete = access.delete === true;
+            const firmwareText = (image.firmwares || []).map((fw) => String(fw).toLowerCase() === 'uefi' ? 'UEFI' : (String(fw).toLowerCase() === 'bios' ? 'BIOS' : String(fw))).join(', ');
+            const modeText = (image.provisioningModes || []).join(', ');
+            return `<tr data-skywriter-guest-image-row="${skywriterEscape(image.id)}">
+              <td><span class="fw-semibold">${skywriterEscape(image.name)}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(image.id)}</div>${image.description ? `<div class="small text-body-secondary">${skywriterEscape(image.description)}</div>` : ''}</td>
+              <td>${badge(image.scopeLabel || image.scope || 'tenant', image.scope === 'platform' ? 'info' : 'secondary')}</td>
+              <td class="small">${skywriterEscape(`${image.distroLabel || image.distro || ''} ${image.version || ''} ${image.release || ''}`.trim())}<div class="text-body-secondary">${skywriterEscape(`${image.architecture || ''} · ${image.formatLabel || image.format || ''} · ${image.sizeGiB ?? 0} GiB`)}</div></td>
+              <td class="small">${image.cloudInit ? badge(t('pages.skywriter.guestImages.cloudInit'), 'success') : ''} ${image.guestTools ? badge(t('pages.skywriter.guestImages.guestTools'), 'secondary') : ''}${firmwareText ? `<div class="text-body-secondary">${escapeHtml(t('pages.skywriter.guestImages.firmware', { firmware: firmwareText }))}</div>` : ''}${modeText ? `<div class="text-body-secondary">${skywriterEscape(modeText)}</div>` : ''}</td>
+              <td class="small"><div class="tt-mono" title="${skywriterEscape(image.checksum || '')}">${skywriterEscape(String(image.checksum || '').slice(0, 23))}${String(image.checksum || '').length > 23 ? '…' : ''}</div><div class="text-body-secondary">${skywriterEscape(image.sourceType || '')}</div></td>
+              <td>${skywriterStatusBadge(image.status, image.statusLabel || skywriterStateLabel(image.status || 'active'))}</td>
+              <td class="text-end text-nowrap">
+                ${canEdit ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-guest-image="${skywriterEscape(image.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button>` : ''}
+                ${canDelete ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-guest-image="${skywriterEscape(image.id)}" data-skywriter-guest-image-name="${skywriterEscape(image.name || image.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+                ${!canEdit && !canDelete ? `<span class="small text-body-secondary">${escapeHtml(t('pages.skywriter.guestImages.readOnly'))}</span>` : ''}
+              </td>
+            </tr>`;
+          }).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-cloud-arrow-down', contentHtml: escapeHtml(t('pages.skywriter.guestImages.empty')), actionsHtml: canCreate ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-add-guest-image-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.guestImages.add'))}</button>` : '' })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.actionsEl.querySelector('[data-skywriter-add-guest-image]')?.addEventListener('click', () => openGuestImageModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-add-guest-image-card]')?.addEventListener('click', () => openGuestImageModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-guest-image-filter-form]')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      filters.search = String(form.get('search') || '').trim();
+      filters.scope = String(form.get('scope') || '');
+      filters.status = String(form.get('status') || '');
+      reload();
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-guest-image]').forEach((button) => {
+      const image = images.find((row) => row.id === button.dataset.skywriterEditGuestImage);
+      if (image) button.addEventListener('click', () => openGuestImageModal(image, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-delete-guest-image]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const id = button.dataset.skywriterDeleteGuestImage;
+        const name = button.dataset.skywriterGuestImageName || id;
+        const ok = await confirmDialog({ title: t('pages.skywriter.guestImages.deleteTitle'), message: t('pages.skywriter.guestImages.deleteMessage', { name }), confirmLabel: t('pages.skywriter.delete'), variant: 'danger' });
+        if (!ok) return;
+        button.disabled = true;
+        try {
+          await dataSource.deleteSkywriterGuestImage(id);
+          toast(t('pages.skywriter.guestImages.deletedToast'), { type: 'success', title: t('pages.skywriter.title') });
+          await reload();
+        } catch (error) {
+          button.disabled = false;
+          toast(error?.message || t('pages.skywriter.guestImages.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        }
+      });
+    });
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.guestImages.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.guestImages.loadFailed')); }
+}
+
 function renderPlaceholder(shell, sectionKey) {
   const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
   shell.setHeader({
@@ -4913,6 +5061,7 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (path === '/skywriter/storage') await renderStorage(shell);
     else if (path === '/skywriter/networks') await renderNetworks(shell);
     else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
+    else if (path === '/skywriter/images') await renderGuestImages(shell);
     else if (path === '/skywriter/usage') await renderUsage(shell);
     else if (path === '/skywriter/alerts') await renderAlerts(shell);
     else if (path === '/skywriter/backups') await renderBackups(shell);

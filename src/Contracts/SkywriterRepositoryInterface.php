@@ -21,6 +21,7 @@ use TinyTickets\Dto\SkywriterHealingPolicyDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
+use TinyTickets\Dto\SkywriterGuestImageDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterLeaseDTO;
@@ -462,6 +463,24 @@ interface SkywriterRepositoryInterface
     public function saveTemplate(SkywriterTemplateDTO $template): void;
 
     public function deleteTemplate(string $tenantId, string $id): void;
+
+    /** @return SkywriterGuestImageDTO[] */
+    public function guestImagesForTenant(string $tenantId): array;
+
+    public function findGuestImage(string $tenantId, string $id): ?SkywriterGuestImageDTO;
+
+    public function saveGuestImage(SkywriterGuestImageDTO $image): void;
+
+    public function deleteGuestImage(string $tenantId, string $id): void;
+
+    /** @return SkywriterGuestImageDTO[] */
+    public function platformGuestImages(): array;
+
+    public function findPlatformGuestImage(string $id): ?SkywriterGuestImageDTO;
+
+    public function savePlatformGuestImage(SkywriterGuestImageDTO $image): void;
+
+    public function deletePlatformGuestImage(string $id): void;
 
     /** @return SkywriterIsoDTO[] */
     public function isosForTenant(string $tenantId): array;

@@ -440,6 +440,10 @@ final class RoutePolicyCatalog
                 $candidates = ['skywriter_template'];
             } elseif (str_starts_with($path, '/api/skywriter/isos')) {
                 $candidates = ['skywriter_iso'];
+            } elseif (str_starts_with($path, '/api/skywriter/guest-images')) {
+                $candidates = ['skywriter_guest_image'];
+            } elseif (str_starts_with($path, '/api/skywriter/cloud-init/preview')) {
+                $candidates = ['skywriter_guest_image'];
             } elseif (str_starts_with($path, '/api/skywriter/console-sessions')) {
                 $candidates = ['skywriter_console_session'];
             } elseif (str_starts_with($path, '/api/skywriter/leases')) {
@@ -864,6 +868,12 @@ final class RoutePolicyCatalog
             'GET /api/skywriter/isos/{id}' => ['read'],
             'PATCH /api/skywriter/isos/{id}' => ['update'],
             'DELETE /api/skywriter/isos/{id}' => ['delete'],
+            'GET /api/skywriter/guest-images' => ['read'],
+            'POST /api/skywriter/guest-images' => ['create'],
+            'GET /api/skywriter/guest-images/{id}' => ['read'],
+            'PATCH /api/skywriter/guest-images/{id}' => ['update'],
+            'DELETE /api/skywriter/guest-images/{id}' => ['delete'],
+            'POST /api/skywriter/cloud-init/preview' => ['read'],
             'GET /api/skywriter/templates' => ['read'],
             'POST /api/skywriter/templates' => ['create'],
             'GET /api/skywriter/templates/{id}' => ['read'],

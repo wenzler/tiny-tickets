@@ -5,7 +5,7 @@ This guide covers the two working ways to try Skywriter today:
 - **Path A — local mock demo:** one Tiny Tickets web instance, no external services, no KVM required. This demonstrates the authored UI/API, approvals, operations, audit and simulated observed state.
 - **Path B — functional single-site KVM MVP (stage 1.5):** one Tiny Tickets web instance, one reference `skywriter-control` service and one reference `skywriter-host-agent` on a single KVM/libvirt host. This can create/define/start/stop/restart/delete a real libvirt domain; with the fake host-agent backend it can be validated without KVM.
 
-> Stage 1 (#91–#99) delivered the core Skywriter app and provider contracts with a local mock provider. Stage 1.5 (#113–#117) adds the minimal reference control/host-agent services and wiring for one real single-site KVM host. Stage 2 (#100–#119) has foundation #100 (provider contract/capability handshake and M2 vocabularies), durable plan orchestration #101, site cells/signed snapshots/autonomy/relay #102 and control-plane HA/leader-epoch/fencing/failover readiness #103 implemented; the remaining slices and full production external Skywriter services remain separate/planned.
+> Stage 1 (#91–#99) delivered the core Skywriter app and provider contracts with a local mock provider. Stage 1.5 (#113–#117) adds the minimal reference control/host-agent services and wiring for one real single-site KVM host. Stage 2 (#100–#119) contracts #100–#111, CMDB correlation #118 and guest image catalog/cloud-init provisioning/image helper #119 are implemented; #112 closure and full production external Skywriter services remain separate/planned.
 
 ## Fast path — one-command KVM demo helper (`bin/skywriter-kvm-demo`)
 
@@ -30,6 +30,7 @@ Local mode defaults:
 - Ports: web `127.0.0.1:8080`, control TLS `https://127.0.0.1:8443`, host agent `http://127.0.0.1:9100` (override with `--web-port`/`--control-port`/`--agent-port`).
 - Installs tenant `Skywriter Lab` with admin `admin@skywriter.demo`, enables Skywriter, saves provider settings and CA path, creates site/cluster/host/storage/network metadata and a tiny BusyBox direct-kernel VM (`busybox-tiny-demo`, `--memory-mib=96`) and starts it through the real provider path.
 - Auto-detects a readable kernel or offers `apt-get download` of `linux-image-$(uname -r)`, builds a BusyBox initramfs (needs `busybox`, `cpio`, `gzip`), or accepts `--kernel=FILE --initrd=FILE [--cmdline=...]`.
+- `--image=/path/to/cloud.qcow2` (alias `--guest-image`) switches the demo VM from the tiny BusyBox direct-kernel lab harness to an official cloud image booted with cloud-init NoCloud: the helper registers local image metadata (format/checksum/size via `bin/skywriter-image`-style inspection, no upload/credentials), starts the host agent with `--image-dir` restricted to that directory, creates a cloud-init guest VM and injects public keys from `--guest-ssh-pubkey-file` (optional; otherwise use the serial console/console password). Optional tuning: `--guest-image-name`, `--guest-distro`, `--guest-version`, `--guest-default-user` (default `ubuntu`; use `debian` for Debian cloud images), `--guest-firmware=uefi|bios`, `--guest-memory-mib=2048`. The default BusyBox path remains a lab smoke only.
 - `--no-vm` skips VM creation/start; `--stop` stops the detached web/control/host-agent services recorded in `--work-dir` (stop running VMs in the UI/`virsh` first). `--regenerate-certs` requires the control service to be stopped.
 - `--control-cert`/`--control-key`/`--control-ca-cert` use an existing TLS certificate instead of the self-signed development certificate.
 
@@ -98,6 +99,7 @@ For the legacy Compose local-mock core profile see [`deploy/compose/skywriter/RE
 - KVM host lifecycle operations: `host.discover`, `host.enroll`, `host.provision`/`sync` (`available`/`ready`/maintenance transitions) and `host.retire`. Host observed facts (hostname, CPU/RAM, libvirt/KVM availability, backend) are returned by the host agent.
 - VM shell lifecycle through real libvirt when `SKYWRITER_BACKEND=libvirt`: `virtual_machine.create`/`define`/`update`/`start`/`stop`/`restart`/`delete` and simple `clone` disk copy. A qcow2 disk is created under the configured VM directory and a libvirt domain XML is defined/started with the configured vCPU/memory/NIC count.
 - Storage cluster/pool/network/template records are accepted as **metadata-only** operations in the MVP (they let core records/VM shells be created). They do not provision Ceph/RBD or OVN/OVS yet.
+- Guest image provisioning (#119): core stores credential-free catalog metadata and per-VM cloud-init profile; the reference host agent verifies/copies a local base image (allowlisted by `--image-dir`/state-dir), creates a copied/resized per-VM disk and attaches a per-VM cloud-init NoCloud CIDATA seed ISO as a read-only cdrom with optional UEFI/serial-console flags; VM delete removes the seed directory. Host agent image operations are `guest_image.prepare`/`guest_image.verify` (`POST /v1/images/prepare` too). Core accepts catalog `provisioningModes` `cloud_init|kickstart|preseed|autoinstall`, but automated seed generation is cloud-init NoCloud only; Kickstart/preseed/autoinstall are documented installer-fallback mode metadata (use installer ISO/manual/answer-file flows) and no guest agent or baked tenant credential is used.
 - The fake backend (`SKYWRITER_BACKEND=fake`) simulates the same lifecycle for tests/demos without KVM; it is not real virtualization.
 
 **Optional tiny lab VM boot:** the reference host agent accepts lab-only direct kernel boot options `--memory-mib=96 --kernel=/path/vmlinuz --initrd=/path/initrd --cmdline='console=ttyS0,115200 rdinit=/init panic=1'` (or environment `SKYWRITER_LAB_MEMORY_MIB`, `SKYWRITER_BOOT_KERNEL`, `SKYWRITER_BOOT_INITRD`, `SKYWRITER_BOOT_CMDLINE`). This lets a tiny BusyBox initramfs boot with ~96 MiB actual QEMU memory for local MVP testing; core VM validation/form currently remains in whole GiB (minimum 1 GiB), so a lab override is an explicit host-agent setting rather than a core VM contract change. With a real BusyBox initramfs the VM boots directly from kernel+initrd in about a second and stays running without a guest OS disk.
@@ -240,6 +242,32 @@ docker compose -f compose.mvp.yaml -f compose.mvp.fake.yaml up -d --build
 
 On bare hosts, the reference systemd unit is [`deploy/systemd/skywriter-host-agent.service`](../deploy/systemd/skywriter-host-agent.service) (adjust `User`, `SupplementaryGroups`, paths and optionally the token file).
 
+### Guest images and cloud-init helper (optional)
+
+Catalog entries are managed in the Skywriter **Images** page (`#/skywriter/images`) or API `/api/skywriter/guest-images`: tenant images are tenant-scoped/exported/cloned, platform images are shared read-only to tenants and mutable only by platform admins. Required metadata includes distro/version/architecture/format, a credential-free source locator (HTTPS URL without query/credentials, safe path, or registry digest), SHA-256 checksum, size, compatible firmwares and provisioning modes. Core never downloads/builds image binaries or stores secrets.
+
+Use the optional dependency-free helper to inspect/verify a local cloud image and generate catalog metadata or NoCloud seed media (no credentials are baked into images):
+
+```sh
+# Inspect format/size/SHA-256 and emit metadata JSON for the catalog:
+bin/skywriter-image inspect --file /var/lib/libvirt/images/debian-12.qcow2
+bin/skywriter-image metadata --file /var/lib/libvirt/images/debian-12.qcow2 \
+  --name "Debian 12 cloud" --distro debian --version 12 \
+  --firmware bios --firmware uefi --default-user debian --out metadata.json
+
+# Verify against expected checksum/size and optionally prepare a safe local copy:
+bin/skywriter-image verify --file /var/lib/libvirt/images/debian-12.qcow2 \
+  --checksum sha256:<64hex> --size <bytes>
+bin/skywriter-image prepare --source /var/lib/libvirt/images/debian-12.qcow2 \
+  --output-dir /var/lib/skywriter/images --resize-gib 20
+
+# Dry-run or write a per-instance NoCloud seed directory/ISO:
+bin/skywriter-image seed --instance-id iid-demo-1 --hostname demo.example.test \
+  --user debian --ssh-key-file ~/.ssh/id_ed25519.pub --dry-run
+```
+
+In the **Virtual machines** or **Templates** form choose a guest image and supply first-boot cloud-init options: hostname, SSH public keys (one per line; private keys are rejected), optional network config, optional console password (hashed server-side and never returned/stored in plaintext), serial console toggle and provisioning mode. Each VM/template clone gets a unique instance-id/seed id. Preview metadata/seed files without persisting with `POST /api/skywriter/cloud-init/preview` (requires `app:skywriter:view`). Starting the host agent with `--image-dir=/var/lib/skywriter/images` allows the VM to reference local catalog paths under that root (in addition to the state directory); paths outside allowed roots fail with `path_not_allowed`, and checksum/size mismatches fail with `guest_image_checksum_mismatch`/`guest_image_size_mismatch`.
+
 ## Verification and troubleshooting
 
 Run the automated checks from the repository root:
@@ -262,10 +290,12 @@ The PHP suite includes an integrated stage 1.5 test that starts the reference co
 | `provider_ssrf_blocked` | Use `--allow-private-hosts` for loopback/private self-hosted control endpoints (never combine with untrusted endpoints). |
 | VM start fails | Check `virsh list --all`, `virsh dominfo sw-<id>`, libvirt default network (`virsh net-list --all`), disk directory permissions and free space. |
 | `host.reimage` fails | Expected in stage 1.5: host OS reinstall is not implemented; use `host.sync`/provision transitions for the MVP. |
+| `guest_image_checksum_mismatch` / `guest_image_size_mismatch` | Verify the local base file matches the catalog checksum/size (`bin/skywriter-image verify`); re-register metadata if the image was replaced. |
+| `path_not_allowed` / `guest_image_source_unavailable` | The reference host agent requires a local catalog `path` under `--image-dir` or its state dir; URLs/registry sources must be fetched/prepared locally first. |
 | Console/volume snapshot/Ceph/OVN errors | Expected: those data-plane features are outside the MVP and return `provider_operation_unsupported`/clear failures; they remain stage 2/full external service work. |
 
 ## Boundaries and next steps
 
 - Stage 1 core + local mock remains the dependency-free default; existing single-node installations/tests are unchanged.
 - Stage 1.5 adds a **reference** Python control/host-agent for one KVM host. The services are intentionally small and synchronous; they are not a production control plane, have no durable workflow engine, queue, HA, multi-site autonomy, PKI/enrollment lifecycle or self-healing.
-- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway, high availability, live migration, rolling upgrades, DR, observability and billing belong to later stage 2/full Skywriter work (milestone 14, #104–#119, including CMDB correlation #118 and guest image/cloud-init provisioning #119). The MVP is the working baseline those slices can build on.
+- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway, high availability, live migration, rolling upgrades, DR, observability and billing belong to later stage 2/full Skywriter work (milestone 14, #104–#119, including CMDB correlation #118 and guest image/cloud-init provisioning #119 implemented as core metadata/reference host-agent/helper flows; external execution remains separate). The MVP is the working baseline those slices can build on.

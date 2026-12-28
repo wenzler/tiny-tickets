@@ -1,4 +1,5 @@
 import importlib.machinery
+import json
 import importlib.util
 import io
 import os
@@ -107,6 +108,51 @@ class KvmDemoScriptTests(unittest.TestCase):
         ])
         self.assertEqual(remote.mode, 'remote')
         self.assertEqual(remote.tenant, '')
+
+    def test_parser_accepts_optional_guest_image_query_options(self):
+        parser = DEMO.build_parser()
+        args = parser.parse_args([
+            '--image', '/tmp/debian-cloud.qcow2', '--guest-ssh-pubkey-file', '/tmp/id.pub',
+            '--guest-default-user', 'debian', '--guest-memory-mib', '1536', '--guest-firmware', 'bios',
+        ])
+        self.assertEqual(args.guest_image, '/tmp/debian-cloud.qcow2')
+        self.assertEqual(args.guest_ssh_pubkey_file, '/tmp/id.pub')
+        self.assertEqual(args.guest_default_user, 'debian')
+        self.assertEqual(args.guest_memory_mib, 1536)
+        self.assertEqual(args.guest_firmware, 'bios')
+        defaults = parser.parse_args([])
+        self.assertEqual(defaults.guest_image, '')
+        self.assertEqual(defaults.guest_firmware, 'uefi')
+
+    def test_ensure_guest_image_catalog_imports_metadata_only(self):
+        class CatalogApi:
+            def __init__(self):
+                self.posted = []
+
+            def get(self, path):
+                if path == '/api/skywriter/guest-images':
+                    return {'items': []}
+                raise AssertionError('Unexpected GET ' + path)
+
+            def post(self, path, payload=None):
+                self.posted.append((path, payload))
+                return {'id': 'swgimg_demo_1', **payload}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / 'debian-12.qcow2'
+            image.write_bytes(b'QFI\xfb' + b'cloud-image-fixture')
+            api = CatalogApi()
+            args = SimpleNamespace(guest_image=str(image), guest_image_name='', guest_distro='debian', guest_version='12', guest_default_user='debian')
+            created = DEMO.ensure_guest_image_catalog(api, args, image)
+            self.assertEqual(created['id'], 'swgimg_demo_1')
+            path, payload = api.posted[0]
+            self.assertEqual(path, '/api/skywriter/guest-images')
+            self.assertEqual(payload['format'], 'qcow2')
+            self.assertEqual(payload['sourceType'], 'path')
+            self.assertEqual(payload['sourceLocator'], str(image.resolve()))
+            self.assertTrue(payload['checksum'].startswith('sha256:'))
+            self.assertEqual(payload['sizeBytes'], image.stat().st_size)
+            self.assertNotIn('password', json.dumps(payload).lower())
 
     def test_api_token_guidance_mentions_full_token_and_permissions(self):
         out = io.StringIO()

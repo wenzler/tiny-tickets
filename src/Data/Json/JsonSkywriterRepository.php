@@ -24,6 +24,7 @@ use TinyTickets\Dto\SkywriterHealingPolicyDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
+use TinyTickets\Dto\SkywriterGuestImageDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterLeaseDTO;
@@ -88,6 +89,7 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const RECOVERY_RUNS_FILE = 'skywriter_recovery_runs.json';
     public const TEMPLATES_FILE = 'skywriter_templates.json';
     public const ISOS_FILE = 'skywriter_isos.json';
+    public const GUEST_IMAGES_FILE = 'skywriter_guest_images.json';
     public const CONSOLE_SESSIONS_FILE = 'skywriter_console_sessions.json';
     public const LEASES_FILE = 'skywriter_leases.json';
     public const SECRET_REFS_FILE = 'skywriter_secret_refs.json';
@@ -1631,6 +1633,80 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteTemplate(string $tenantId, string $id): void
     {
         $this->deleteTenantRow($tenantId, self::TEMPLATES_FILE, trim($id));
+    }
+
+    /** @return SkywriterGuestImageDTO[] */
+    public function guestImagesForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::GUEST_IMAGES_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['scope'] ?? 'tenant') === 'tenant' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterGuestImageDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterGuestImageDTO $a, SkywriterGuestImageDTO $b): int => strnatcasecmp($a->name . ' ' . $a->version, $b->name . ' ' . $b->version));
+        return $items;
+    }
+
+    public function findGuestImage(string $tenantId, string $id): ?SkywriterGuestImageDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->guestImagesForTenant($tenantId) as $row) {
+            if ($row->id === $id) return $row;
+        }
+        return null;
+    }
+
+    public function saveGuestImage(SkywriterGuestImageDTO $image): void
+    {
+        $row = $image->toArray();
+        $row['scope'] = 'tenant';
+        $row['tenantId'] = $image->tenantId;
+        $this->saveTenantRow($image->tenantId, self::GUEST_IMAGES_FILE, $image->id, $row);
+    }
+
+    public function deleteGuestImage(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::GUEST_IMAGES_FILE, trim($id));
+    }
+
+    /** @return SkywriterGuestImageDTO[] */
+    public function platformGuestImages(): array
+    {
+        $items = [];
+        foreach ($this->fleetRows('guest_images') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $row['scope'] = 'platform';
+                $row['tenantId'] = '';
+                $items[] = SkywriterGuestImageDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterGuestImageDTO $a, SkywriterGuestImageDTO $b): int => strnatcasecmp($a->name . ' ' . $a->version, $b->name . ' ' . $b->version));
+        return $items;
+    }
+
+    public function findPlatformGuestImage(string $id): ?SkywriterGuestImageDTO
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        foreach ($this->platformGuestImages() as $row) {
+            if ($row->id === $id) return $row;
+        }
+        return null;
+    }
+
+    public function savePlatformGuestImage(SkywriterGuestImageDTO $image): void
+    {
+        $row = $image->toArray();
+        $row['scope'] = 'platform';
+        $row['tenantId'] = '';
+        $this->saveFleetRow('guest_images', $image->id, $row);
+    }
+
+    public function deletePlatformGuestImage(string $id): void
+    {
+        $this->deleteFleetRow('guest_images', trim($id));
     }
 
     public function isosForTenant(string $tenantId): array

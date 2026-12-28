@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Skywriter guest image and cloud-init seed helper (optional local/admin/CI).
+
+Inspects/verifies/imprints official cloud images into safe catalog metadata,
+prepares a local copy (optionally resized with external qemu-img), and builds
+or dry-runs per-instance cloud-init NoCloud seed files/ISO. It does not bake
+credentials into images, run image factories or contact external services.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'services' / 'skywriter'))
+import host_agent  # noqa: E402
+from common import ProviderError  # noqa: E402
+
+
+def fail(message: str, code: str = 'validation_failed', status: int = 1) -> int:
+    print(json.dumps({'error': {'code': code, 'message': message}}, ensure_ascii=False))
+    return status
+
+
+def detect_format(path: Path) -> str:
+    with path.open('rb') as handle:
+        head = handle.read(512)
+        if head.startswith(b'QFI\xfb'):
+            return 'qcow2'
+        if head.startswith(b'CD001') or (path.stat().st_size > 32774 and head[:5] == b'\x00' * 5):
+            pass
+    if path.stat().st_size >= 32774:
+        with path.open('rb') as handle:
+            handle.seek(32769)
+            if handle.read(5) == b'CD001':
+                return 'iso'
+    return 'raw'
+
+
+def validate_source_locator(locator: str, source_type: str) -> None:
+    text = (locator or '').strip()
+    if not text or len(text) > 500 or any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        raise ProviderError(422, 'validation_failed', 'A safe credential-free source locator is required.')
+    if source_type == 'url':
+        from urllib.parse import urlparse
+        parts = urlparse(text)
+        if parts.scheme not in {'http', 'https'} or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+            raise ProviderError(422, 'validation_failed', 'Artifact URL must be HTTP(S) without credentials, query strings or fragments.')
+    elif source_type == 'path':
+        if '..' in Path(text).parts or re.match(r'^[A-Za-z][A-Za-z0-9+.-]*://', text) or not re.fullmatch(r'[A-Za-z0-9._/-]+', text):
+            raise ProviderError(422, 'validation_failed', 'Artifact path must be safe without traversal or URL schemes.')
+    elif source_type == 'registry':
+        if not re.fullmatch(r'[a-z0-9][a-z0-9._/:-]*(?:@sha256:[a-f0-9]{64})?', text):
+            raise ProviderError(422, 'validation_failed', 'Registry reference must be a lower-case reference with optional sha256 digest.')
+    else:
+        raise ProviderError(422, 'validation_failed', 'Unsupported source type.')
+
+
+def cmd_inspect(args: argparse.Namespace) -> int:
+    path = Path(args.file).expanduser()
+    if not path.is_file():
+        return fail('Image file does not exist.', 'guest_image_not_found')
+    digest, size = host_agent.file_digest(path)
+    print(json.dumps({
+        'file': str(path), 'format': detect_format(path), 'sizeBytes': size,
+        'checksum': 'sha256:' + digest, 'sha256': digest,
+    }, indent=2))
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    path = Path(args.file).expanduser()
+    if not path.is_file():
+        return fail('Image file does not exist.', 'guest_image_not_found')
+    try:
+        result = host_agent.prepare_image_copy(
+            path, Path(args.copy_dir).expanduser() if args.copy_dir else Path(tempfile.mkdtemp(prefix='skywriter-image-verify-')),
+            checksum=args.checksum or '', size_bytes=int(args.size or 0),
+            output_name=path.stem or 'image', format=args.format or detect_format(path),
+        ) if args.copy_dir else None
+        digest, size = host_agent.file_digest(path)
+        if args.checksum:
+            expected = host_agent.normalize_sha256(args.checksum)
+            if expected != 'sha256:' + digest:
+                return fail('Checksum verification failed.', 'guest_image_checksum_mismatch')
+        if args.size and int(args.size) != size:
+            return fail('Size verification failed.', 'guest_image_size_mismatch')
+        print(json.dumps({
+            'verified': True, 'file': str(path), 'sizeBytes': size,
+            'checksum': 'sha256:' + digest, 'copied': result,
+        }, indent=2))
+        return 0
+    except ProviderError as exc:
+        return fail(exc.message, exc.code)
+
+
+def cmd_metadata(args: argparse.Namespace) -> int:
+    path = Path(args.file).expanduser()
+    if not path.is_file():
+        return fail('Image file does not exist.', 'guest_image_not_found')
+    digest, size = host_agent.file_digest(path)
+    fmt = (args.format or detect_format(path)).lower()
+    if fmt not in host_agent.GUEST_IMAGE_FORMATS:
+        return fail('Unsupported format.')
+    source_type = (args.source_type or 'path').lower()
+    source_locator = (args.source_locator or str(path)).strip()
+    try:
+        validate_source_locator(source_locator, source_type)
+        firmwares = [fw.lower() for fw in (args.firmware or ['bios', 'uefi'])]
+        modes = [mode.lower() for mode in (args.provisioning_mode or ['cloud_init'])]
+        for fw in firmwares:
+            if fw not in {'bios', 'uefi'}:
+                raise ProviderError(422, 'validation_failed', 'Unsupported firmware mode.')
+        for mode in modes:
+            if mode not in host_agent.GUEST_PROVISIONING_MODES:
+                raise ProviderError(422, 'validation_failed', 'Unsupported provisioning mode.')
+        repo_digest = ''
+        if args.registry_digest:
+            repo_digest = host_agent.normalize_sha256(args.registry_digest)
+        checksum = args.checksum
+        if checksum:
+            expected = host_agent.normalize_sha256(checksum)
+            if expected != 'sha256:' + digest:
+                raise ProviderError(422, 'guest_image_checksum_mismatch', 'Checksum does not match the file.')
+        metadata = {
+            'name': args.name, 'description': args.description or '',
+            'distro': args.distro.lower(), 'version': args.version, 'release': args.release or '',
+            'architecture': (args.architecture or 'x86_64').lower(), 'format': fmt,
+            'sourceType': source_type, 'sourceLocator': source_locator,
+            'registryDigest': repo_digest, 'checksum': 'sha256:' + digest, 'sizeBytes': size,
+            'firmwares': firmwares, 'virtioDrivers': not args.no_virtio,
+            'cloudInit': not args.no_cloud_init, 'guestTools': not args.no_guest_tools,
+            'defaultUser': args.default_user or '',
+            'provisioningModes': modes, 'status': args.status or 'active',
+            'metadata': {'generatedBy': 'skywriter-image', 'inspectFormat': detect_format(path)},
+        }
+        payload = json.dumps(metadata, ensure_ascii=False, indent=2) + '\n'
+        if args.out:
+            Path(args.out).write_text(payload, encoding='utf-8')
+        print(payload, end='')
+        return 0
+    except ProviderError as exc:
+        return fail(exc.message, exc.code)
+
+
+def cmd_prepare(args: argparse.Namespace) -> int:
+    source = Path(args.source).expanduser()
+    output_dir = Path(args.output_dir).expanduser()
+    try:
+        result = host_agent.prepare_image_copy(
+            source, output_dir, checksum=args.checksum or '', size_bytes=int(args.size or 0),
+            output_name=args.name or source.stem or 'image', format=args.format or detect_format(source),
+        )
+        target = Path(result['path'])
+        if args.resize_gib:
+            if int(args.resize_gib) < 1:
+                raise ProviderError(422, 'validation_failed', 'Resize target must be at least 1 GiB.')
+            qemu_img = shutil.which('qemu-img')
+            if not qemu_img:
+                raise ProviderError(502, 'host_command_missing', 'qemu-img is required for --resize-gib.')
+            completed = subprocess.run([qemu_img, 'resize', str(target), f'{int(args.resize_gib)}G'], capture_output=True, text=True, check=False)
+            if completed.returncode != 0:
+                raise ProviderError(502, 'host_command_failed', 'qemu-img resize failed.')
+            result['resizedGiB'] = int(args.resize_gib)
+        print(json.dumps(result, indent=2))
+        return 0
+    except ProviderError as exc:
+        return fail(exc.message, exc.code)
+
+
+def cmd_seed(args: argparse.Namespace) -> int:
+    try:
+        keys: list[str] = []
+        for key_file in args.ssh_key_file or []:
+            text = Path(key_file).expanduser().read_text(encoding='utf-8')
+            keys.extend(line for line in text.splitlines() if line.strip())
+        network = None
+        if args.network_config_file:
+            network = Path(args.network_config_file).expanduser().read_text(encoding='utf-8')
+        if args.network_config:
+            network = args.network_config
+        raw = {
+            'instanceId': args.instance_id, 'hostname': args.hostname,
+            'defaultUser': args.user or 'debian', 'sshAuthorizedKeys': keys,
+            'consolePasswordHash': args.password_hash or '', 'networkConfig': network,
+            'enableSerialConsole': not args.no_serial_console,
+            'provisioningMode': args.mode or 'cloud_init',
+        }
+        profile = host_agent.normalize_cloud_init_profile(raw)
+        files = host_agent.build_cloud_init_files(profile or {}, None)
+        result: dict[str, Any] = {
+            'instanceId': profile['instanceId'], 'hostname': profile['hostname'],
+            'defaultUser': profile['defaultUser'], 'provisioningMode': profile['provisioningMode'],
+            'sshAuthorizedKeyCount': len(profile['sshAuthorizedKeys']),
+            'consolePasswordConfigured': profile['consolePasswordConfigured'],
+            'dryRun': bool(args.dry_run),
+        }
+        if args.dry_run:
+            result['files'] = list(files.keys())
+            if args.print_files:
+                result['fileContents'] = files
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.output_dir:
+            seed_dir = Path(args.output_dir).expanduser()
+            host_agent.write_seed_files(seed_dir, files, overwrite=bool(args.overwrite))
+            result['outputDir'] = str(seed_dir)
+        if args.iso:
+            iso_path = Path(args.iso).expanduser()
+            iso_path.parent.mkdir(parents=True, exist_ok=True)
+            iso_bytes = host_agent.build_nocloud_iso(files)
+            fd, tmp_name = tempfile.mkstemp(prefix='.seed-', dir=str(iso_path.parent))
+            try:
+                with os.fdopen(fd, 'wb') as handle:
+                    handle.write(iso_bytes)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.chmod(tmp_name, 0o600)
+                os.replace(tmp_name, iso_path)
+            except Exception:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+            result['iso'] = str(iso_path)
+            result['isoSha256'] = hashlib.sha256(iso_bytes).hexdigest()
+            result['isoSizeBytes'] = len(iso_bytes)
+        if not args.output_dir and not args.iso:
+            return fail('Provide --output-dir and/or --iso (or --dry-run).')
+        print(json.dumps(result, indent=2))
+        return 0
+    except ProviderError as exc:
+        return fail(exc.message, exc.code)
+    except OSError as exc:
+        return fail('Unable to read or write a requested input/output file.', 'io_error')
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description='Inspect, verify, prepare and document Skywriter guest images and cloud-init NoCloud seeds.')
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    p = sub.add_parser('inspect', help='Inspect image format/checksum/size without modifying it')
+    p.add_argument('--file', required=True)
+    p.set_defaults(func=cmd_inspect)
+
+    p = sub.add_parser('verify', help='Verify size/SHA-256 and optionally copy to a safe image directory')
+    p.add_argument('--file', required=True)
+    p.add_argument('--checksum', default='')
+    p.add_argument('--size', type=int, default=0)
+    p.add_argument('--format', default='')
+    p.add_argument('--copy-dir', default='')
+    p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser('metadata', help='Emit catalog metadata JSON/checksum for a local image file')
+    p.add_argument('--file', required=True)
+    p.add_argument('--name', required=True)
+    p.add_argument('--description', default='')
+    p.add_argument('--distro', default='generic')
+    p.add_argument('--version', required=True)
+    p.add_argument('--release', default='')
+    p.add_argument('--architecture', default='x86_64')
+    p.add_argument('--format', default='')
+    p.add_argument('--firmware', action='append', default=[], choices=['bios', 'uefi'])
+    p.add_argument('--provisioning-mode', action='append', default=[], choices=['cloud_init', 'kickstart', 'preseed', 'autoinstall'])
+    p.add_argument('--source-type', default='path', choices=['url', 'path', 'registry'])
+    p.add_argument('--source-locator', default='')
+    p.add_argument('--registry-digest', default='')
+    p.add_argument('--checksum', default='')
+    p.add_argument('--default-user', default='')
+    p.add_argument('--no-virtio', action='store_true')
+    p.add_argument('--no-cloud-init', action='store_true')
+    p.add_argument('--no-guest-tools', action='store_true')
+    p.add_argument('--status', default='active', choices=['draft', 'active', 'deprecated', 'disabled'])
+    p.add_argument('--out', default='')
+    p.set_defaults(func=cmd_metadata)
+
+    p = sub.add_parser('prepare', help='Verify/copy a base image into an allowlisted local image directory (optional qemu-img resize)')
+    p.add_argument('--source', required=True)
+    p.add_argument('--output-dir', required=True)
+    p.add_argument('--name', default='')
+    p.add_argument('--format', default='')
+    p.add_argument('--checksum', default='')
+    p.add_argument('--size', type=int, default=0)
+    p.add_argument('--resize-gib', type=int, default=0)
+    p.set_defaults(func=cmd_prepare)
+
+    p = sub.add_parser('seed', help='Build or dry-run a per-instance cloud-init NoCloud seed directory/ISO')
+    p.add_argument('--instance-id', required=True)
+    p.add_argument('--hostname', required=True)
+    p.add_argument('--user', default='debian')
+    p.add_argument('--ssh-key-file', action='append', default=[], help='File containing OpenSSH public key line(s) (repeatable)')
+    p.add_argument('--password-hash', default='', help='Optional crypt/yescrypt/bcrypt hashed console password')
+    p.add_argument('--network-config-file', default='')
+    p.add_argument('--network-config', default='')
+    p.add_argument('--mode', default='cloud_init')
+    p.add_argument('--output-dir', default='')
+    p.add_argument('--iso', default='')
+    p.add_argument('--overwrite', action='store_true')
+    p.add_argument('--dry-run', action='store_true')
+    p.add_argument('--print-files', action='store_true')
+    p.add_argument('--no-serial-console', action='store_true')
+    p.set_defaults(func=cmd_seed)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return int(args.func(args))
+    except ProviderError as exc:
+        return fail(exc.message, exc.code)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

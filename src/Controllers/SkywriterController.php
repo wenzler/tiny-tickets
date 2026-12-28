@@ -873,6 +873,42 @@ final class SkywriterController
         return Response::json(['data' => $this->skywriter->deleteIso($ctx, (string) ($params['id'] ?? ''))]);
     }
 
+    public function guestImages(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listGuestImages($ctx, $this->query($request, ['search', 'q', 'scope', 'distro', 'format', 'architecture', 'status', 'active']))]);
+    }
+
+    public function createGuestImage(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createGuestImage($ctx, $request->json())], 201);
+    }
+
+    public function showGuestImage(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showGuestImage($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateGuestImage(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateGuestImage($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteGuestImage(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteGuestImage($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function previewCloudInit(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->previewCloudInitSeed($ctx, $request->json())]);
+    }
+
     public function templates(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
