@@ -7273,8 +7273,8 @@
     },
     {
       "id": "gap_framework_redesign_m17",
-      "title": "Framework redesign (AppModel, scoped capability RBAC, context, framework-owned UI) is designed but not yet implemented",
-      "description": "Design finalized in docs/framework-redesign.md (DEC-101). Implementation is tracked step-by-step in GitHub milestone 17 as #133-#140 (AppModel contracts/validation, capability RBAC and app-owned role packs, team hierarchy/ownership, EvaluationContext/context providers/role slots, method/query/field/route/OpenAPI runtime, context-aware effective access and removal of provisional gatekeeping, framework UI runtime, offline migrations), #141-#150 (port Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets and core admin/platform objects in place with no compatibility adapter), and #151 closure/removal of legacy module/frontend/UI paths and full verification. Nothing in this gap claims implementation yet; existing apps still use the pre-redesign modules and the provisional UiGatekeeping layer remains until #138.",
+      "title": "Framework redesign (AppModel, scoped capability RBAC, context-aware bounded ABAC/ReBAC, cache, framework-owned UI) is designed but not yet implemented",
+      "description": "Design finalized in docs/framework-redesign.md (DEC-101). Implementation is tracked step-by-step in GitHub milestone 17 as #133-#140 (AppModel contracts/validation, capability RBAC and app-owned role packs, team hierarchy/ownership, EvaluationContext/context providers/role slots, method/query/field/route/OpenAPI runtime, context-aware effective access and removal of provisional gatekeeping, framework UI runtime, offline migrations), #141-#150 (port Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets and core admin/platform objects in place with no compatibility adapter), and #151 closure/removal of legacy module/frontend/UI paths and full verification; #152 adds bounded relationship/attribute evaluation obligations/query pushdown and versioned resolved-access/query caching with dependency invalidation (DEC-102). Nothing in this gap claims implementation yet; existing apps still use the pre-redesign modules and the provisional UiGatekeeping layer remains until #138.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -7305,7 +7305,8 @@
         "#148",
         "#149",
         "#150",
-        "#151"
+        "#151",
+        "#152"
       ]
     }
   ],
@@ -10552,6 +10553,37 @@
         "App roles/capabilities, team hierarchy/ownership and context providers replace flat tenant-wide permission bundles and provisional access.ui",
         "No compatibility adapter, fallback or dual route/sidebar/page metadata path is introduced; ported apps delete old sources outright",
         "Offline migration scripts rewrite persisted role/team/ownership formats; runtime repositories read only current formats"
+      ]
+    },
+    {
+      "id": "DEC-102",
+      "title": "Add bounded relationship/attribute policy semantics and versioned resolved-access caching to the framework redesign",
+      "status": "accepted",
+      "date": "2026-12-28",
+      "context": "The finalized framework redesign (DEC-101) had context providers and relationship predicates but did not specify the needed bounded ABAC/ReBAC semantics or how resolved access/query decisions should be cached. Applications need team/ownership/project/drawer/service relationship predicates, typed state/workflow/actor/environment attributes, field/approval/read-only/audit obligations, query pushdown and efficient repeated evaluation without recomputing relation/policy graphs on every request.",
+      "decision": "Extend docs/framework-redesign.md and milestone 17 with a bounded ABAC/ReBAC subset and caching: standard relation kinds resolved from canonical domain records plus app-contributed bounded relation resolvers/inheritance (no parallel tuple store/general policy engine); typed context attributes with declarative conditions for common repeated predicates and typed hooks declaring consumed attributes/relations for domain rules; decision obligations for field redaction/write denial, approval/four-eyes, read-only, audit, actor-kind restrictions and explicit deny; mandatory query pushdown into indexed scoped queries/count/search/export. Add issue #152 for versioned resolved-access/query caching (request memoization, principal base grants, relation/scope sets, per-object decisions with obligations/dependencies, effective screen/query contracts, query scope sets) with dependency versions/reverse-index invalidation on principal/role-pack/team/ownership/ACL/role-slot/object-state/workflow/time/policy/app changes, validity-window expiry, tenant partitioning, optional shared HA invalidation and cache-bypass correctness. Update #133-#139/#151 scopes and milestone description accordingly; no OPA/Cedar/SpiceDB engine, tenant policy DSL/UI, arbitrary tenant relationship graph or new core dependency.",
+      "rationale": "Provides the semantics Tiny Tickets apps actually need (relationship/ownership inheritance, contextual attributes, obligations and query safety) without turning the kernel into a universal policy platform, and prevents expensive per-request policy/relation recomputation while keeping server enforcement authoritative and invalidation targeted.",
+      "alternatives": [
+        "Add a general-purpose ABAC/ReBAC policy language/engine and tenant policy authoring UI",
+        "Add only relationship fields and PHP hooks without typed attributes/obligations/query pushdown",
+        "Compute all effective access and relationship predicates on every request without caching",
+        "Use only global cache flushes or per-object caches without dependency/version invalidation"
+      ],
+      "components": [
+        "platform_core",
+        "directory_identity"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Milestone 17 now includes #152 cache/invalidation implementation between effective access (#138) and UI runtime (#139)",
+        "Relationship/attribute evaluation is a bounded internal kernel model: canonical resolver projections, typed attributes, common declarative conditions, typed domain hooks and obligations; no general policy DSL/engine",
+        "List/count/search/export queries compile relationship/attribute predicates into indexed scoped queries; post-load hidden-row filtering is forbidden where it can leak counts or cause unbounded per-row evaluation",
+        "Cache entries are versioned/dependency-tracked, tenant-partitioned and invalidated on principal/team/ownership/ACL/role-slot/object/workflow/time/policy/app changes; server remains authoritative and cache bypass stays correct"
       ]
     }
   ]

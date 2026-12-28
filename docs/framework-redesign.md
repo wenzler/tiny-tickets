@@ -1,6 +1,6 @@
 # Framework redesign: AppModel, scoped capability RBAC, context and framework-owned UI
 
-**Status:** design accepted; implementation tracked in GitHub milestone [17 — Framework redesign](https://github.com/wenzler/tiny-tickets/milestone/17) as steps **#133–#151**.
+**Status:** design accepted; implementation tracked in GitHub milestone [17 — Framework redesign](https://github.com/wenzler/tiny-tickets/milestone/17) as steps **#133–#152**.
 **Scope:** kernel contracts, capability/RBAC model, team hierarchy/ownership, context-aware evaluation and effective access, method/query runtime, framework-owned UI, then app ports one by one.
 **Cutover rule:** no compatibility layer, no legacy adapter and no dual metadata paths. Steps may leave the working tree/apps temporarily non-functional until their port step lands. A step replaces the previous mechanism outright; the milestone is complete only after all apps are ported and the full suite passes.
 
@@ -40,7 +40,9 @@ App runtime provider
 Kernel
   ├─ validates AppModel/capability/role-pack/context/role-slot descriptors at composition
   ├─ compiles routes, query contracts, OpenAPI and UI screen/navigation model
-  ├─ builds EvaluationContext and evaluates capabilities/scopes/relationships/hooks
+  ├─ builds EvaluationContext and evaluates capabilities/scopes/relationships/attributes/hooks
+  ├─ compiles relationship/attribute predicates into scoped queries and obligation/field results
+  ├─ caches resolved grants/relations/object decisions/screen contracts with versioned invalidation
   ├─ exposes one context-aware effective-access/query projection
   ├─ dispatches object methods through one scoped query/field/authorization runtime
   └─ renders framework shell, app/object tree navigation, list/detail/form screens and actions
@@ -251,6 +253,16 @@ Apps may define contextual role slots through the kernel extension contract:
 
 Slot assignments are scoped to the owning object/workspace and evaluated in context. Apps own slot names/semantics (PRINCE2 board/assurance roles, ITIL service/practice ownership, etc.); the kernel enforces eligibility, incompatibilities, validity, actor kind, decision rights and audit. Capabilities say what an actor may do; slots say who is accountable for a particular object/workspace and which decisions they own there.
 
+### 6.3 Bounded relationship and attribute policy semantics (ABAC/ReBAC subset)
+
+Tiny Tickets needs the **semantics** of attribute/context and relationship-aware authorization, not a general-purpose policy platform (no OPA/Cedar/SpiceDB engine, tenant-authored policy DSL/UI, arbitrary tuple graph or simulation studio).
+
+- **Relationships are resolved from canonical domain records.** Standard kernel relation kinds cover team membership/manager/deputy, team parent/subtree, resource owner/ownerTeam, shared/consuming teams, role-slot assignments and ACL grants. App-contributed relation resolvers expose bounded app relations (project inheritance to work items/sprints/ceremonies, drawer/folder/node ACLs, service-to-CI/service dependency closure, PRINCE2 project slots). Relations are projections/indexes over canonical records (teams, ownership fields, project/drawer ACLs, role slots); there is no parallel tuple database that can drift from those records. Traversal is bounded/typed (no arbitrary tenant-defined graph language). Existing `AccessGrantService`, project/drawer ACLs and `ScopedResourceService` are integrated through this contract rather than duplicated.
+- **Attributes are typed and declared.** Context providers declare subject/team/resource/action/environment/workflow attributes (state, owner/ownership, requester-vs-staff, actor/token/grant, read-only/feature flags, approval/four-eyes, maintenance/tolerance/validity windows, etc.). Common repeated conditions can be expressed declaratively (owner/team match, state, scope, actor kind, read-only, membership/relation) and used by validation/query/cache; complex or domain-specific constraints remain registered PHP hooks that declare the attributes/relations they consume. Hooks cannot widen tenant/scope/token/grant authority.
+- **Decisions carry obligations, not only allow/deny.** Standard obligations come from the same evaluation/field/approval machinery: field redaction/write denial from `FieldAccessService`, require approval/four-eyes from the approval engine, read-only/reject-write, audit/sensitive-access logging, actor-kind restrictions and explicit denial overrides where a policy/domain constraint requires them. No generic obligation scripting engine is added.
+- **Query pushdown is mandatory.** Relationship and declarative attribute predicates used by list/count/search/export/detail compile through the scoped query compiler into indexed predicates/approved query filters. App hooks cannot be the only list filter; post-load row filtering is forbidden where it can leak counts or cause unbounded per-row evaluation. Large/high-volume queries use indexed relation/attribute projections/materialized scope sets rather than evaluating every row through the policy engine.
+- **Versioned internal policy model.** Capabilities, role packs, relation/attribute definitions and method policy descriptors are versioned snapshots; changes publish new versions and invalidate affected dependents. This is an internal framework contract, not a tenant policy authoring surface.
+
 ## 7. Effective access and query projection
 
 The kernel exposes one versioned context-aware projection (`tiny-tickets-effective-access-v1`) derived from the same `EvaluationContext`, authorization engine, method definitions and query/field compilers as endpoint enforcement. It replaces `access.ui`.
@@ -265,6 +277,26 @@ Request context selects the app/workspace/object/screen/operation/active team an
 - compiled screen descriptors (list columns/actions, detail sections/forms, custom slot identifiers).
 
 It does not expose role permission matrices, raw policy hook definitions or synthetic decisions. Endpoints recompute/validate every request; projection and enforcement cannot disagree. UI/API clients use only projected decisions/query/field contracts; UI never checks role IDs, permission bundles or reinterprets policy reasons.
+
+### 7.1 Resolved-access and query caching with dependency invalidation
+
+Computing full relationship traversal/policy decisions on every request would make effective access, lists and screens too expensive. The kernel must expose a versioned cache contract (not a second source of authority); server enforcement always remains authoritative.
+
+Cache layers:
+
+1. **Request-local memoization** — identity/team/context/object lookups and capability decisions are computed once per request and shared by endpoint dispatch + effective-access/screen compilation.
+2. **Versioned base grants** — keyed by tenant + principal + app + policy/role-pack version; invalidated by principal role/assignment/token/user-status changes, role-pack/app-enablement changes.
+3. **Resolved relationship/scope sets** — keyed by tenant + subject/team + relation epoch (managed teams/subtree, owned/shared/consuming resource predicates, project/drawer/service/queue scopes); invalidated by team membership/manager/hierarchy, ownership/shared grants, ACLs, role-slot assignments and app relation-resolver changes. Canonical domain writes emit relation/epoch invalidation signals.
+4. **Per-object method decisions** — keyed by tenant + subject version + method/capability + object type/id/version/state + relevant relation/context fingerprint + policy version; include obligations/field/action result and dependencies. Invalidated by object update/state/ownership/workflow/approval/tolerance/maintenance changes, related relation/role/context changes, policy/version changes or validity-window expiry. Negative decisions cache with the same dependencies. Dynamic/contextual attributes participate in the key/version or use bounded TTL/next-change expiry.
+5. **Effective screen/query contracts** — keyed by tenant + subject + app/workspace/object/screen/team context fingerprint + versions; context switches produce a new key. Query scope sets used by list/count/search/export are cached separately from row results so hidden-row/count safety is preserved.
+
+Dependency/version strategy:
+
+- Cache entries record dependency keys (principal/role-pack version, relation/team/ACL/role-slot versions, object id/version, context fingerprint, policy version, validity expiry).
+- Writes invalidate through reverse indexes and scoped version/epoch bumps (principal/team/object/app/tenant), not global scans/flushes; domain methods emit invalidation for ownership/team/state/ACL/role-slot changes. Tests cover flipping principal, team, relation, object, workflow/time and policy versions invalidating the correct entries without over-flushing.
+- Time-bound assignments, delegation, on-call, approval expiry, maintenance/tolerance windows and validity windows use `validUntil`/next-change expiry; single-flight prevents cache-miss stampedes. Field redaction/obligations are cached with decisions; keys always partition by tenant and never log sensitive data.
+- `AccessCacheInterface` supports a dependency-free default (in-process/request + tenant-shared store/table as appropriate) and shared invalidation/backing for multi-node HA via existing shared control/event plumbing, without adding a new external dependency to core. The cache is optional as an optimization adapter; bypass/disable always yields correct decisions.
+- UI may keep/revalidate a cached effective-access projection keyed by context/version; stale UI can at worst show an action the endpoint denies, while mutation/read enforcement always validates current versions and revokes on permission/context changes. Tests ensure revocation/invalidation is visible immediately on the next server check.
 
 ## 8. Framework method/query runtime
 
@@ -303,7 +335,7 @@ The browser runtime is generic and context-aware:
 7. **Lifecycle from day one.** Ownership/team changes declare export/clone/remap, cascade deletion, archive/privacy, audit and offline migration scripts where persisted formats change; runtime readers never read old formats. External feeds/workers/SMTP/runtime stay external.
 8. **Custom UI is bounded.** Custom components may replace a screen region/workspace; they cannot bypass framework shell/navigation/route/effective-access or server query/authorization enforcement.
 
-## 11. Step-based implementation milestone (milestone 17, #133–#151)
+## 11. Step-based implementation milestone (milestone 17, #133–#152)
 
 No step adds compatibility/legacy adapters or a permanent parallel source. Breaking intermediate states are expected; only the framework steps are sequenced before app ports, and the milestone closes only when all apps are ported and tests pass.
 
@@ -317,24 +349,25 @@ No step adds compatibility/legacy adapters or a permanent parallel source. Break
 | 4 | **#136** EvaluationContext, context providers and role-slot extension contract | First-class context resolution, standard/app context providers, contextual role slots/role resolvers and context audit. |
 | 5 | **#137** Generic method dispatcher, query/field enforcement and generated route/policy/OpenAPI | One dispatcher/query/field/input/audit runtime, generated routes/OpenAPI/policy coverage and query validation. |
 | 6 | **#138** Context-aware effective-access/query projection; remove provisional gatekeeping | Versioned projection endpoint/contract from same resolver, parity tests, delete `UiGatekeeping*`/`access.ui`/`core/gatekeeping.js`/Skywriter descriptor. |
-| 7 | **#139** Framework-owned UI runtime | Generic shell/object-tree navigation/context routes, compiled list/detail/form/action screens, custom slots and DOM fixture tests. |
-| 8 | **#140** Offline migration tooling for framework persisted formats | Dry-run/idempotent migration scripts for role/assignment/team/ownership shapes; no runtime compatibility readers. |
+| 7 | **#152** Versioned resolved-access and query cache with dependency invalidation | Cache interface/layers, dependency versions/reverse-index invalidation, validity expiry, HA-shared invalidation contract, query scope-set caching and correctness/perf tests. |
+| 8 | **#139** Framework-owned UI runtime | Generic shell/object-tree navigation/context routes, compiled list/detail/form/action screens, custom slots and DOM fixture tests. |
+| 9 | **#140** Offline migration tooling for framework persisted formats | Dry-run/idempotent migration scripts for role/assignment/team/ownership shapes; no runtime compatibility readers. |
 
 ### App port steps (one by one, after framework steps)
 
 | Step | Issue | Scope |
 | --- | --- | --- |
-| 9 | **#141** Sale Sail | First proof: app-owned roles, team/owner/consuming semantics, generic CRUD/screens/custom slots; delete old module/route/sidebar/page metadata. |
-| 10 | **#142** Work Plaza | Catalogue/requests/products/approval/feedback/portal objects, delegated portal boundaries and custom portal slots. |
-| 11 | **#143** Skywriter fleet/compute/resources | Sites/site cells/hosts/clusters/storage/network/volumes/quotas/IPs/ACLs/VM specs/pools/templates/ISOs/VMs/console/guest images/CMDB; platform/tenant + ownership context. |
-| 12 | **#144** Skywriter operations/plans/approvals/billing/recovery/observability/settings | Complete Skywriter port: operations/plans/leases/approvals/usage/billing/backups/DR/rollouts/healing/alerts/audit/secrets/enrollment/settings; old Skywriter UI/route metadata gone. |
-| 13 | **#145** Scope Crepe | Project tree/work items/sprints/standups/ceremonies/PRINCE2 with app-owned PRINCE2 role slots/context and custom board/chart slots. |
-| 14 | **#146** Doc Drawer | Drawer tree/editor/history/ACL/manifests/connectors/archive with custom editor/preview slots and team ownership. |
-| 15 | **#147** Governance | Lifecycle/compliance/privacy/audit/evidence/dossiers with app-owned Governance roles/slots/context and custom report/PDF slots. |
-| 16 | **#148** Tiny Tickets service desk/workflow | Incidents/timeline/attachments/tasks/approvals/queues/routing/catalogue/service requests/SLA/dashboard/notifications/knowledge + app role packs/context. |
-| 17 | **#149** Tiny Tickets ITSM/CMDB/customers/reporting | Changes/releases/problems/PIR/improvement/assets/DCIM/vulnerabilities/customers/contracts/reports/knowledge quality + roles/context. |
-| 18 | **#150** Core identity/team/admin/platform/integration objects | Users/teams/roles/assignments, tenants/platform apps/grants/credentials/federation, auth/security/SCIM/OIDC, i18n/forms/data admin, mail/outbox/notifications/webhooks/jobs, explicit public/auth/provider operations. |
-| 19 | **#151** Closure | Delete remaining legacy module/frontend/UI paths, assert no old route/sidebar/page/UI-gatekeeping references, full PHP/DOM/i18n/OpenAPI/Skywriter/Python/compose verification, docs/demo/product-model closure. |
+| 10 | **#141** Sale Sail | First proof: app-owned roles, team/owner/consuming semantics, generic CRUD/screens/custom slots; delete old module/route/sidebar/page metadata. |
+| 11 | **#142** Work Plaza | Catalogue/requests/products/approval/feedback/portal objects, delegated portal boundaries and custom portal slots. |
+| 12 | **#143** Skywriter fleet/compute/resources | Sites/site cells/hosts/clusters/storage/network/volumes/quotas/IPs/ACLs/VM specs/pools/templates/ISOs/VMs/console/guest images/CMDB; platform/tenant + ownership context. |
+| 13 | **#144** Skywriter operations/plans/approvals/billing/recovery/observability/settings | Complete Skywriter port: operations/plans/leases/approvals/usage/billing/backups/DR/rollouts/healing/alerts/audit/secrets/enrollment/settings; old Skywriter UI/route metadata gone. |
+| 14 | **#145** Scope Crepe | Project tree/work items/sprints/standups/ceremonies/PRINCE2 with app-owned PRINCE2 role slots/context and custom board/chart slots. |
+| 15 | **#146** Doc Drawer | Drawer tree/editor/history/ACL/manifests/connectors/archive with custom editor/preview slots and team ownership. |
+| 16 | **#147** Governance | Lifecycle/compliance/privacy/audit/evidence/dossiers with app-owned Governance roles/slots/context and custom report/PDF slots. |
+| 17 | **#148** Tiny Tickets service desk/workflow | Incidents/timeline/attachments/tasks/approvals/queues/routing/catalogue/service requests/SLA/dashboard/notifications/knowledge + app role packs/context. |
+| 18 | **#149** Tiny Tickets ITSM/CMDB/customers/reporting | Changes/releases/problems/PIR/improvement/assets/DCIM/vulnerabilities/customers/contracts/reports/knowledge quality + roles/context. |
+| 19 | **#150** Core identity/team/admin/platform/integration objects | Users/teams/roles/assignments, tenants/platform apps/grants/credentials/federation, auth/security/SCIM/OIDC, i18n/forms/data admin, mail/outbox/notifications/webhooks/jobs, explicit public/auth/provider operations. |
+| 20 | **#151** Closure | Delete remaining legacy module/frontend/UI paths, assert no old route/sidebar/page/UI-gatekeeping references, full PHP/DOM/i18n/OpenAPI/Skywriter/Python/compose verification, docs/demo/product-model closure. |
 
 ## 12. Final acceptance criteria
 
