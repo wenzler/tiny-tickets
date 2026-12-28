@@ -100,3 +100,7 @@ and writes **stdout** JSON containing full CI definitions - one object, an array
 - `notes` with open ports/services and detected product/MAC summary
 
 You can copy/adapt it as a starting point for your own admin script or replace it with a plugin that collects inventory from your CMDB/virtualisation/cloud APIs.
+
+## Relationship to Skywriter CMDB correlation (#118)
+
+Skywriter VM/host CI correlation is handled by the built-in explicit CMDB link model (`SkywriterCmdbLinkDTO`), not by guest-image credentials or `bin/ci-discovery`: tenant VMs create/link CIs in their owning tenant with metadata-only provenance and lifecycle sync, platform host links use platform scope and never leak into tenant views, and `AssetService` remains authoritative for CI ownership/criticality/service/compliance fields and governed decommission rules. `bin/ci-discovery` remains the admin discovery/non-Skywriter-host boundary (for example Puppet/post-install registration or network discovery). Do not bake tenant-wide `ci_register`/`ci_register_update` tokens into Skywriter guest images; if optional guest/config-management enrichment is added later it must use a narrow per-instance short-lived credential bound to one VM/CI and only permitted inventory fields.

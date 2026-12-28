@@ -19,6 +19,7 @@ use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterAlertRuleDTO;
+use TinyTickets\Dto\SkywriterCmdbLinkDTO;
 use TinyTickets\Dto\SkywriterBackupPolicyDTO;
 use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
 use TinyTickets\Dto\SkywriterRestorePointDTO;
@@ -40,6 +41,7 @@ use TinyTickets\Services\AppTransferSection;
 use TinyTickets\Services\HttpSkywriterProvider;
 use TinyTickets\Services\LocalSkywriterProvider;
 use TinyTickets\Services\SkywriterBillingService;
+use TinyTickets\Services\SkywriterCmdbCorrelationService;
 use TinyTickets\Services\SkywriterControlPlaneService;
 use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterIdentityService;
@@ -99,6 +101,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_recovery_runs.json',
             'skywriter_alert_rules.json',
             'skywriter_alerts.json',
+            'skywriter_cmdb_links.json',
             'skywriter_rate_cards.json',
             'skywriter_billing_accounts.json',
             'skywriter_invoice_drafts.json',
@@ -212,6 +215,11 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'alert.suppressed' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'suppressionReason', 'suppressedUntil']],
             'alert.resolved' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'resolutionReason']],
             'alert.escalated' => ['skywriter_alert', 'alertId', 'ruleName', ['ruleId', 'severity', 'status', 'siteId', 'resourceType', 'resourceId', 'summary']],
+            'cmdb.linked' => ['skywriter_cmdb_link', 'linkId', 'resourceName', ['sourceSystem', 'scope', 'resourceType', 'resourceId', 'ciId', 'ciNumber', 'ciName', 'ciLifecycleStatus', 'syncMode', 'status', 'provenance']],
+            'cmdb.synced' => ['skywriter_cmdb_link', 'linkId', 'resourceName', ['sourceSystem', 'scope', 'resourceType', 'resourceId', 'ciId', 'ciNumber', 'ciName', 'ciLifecycleStatus', 'syncMode', 'status', 'provenance', 'lastSyncedAt']],
+            'cmdb.conflict' => ['skywriter_cmdb_link', 'linkId', 'resourceName', ['sourceSystem', 'scope', 'resourceType', 'resourceId', 'ciId', 'ciNumber', 'ciName', 'ciLifecycleStatus', 'syncMode', 'status', 'errorCode', 'provenance']],
+            'cmdb.decommissioned' => ['skywriter_cmdb_link', 'linkId', 'resourceName', ['sourceSystem', 'scope', 'resourceType', 'resourceId', 'ciId', 'ciNumber', 'ciName', 'ciLifecycleStatus', 'syncMode', 'status', 'provenance']],
+            'cmdb.unlinked' => ['skywriter_cmdb_link', 'linkId', 'resourceName', ['sourceSystem', 'scope', 'resourceType', 'resourceId', 'ciId', 'ciNumber', 'ciName', 'ciLifecycleStatus', 'syncMode', 'status', 'provenance']],
             'enrollment.created' => ['skywriter_site_enrollment', 'enrollmentId', 'enrollmentId', ['siteId', 'targetType', 'targetId', 'status', 'tokenPrefix', 'expiresAt', 'uses', 'maxUses', 'description']],
             'enrollment.claimed' => ['skywriter_site_enrollment', 'enrollmentId', 'enrollmentId', ['siteId', 'targetType', 'targetId', 'status', 'tokenPrefix', 'expiresAt', 'uses', 'maxUses', 'description']],
             'enrollment.rotated' => ['skywriter_site_enrollment', 'enrollmentId', 'enrollmentId', ['siteId', 'targetType', 'targetId', 'status', 'tokenPrefix', 'expiresAt', 'uses', 'maxUses', 'description']],
@@ -346,9 +354,9 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'provider.heartbeat' => ['skywriter_site', 'siteId', 'siteId', ['status', 'observedAt']],
         ];
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
-            $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed', 'host.ila_resolution_failed'], true)
+            $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed', 'host.ila_resolution_failed', 'cmdb.conflict'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated', 'enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed', 'rate_card.created', 'rate_card.updated', 'rate_card.approval_requested', 'billing_account.created', 'billing_account.updated', 'invoice.draft_created', 'invoice.approval_requested', 'billing.period_closed', 'host.ila_resolution_requested'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated', 'enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed', 'rate_card.created', 'rate_card.updated', 'rate_card.approval_requested', 'billing_account.created', 'billing_account.updated', 'invoice.draft_created', 'invoice.approval_requested', 'billing.period_closed', 'host.ila_resolution_requested', 'cmdb.linked', 'cmdb.synced', 'cmdb.decommissioned', 'cmdb.unlinked'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -549,6 +557,18 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             static fn (): mixed => $app->assetsRepo ?? null
         );
         $app->skywriterService->setObservabilityService($app->skywriterObservabilityService);
+        $app->skywriterCmdbCorrelationService = new SkywriterCmdbCorrelationService(
+            $app->skywriterRepo,
+            $app->assetService,
+            $app->assetsRepo,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->readOnly,
+            static fn (string $tenantId): mixed => $app->tenantsRepo->find($tenantId)
+        );
+        $app->skywriterService->setCmdbCorrelationService($app->skywriterCmdbCorrelationService);
         $app->skywriterBillingService = new SkywriterBillingService(
             $app->skywriterRepo,
             $app->skywriterService,
@@ -1104,9 +1124,32 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                         if (is_string($oldVolume) && isset($ctx->plannedIds['skywriterVolumes'][$oldVolume])) $volumes[] = $ctx->plannedIds['skywriterVolumes'][$oldVolume];
                     }
                     $raw['attachedVolumeIds'] = $volumes;
+                    $oldCi = is_string($raw['ciId'] ?? null) ? $raw['ciId'] : '';
+                    $raw['ciId'] = $oldCi !== '' ? ($ctx->maps['asset'][$oldCi] ?? null) : null;
                     return $raw;
                 },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVm(SkywriterVirtualMachineDTO::fromArray($row)); },
+            ),
+            'skywriterCmdbLinks' => new AppTransferSection(
+                name: 'skywriterCmdbLinks', phase: 'transactions', fullOnly: true, dependsOn: ['skywriterVirtualMachines'], idPrefix: 'swcmdb', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterCmdbLinkDTO $row): array => $row->toArray(), $app->skywriterRepo->cmdbLinksForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $oldCi = is_string($raw['ciId'] ?? null) ? $raw['ciId'] : '';
+                    $raw['ciId'] = $oldCi !== '' ? ($ctx->maps['asset'][$oldCi] ?? '') : '';
+                    $raw['ciTenantId'] = $ctx->targetTenantId;
+                    if ($raw['ciId'] === '' && ($raw['resourceType'] ?? '') === 'virtual_machine') {
+                        $raw['status'] = 'orphaned';
+                        $raw['errorCode'] = 'ci_not_found';
+                    }
+                    $oldResource = is_string($raw['resourceId'] ?? null) ? $raw['resourceId'] : '';
+                    if (($raw['resourceType'] ?? '') === 'virtual_machine' && $oldResource !== '') {
+                        $raw['resourceId'] = $ctx->plannedIds['skywriterVirtualMachines'][$oldResource] ?? $oldResource;
+                    }
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveCmdbLink(SkywriterCmdbLinkDTO::fromArray($row)); },
             ),
             'skywriterSecretRefs' => new AppTransferSection(
                 name: 'skywriterSecretRefs', phase: 'transactions', fullOnly: true, idPrefix: 'swsec', setTenantId: true,

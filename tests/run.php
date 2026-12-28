@@ -3382,7 +3382,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     }
     ok($demoErasedTicket !== null && $demoErasedTicket->requester->name === 'Deleted requester', 'demo erasure fixture anonymised matching incident requester');
     $demoServers = count(array_filter($app->assetService->list($demoCtx), static fn ($a) => $a->type === 'server'));
-    same(100, $demoServers);
+    same(102, $demoServers, 'demo seeds 100 server CIs plus managed CIs for the two Skywriter VMs');
     $demoAttachments = $app->attachmentsRepo->forTenant($tenant->id);
     ok(count($demoAttachments) >= 2, 'demo attachments seeded');
     // Continual improvement demo data: CSAT scores, PIRs and improvement actions.
@@ -35563,6 +35563,339 @@ test('Skywriter ILA resolution is provider-mediated with stale/malformed rejecti
     $app->skywriterRepo->deleteHost($hostId);
     $app->skywriterRepo->deleteHost($plainHostId);
     $app->skywriterRepo->deleteSite($siteId);
+});
+
+
+echo "\nSkywriter stage 2 CMDB correlation, CI provenance and lifecycle sync\n";
+
+test('Skywriter CMDB correlation enforces CI scope, provenance lifecycle sync, ownership boundaries, permissions, read-only, transfer and audit contracts', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter CMDB A ' . $tag, 'slug' => 'skywriter-cmdb-a-' . $tag,
+        'supportEmail' => 'sky.cmdb.a.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter CMDB B ' . $tag, 'slug' => 'skywriter-cmdb-b-' . $tag,
+        'supportEmail' => 'sky.cmdb.b.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'CMDB Viewer ' . $tag, 'email' => 'sky.cmdb.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $operator = $app->userService->create($ctx, [
+        'name' => 'CMDB Operator ' . $tag, 'email' => 'sky.cmdb.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+    $platformUser = $app->userService->create($ctx, [
+        'name' => 'CMDB Platform ' . $tag, 'email' => 'sky.cmdb.platform.' . $tag . '@example.test',
+        'assignments' => [['role' => 'app:skywriter:platform_admin', 'scopeType' => 'platform', 'scopeId' => null]],
+        'password' => $password, 'active' => true,
+    ]);
+    $platformCtx = $app->auth->contextForUser($platformUser, $tenant->id);
+    $platformCtxB = $ctxB;
+
+    // #118 data-driven config, metadata, form, policies and event inventory.
+    $skyConfig = $app->itsm->get('skywriter', []);
+    foreach (['cmdbLinkScopes', 'cmdbResourceTypes', 'cmdbLinkSyncModes', 'cmdbLinkStatuses', 'cmdbLimits'] as $key) {
+        ok(!empty($skyConfig[$key]), '#118 config present: ' . $key);
+    }
+    ok($app->forms->has('skywriter_cmdb_link'), '#118 CMDB link form discovered');
+    $metadata = $app->skywriterService->metadataOptions($ctx);
+    foreach (['cmdbLinkScopes', 'cmdbResourceTypes', 'cmdbLinkSyncModes', 'cmdbLinkStatuses', 'cmdbLimits'] as $key) {
+        ok(!empty($metadata[$key]), '#118 metadata exposed: ' . $key);
+    }
+    $contextMeta = $app->metaService->build($ctx);
+    foreach (['skywriterCmdbLinkScopes', 'skywriterCmdbResourceTypes', 'skywriterCmdbLinkSyncModes', 'skywriterCmdbLinkStatuses', 'skywriterCmdbLimits'] as $key) {
+        ok(array_key_exists($key, $contextMeta), '#118 context metadata exposed: ' . $key);
+    }
+    $cmdbPolicy = $app->authorizationPolicies->objectType('skywriter_cmdb_link');
+    foreach (['link', 'unlink', 'reconcile', 'read'] as $operation) {
+        ok(isset($cmdbPolicy['operations'][$operation]), '#118 CMDB policy operation present: ' . $operation);
+    }
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['cmdb.linked', 'cmdb.synced', 'cmdb.conflict', 'cmdb.decommissioned', 'cmdb.unlinked'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), '#118 event declared in manifest: ' . $eventType);
+        ok($app->domainEvents->eventDefinition('skywriter', $eventType) !== null, '#118 domain event definition registered: ' . $eventType);
+    }
+    ok($app->authorization->can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $tenant->id, 'scope' => 'tenant']), 'master can link tenant CIs');
+    ok(!$app->authorization->can($viewerCtx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $tenant->id, 'scope' => 'tenant']), 'viewer cannot link CMDB CIs');
+
+    // Fleet site, storage/network intent and VM config.
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'CMDB Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'CMDB Cluster ' . $tag, 'siteId' => $siteId]);
+    $clusterId = (string) $cluster['id'];
+    $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'CMDB Storage ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph']);
+    $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'CMDB Pool ' . $tag, 'storageClusterId' => (string) $storageCluster['id'], 'capacityGiB' => 500]);
+    $network = $app->skywriterService->createNetwork($ctx, ['name' => 'CMDB Net ' . $tag, 'siteId' => $siteId, 'vlan' => 239]);
+    $baseVm = [
+        'siteId' => $siteId, 'clusterId' => $clusterId, 'cpuCores' => 2, 'memoryGiB' => 4,
+        'firmware' => 'uefi', 'disks' => [['sizeGiB' => 10, 'storagePoolId' => (string) $pool['id'], 'bus' => 'virtio']],
+        'nics' => [['networkId' => (string) $network['id'], 'model' => 'virtio']],
+    ];
+
+    // VM create auto-creates a managed CI in the owning tenant with provenance only.
+    $vm1 = $app->skywriterService->createVm($ctx, $baseVm + ['name' => 'CMDB Auto VM ' . $tag]);
+    $vm1Id = (string) $vm1['id'];
+    ok(isset($vm1['cmdbLink']) && is_array($vm1['cmdbLink']), 'VM create returns CMDB link projection');
+    same('skywriter', $vm1['cmdbLink']['sourceSystem'] ?? null);
+    same('tenant', $vm1['cmdbLink']['scope'] ?? null);
+    same('virtual_machine', $vm1['cmdbLink']['resourceType'] ?? null);
+    same($vm1Id, $vm1['cmdbLink']['resourceId'] ?? null);
+    same('virtual_machine:' . $vm1Id, $vm1['cmdbLink']['externalIdentity'] ?? null);
+    same('managed', $vm1['cmdbLink']['syncMode'] ?? null);
+    same('synced', $vm1['cmdbLink']['status'] ?? null);
+    same($tenant->id, $vm1['cmdbLink']['ciTenantId'] ?? null);
+    $ci1 = (string) ($vm1['cmdbLink']['ciId'] ?? '');
+    ok(str_starts_with($ci1, 'ast_'), 'managed CI created');
+    $asset1 = $app->assetsRepo->find($tenant->id, $ci1);
+    ok($asset1 !== null && ($asset1->customFields['skywriter']['resourceId'] ?? null) === $vm1Id, 'managed CI carries Skywriter provenance');
+    same('virtual_machine', $asset1->customFields['skywriter']['resourceType'] ?? null);
+    $assetCountBefore = count($app->assetsRepo->forTenant($tenant->id));
+    $reconciled1 = $app->skywriterCmdbCorrelationService->reconcileResource($ctx, 'virtual_machine', $vm1Id);
+    $reconciled1b = $app->skywriterCmdbCorrelationService->reconcileResource($ctx, 'virtual_machine', $vm1Id);
+    same($ci1, $reconciled1['link']['ciId'] ?? null, 'reconcile keeps managed CI id');
+    same($ci1, $reconciled1b['link']['ciId'] ?? null, 'reconcile is idempotent');
+    same($assetCountBefore, count($app->assetsRepo->forTenant($tenant->id)), 'reconcile never creates duplicate CIs');
+
+    // CMDB-owned fields win and are preserved across VM lifecycle sync.
+    $currentAsset = $app->assetsRepo->find($tenant->id, $ci1);
+    $cf = is_array($currentAsset?->customFields) ? $currentAsset->customFields : [];
+    $cf['cmdbOwner'] = 'cmdb-team-' . $tag;
+    $cf['preserveMe'] = true;
+    $cmdbUpdated = $app->assetService->update($ctx, $ci1, [
+        'name' => 'CMDB Renamed CI ' . $tag, 'criticality' => 'critical', 'description' => 'CMDB-owned description ' . $tag, 'customFields' => $cf,
+    ]);
+    same('CMDB Renamed CI ' . $tag, $cmdbUpdated->name);
+    $updatedVm = $app->skywriterService->updateVm($ctx, $vm1Id, ['description' => 'Updated VM desc ' . $tag]);
+    same('virtual_machine.update', $updatedVm['cmdbLink']['metadata']['provenance'] ?? null, 'VM update refreshes provenance');
+    $afterUpdate = $app->assetsRepo->find($tenant->id, $ci1);
+    same('CMDB Renamed CI ' . $tag, $afterUpdate?->name, 'CMDB name preserved after VM update');
+    same('critical', $afterUpdate?->criticality, 'CMDB criticality preserved after VM update');
+    same('CMDB-owned description ' . $tag, $afterUpdate?->description, 'CMDB description preserved after VM update');
+    same('cmdb-team-' . $tag, $afterUpdate?->customFields['cmdbOwner'] ?? null, 'CMDB custom fields preserved');
+    same(true, $afterUpdate?->customFields['preserveMe'] ?? null);
+    same($vm1Id, $afterUpdate?->customFields['skywriter']['resourceId'] ?? null, 'Skywriter provenance updated');
+    $started1 = $app->skywriterService->startVm($ctx, $vm1Id);
+    same('running', $started1['state'] ?? null);
+    $afterStart = $app->assetsRepo->find($tenant->id, $ci1);
+    same('CMDB Renamed CI ' . $tag, $afterStart?->name, 'CMDB name preserved after VM start');
+    same('running', $afterStart?->customFields['skywriter']['status'] ?? null, 'VM lifecycle state projected to CI');
+    $app->skywriterService->stopVm($ctx, $vm1Id);
+    $afterStop = $app->assetsRepo->find($tenant->id, $ci1);
+    same('critical', $afterStop?->criticality, 'CMDB criticality preserved after VM stop');
+    same('stopped', $afterStop?->customFields['skywriter']['status'] ?? null, 'VM stop projected to CI');
+
+    // Manual unlink/link of pre-existing CI, permissions, secrets and conflicts.
+    $vm2 = $app->skywriterService->createVm($ctx, $baseVm + ['name' => 'CMDB Manual VM ' . $tag]);
+    $vm2Id = (string) $vm2['id'];
+    $autoCi2 = (string) ($vm2['cmdbLink']['ciId'] ?? '');
+    $unlinked = $app->skywriterCmdbCorrelationService->unlinkResource($ctx, 'virtual_machine', $vm2Id);
+    same(true, $unlinked['deleted'] ?? null, 'manual unlink removes link');
+    ok($app->skywriterRepo->findCmdbLinkForResource($tenant->id, 'virtual_machine', $vm2Id) === null, 'unlinked VM link gone');
+    $assetAuto2 = $app->assetsRepo->find($tenant->id, $autoCi2);
+    ok(!isset($assetAuto2?->customFields['skywriter']), 'unlink removes Skywriter provenance from CI');
+    ok($app->assetsRepo->find($tenant->id, $autoCi2) !== null, 'unlink keeps CI record');
+    $manualCi = $app->assetService->create($ctx, ['name' => 'CMDB Pre-existing ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'high', 'customFields' => ['cmdbOwner' => 'app-team', 'preserveMe' => true]]);
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->linkResource($viewerCtx, 'virtual_machine', $vm2Id, ['ciId' => $manualCi->id]), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->unlinkResource($viewerCtx, 'virtual_machine', $vm2Id), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->reconcileResource($viewerCtx, 'virtual_machine', $vm2Id), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->linkResource($ctx, 'virtual_machine', $vm2Id, ['ciId' => $manualCi->id, 'secretValue' => 'never-store-' . $tag]), 422, 'validation_failed');
+    $linkedVm2 = $app->skywriterCmdbCorrelationService->linkResource($operatorCtx, 'virtual_machine', $vm2Id, ['ciId' => $manualCi->id]);
+    same($manualCi->id, $linkedVm2['link']['ciId'] ?? null, 'operator links pre-existing CI');
+    same('linked', $linkedVm2['link']['syncMode'] ?? null, 'manual link records linked sync mode');
+    same('synced', $linkedVm2['link']['status'] ?? null);
+    $assetManual = $app->assetsRepo->find($tenant->id, $manualCi->id);
+    same($vm2Id, $assetManual?->customFields['skywriter']['resourceId'] ?? null);
+    same('high', $assetManual?->criticality, 'manual link keeps CMDB criticality');
+    $manualCf = is_array($assetManual?->customFields) ? $assetManual->customFields : [];
+    $manualCf['cmdbOwner'] = 'cmdb-updated-' . $tag;
+    $app->assetService->update($ctx, $manualCi->id, ['criticality' => 'medium', 'customFields' => $manualCf]);
+    $reconciledVm2 = $app->skywriterCmdbCorrelationService->reconcileResource($ctx, 'virtual_machine', $vm2Id);
+    same('medium', $app->assetsRepo->find($tenant->id, $manualCi->id)?->criticality, 'CMDB edit wins across reconcile');
+    same('cmdb-updated-' . $tag, $app->assetsRepo->find($tenant->id, $manualCi->id)?->customFields['cmdbOwner'] ?? null);
+    same($manualCi->id, $reconciledVm2['link']['ciId'] ?? null);
+    ok(!str_contains((string) json_encode($reconciledVm2), 'never-store-' . $tag), 'CMDB API projection contains no rejected secret');
+    // Cross-tenant CI is not linkable; esoteric conflicts remain explicit.
+    $ciB = $app->assetService->create($ctxB, ['name' => 'CMDB Tenant B CI ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'medium']);
+    $badScope = expectHttp(fn () => $app->skywriterCmdbCorrelationService->linkResource($ctx, 'virtual_machine', $vm2Id, ['ciId' => $ciB->id]), 422, 'validation_failed');
+    ok(isset($badScope->details['fields']['ciId']), 'CI from another tenant rejected');
+    $identityCi = $app->assetService->create($ctx, ['name' => 'CMDB Identity Conflict ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'medium', 'customFields' => ['skywriter' => ['resourceType' => 'virtual_machine', 'resourceId' => 'swvm_other_' . $tag]]]);
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->linkResource($ctx, 'virtual_machine', $vm2Id, ['ciId' => $identityCi->id]), 409, 'cmdb_identity_conflict');
+    $app->assetService->update($ctx, $ci1, ['customFields' => []]);
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->linkResource($ctx, 'virtual_machine', $vm2Id, ['ciId' => $ci1]), 409, 'ci_already_linked');
+    $decCi = $app->assetService->create($ctx, ['name' => 'CMDB Decommissioned ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'medium']);
+    $app->assetService->decommission($ctx, $decCi->id, ['reason' => 'Retired before link']);
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->linkResource($ctx, 'virtual_machine', $vm2Id, ['ciId' => $decCi->id]), 409, 'ci_decommissioned');
+    // Restore Skywriter provenance to vm1 CI after clearing it above.
+    $vm1CiAfterClear = $app->assetsRepo->find($tenant->id, $ci1);
+    $vm1Cf = is_array($vm1CiAfterClear?->customFields) ? $vm1CiAfterClear->customFields : [];
+    $vm1Cf['skywriter'] = ['resourceType' => 'virtual_machine', 'resourceId' => $vm1Id, 'tenantId' => $tenant->id];
+    $app->assetService->update($ctx, $ci1, ['customFields' => $vm1Cf]);
+
+    // Orphan and conflict statuses surface safely without duplicate CIs.
+    $vm3 = $app->skywriterService->createVm($ctx, $baseVm + ['name' => 'CMDB Orphan VM ' . $tag]);
+    $vm3Id = (string) $vm3['id'];
+    $vm3Row = $app->skywriterRepo->findVm($tenant->id, $vm3Id);
+    ok($vm3Row !== null);
+    $vm3Row->ciId = 'ast_missing_' . $tag;
+    $app->skywriterRepo->saveVm($vm3Row);
+    $orphan = $app->skywriterCmdbCorrelationService->reconcileResource($ctx, 'virtual_machine', $vm3Id);
+    same('orphaned', $orphan['link']['status'] ?? null);
+    same('ci_not_found', $orphan['link']['errorCode'] ?? null);
+    // Manually decommissioned CI creates an explicit conflict on reconcile.
+    $vm4 = $app->skywriterService->createVm($ctx, $baseVm + ['name' => 'CMDB Manual Decommission VM ' . $tag]);
+    $vm4Id = (string) $vm4['id'];
+    $ci4 = (string) ($vm4['cmdbLink']['ciId'] ?? '');
+    $app->assetService->decommission($ctx, $ci4, ['reason' => 'Manual CMDB retirement']);
+    $conflictVm4 = $app->skywriterCmdbCorrelationService->reconcileResource($ctx, 'virtual_machine', $vm4Id);
+    same('conflict', $conflictVm4['link']['status'] ?? null);
+    same('ci_decommissioned', $conflictVm4['link']['errorCode'] ?? null);
+    same('decommissioned', $app->assetsRepo->find($tenant->id, $ci4)?->lifecycleStatus, 'CMDB manual lifecycle wins');
+
+    // VM delete decommissions managed CI; open incident blocks decommission explicitly.
+    $vm5 = $app->skywriterService->createVm($ctx, $baseVm + ['name' => 'CMDB Delete VM ' . $tag]);
+    $vm5Id = (string) $vm5['id'];
+    $ci5 = (string) ($vm5['cmdbLink']['ciId'] ?? '');
+    $deleted5 = $app->skywriterService->deleteVm($ctx, $vm5Id, []);
+    same(true, $deleted5['deleted'] ?? null);
+    $asset5 = $app->assetsRepo->find($tenant->id, $ci5);
+    same('decommissioned', $asset5?->lifecycleStatus, 'confirmed VM delete decommissions CI');
+    same('decommissioned', $deleted5['cmdbLink']['status'] ?? null);
+    $vm6 = $app->skywriterService->createVm($ctx, $baseVm + ['name' => 'CMDB Delete Blocked VM ' . $tag]);
+    $vm6Id = (string) $vm6['id'];
+    $ci6 = (string) ($vm6['cmdbLink']['ciId'] ?? '');
+    $incident6 = $app->ticketService->create($ctx, [
+        'title' => 'CMDB open incident ' . $tag, 'description' => 'Open incident guards CI decommission during VM delete.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'CMDB Requester ' . $tag, 'requesterEmail' => 'cmdb.req.' . $tag . '@example.test',
+        'assetIds' => [$ci6], 'notifyRequester' => false,
+    ]);
+    $deleted6 = $app->skywriterService->deleteVm($ctx, $vm6Id, []);
+    ok(($deleted6['deleted'] ?? false) === true, 'VM delete itself succeeds when CMDB decommission is blocked');
+    $asset6 = $app->assetsRepo->find($tenant->id, $ci6);
+    same('active', $asset6?->lifecycleStatus, 'open incident preserves CI lifecycle');
+    same('decommission_blocked', $deleted6['cmdbLink']['status'] ?? null);
+    same('asset_in_use', $deleted6['cmdbLink']['errorCode'] ?? null);
+    $app->ticketService->update($ctx, (string) $incident6['id'], ['status' => 'in_progress']);
+    $app->ticketService->update($ctx, (string) $incident6['id'], ['status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Open incident cleared for CMDB decommission.']);
+    $retried6 = $app->skywriterCmdbCorrelationService->reconcileResource($ctx, 'virtual_machine', $vm6Id);
+    same('decommissioned', $retried6['link']['status'] ?? null, 'retry after incident resolution decommissions CI');
+    same('decommissioned', $app->assetsRepo->find($tenant->id, $ci6)?->lifecycleStatus);
+
+    // Platform host linking follows explicit acting-tenant scope and never leaks to tenant views.
+    $hostAsset1 = $app->assetService->create($ctx, ['name' => 'CMDB Host CI ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'high', 'customFields' => ['cmdbOwner' => 'infra']]);
+    $host1 = $app->skywriterService->createHost($platformCtx, ['name' => 'CMDB Host ' . $tag, 'siteId' => $siteId, 'hostname' => 'cmdb-host-' . $tag . '.example', 'cpuCores' => 8, 'memoryGiB' => 32, 'ciId' => $hostAsset1->id]);
+    $host1Id = (string) $host1['id'];
+    ok(isset($host1['cmdbLink']), 'platform host create returns platform CMDB link');
+    same('platform', $host1['cmdbLink']['scope'] ?? null);
+    same('host', $host1['cmdbLink']['resourceType'] ?? null);
+    same('host:' . $host1Id, $host1['cmdbLink']['externalIdentity'] ?? null);
+    same($tenant->id, $host1['cmdbLink']['ciTenantId'] ?? null);
+    same('linked', $host1['cmdbLink']['syncMode'] ?? null);
+    same('synced', $host1['cmdbLink']['status'] ?? null);
+    $hostLinkStored = $app->skywriterRepo->findPlatformCmdbLinkForResource('host', $host1Id);
+    ok($hostLinkStored !== null && $hostLinkStored->scope === 'platform', 'host link stored platform-scoped');
+    $viewerHost = $app->skywriterService->showHost($viewerCtx, $host1Id);
+    ok(!array_key_exists('cmdbLink', $viewerHost), 'tenant viewer host projection hides platform CMDB link');
+    ok(in_array('ciId', $viewerHost['redactedFields'] ?? [], true), 'tenant viewer host projection redacts CI linkage');
+    $platformHostB = $app->skywriterService->showHost($platformCtxB, $host1Id);
+    ok(!array_key_exists('cmdbLink', $platformHostB), 'other-tenant platform context does not see host CI link');
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->linkResource($operatorCtx, 'host', $host1Id, ['ciId' => $hostAsset1->id]), 403, 'forbidden');
+    $hostAssetB = $app->assetService->create($ctxB, ['name' => 'CMDB Host B CI ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'medium']);
+    expectHttp(fn () => $app->skywriterCmdbCorrelationService->linkResource($platformCtxB, 'host', $host1Id, ['ciId' => $hostAssetB->id]), 409, 'cmdb_link_scope_conflict');
+    $platformLinksA = $app->skywriterCmdbCorrelationService->listLinks($platformCtx, ['resourceType' => 'host']);
+    ok(count(array_filter($platformLinksA['items'] ?? [], static fn (array $row): bool => ($row['resourceId'] ?? '') === $host1Id)) === 1, 'platform context lists host link');
+    $platformLinksB = $app->skywriterCmdbCorrelationService->listLinks($platformCtxB, ['resourceType' => 'host']);
+    ok(count(array_filter($platformLinksB['items'] ?? [], static fn (array $row): bool => ($row['resourceId'] ?? '') === $host1Id)) === 0, 'other tenant context does not list host link');
+    $viewerLinks = $app->skywriterCmdbCorrelationService->listLinks($viewerCtx, ['resourceType' => 'host']);
+    same(0, $viewerLinks['total'] ?? null, 'tenant viewer only sees tenant-scoped links');
+
+    // Host retire decommissions CI or records a decommission-blocked conflict.
+    $retiredHost = $app->skywriterService->retireHost($platformCtx, $host1Id);
+    same('retired', $retiredHost['state'] ?? null);
+    $hostLinkRetired = $app->skywriterRepo->findPlatformCmdbLinkForResource('host', $host1Id);
+    same('decommissioned', $hostLinkRetired?->status, 'host retire decommissions linked CI');
+    same('decommissioned', $app->assetsRepo->find($tenant->id, $hostAsset1->id)?->lifecycleStatus);
+    same('infra', $app->assetsRepo->find($tenant->id, $hostAsset1->id)?->customFields['cmdbOwner'] ?? null, 'host retire preserves CMDB fields');
+    $hostAsset2 = $app->assetService->create($ctx, ['name' => 'CMDB Host Blocked CI ' . $tag, 'type' => 'server', 'environment' => 'production', 'criticality' => 'high', 'customFields' => ['cmdbOwner' => 'infra']]);
+    $host2 = $app->skywriterService->createHost($platformCtx, ['name' => 'CMDB Host Blocked ' . $tag, 'siteId' => $siteId, 'hostname' => 'cmdb-host-b-' . $tag . '.example', 'cpuCores' => 8, 'memoryGiB' => 32, 'ciId' => $hostAsset2->id]);
+    $host2Id = (string) $host2['id'];
+    $hostIncident = $app->ticketService->create($ctx, [
+        'title' => 'CMDB open host incident ' . $tag, 'description' => 'Open incident guards host CI decommission.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'CMDB Host Requester ' . $tag, 'requesterEmail' => 'cmdb.host.req.' . $tag . '@example.test',
+        'assetIds' => [$hostAsset2->id], 'notifyRequester' => false,
+    ]);
+    $app->skywriterService->retireHost($platformCtx, $host2Id);
+    $hostLinkBlocked = $app->skywriterRepo->findPlatformCmdbLinkForResource('host', $host2Id);
+    same('decommission_blocked', $hostLinkBlocked?->status, 'host retire blocked by open incident');
+    same('asset_in_use', $hostLinkBlocked?->errorCode);
+    same('active', $app->assetsRepo->find($tenant->id, $hostAsset2->id)?->lifecycleStatus);
+    $app->ticketService->update($ctx, (string) $hostIncident['id'], ['status' => 'in_progress']);
+    $app->ticketService->update($ctx, (string) $hostIncident['id'], ['status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Host CI incident cleared.']);
+    $hostReconciled = $app->skywriterCmdbCorrelationService->reconcileResource($platformCtx, 'host', $host2Id);
+    same('decommissioned', $hostReconciled['link']['status'] ?? null, 'host reconcile retries decommission');
+    same('decommissioned', $app->assetsRepo->find($tenant->id, $hostAsset2->id)?->lifecycleStatus);
+    $hostReconciled2 = $app->skywriterCmdbCorrelationService->reconcileResource($platformCtx, 'host', $host2Id);
+    same('decommissioned', $hostReconciled2['link']['status'] ?? null, 'host reconcile idempotent');
+
+    // Read-only deployment blocks all CMDB mutations.
+    $roConfig = $config; $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    expectHttp(fn () => $roApp->skywriterCmdbCorrelationService->linkResource($roCtx, 'virtual_machine', $vm2Id, ['ciId' => $manualCi->id]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterCmdbCorrelationService->unlinkResource($roCtx, 'virtual_machine', $vm2Id), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterCmdbCorrelationService->reconcileResource($roCtx, 'virtual_machine', $vm2Id), 403, 'read_only');
+
+    // Events and audit metadata stay secret-free.
+    $audit = $app->skywriterService->auditLog($ctx, ['limit' => 200]);
+    $actions = array_values(array_unique(array_column($audit['items'] ?? [], 'action')));
+    foreach (['cmdb.linked', 'cmdb.synced', 'cmdb.conflict', 'cmdb.decommissioned', 'cmdb.unlinked'] as $action) {
+        ok(in_array($action, $actions, true), '#118 audit recorded action: ' . $action);
+    }
+    $auditJson = (string) json_encode($audit);
+    ok(!str_contains($auditJson, 'never-store-' . $tag) && !str_contains($auditJson, 'Str0ngPassword'), 'CMDB audit stays secret-free');
+    $tenantLinkRaw = (string) @file_get_contents($app->store->tenantDirectory($tenant->id) . '/skywriter_cmdb_links.json');
+    ok(!str_contains($tenantLinkRaw, 'never-store-' . $tag), 'tenant CMDB link document stays secret-free');
+
+    // Tenant export/clone remaps CIs and links; platform fleet links stay platform-scoped; cascade delete purges tenant links.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(isset($bundle['sections']['skywriterCmdbLinks']) && count($bundle['sections']['skywriterCmdbLinks']) >= 1, 'tenant export includes CMDB links');
+    ok(!array_key_exists('skywriterFleet', $bundle['sections']) && !str_contains((string) json_encode($bundle['sections']), 'cmdb_links'), 'tenant export excludes platform fleet CMDB links');
+    $cloneName = 'Skywriter CMDB Clone ' . $tag;
+    $cloneSlug = 'skywriter-cmdb-clone-' . $tag;
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => $cloneName, 'slug' => $cloneSlug]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneId !== '' && $cloneId !== $tenant->id);
+    $cloneLinks = $app->skywriterRepo->cmdbLinksForTenant($cloneId);
+    ok(count($cloneLinks) >= 1, 'cloned tenant carries remapped CMDB links');
+    $cloneVmLink = null;
+    foreach ($cloneLinks as $link) {
+        if ($link->resourceType === 'virtual_machine' && $link->resourceId === $app->skywriterRepo->findVm($cloneId, $link->resourceId)?->id) { $cloneVmLink = $link; break; }
+    }
+    if ($cloneVmLink === null) $cloneVmLink = $cloneLinks[0];
+    ok($cloneVmLink->id !== '' && $cloneVmLink->tenantId === $cloneId && $cloneVmLink->ciTenantId === $cloneId, 'cloned link scoped to clone tenant');
+    ok($app->skywriterRepo->findVm($cloneId, $cloneVmLink->resourceId) !== null, 'cloned link resource id remapped to cloned VM');
+    ok($app->assetsRepo->find($cloneId, $cloneVmLink->ciId) !== null, 'cloned link CI id remapped to cloned CI');
+    $cloneVm = $app->skywriterRepo->findVm($cloneId, $cloneVmLink->resourceId);
+    same($cloneVmLink->ciId, $cloneVm?->ciId, 'cloned VM ciId remapped with link');
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => $cloneSlug]);
+    same([], $app->skywriterRepo->cmdbLinksForTenant($cloneId), 'tenant deletion cascades CMDB links');
+
+    // Cleanup fleet hosts and tenant data (platform fleet site/storage/network records remain platform-scoped).
+    $app->skywriterService->deleteHost($platformCtx, $host1Id);
+    $app->skywriterService->deleteHost($platformCtx, $host2Id);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
 });
 
 echo "\n----------------------------------------\n";

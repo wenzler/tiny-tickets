@@ -497,6 +497,7 @@
       "app:skywriter:approve",
       "app:skywriter:settings.read",
       "app:skywriter:settings.manage",
+      "app:skywriter:cmdb.manage",
       "app:skywriter:secret.manage",
       "app:skywriter:host.manage",
       "app:skywriter:storage.manage",
@@ -524,7 +525,8 @@
       "app:skywriter:healing.manage",
       "app:skywriter:recovery.manage",
       "app:skywriter:alerts.manage",
-      "app:skywriter:enrollment.manage"
+      "app:skywriter:enrollment.manage",
+      "app:skywriter:cmdb.manage"
     ],
     "app:skywriter:site_operator": [
       "app:skywriter:view",
@@ -537,7 +539,8 @@
       "app:skywriter:console.use",
       "app:skywriter:healing.manage",
       "app:skywriter:recovery.manage",
-      "app:skywriter:alerts.manage"
+      "app:skywriter:alerts.manage",
+      "app:skywriter:cmdb.manage"
     ],
     "app:skywriter:tenant_operator": [
       "app:skywriter:view",
@@ -550,7 +553,8 @@
       "app:skywriter:console.use",
       "app:skywriter:healing.manage",
       "app:skywriter:recovery.manage",
-      "app:skywriter:alerts.manage"
+      "app:skywriter:alerts.manage",
+      "app:skywriter:cmdb.manage"
     ],
     "app:skywriter:viewer": [
       "app:skywriter:view",

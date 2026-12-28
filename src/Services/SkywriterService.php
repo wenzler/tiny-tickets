@@ -77,6 +77,7 @@ final class SkywriterService
     private ?SkywriterHealingService $healing = null;
     private ?SkywriterObservabilityService $observability = null;
     private ?SkywriterIdentityService $identity = null;
+    private ?SkywriterCmdbCorrelationService $cmdb = null;
 
     public function setPlanService(SkywriterPlanService $plans): void
     {
@@ -111,6 +112,11 @@ final class SkywriterService
     public function setIdentityService(SkywriterIdentityService $identity): void
     {
         $this->identity = $identity;
+    }
+
+    public function setCmdbCorrelationService(SkywriterCmdbCorrelationService $cmdb): void
+    {
+        $this->cmdb = $cmdb;
     }
 
     public function providerClient(AuthContextDTO $ctx): SkywriterProviderInterface
@@ -207,6 +213,14 @@ final class SkywriterService
     /** @param array<string, mixed> $placement */
     private function syncLinkedCiPlacement(AuthContextDTO $ctx, ?string $ciId, string $resourceType, string $resourceId, array $placement): void
     {
+        if ($this->cmdb !== null) {
+            try {
+                $this->cmdb->syncResource($ctx, $resourceType, $resourceId, (string) ($placement['provenance'] ?? 'skywriter'), $ciId, $placement);
+            } catch (\Throwable) {
+                // CMDB correlation is a projection; lifecycle operations stay authoritative.
+            }
+            return;
+        }
         if ($ciId === null || trim($ciId) === '') {
             return;
         }
@@ -234,6 +248,26 @@ final class SkywriterService
         $asset->customFields = $customFields;
         $asset->updatedAt = Dates::now();
         $repo->save($asset);
+    }
+
+    private function syncCmdbVm(AuthContextDTO $ctx, SkywriterVirtualMachineDTO $vm, string $provenance, bool $allowAutoCreate = false, array $placement = []): void
+    {
+        if ($this->cmdb === null || $this->readOnly) return;
+        try {
+            $this->cmdb->syncVirtualMachine($ctx, $vm, $provenance, $allowAutoCreate, null, $placement);
+        } catch (\Throwable) {
+            // CMDB projection failures never break VM lifecycle/API responses.
+        }
+    }
+
+    private function syncCmdbHost(AuthContextDTO $ctx, SkywriterKvmHostDTO $host, string $provenance, array $placement = []): void
+    {
+        if ($this->cmdb === null || $this->readOnly) return;
+        try {
+            $this->cmdb->syncHost($ctx, $host, $provenance, null, $placement);
+        } catch (\Throwable) {
+            // CMDB projection failures never break host lifecycle/API responses.
+        }
     }
 
     /** @return array<string, mixed> */
@@ -457,6 +491,11 @@ final class SkywriterService
             'alertMetrics' => $this->config()['alertMetrics'] ?? [],
             'alertStatuses' => $this->config()['alertStatuses'] ?? [],
             'observability' => $this->config()['observability'] ?? [],
+            'cmdbLinkScopes' => $this->config()['cmdbLinkScopes'] ?? [],
+            'cmdbResourceTypes' => $this->config()['cmdbResourceTypes'] ?? [],
+            'cmdbLinkSyncModes' => $this->config()['cmdbLinkSyncModes'] ?? [],
+            'cmdbLinkStatuses' => $this->config()['cmdbLinkStatuses'] ?? [],
+            'cmdbLimits' => $this->config()['cmdbLimits'] ?? [],
             'backupStates' => $this->config()['backupStates'] ?? [],
             'replicationStates' => $this->config()['replicationStates'] ?? [],
             'recoveryStates' => $this->config()['recoveryStates'] ?? [],
@@ -1354,6 +1393,9 @@ final class SkywriterService
         $this->repo->saveHost($host);
         $this->publish($ctx, 'host.created', $this->hostEventPayload($host), 'host-created-' . $host->id);
         $this->syncHostDesired($ctx, $host);
+        if ($host->ciId !== null && $host->ciId !== '') {
+            $this->syncCmdbHost($ctx, $host, 'host.create', ['siteId' => $host->siteId, 'clusterId' => (string) ($host->clusterId ?? ''), 'hostId' => $host->id, 'status' => $host->state]);
+        }
         return $this->hostView($ctx, $host);
     }
 
@@ -1364,6 +1406,7 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
         $host = $this->findHostOrFail($id);
+        $previousCiId = $host->ciId;
         $errors = [];
         if (array_key_exists('name', $input)) {
             $host->name = trim((string) $input['name']);
@@ -1475,6 +1518,15 @@ final class SkywriterService
             'input' => $this->hostOperationInput($host),
         ], false);
         $fresh = $this->repo->findHost($host->id) ?? $host;
+        if ($previousCiId !== $fresh->ciId && $previousCiId !== null && $previousCiId !== '' && $this->cmdb !== null) {
+            try {
+                $this->cmdb->unlinkForResourceInternal($ctx, 'host', $fresh->id);
+            } catch (\Throwable) {
+            }
+        }
+        if ($fresh->ciId !== null && $fresh->ciId !== '') {
+            $this->syncCmdbHost($ctx, $fresh, 'host.update', ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->id, 'status' => $fresh->state]);
+        }
         return $this->hostView($ctx, $fresh) + ['operation' => $operation];
     }
 
@@ -1551,6 +1603,12 @@ final class SkywriterService
                 $config->updatedBy = ($ctx->actorId() ?? $ctx->actorName());
                 $config->updatedAt = Dates::now();
                 $this->repo->saveHostConfig($config);
+            }
+        }
+        if ($this->cmdb !== null) {
+            try {
+                $this->cmdb->unlinkForResourceInternal($ctx, 'host', $host->id);
+            } catch (\Throwable) {
             }
         }
         $this->repo->deleteHost($host->id);
@@ -2784,6 +2842,22 @@ final class SkywriterService
                 $host->lastError = $operation->error !== '' ? $operation->error : 'Host upgrade ' . $status . '.';
                 $host->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $host->updatedAt = $now;
                 $this->repo->saveHost($host);
+            }
+            return;
+        }
+        if ($operation->type === 'virtual_machine.delete') {
+            $vm = $this->repo->findVm($operation->tenantId, $operation->resourceId);
+            if ($vm === null) return;
+            if ($status === 'succeeded') {
+                if ($vm->state !== 'deleted') {
+                    $vm->state = 'deleted'; $vm->observedState = 'deleted'; $vm->providerStatus = 'succeeded';
+                    $vm->updatedAt = $now; $this->repo->saveVm($vm);
+                    $this->publish($ctx, 'virtual_machine.deleted', $this->vmEventPayload($vm), 'virtual-machine-deleted-' . $vm->id);
+                }
+                $this->syncCmdbVm($ctx, $vm, 'virtual_machine.delete', false, ['siteId' => $vm->siteId, 'clusterId' => (string) ($vm->clusterId ?? ''), 'hostId' => $vm->observedHostId !== '' ? $vm->observedHostId : (string) ($vm->hostId ?? ''), 'status' => $vm->state]);
+            } elseif (in_array($status, ['failed', 'cancelled'], true)) {
+                $vm->lastError = $operation->error !== '' ? $operation->error : 'Virtual machine delete ' . $status . '.';
+                $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = $now; $this->repo->saveVm($vm);
             }
             return;
         }
@@ -5718,6 +5792,7 @@ final class SkywriterService
         $pool = $poolId !== '' ? $this->repo->findVmPool($tenantId, $poolId) : null;
         if ($poolId !== '' && $pool === null) $errors['vmPoolId'] = 'Choose an existing Skywriter VM pool.';
         $config = $template->config;
+        $config['ciId'] = null;
         $config['siteId'] = $config['siteId'] ?? $template->siteId;
         $this->validateVmConfig($config, $ctx, $errors);
         $this->assertVmQuotaAllows($ctx, $config, null);
@@ -5731,6 +5806,8 @@ final class SkywriterService
         $operation = $this->recordOperation($ctx, ['type' => 'template.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-clone-' . $template->id . '-' . $vm->id, 'input' => ['templateId' => $template->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
         if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') { $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh); }
+        $this->syncCmdbVm($ctx, $fresh, 'virtual_machine.clone', true, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->observedHostId !== '' ? $fresh->observedHostId : (string) ($fresh->hostId ?? ''), 'status' => $fresh->state]);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $fresh;
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
     }
 
@@ -5812,6 +5889,8 @@ final class SkywriterService
             $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh);
             $this->publish($ctx, 'virtual_machine.transitioned', ['virtualMachineId' => $fresh->id, 'virtualMachineName' => $fresh->name, 'siteId' => $fresh->siteId, 'previousState' => 'pending', 'state' => 'defined', 'operationType' => 'virtual_machine.create', 'desiredGeneration' => $fresh->desiredGeneration, 'observedGeneration' => $fresh->observedGeneration], 'vm-transitioned-' . $fresh->id . '-g' . $fresh->desiredGeneration);
         }
+        $this->syncCmdbVm($ctx, $fresh, 'virtual_machine.create', true, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->observedHostId !== '' ? $fresh->observedHostId : (string) ($fresh->hostId ?? ''), 'status' => $fresh->state]);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $fresh;
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
     }
 
@@ -5823,6 +5902,7 @@ final class SkywriterService
         $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'update', trim($id));
         $tenantId = $ctx->tenant->id;
         $vm = $this->findVmOrFail($ctx, $id);
+        $previousCiId = $vm->ciId;
         if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot be updated.', 'skywriter_vm_deleted');
         $configKeys = ['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'antiAffinityTags', 'ciId', 'vmPoolId'];
         if ($vm->state === 'running') {
@@ -5855,6 +5935,14 @@ final class SkywriterService
         $this->syncVmDesired($ctx, $vm);
         $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.update', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-update-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state)], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
+        if ($previousCiId !== $fresh->ciId && $previousCiId !== null && $previousCiId !== '' && $this->cmdb !== null) {
+            try {
+                $this->cmdb->unlinkForResourceInternal($ctx, 'virtual_machine', $fresh->id);
+            } catch (\Throwable) {
+            }
+        }
+        $this->syncCmdbVm($ctx, $fresh, 'virtual_machine.update', true, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->observedHostId !== '' ? $fresh->observedHostId : (string) ($fresh->hostId ?? ''), 'status' => $fresh->state]);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $fresh;
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
     }
 
@@ -5881,6 +5969,8 @@ final class SkywriterService
             $this->repo->saveVm($fresh);
             $this->publish($ctx, 'virtual_machine.deleted', $this->vmEventPayload($fresh), 'virtual-machine-deleted-' . $fresh->id);
         }
+        $this->syncCmdbVm($ctx, $fresh, 'virtual_machine.delete', false, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->observedHostId !== '' ? $fresh->observedHostId : (string) ($fresh->hostId ?? ''), 'status' => $fresh->state]);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $fresh;
         return $this->vmView($ctx, $fresh) + ['deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
     }
 
@@ -5917,6 +6007,7 @@ final class SkywriterService
         $this->validateVmName($name, $errors);
         $this->assertUniqueVmName($tenantId, 'vm', $name, null, $errors);
         $config = $this->vmConfigFromVm($source);
+        $config['ciId'] = null;
         $poolId = array_key_exists('vmPoolId', $input) ? trim((string) ($input['vmPoolId'] ?? '')) : (string) ($source->vmPoolId ?? '');
         $pool = $poolId !== '' ? $this->repo->findVmPool($tenantId, $poolId) : null;
         if ($poolId !== '' && $pool === null) $errors['vmPoolId'] = 'Choose an existing Skywriter VM pool.';
@@ -5932,6 +6023,8 @@ final class SkywriterService
         $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-clone-' . $source->id . '-' . $vm->id, 'input' => ['sourceVmId' => $source->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
         if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') { $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh); }
+        $this->syncCmdbVm($ctx, $fresh, 'virtual_machine.clone', true, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->observedHostId !== '' ? $fresh->observedHostId : (string) ($fresh->hostId ?? ''), 'status' => $fresh->state]);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $fresh;
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
     }
 
@@ -8134,6 +8227,9 @@ final class SkywriterService
                 }
                 $host->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
                 $this->repo->saveHost($host);
+                if ($host->ciId !== null && $host->ciId !== '') {
+                    $this->syncCmdbHost($ctx, $host, 'observation', ['siteId' => $host->siteId, 'clusterId' => (string) ($host->clusterId ?? ''), 'hostId' => $host->id, 'status' => $observation->state !== '' ? $observation->state : $host->observedState]);
+                }
             }
         } elseif ($observation->resourceType === 'storage_cluster') {
             $row = $this->repo->findStorageCluster($observation->resourceId);
@@ -8262,6 +8358,7 @@ final class SkywriterService
                 }
                 $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
                 $this->repo->saveVm($row);
+                $this->syncCmdbVm($ctx, $row, 'observation', false, ['siteId' => $row->siteId, 'clusterId' => (string) ($row->clusterId ?? ''), 'hostId' => $row->observedHostId !== '' ? $row->observedHostId : (string) ($row->hostId ?? ''), 'status' => $row->state]);
             }
         } elseif ($observation->resourceType === 'template') {
             $row = $this->repo->findTemplate($observation->tenantId, $observation->resourceId);
@@ -8522,6 +8619,9 @@ final class SkywriterService
             'approvalId' => $gateApprovalId,
         ], false);
         $fresh = $this->repo->findHost($host->id) ?? $host;
+        if ($fresh->ciId !== null && $fresh->ciId !== '') {
+            $this->syncCmdbHost($ctx, $fresh, $operationType, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->id, 'status' => $fresh->state]);
+        }
         return $this->hostView($ctx, $fresh) + ['operation' => $operation];
     }
 
@@ -8889,8 +8989,13 @@ final class SkywriterService
             'canResume' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'resume', SkywriterPolicies::fleetObject($host->toArray())),
             'canReplace' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'replace', SkywriterPolicies::fleetObject($host->toArray())),
             'canResolveIla' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'resolve_ila', SkywriterPolicies::fleetObject($host->toArray())),
+            'canManageCmdb' => $this->authorization->can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => '', 'scope' => 'platform', 'resourceType' => 'host']),
         ];
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_kvm_host', SkywriterPolicies::fleetObject($host->toArray()));
+        if ($this->cmdb !== null && $mutable) {
+            $link = $this->cmdb->linkForResource($ctx, 'host', $host->id);
+            if ($link !== null) $raw['cmdbLink'] = $link;
+        }
         if (!$mutable) {
             unset($raw['ilaRef'], $raw['observed'], $raw['createdBy'], $raw['updatedBy'], $raw['ciId']);
             $raw['redactedFields'] = ['ilaRef', 'observed', 'createdBy', 'updatedBy', 'ciId'];
@@ -9983,6 +10088,8 @@ final class SkywriterService
         $this->syncVmDesired($ctx, $vm);
         $operation = $this->recordOperation($ctx, ['type' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: $opType . '-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $target) + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
+        $this->syncCmdbVm($ctx, $fresh, $opType, false, ['siteId' => $fresh->siteId, 'clusterId' => (string) ($fresh->clusterId ?? ''), 'hostId' => $fresh->observedHostId !== '' ? $fresh->observedHostId : (string) ($fresh->hostId ?? ''), 'status' => $fresh->state]);
+        $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $fresh;
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
     }
 
@@ -10046,6 +10153,11 @@ final class SkywriterService
         $raw['migrationStateLabel'] = $this->labelFor('migrationStates', $vm->migrationState);
         $raw['migrationModeLabel'] = $vm->migrationMode !== '' ? $this->labelFor('migrationModes', $vm->migrationMode) : '';
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_virtual_machine', ['id' => $vm->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['permissions'] = ['canManageCmdb' => $this->authorization->can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'resourceType' => 'virtual_machine'])];
+        if ($this->cmdb !== null) {
+            $link = $this->cmdb->linkForResource($ctx, 'virtual_machine', $vm->id);
+            if ($link !== null) $raw['cmdbLink'] = $link;
+        }
         if (!SkywriterPolicies::vmTenantMutable($ctx)) {
             unset($raw['clusterId'], $raw['hostId'], $raw['observedHostId'], $raw['observed'], $raw['createdBy'], $raw['updatedBy'], $raw['ciId'], $raw['antiAffinityTags'], $raw['migrationSourceHostId'], $raw['migrationTargetHostId']);
             $raw['redactedFields'] = ['clusterId', 'hostId', 'observedHostId', 'observed', 'createdBy', 'updatedBy', 'ciId', 'antiAffinityTags', 'migrationSourceHostId', 'migrationTargetHostId'];

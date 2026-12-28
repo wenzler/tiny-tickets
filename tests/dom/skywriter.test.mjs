@@ -35,6 +35,7 @@ const approvalDecisionForm = JSON.parse(fs.readFileSync(new URL('../../config/fo
 const siteCellForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site_cell.json', import.meta.url), 'utf8'));
 const siteSnapshotForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site_snapshot.json', import.meta.url), 'utf8'));
 const skywriterManifest = pluginsJson.apps.find((app) => app.id === 'skywriter');
+const cmdbLinkForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_cmdb_link.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -3373,4 +3374,122 @@ test('Skywriter host detail hides ILA refresh without platform host manage permi
   const detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_ro"]'));
   assert.ok(detail.querySelector('[data-skywriter-host-ila] [data-skywriter-ila-link="ila-ro"]'));
   assert.equal(detail.querySelector('[data-skywriter-refresh-ila]'), null);
+});
+
+test('Skywriter CMDB host card, VM modal and link/reconcile/unlink actions use the CMDB APIs', async () => {
+  const forms = { skywriter_cmdb_link: cmdbLinkForm, skywriter_host: hostForm, skywriter_site: siteForm };
+  const calls = { linkHost: [], unlinkHost: [], reconcileHost: [], linkVm: [], unlinkVm: [], reconcileVm: [], listVms: 0 };
+  const cmdbLink = (ciId, ciNumber, ciName, status = 'synced') => ({
+    id: 'swcmdb_1', sourceSystem: 'skywriter', scope: 'tenant', resourceType: 'virtual_machine',
+    ciTenantId: 'ten_1', ciId, ciNumber, ciName, ciType: 'server', ciLifecycleStatus: 'active',
+    syncMode: 'managed', syncModeLabel: 'Managed CI', status, statusLabel: status === 'conflict' ? 'Conflict' : 'Synced',
+    errorCode: status === 'conflict' ? 'cmdb_update_failed' : '', lastSyncedAt: '2026-12-28T09:00:00Z',
+    ciDeepLink: `#/configuration?view=${encodeURIComponent(ciId)}`, metadata: {}, access: { read: true, link: true, unlink: true, reconcile: true },
+  });
+  let host = {
+    id: 'swh_cmdb', name: 'CMDB Host', hostname: 'cmdb-host.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    state: 'ready', stateLabel: 'Ready', observedState: 'ready', observedStateLabel: 'Ready', desiredGeneration: 2, observedGeneration: 2,
+    drainState: 'none', drainStateLabel: 'None', maintenanceReason: '', maintenanceReasonLabel: '', maintenanceWindow: null,
+    hostEpoch: 2, ciId: 'ast_host_1', fenced: false, availableTransitions: [], hasDrift: false,
+    permissions: { canManageCmdb: true, canDrain: false, canEvacuate: false, canResume: false, canReplace: false, canResolveIla: false },
+    access: { read: true, update: true, delete: true, manage: true }, operations: [], observations: [],
+  };
+  let vm = {
+    id: 'swvm_cmdb', name: 'CMDB VM', siteId: 'sws_1', siteName: 'Frankfurt DC 1', clusterId: 'swc_1', hostId: 'swh_cmdb', hostName: 'CMDB Host',
+    cpuCores: 2, memoryGiB: 4, disks: [{ sizeGiB: 10, storagePoolId: 'swsp_1', bus: 'virtio' }], nics: [],
+    state: 'running', stateLabel: 'Running', observedState: 'running', observedStateLabel: 'Running',
+    desiredGeneration: 2, observedGeneration: 2, hasDrift: false, migrationState: 'idle', migrationStateLabel: 'Idle',
+    permissions: { canManageCmdb: true },
+    access: { update: true, delete: true, stop: true, restart: true, migrate: true, evacuate: true },
+    cmdbLink: cmdbLink('ast_vm_1', 'CI-000021', 'CMDB VM CI'),
+  };
+  stubDataSource({
+    getForm: async (name) => forms[name] || cmdbLinkForm,
+    getSkywriterHost: async () => ({ ...host, cmdbLink: host.cmdbLink || undefined }),
+    linkSkywriterHostCmdb: async (id, payload) => { calls.linkHost.push({ id, payload }); host.cmdbLink = cmdbLink(payload.ciId, 'CI-000099', 'Linked Host CI'); return { link: host.cmdbLink }; },
+    reconcileSkywriterHostCmdb: async (id) => { calls.reconcileHost.push(id); host.cmdbLink = cmdbLink(host.cmdbLink.ciId, host.cmdbLink.ciNumber, host.cmdbLink.ciName, 'synced'); return { link: host.cmdbLink }; },
+    unlinkSkywriterHostCmdb: async (id) => { calls.unlinkHost.push(id); host.cmdbLink = null; return { id: 'swcmdb_1', deleted: true }; },
+    listSkywriterVms: async () => { calls.listVms++; return { items: [{ ...vm, cmdbLink: vm.cmdbLink || undefined }], total: 1, permissions: { canManageVms: true, canUseConsole: true } }; },
+    listSkywriterVmPools: async () => ({ items: [], total: 0 }),
+    listSkywriterVmSpecs: async () => ({ items: [], total: 0 }),
+    listSkywriterTemplates: async () => ({ items: [], total: 0 }),
+    listSkywriterIsos: async () => ({ items: [], total: 0 }),
+    listSkywriterConsoleSessions: async () => ({ items: [], total: 0 }),
+    linkSkywriterVmCmdb: async (id, payload) => { calls.linkVm.push({ id, payload }); vm.cmdbLink = cmdbLink(payload.ciId, 'CI-000088', 'Linked VM CI'); return { link: vm.cmdbLink }; },
+    reconcileSkywriterVmCmdb: async (id) => { calls.reconcileVm.push(id); vm.cmdbLink = cmdbLink(vm.cmdbLink.ciId, vm.cmdbLink.ciNumber, vm.cmdbLink.ciName, 'synced'); return { link: vm.cmdbLink }; },
+    unlinkSkywriterVmCmdb: async (id) => { calls.unlinkVm.push(id); vm.cmdbLink = null; return { id: 'swcmdb_1', deleted: true }; },
+  });
+
+  // Host detail CMDB card renders CI provenance and actions.
+  host.cmdbLink = cmdbLink('ast_host_1', 'CI-000011', 'CMDB Host CI');
+  await renderSkywriterPage({ path: '/skywriter/hosts/swh_cmdb', query: {}, isCurrent: () => true });
+  let detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_cmdb"]'));
+  const card = detail.querySelector('[data-skywriter-host-cmdb]');
+  assert.ok(card, 'host detail CMDB card renders');
+  assert.match(card.textContent, /CMDB correlation/);
+  assert.match(card.textContent, /CI-000011/);
+  assert.match(card.textContent, /CMDB Host CI/);
+  assert.ok(card.querySelector('[data-skywriter-cmdb-ci-link]'));
+  assert.equal(card.querySelector('[data-skywriter-cmdb-ci-link]').getAttribute('href'), '#/configuration?view=ast_host_1');
+  card.querySelector('[data-skywriter-host-cmdb-link="swh_cmdb"]').click();
+  let formModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => formModal.querySelector('input[name="ciId"]'));
+  assert.equal(formModal.querySelector('input[name="ciId"]').value, 'ast_host_1');
+  formModal.querySelector('input[name="ciId"]').value = 'ast_host_new';
+  formModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.linkHost.length === 1);
+  assert.deepEqual(calls.linkHost[0], { id: 'swh_cmdb', payload: { ciId: 'ast_host_new' } });
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-skywriter-host-cmdb]').textContent.includes('CI-000099'));
+  document.querySelector('[data-skywriter-host-cmdb-reconcile="swh_cmdb"]').click();
+  await waitFor(() => calls.reconcileHost.length === 1);
+  assert.equal(calls.reconcileHost[0], 'swh_cmdb');
+  await waitFor(() => document.querySelector('[data-skywriter-host-cmdb]'));
+  document.querySelector('[data-skywriter-host-cmdb-unlink="swh_cmdb"]').click();
+  const unlinkConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  unlinkConfirm.click();
+  await waitFor(() => calls.unlinkHost.length === 1);
+  assert.equal(calls.unlinkHost[0], 'swh_cmdb');
+  await waitFor(() => document.querySelector('[data-skywriter-host-cmdb]').textContent.includes('No configuration item linked'));
+  detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_cmdb"]'));
+  assert.ok(detail.querySelector('[data-skywriter-host-cmdb-link="swh_cmdb"]'));
+
+  // VM list shows CMDB provenance and opens link/reconcile/unlink modal actions.
+  await renderSkywriterPage({ path: '/skywriter/virtual-machines', query: {}, isCurrent: () => true });
+  let vmPage = await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
+  const cell = vmPage.querySelector('[data-skywriter-vm-row="swvm_cmdb"] [data-skywriter-vm-cmdb-cell]');
+  assert.ok(cell && cell.textContent.includes('CI-000021'));
+  vmPage.querySelector('[data-skywriter-vm-cmdb="swvm_cmdb"]').click();
+  let vmModal = await waitFor(() => document.querySelector('.modal.show [data-skywriter-vm-cmdb-modal="swvm_cmdb"]'));
+  assert.match(vmModal.textContent, /CI-000021/);
+  vmModal.querySelector('[data-skywriter-vm-cmdb-reconcile="swvm_cmdb"]').click();
+  await waitFor(() => calls.reconcileVm.length === 1);
+  assert.equal(calls.reconcileVm[0], 'swvm_cmdb');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => calls.listVms >= 2);
+  await waitFor(() => document.querySelector('[data-skywriter-vm-row="swvm_cmdb"]'));
+  document.querySelector('[data-skywriter-vm-cmdb="swvm_cmdb"]').click();
+  vmModal = await waitFor(() => document.querySelector('.modal.show [data-skywriter-vm-cmdb-modal="swvm_cmdb"]'));
+  vmModal.querySelector('[data-skywriter-vm-cmdb-unlink="swvm_cmdb"]').click();
+  const vmUnlinkConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  vmUnlinkConfirm.click();
+  await waitFor(() => calls.unlinkVm.length === 1);
+  assert.equal(calls.unlinkVm[0], 'swvm_cmdb');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => calls.listVms >= 3);
+  await waitFor(() => document.querySelector('[data-skywriter-vm-row="swvm_cmdb"]'));
+  assert.match(document.querySelector('[data-skywriter-vm-row="swvm_cmdb"] [data-skywriter-vm-cmdb-cell]').textContent, /No configuration item linked/);
+  document.querySelector('[data-skywriter-vm-cmdb="swvm_cmdb"]').click();
+  vmModal = await waitFor(() => document.querySelector('.modal.show [data-skywriter-vm-cmdb-modal="swvm_cmdb"]'));
+  vmModal.querySelector('[data-skywriter-vm-cmdb-link="swvm_cmdb"]').click();
+  formModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => formModal.querySelector('input[name="ciId"]'));
+  assert.equal(formModal.querySelector('input[name="ciId"]').value, '');
+  formModal.querySelector('input[name="ciId"]').value = 'ast_vm_new';
+  formModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.linkVm.length === 1);
+  assert.deepEqual(calls.linkVm[0], { id: 'swvm_cmdb', payload: { ciId: 'ast_vm_new' } });
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => calls.listVms >= 4);
+  await waitFor(() => document.querySelector('[data-skywriter-vm-row="swvm_cmdb"] [data-skywriter-vm-cmdb-cell]').textContent.includes('CI-000088'));
 });

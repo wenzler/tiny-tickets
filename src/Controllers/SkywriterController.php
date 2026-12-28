@@ -15,6 +15,7 @@ use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterIdentityService;
 use TinyTickets\Services\SkywriterBillingService;
+use TinyTickets\Services\SkywriterCmdbCorrelationService;
 use TinyTickets\Services\SkywriterSiteCellService;
 use TinyTickets\Services\SkywriterUpgradeService;
 
@@ -33,6 +34,7 @@ final class SkywriterController
         private readonly ?SkywriterObservabilityService $observability = null,
         private readonly ?SkywriterIdentityService $identity = null,
         private readonly ?SkywriterBillingService $billing = null,
+        private readonly ?SkywriterCmdbCorrelationService $cmdb = null,
     ) {
     }
 
@@ -40,6 +42,12 @@ final class SkywriterController
     {
         if ($this->billing === null) throw new \TinyTickets\Core\HttpException(503, 'billing_service_unavailable', 'Skywriter billing is not available.');
         return $this->billing;
+    }
+
+    private function cmdbService(): SkywriterCmdbCorrelationService
+    {
+        if ($this->cmdb === null) throw new \TinyTickets\Core\HttpException(503, 'cmdb_service_unavailable', 'Skywriter CMDB correlation is not available.');
+        return $this->cmdb;
     }
 
     private function identityService(): SkywriterIdentityService
@@ -1820,6 +1828,48 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->billingService()->showbackReport($ctx, $this->query($request, ['format', 'periodStart', 'periodEnd', 'projectId', 'siteId', 'metric', 'resourceClass', 'teamId', 'team', 'serviceId', 'service', 'ciId', 'costCenter', 'billingAccountId', 'currency', 'groupBy', 'limit', 'offset', 'search', 'q']))]);
+    }
+
+    public function cmdbLinks(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->cmdbService()->listLinks($ctx, $this->query($request, ['resourceType', 'status', 'search', 'q']))]);
+    }
+
+    public function linkHostCmdb(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->cmdbService()->linkResource($ctx, 'host', (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function unlinkHostCmdb(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->cmdbService()->unlinkResource($ctx, 'host', (string) ($params['id'] ?? ''))]);
+    }
+
+    public function reconcileHostCmdb(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->cmdbService()->reconcileResource($ctx, 'host', (string) ($params['id'] ?? ''))]);
+    }
+
+    public function linkVmCmdb(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->cmdbService()->linkResource($ctx, 'virtual_machine', (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function unlinkVmCmdb(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->cmdbService()->unlinkResource($ctx, 'virtual_machine', (string) ($params['id'] ?? ''))]);
+    }
+
+    public function reconcileVmCmdb(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->cmdbService()->reconcileResource($ctx, 'virtual_machine', (string) ($params['id'] ?? ''))]);
     }
 
     public function settings(Request $request): Response

@@ -3462,6 +3462,30 @@
       "maxTtlSeconds": 604800,
       "maxActivePerSite": 20,
       "maxPerTenant": 200
+    },
+    "cmdbLinkScopes": [
+      { "id": "platform", "label": "Platform" },
+      { "id": "tenant", "label": "Tenant" }
+    ],
+    "cmdbResourceTypes": [
+      { "id": "virtual_machine", "label": "Virtual machine" },
+      { "id": "host", "label": "Host" }
+    ],
+    "cmdbLinkSyncModes": [
+      { "id": "managed", "label": "Managed CI" },
+      { "id": "linked", "label": "Linked CI" }
+    ],
+    "cmdbLinkStatuses": [
+      { "id": "linked", "label": "Linked" },
+      { "id": "synced", "label": "Synced" },
+      { "id": "conflict", "label": "Conflict" },
+      { "id": "decommission_blocked", "label": "Decommission blocked" },
+      { "id": "decommissioned", "label": "Decommissioned" },
+      { "id": "orphaned", "label": "Orphaned" }
+    ],
+    "cmdbLimits": {
+      "maxLinksPerTenant": 500,
+      "maxPlatformLinks": 200
     }
   }
 }

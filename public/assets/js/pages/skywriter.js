@@ -1115,6 +1115,119 @@ async function renderHosts(shell, navCtx) {
   }
 }
 
+function cmdbLinkSummaryHtml(link) {
+  if (!link || typeof link !== 'object') {
+    return `<span class="text-body-secondary small" data-skywriter-cmdb-empty>${escapeHtml(t('pages.skywriter.cmdb.notLinked'))}</span>`;
+  }
+  const href = link.ciDeepLink || (link.ciId ? `#/configuration?view=${encodeURIComponent(link.ciId)}` : '');
+  const ciLabel = [link.ciNumber || link.ciId || '-', link.ciName ? ` · ${link.ciName}` : ''].join('');
+  const ciHtml = href
+    ? `<a class="fw-semibold" href="${skywriterEscape(href)}" data-skywriter-cmdb-ci-link>${escapeHtml(ciLabel)}</a>`
+    : `<span class="fw-semibold">${escapeHtml(ciLabel)}</span>`;
+  const mode = link.syncModeLabel || link.syncMode || '-';
+  const lifecycle = link.ciLifecycleStatus || '-';
+  const synced = link.lastSyncedAt ? skywriterDate(link.lastSyncedAt) : '-';
+  return `<div class="d-flex flex-column gap-1" data-skywriter-cmdb-summary="${skywriterEscape(link.id || '')}" data-skywriter-cmdb-status="${skywriterEscape(link.status || 'linked')}">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      ${skywriterStatusBadge(link.status || 'linked', link.statusLabel || skywriterStateLabel(link.status || 'linked'))}
+      ${ciHtml}
+    </div>
+    <div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.cmdb.meta', { mode, lifecycle, synced }))}</div>
+    ${link.errorCode ? `<div class="small text-danger" data-skywriter-cmdb-conflict>${escapeHtml(t('pages.skywriter.cmdb.conflictReason', { code: link.errorCode }))}</div>` : ''}
+  </div>`;
+}
+
+async function openCmdbLinkForm(resourceType, resource, link, done) {
+  const isHost = resourceType === 'host';
+  const resourceName = resource.name || resource.id;
+  try {
+    const result = await openFormModal({
+      title: t(isHost ? 'pages.skywriter.cmdb.linkHostTitle' : 'pages.skywriter.cmdb.linkVmTitle', { name: resourceName }),
+      formName: 'skywriter_cmdb_link',
+      values: { ciId: (link && link.ciId) || '' },
+      submitLabel: t('pages.skywriter.cmdb.link'),
+      intro: `<p class="text-body-secondary small mb-3">${escapeHtml(t(isHost ? 'pages.skywriter.cmdb.hostLinkHint' : 'pages.skywriter.cmdb.vmLinkHint'))}</p>`,
+      onSubmit: async (payload) => {
+        const ciId = String(payload.ciId || '').trim();
+        return isHost
+          ? dataSource.linkSkywriterHostCmdb(resource.id, { ciId })
+          : dataSource.linkSkywriterVmCmdb(resource.id, { ciId });
+      },
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.cmdb.linkedToast'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done();
+  } catch (error) {
+    toast(error?.message || t('pages.skywriter.cmdb.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+  }
+}
+
+async function reconcileCmdbResource(resourceType, id) {
+  return resourceType === 'host'
+    ? dataSource.reconcileSkywriterHostCmdb(id, {})
+    : dataSource.reconcileSkywriterVmCmdb(id, {});
+}
+
+async function unlinkCmdbResource(resourceType, id) {
+  return resourceType === 'host'
+    ? dataSource.unlinkSkywriterHostCmdb(id)
+    : dataSource.unlinkSkywriterVmCmdb(id);
+}
+
+async function openVmCmdbModal(vm, done) {
+  const link = vm.cmdbLink && typeof vm.cmdbLink === 'object' ? vm.cmdbLink : null;
+  const canManageCmdb = vm.permissions?.canManageCmdb !== undefined ? Boolean(vm.permissions.canManageCmdb) : true;
+  const api = openModal({
+    title: t('pages.skywriter.cmdb.vmTitle', { name: vm.name || vm.id }),
+    size: 'modal-lg',
+    scrollable: true,
+  });
+  api.body.innerHTML = `<div data-skywriter-vm-cmdb-modal="${skywriterEscape(vm.id)}">
+    <div class="mb-3" data-skywriter-vm-cmdb-link-info>${cmdbLinkSummaryHtml(link)}</div>
+    <p class="small text-body-secondary">${escapeHtml(t('pages.skywriter.cmdb.vmScopeHint'))}</p>
+    ${canManageCmdb ? `<div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-vm-cmdb-link="${skywriterEscape(vm.id)}">${escapeHtml(t(link ? 'pages.skywriter.cmdb.relink' : 'pages.skywriter.cmdb.link'))}</button>
+      ${link ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-cmdb-reconcile="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.cmdb.reconcile'))}</button>` : ''}
+      ${link ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-vm-cmdb-unlink="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.cmdb.unlink'))}</button>` : ''}
+    </div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.cmdb.readOnly'))}</div>`}
+  </div>`;
+  api.body.querySelector('[data-skywriter-vm-cmdb-link]')?.addEventListener('click', () => {
+    api.hide();
+    openCmdbLinkForm('virtual_machine', vm, link, done);
+  });
+  api.body.querySelector('[data-skywriter-vm-cmdb-reconcile]')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await reconcileCmdbResource('virtual_machine', vm.id);
+      toast(t('pages.skywriter.cmdb.reconciledToast'), { type: 'success', title: t('pages.skywriter.title') });
+      api.hide();
+      if (typeof done === 'function') await done();
+    } catch (error) {
+      button.disabled = false;
+      toast(error?.message || t('pages.skywriter.cmdb.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+    }
+  });
+  api.body.querySelector('[data-skywriter-vm-cmdb-unlink]')?.addEventListener('click', async () => {
+    api.hide();
+    const ok = await confirmDialog({
+      title: t('pages.skywriter.cmdb.unlinkTitle'),
+      message: t('pages.skywriter.cmdb.unlinkMessage', { name: vm.name || vm.id }),
+      confirmLabel: t('pages.skywriter.cmdb.unlink'),
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await unlinkCmdbResource('virtual_machine', vm.id);
+      toast(t('pages.skywriter.cmdb.unlinkedToast'), { type: 'success', title: t('pages.skywriter.title') });
+      if (typeof done === 'function') await done();
+    } catch (error) {
+      toast(error?.message || t('pages.skywriter.cmdb.actionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+    }
+  });
+  api.show();
+}
+
 async function renderHostDetail(shell, hostId) {
   const load = async () => {
     const host = await dataSource.getSkywriterHost(hostId);
@@ -1134,6 +1247,8 @@ async function renderHostDetail(shell, hostId) {
     const canResume = canManage && !hostFenced && hostPermissions.canResume !== false && (host.state === 'maintenance' || (host.drainState && host.drainState !== 'none'));
     const canReplace = canManage && !hostFenced && host.state !== 'retired' && !host.replacedByHostId && hostPermissions.canReplace !== false;
     const canResolveIla = canManage && !hostFenced && hostPermissions.canResolveIla !== false && host.ilaRef && host.ilaRef.id;
+    const cmdbLink = host.cmdbLink && typeof host.cmdbLink === 'object' ? host.cmdbLink : null;
+    const canManageCmdb = hostPermissions.canManageCmdb !== undefined ? Boolean(hostPermissions.canManageCmdb) : canManage;
     shell.setHeader({
       title: `${t('pages.skywriter.host.title')}: ${host.name || host.id}`,
       subtitle: t('pages.skywriter.host.subtitle'),
@@ -1223,6 +1338,18 @@ async function renderHostDetail(shell, hostId) {
           </div>
         </div>
       </section>
+      <section class="tt-card mb-3" data-skywriter-host-cmdb>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.cmdb.title'))}`, subtitleHtml: escapeHtml(t('pages.skywriter.cmdb.subtitle')) })}
+        <div class="tt-card-body">
+          <div data-skywriter-host-cmdb-summary>${cmdbLinkSummaryHtml(cmdbLink)}</div>
+          <div class="small text-body-secondary mt-2">${escapeHtml(t('pages.skywriter.cmdb.hostScopeHint'))}</div>
+          ${canManageCmdb ? `<div class="d-flex flex-wrap gap-2 mt-3" data-skywriter-host-cmdb-actions>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-host-cmdb-link="${skywriterEscape(host.id)}">${escapeHtml(t(cmdbLink ? 'pages.skywriter.cmdb.relink' : 'pages.skywriter.cmdb.link'))}</button>
+            ${cmdbLink ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-host-cmdb-reconcile="${skywriterEscape(host.id)}">${escapeHtml(t('pages.skywriter.cmdb.reconcile'))}</button>` : ''}
+            ${cmdbLink ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-host-cmdb-unlink="${skywriterEscape(host.id)}">${escapeHtml(t('pages.skywriter.cmdb.unlink'))}</button>` : ''}
+          </div>` : `<div class="small text-body-secondary mt-2" data-skywriter-host-cmdb-readonly>${escapeHtml(t('pages.skywriter.cmdb.readOnly'))}</div>`}
+        </div>
+      </section>
       <section class="tt-card tt-table-card" data-skywriter-host-operations>
         ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.operations'))} (${operations.length})` })}
         <div class="tt-card-body">${operations.length ? operationsTableHtml(operations) : renderEmptyState({ icon: 'bi-arrow-repeat', contentHtml: escapeHtml(t('pages.skywriter.host.noOperations')) })}</div>
@@ -1264,6 +1391,21 @@ async function renderHostDetail(shell, hostId) {
         button.disabled = false;
         toast(error?.message || t('pages.skywriter.host.ilaRefreshFailed'), { type: 'danger', title: t('pages.skywriter.title') });
       }
+    });
+    shell.contentEl.querySelector('[data-skywriter-host-cmdb-link]')?.addEventListener('click', async () => {
+      await openCmdbLinkForm('host', { id: host.id, name: host.name }, cmdbLink, load);
+    });
+    shell.contentEl.querySelector('[data-skywriter-host-cmdb-reconcile]')?.addEventListener('click', (event) => runAction(event.currentTarget, () => reconcileCmdbResource('host', host.id), 'pages.skywriter.cmdb.reconciledToast'));
+    shell.contentEl.querySelector('[data-skywriter-host-cmdb-unlink]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const ok = await confirmDialog({
+        title: t('pages.skywriter.cmdb.unlinkTitle'),
+        message: t('pages.skywriter.cmdb.unlinkMessage', { name: host.name || host.id }),
+        confirmLabel: t('pages.skywriter.cmdb.unlink'),
+        variant: 'danger',
+      });
+      if (!ok) return;
+      await runAction(button, () => unlinkCmdbResource('host', host.id), 'pages.skywriter.cmdb.unlinkedToast');
     });
     bindOperationActions(shell, load);
   };
@@ -2450,12 +2592,19 @@ function vmRowHtml(vm, canManage, canUseConsole) {
   const canEdit = canManage && !['running', 'deleting', 'deleted'].includes(state);
   const canConsole = (canUseConsole || vm.canOpenConsole) && vm.observedState === 'running';
   const canMigrate = canManage && !['deleting', 'deleted'].includes(state) && vm.migrationState !== 'migrating';
+  const canManageCmdb = vm.permissions?.canManageCmdb !== undefined ? Boolean(vm.permissions.canManageCmdb) : canManage;
+  const cmdbLink = vm.cmdbLink && typeof vm.cmdbLink === 'object' ? vm.cmdbLink : null;
+  const cmdbSummary = cmdbLink
+    ? `<div class="d-flex flex-column gap-1">${skywriterStatusBadge(cmdbLink.status || 'linked', cmdbLink.statusLabel || skywriterStateLabel(cmdbLink.status || 'linked'))}<div class="small">${skywriterEscape(cmdbLink.ciNumber || cmdbLink.ciId || '-')}</div>${cmdbLink.ciName ? `<div class="small text-body-secondary">${skywriterEscape(cmdbLink.ciName)}</div>` : ''}</div>`
+    : `<span class="small text-body-secondary">${escapeHtml(t('pages.skywriter.cmdb.notLinked'))}</span>`;
+  const cmdbAction = canManageCmdb ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-cmdb="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.cmdb.manage'))}</button>` : '';
   return `<tr data-skywriter-vm-row="${skywriterEscape(vm.id)}">
     <td><span class="fw-semibold">${skywriterEscape(vm.name)}</span><div class="small text-body-secondary">${skywriterEscape(vm.vmPoolName || vm.templateName || vm.description || '-')}</div>${vm.hostName || vm.observedHostName || (vm.migrationState && vm.migrationState !== 'idle') ? `<div class="small text-body-secondary" data-skywriter-vm-placement>${escapeHtml(t('pages.skywriter.vms.placement', { host: vm.hostName || vm.observedHostName || '-' }))}${vm.migrationState && vm.migrationState !== 'idle' ? ` · ${skywriterStatusBadge(vm.migrationState, vm.migrationStateLabel || skywriterStateLabel(vm.migrationState))}` : ''}</div>` : ''}</td>
     <td>${skywriterEscape(vm.siteName || vm.siteId || '-')}</td>
     <td class="small">${skywriterEscape(String(vm.cpuCores ?? 0))} vCPU / ${skywriterEscape(String(vm.memoryGiB ?? 0))} GiB<div class="text-body-secondary">${escapeHtml(t('pages.skywriter.vms.diskSummary', { count: String((vm.disks || []).length), gib: String((vm.disks || []).reduce((sum, d) => sum + Number(d.sizeGiB || 0), 0)) }))}</div></td>
     <td>${skywriterStatusBadge(vm.state, vm.stateLabel || skywriterStateLabel(vm.state))}${Number(vm.desiredGeneration || 0) ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.host.desiredGenerationShort', { value: String(vm.desiredGeneration) }))}</div>` : ''}</td>
     <td>${skywriterStatusBadge(vm.observedState, vm.observedStateLabel || skywriterStateLabel(vm.observedState))}${vm.hasDrift ? ` ${badge(t('pages.skywriter.host.drift'), 'warning')}` : ''}</td>
+    <td data-skywriter-vm-cmdb-cell>${cmdbSummary}${cmdbAction ? `<div class="mt-1">${cmdbAction}</div>` : ''}</td>
     <td class="text-end text-nowrap">
       ${canStart ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-vm-start="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.start'))}</button>` : ''}
       ${canStop ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-vm-stop="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.stop'))}</button>` : ''}
@@ -2642,7 +2791,7 @@ async function renderVirtualMachines(shell) {
     shell.contentEl.innerHTML = `<div data-skywriter-vms-page>
       <section class="tt-card tt-table-card mb-3" data-skywriter-vms>
         ${renderCardHead({ titleHtml: `<i class="bi bi-pc-display me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.virtualMachines.title'))} (${vms.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.virtualMachines.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-vm-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createVm'))}</button>` : '' })}
-        <div class="tt-card-body">${vms.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colSite'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.vms.colSpec'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.hosts.desiredState'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.hosts.observedState'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${vms.map((vm) => vmRowHtml(vm, canManage, canUseConsole)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-pc-display', contentHtml: escapeHtml(t('pages.skywriter.virtualMachines.empty')) })}</div>
+        <div class="tt-card-body">${vms.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colSite'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.vms.colSpec'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.hosts.desiredState'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.hosts.observedState'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.cmdb.column'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${vms.map((vm) => vmRowHtml(vm, canManage, canUseConsole)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-pc-display', contentHtml: escapeHtml(t('pages.skywriter.virtualMachines.empty')) })}</div>
       </section>
       <div class="row g-3 mb-3">
         <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-vm-pools>${renderCardHead({ titleHtml: `<i class="bi bi-boxes me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.vmPools.title'))} (${pools.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-vm-pool>${escapeHtml(t('pages.skywriter.addVmPool'))}</button>` : '' })}<div class="tt-card-body">${pools.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${pools.map((pool) => `<tr data-skywriter-vm-pool-row="${skywriterEscape(pool.id)}"><td><span class="fw-semibold">${skywriterEscape(pool.name)}</span><div class="small text-body-secondary">${skywriterEscape(pool.siteName || 'All sites')} · ${escapeHtml(t('pages.skywriter.vmPools.vmCount', { count: String(pool.vmCount ?? 0) }))}</div></td><td>${skywriterStatusBadge(pool.status, pool.statusLabel || skywriterStateLabel(pool.status))}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-vm-pool="${skywriterEscape(pool.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-vm-pool="${skywriterEscape(pool.id)}" data-skywriter-pool-name="${skywriterEscape(pool.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-boxes', contentHtml: escapeHtml(t('pages.skywriter.vmPools.empty')) })}</div></section></div>
@@ -2673,6 +2822,7 @@ async function renderVirtualMachines(shell) {
     shell.contentEl.querySelectorAll('[data-skywriter-vm-clone]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmClone); if (vm) button.addEventListener('click', () => openVmCloneModal(vm, reload)); });
     shell.contentEl.querySelectorAll('[data-skywriter-vm-template]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmTemplate); if (vm) button.addEventListener('click', () => openVmTemplateModal(vm, reload)); });
     shell.contentEl.querySelectorAll('[data-skywriter-delete-vm]').forEach((button) => button.addEventListener('click', async () => { const id = button.dataset.skywriterDeleteVm; const name = button.dataset.skywriterVmName || id; const ok = await confirmDialog({ title: t('pages.skywriter.deleteVmTitle'), message: t('pages.skywriter.deleteVmMessage', { name }), confirmLabel: t('pages.skywriter.delete'), variant: 'danger' }); if (!ok) return; button.disabled = true; try { await dataSource.deleteSkywriterVm(id, {}); toast(t('pages.skywriter.vmDeleted'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-cmdb]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmCmdb); if (vm) button.addEventListener('click', () => openVmCmdbModal(vm, reload)); });
     shell.contentEl.querySelector('[data-skywriter-add-vm-pool]')?.addEventListener('click', () => openVmPoolModal(null, reload));
     shell.contentEl.querySelectorAll('[data-skywriter-edit-vm-pool]').forEach((button) => { const pool = pools.find((row) => row.id === button.dataset.skywriterEditVmPool); if (pool) button.addEventListener('click', () => openVmPoolModal(pool, reload)); });
     shell.contentEl.querySelector('[data-skywriter-add-vm-spec]')?.addEventListener('click', () => openVmSpecModal(null, reload));

@@ -8,6 +8,7 @@ use TinyTickets\Contracts\PlatformControlClientInterface;
 use TinyTickets\Contracts\SkywriterRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\SkywriterAlertDTO;
+use TinyTickets\Dto\SkywriterCmdbLinkDTO;
 use TinyTickets\Dto\SkywriterAlertRuleDTO;
 use TinyTickets\Dto\SkywriterBackupPolicyDTO;
 use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
@@ -79,6 +80,7 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const ROLLOUTS_FILE = 'skywriter_rollouts.json';
     public const ALERT_RULES_FILE = 'skywriter_alert_rules.json';
     public const ALERTS_FILE = 'skywriter_alerts.json';
+    public const CMDB_LINKS_FILE = 'skywriter_cmdb_links.json';
     public const BACKUP_POLICIES_FILE = 'skywriter_backup_policies.json';
     public const REPLICATION_POLICIES_FILE = 'skywriter_replication_policies.json';
     public const RESTORE_POINTS_FILE = 'skywriter_restore_points.json';
@@ -596,6 +598,94 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
             return strcmp($b->updatedAt . '|' . $b->id, $a->updatedAt . '|' . $a->id);
         });
         return $rows;
+    }
+
+    /** @return SkywriterCmdbLinkDTO[] */
+    public function cmdbLinksForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->tenantRows($tenantId, self::CMDB_LINKS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $out[] = SkywriterCmdbLinkDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterCmdbLinkDTO $a, SkywriterCmdbLinkDTO $b): int => strcmp($b->updatedAt . '|' . $b->id, $a->updatedAt . '|' . $a->id));
+        return $out;
+    }
+
+    public function findCmdbLinkForResource(string $tenantId, string $resourceType, string $resourceId): ?SkywriterCmdbLinkDTO
+    {
+        $resourceType = trim($resourceType);
+        $resourceId = trim($resourceId);
+        if ($resourceId === '') return null;
+        foreach ($this->cmdbLinksForTenant($tenantId) as $row) {
+            if ($row->resourceType === $resourceType && $row->resourceId === $resourceId) return $row;
+        }
+        return null;
+    }
+
+    public function findCmdbLinkByCi(string $tenantId, string $ciId, string $ignoreLinkId = ''): ?SkywriterCmdbLinkDTO
+    {
+        $ciId = trim($ciId);
+        if ($ciId === '') return null;
+        foreach ($this->cmdbLinksForTenant($tenantId) as $row) {
+            if ($row->ciId === $ciId && $row->ciTenantId === $tenantId && $row->id !== trim($ignoreLinkId)) return $row;
+        }
+        return null;
+    }
+
+    public function saveCmdbLink(SkywriterCmdbLinkDTO $link): void
+    {
+        $this->saveTenantRow($link->tenantId, self::CMDB_LINKS_FILE, $link->id, $link->toArray());
+    }
+
+    public function deleteCmdbLink(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::CMDB_LINKS_FILE, trim($id));
+    }
+
+    /** @return SkywriterCmdbLinkDTO[] */
+    public function platformCmdbLinks(): array
+    {
+        $out = [];
+        foreach ($this->fleetRows('cmdb_links') as $row) {
+            if (($row['id'] ?? '') !== '') $out[] = SkywriterCmdbLinkDTO::fromArray($row);
+        }
+        usort($out, static fn (SkywriterCmdbLinkDTO $a, SkywriterCmdbLinkDTO $b): int => strcmp($b->updatedAt . '|' . $b->id, $a->updatedAt . '|' . $a->id));
+        return $out;
+    }
+
+    public function findPlatformCmdbLinkForResource(string $resourceType, string $resourceId): ?SkywriterCmdbLinkDTO
+    {
+        $resourceType = trim($resourceType);
+        $resourceId = trim($resourceId);
+        if ($resourceId === '') return null;
+        foreach ($this->platformCmdbLinks() as $row) {
+            if ($row->resourceType === $resourceType && $row->resourceId === $resourceId) return $row;
+        }
+        return null;
+    }
+
+    public function findPlatformCmdbLinkByCi(string $ciTenantId, string $ciId, string $ignoreLinkId = ''): ?SkywriterCmdbLinkDTO
+    {
+        $ciTenantId = trim($ciTenantId);
+        $ciId = trim($ciId);
+        if ($ciId === '') return null;
+        foreach ($this->platformCmdbLinks() as $row) {
+            if ($row->ciTenantId === $ciTenantId && $row->ciId === $ciId && $row->id !== trim($ignoreLinkId)) return $row;
+        }
+        return null;
+    }
+
+    public function savePlatformCmdbLink(SkywriterCmdbLinkDTO $link): void
+    {
+        $row = $link->toArray();
+        $row['tenantId'] = '';
+        $row['scope'] = 'platform';
+        $this->saveFleetRow('cmdb_links', $link->id, $row);
+    }
+
+    public function deletePlatformCmdbLink(string $id): void
+    {
+        $this->deleteFleetRow('cmdb_links', trim($id));
     }
 
     /** @return SkywriterBackupPolicyDTO[] */

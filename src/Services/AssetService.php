@@ -677,6 +677,19 @@ final class AssetService
         if (count($customFields) > 50) $errors['customFields'] = 'At most 50 custom fields are supported.';
         foreach ($customFields as $k => $v) {
             if (!is_string($k) || trim($k) === '' || mb_strlen($k) > 60) { $errors['customFields'] = 'Custom field keys must be non-empty strings of at most 60 characters.'; break; }
+            if ($k === 'skywriter' && is_array($v)) {
+                // Reserved Skywriter provenance/placement projection namespace:
+                // a bounded, flat, metadata-only object updated by correlation.
+                if (array_is_list($v) && $v !== []) { $errors['customFields'] = 'Skywriter integration metadata must be an object.'; break; }
+                if (count($v) > 40) { $errors['customFields'] = 'Skywriter integration metadata accepts at most 40 fields.'; break; }
+                foreach ($v as $skyKey => $skyValue) {
+                    if (!is_string($skyKey) || trim($skyKey) === '' || mb_strlen($skyKey) > 60) { $errors['customFields'] = 'Skywriter integration metadata keys must be non-empty strings of at most 60 characters.'; break 2; }
+                    if (preg_match('/(secret|password|passwd|private_?key|passphrase|credential|token)/i', $skyKey) === 1) { $errors['customFields'] = 'Secret values are not accepted in Skywriter integration metadata.'; break 2; }
+                    if (!is_scalar($skyValue) && $skyValue !== null) { $errors['customFields'] = 'Skywriter integration metadata values must be text, numbers, booleans or null.'; break 2; }
+                    if (is_string($skyValue) && mb_strlen($skyValue) > 500) { $errors['customFields'] = 'Skywriter integration metadata values must be 500 characters or fewer.'; break 2; }
+                }
+                continue;
+            }
             if (!is_scalar($v) && $v !== null) { $errors['customFields'] = 'Custom field values must be text, numbers or booleans.'; break; }
             if (mb_strlen((string)$v) > 500) { $errors['customFields'] = 'Custom field values must be 500 characters or fewer.'; break; }
         }

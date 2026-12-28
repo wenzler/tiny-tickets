@@ -79,6 +79,7 @@ final class SkywriterPolicies
     public const ALERT_RULE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
     public const ALERT_OPERATIONS = ['read', 'acknowledge', 'resolve', 'suppress'];
     public const HEALTH_OPERATIONS = ['read', 'evaluate', 'scan'];
+    public const CMDB_LINK_OPERATIONS = ['read', 'link', 'unlink', 'reconcile', 'manage'];
     public const ENROLLMENT_OPERATIONS = ['read', 'issue', 'claim', 'rotate', 'revoke', 'delete'];
     public const IDENTITY_CREDENTIAL_OPERATIONS = ['read', 'rotate', 'revoke'];
     public const CONSOLE_SIGNING_KEY_OPERATIONS = ['read', 'rotate', 'revoke'];
@@ -87,7 +88,7 @@ final class SkywriterPolicies
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
     public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'];
-    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_enrollment', 'manage_billing', 'approve_billing', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_cmdb', 'manage_enrollment', 'manage_billing', 'approve_billing', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
     {
@@ -640,6 +641,27 @@ final class SkywriterPolicies
         $healthManageConstraint = static function ($ctx, $obj, $operation = null): bool {
             return $ctx instanceof AuthContextDTO && $ctx->tokenAllows('app:skywriter:alerts.manage') && $ctx->can('app:skywriter:alerts.manage');
         };
+        $cmdbLinkScopeConstraint = static function ($ctx, $obj, $operation = null): bool {
+            if (!$ctx instanceof AuthContextDTO) return false;
+            if (!$ctx->tokenAllows('app:skywriter:cmdb.manage') || !$ctx->can('app:skywriter:cmdb.manage')) return false;
+            if (($obj['scope'] ?? 'tenant') === 'platform') return self::fleetMutable($ctx);
+            return true;
+        };
+        $cmdbLinkReadConstraint = static function ($ctx, $obj, $operation = null): ?bool {
+            if (!$ctx instanceof AuthContextDTO) return false;
+            if (($obj['scope'] ?? 'tenant') === 'platform') return self::fleetMutable($ctx);
+            return true;
+        };
+        $cmdbLinkGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::CMDB_LINK_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => self::CMDB_LINK_OPERATIONS,
+            self::ROLE_SITE_OPERATOR => ['read', 'link', 'unlink', 'reconcile'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'link', 'unlink', 'reconcile'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+            self::ROLE_BILLING_ADMIN => ['read'],
+            self::ROLE_BILLING_APPROVER => ['read'],
+        ];
         $recoveryScopeConstraint = static function ($ctx, $obj, $operation = null): bool {
             if (!$ctx instanceof AuthContextDTO) return false;
             if (!$ctx->tokenAllows('app:skywriter:recovery.manage') || !$ctx->can('app:skywriter:recovery.manage')) return false;
@@ -1498,6 +1520,23 @@ final class SkywriterPolicies
                     self::ROLE_PROVIDER_AGENT => ['ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'],
                 ],
             ],
+            'skywriter_cmdb_link' => [
+                'label' => 'Skywriter CMDB link',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'link' => ['permission' => 'app:skywriter:cmdb.manage'],
+                    'unlink' => ['permission' => 'app:skywriter:cmdb.manage'],
+                    'reconcile' => ['permission' => 'app:skywriter:cmdb.manage'],
+                    'manage' => ['permission' => 'app:skywriter:cmdb.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read'], 'check' => $cmdbLinkReadConstraint],
+                    ['operations' => ['link', 'unlink', 'reconcile', 'manage'], 'check' => $cmdbLinkScopeConstraint],
+                ],
+                'roleGrants' => $cmdbLinkGrants,
+            ],
             'skywriter' => [
                 'label' => 'Skywriter workspace',
                 'allowMasterOverride' => true,
@@ -1519,6 +1558,7 @@ final class SkywriterPolicies
                     'manage_rollouts' => ['permission' => 'app:skywriter:host.manage'],
                     'manage_recovery' => ['permission' => 'app:skywriter:recovery.manage'],
                     'manage_alerts' => ['permission' => 'app:skywriter:alerts.manage'],
+                    'manage_cmdb' => ['permission' => 'app:skywriter:cmdb.manage'],
                     'manage_enrollment' => ['permission' => 'app:skywriter:enrollment.manage'],
                     'manage_billing' => ['permission' => 'app:skywriter:billing.manage'],
                     'approve_billing' => ['permission' => 'app:skywriter:billing.approve'],
@@ -1529,9 +1569,9 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => [
                     self::ROLE_PLATFORM_ADMIN => self::WORKSPACE_OPERATIONS,
-                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_enrollment', 'provider_health'],
-                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'manage_alerts', 'provider_health'],
-                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'manage_alerts', 'provider_health'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_cmdb', 'manage_enrollment', 'provider_health'],
+                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'manage_alerts', 'manage_cmdb', 'provider_health'],
+                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'manage_alerts', 'manage_cmdb', 'provider_health'],
                     self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],
                     self::ROLE_VIEWER => ['read', 'view_audit', 'provider_health'],
                     self::ROLE_BILLING_ADMIN => ['read', 'manage_billing', 'provider_health'],

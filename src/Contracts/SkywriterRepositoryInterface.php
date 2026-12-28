@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Contracts;
 
 use TinyTickets\Dto\SkywriterAlertDTO;
+use TinyTickets\Dto\SkywriterCmdbLinkDTO;
 use TinyTickets\Dto\SkywriterAlertRuleDTO;
 use TinyTickets\Dto\SkywriterBackupPolicyDTO;
 use TinyTickets\Dto\SkywriterReplicationPolicyDTO;
@@ -169,6 +170,28 @@ interface SkywriterRepositoryInterface
     public function saveAlert(SkywriterAlertDTO $alert, int $maxStored = 1000): void;
 
     public function deleteAlert(string $tenantId, string $id): void;
+
+    /** @return SkywriterCmdbLinkDTO[] */
+    public function cmdbLinksForTenant(string $tenantId): array;
+
+    public function findCmdbLinkForResource(string $tenantId, string $resourceType, string $resourceId): ?SkywriterCmdbLinkDTO;
+
+    public function findCmdbLinkByCi(string $tenantId, string $ciId, string $ignoreLinkId = ''): ?SkywriterCmdbLinkDTO;
+
+    public function saveCmdbLink(SkywriterCmdbLinkDTO $link): void;
+
+    public function deleteCmdbLink(string $tenantId, string $id): void;
+
+    /** @return SkywriterCmdbLinkDTO[] */
+    public function platformCmdbLinks(): array;
+
+    public function findPlatformCmdbLinkForResource(string $resourceType, string $resourceId): ?SkywriterCmdbLinkDTO;
+
+    public function findPlatformCmdbLinkByCi(string $ciTenantId, string $ciId, string $ignoreLinkId = ''): ?SkywriterCmdbLinkDTO;
+
+    public function savePlatformCmdbLink(SkywriterCmdbLinkDTO $link): void;
+
+    public function deletePlatformCmdbLink(string $id): void;
 
     /** @return SkywriterBackupPolicyDTO[] */
     public function platformBackupPolicies(): array;

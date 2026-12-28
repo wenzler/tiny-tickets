@@ -25,7 +25,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService, $app->skywriterRecoveryService, $app->skywriterObservabilityService, $app->skywriterIdentityService, $app->skywriterBillingService);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService, $app->skywriterRecoveryService, $app->skywriterObservabilityService, $app->skywriterIdentityService, $app->skywriterBillingService, $app->skywriterCmdbCorrelationService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
@@ -320,6 +320,13 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->post('/api/skywriter/console-signing-key/revoke', fn (Request $r) => $controller->revokeConsoleSigningKey($r));
         $router->get('/api/skywriter/production-readiness', fn (Request $r) => $controller->productionReadiness($r));
         $router->get('/api/skywriter/settings', fn (Request $r, array $p = []) => $controller->settings($r));
+        $router->get('/api/skywriter/cmdb-links', fn (Request $r, array $p = []) => $controller->cmdbLinks($r));
+        $router->post('/api/skywriter/hosts/{id}/cmdb-link', fn (Request $r, array $p) => $controller->linkHostCmdb($r, $p));
+        $router->delete('/api/skywriter/hosts/{id}/cmdb-link', fn (Request $r, array $p) => $controller->unlinkHostCmdb($r, $p));
+        $router->post('/api/skywriter/hosts/{id}/cmdb-reconcile', fn (Request $r, array $p) => $controller->reconcileHostCmdb($r, $p));
+        $router->post('/api/skywriter/virtual-machines/{id}/cmdb-link', fn (Request $r, array $p) => $controller->linkVmCmdb($r, $p));
+        $router->delete('/api/skywriter/virtual-machines/{id}/cmdb-link', fn (Request $r, array $p) => $controller->unlinkVmCmdb($r, $p));
+        $router->post('/api/skywriter/virtual-machines/{id}/cmdb-reconcile', fn (Request $r, array $p) => $controller->reconcileVmCmdb($r, $p));
         $router->patch('/api/skywriter/settings', fn (Request $r, array $p = []) => $controller->saveSettings($r));
     }
 
@@ -456,6 +463,11 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterAlertStatuses'] = $meta['skywriter']['alertStatuses'] ?? [];
         $meta['skywriterAlertSeverities'] = $meta['skywriter']['alertSeverities'] ?? [];
         $meta['skywriterObservabilityLimits'] = $meta['skywriter']['observability'] ?? [];
+        $meta['skywriterCmdbLinkScopes'] = $meta['skywriter']['cmdbLinkScopes'] ?? [];
+        $meta['skywriterCmdbResourceTypes'] = $meta['skywriter']['cmdbResourceTypes'] ?? [];
+        $meta['skywriterCmdbLinkSyncModes'] = $meta['skywriter']['cmdbLinkSyncModes'] ?? [];
+        $meta['skywriterCmdbLinkStatuses'] = $meta['skywriter']['cmdbLinkStatuses'] ?? [];
+        $meta['skywriterCmdbLimits'] = $meta['skywriter']['cmdbLimits'] ?? [];
         $meta['skywriterBackupStates'] = $meta['skywriter']['backupStates'] ?? [];
         $meta['skywriterReplicationStates'] = $meta['skywriter']['replicationStates'] ?? [];
         $meta['skywriterRecoveryStates'] = $meta['skywriter']['recoveryStates'] ?? [];

@@ -390,6 +390,10 @@ final class RoutePolicyCatalog
                 $candidates = ['skywriter_console_signing_key'];
             } elseif (str_starts_with($path, '/api/skywriter/production-readiness')) {
                 $candidates = ['skywriter_production_readiness'];
+            } elseif (str_starts_with($path, '/api/skywriter/cmdb-links')) {
+                $candidates = ['skywriter_cmdb_link'];
+            } elseif ((str_starts_with($path, '/api/skywriter/hosts') || str_starts_with($path, '/api/skywriter/virtual-machines')) && (str_contains($path, '/cmdb-link') || str_contains($path, '/cmdb-reconcile'))) {
+                $candidates = ['skywriter_cmdb_link'];
             } elseif ((str_starts_with($path, '/api/skywriter/site-cells') || str_starts_with($path, '/api/skywriter/hosts')) && (str_contains($path, '/rotate-credential') || str_contains($path, '/revoke-credential'))) {
                 $candidates = ['skywriter_identity_credential'];
             } elseif (str_starts_with($path, '/api/skywriter/site-cells')) {
@@ -998,6 +1002,13 @@ final class RoutePolicyCatalog
             'POST /api/skywriter/console-signing-key/rotate' => ['rotate'],
             'POST /api/skywriter/console-signing-key/revoke' => ['revoke'],
             'GET /api/skywriter/production-readiness' => ['read'],
+            'GET /api/skywriter/cmdb-links' => ['read'],
+            'POST /api/skywriter/hosts/{id}/cmdb-link' => ['link'],
+            'DELETE /api/skywriter/hosts/{id}/cmdb-link' => ['unlink'],
+            'POST /api/skywriter/hosts/{id}/cmdb-reconcile' => ['reconcile'],
+            'POST /api/skywriter/virtual-machines/{id}/cmdb-link' => ['link'],
+            'DELETE /api/skywriter/virtual-machines/{id}/cmdb-link' => ['unlink'],
+            'POST /api/skywriter/virtual-machines/{id}/cmdb-reconcile' => ['reconcile'],
             'GET /api/skywriter/settings' => ['read'],
             'PATCH /api/skywriter/settings' => ['manage'],
             'POST /api/skywriter/rate-cards/{id}/approval' => ['approve'],

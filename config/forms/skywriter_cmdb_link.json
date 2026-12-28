@@ -1,0 +1,42 @@
+{
+  "id": "skywriter_cmdb_link",
+  "title": {
+    "en": "Link configuration item",
+    "de": "Konfigurationselement verknüpfen",
+    "ru": "Связать конфигурационную единицу"
+  },
+  "description": {
+    "en": "Link an existing configuration item in the active tenant to this Skywriter resource. Skywriter updates only its own provenance/placement fields and never overwrites CMDB-owned fields.",
+    "de": "Verknüpft ein vorhandenes Konfigurationselement im aktiven Mandanten mit dieser Skywriter-Ressource. Skywriter aktualisiert nur eigene Herkunfts-/Platzierungsfelder und überschreibt keine CMDB-eigenen Felder.",
+    "ru": "Свяжите существующую конфигурационную единицу активного арендатора с этим ресурсом Skywriter. Skywriter обновляет только собственные поля происхождения/размещения и не перезаписывает поля, принадлежащие CMDB."
+  },
+  "submitLabel": {
+    "en": "Link configuration item",
+    "de": "Konfigurationselement verknüpfen",
+    "ru": "Связать конфигурационную единицу"
+  },
+  "fields": [
+    {
+      "name": "ciId",
+      "label": {
+        "en": "Configuration item ID",
+        "de": "ID des Konfigurationselements",
+        "ru": "ID конфигурационной единицы"
+      },
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "maxLength": 80,
+      "placeholder": {
+        "en": "ast_...",
+        "de": "ast_...",
+        "ru": "ast_..."
+      },
+      "help": {
+        "en": "Existing CI in the active tenant. Managed VM CIs are created automatically when no CI is linked.",
+        "de": "Vorhandenes CI im aktiven Mandanten. Verwaltete VM-CIs werden automatisch erstellt, wenn kein CI verknüpft ist.",
+        "ru": "Существующая CI в активном арендаторе. Управляемые CI виртуальных машин создаются автоматически, если CI не связана."
+      }
+    }
+  ]
+}
