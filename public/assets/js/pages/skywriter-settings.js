@@ -113,7 +113,7 @@ async function openSecretRefModal(ref = null, done = null) {
   try {
     const values = ref ? {
       name: ref.name || '', description: ref.description || '', provider: ref.provider || 'openbao',
-      purpose: ref.purpose || 'bmc', scope: ref.scope || 'tenant', siteId: ref.siteId || '', hostId: ref.hostId || '',
+      purpose: ref.purpose || 'ilo', scope: ref.scope || 'tenant', siteId: ref.siteId || '', hostId: ref.hostId || '',
       path: ref.path || '', key: ref.key || '', version: ref.version || '',
       rotationPolicyDays: ref.rotationPolicyDays ?? 0, expiresAt: ref.expiresAt || '', active: ref.active !== false,
     } : {};

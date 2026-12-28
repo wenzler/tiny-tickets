@@ -8814,7 +8814,7 @@ final class SkywriterService
 
     /**
      * Validate and normalize the nullable KVM host Integrated Lights-Out (ILO)
-     * management URL. The link opens the physical server's BMC/iLO web UI; it
+     * management URL. The link opens the physical server's ILO/iLO web UI; it
      * is stored as display/navigation metadata only and must not contain
      * credentials, query tokens or fragments.
      *
@@ -10767,7 +10767,7 @@ final class SkywriterService
     private function validateSecretRefData(array $input, array &$errors): array
     {
         $provider = strtolower(trim((string) ($input['provider'] ?? 'openbao')));
-        $purpose = strtolower(trim((string) ($input['purpose'] ?? 'bmc')));
+        $purpose = strtolower(trim((string) ($input['purpose'] ?? 'ilo')));
         $scope = strtolower(trim((string) ($input['scope'] ?? 'tenant')));
         $path = trim((string) ($input['path'] ?? ''));
         $key = trim((string) ($input['key'] ?? ''));
@@ -10782,7 +10782,7 @@ final class SkywriterService
         $lastRotatedAt = trim((string) ($input['lastRotatedAt'] ?? ''));
         $active = ($input['active'] ?? true) !== false;
         if (!in_array($provider, $this->configIds('secretProviders', ['openbao', 'vault', 'docker_secret', 'kubernetes_secret', 'dev_file']), true)) $errors['provider'] = 'Select a valid external secret provider.';
-        if (!in_array($purpose, $this->configIds('secretPurposes', ['bmc', 'site_join', 'mtls_client', 'object_store', 'console_signing', 'provider_api', 'registry', 'backup']), true)) $errors['purpose'] = 'Select a valid secret purpose.';
+        if (!in_array($purpose, $this->configIds('secretPurposes', ['ilo', 'site_join', 'mtls_client', 'object_store', 'console_signing', 'provider_api', 'registry', 'backup']), true)) $errors['purpose'] = 'Select a valid secret purpose.';
         if (!in_array($scope, $this->configIds('secretScopes', ['platform', 'site', 'host', 'tenant']), true)) $errors['scope'] = 'Select a valid secret scope.';
         $limits = is_array($this->config()['secretRefLimits'] ?? null) ? $this->config()['secretRefLimits'] : [];
         $maxPath = max(64, min(500, (int) ($limits['maxPathLength'] ?? 255)));

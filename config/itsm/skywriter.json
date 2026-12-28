@@ -1634,8 +1634,8 @@
     ],
     "secretPurposes": [
       {
-        "id": "bmc",
-        "label": "BMC credential"
+        "id": "ilo",
+        "label": "ILO credential"
       },
       {
         "id": "site_join",

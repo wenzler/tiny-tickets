@@ -6,9 +6,9 @@
     "ru": "Хост KVM Skywriter"
   },
   "description": {
-    "en": "A platform-scoped KVM host record. Desired lifecycle state is managed with policy-gated transitions; unknown hardware starts quarantined. The ILO URL is the Integrated Lights-Out (BMC/iLO) management link for the physical server and never stores credentials.",
-    "de": "Ein KVM-Host auf Plattformebene. Der gewünschte Lebenszyklusstatus wird über richtlinienbasierte Übergänge verwaltet; unbekannte Hardware startet unter Quarantäne. Die ILO-URL ist der Integrated-Lights-Out-Verwaltungslink (BMC/iLO) für den physischen Server und enthält niemals Anmeldedaten.",
-    "ru": "Хост KVM уровня платформы. Желаемое состояние жизненного цикла управляется переходами по политике; неизвестное оборудование начинается в карантине. URL ILO — ссылка управления Integrated Lights-Out (BMC/iLO) физического сервера и никогда не содержит учётные данные."
+    "en": "A platform-scoped KVM host record. Desired lifecycle state is managed with policy-gated transitions; unknown hardware starts quarantined. The ILO URL is the Integrated Lights-Out (ILO/iLO) management link for the physical server and never stores credentials.",
+    "de": "Ein KVM-Host auf Plattformebene. Der gewünschte Lebenszyklusstatus wird über richtlinienbasierte Übergänge verwaltet; unbekannte Hardware startet unter Quarantäne. Die ILO-URL ist der Integrated-Lights-Out-Verwaltungslink (ILO/iLO) für den physischen Server und enthält niemals Anmeldedaten.",
+    "ru": "Хост KVM уровня платформы. Желаемое состояние жизненного цикла управляется переходами по политике; неизвестное оборудование начинается в карантине. URL ILO — ссылка управления Integrated Lights-Out (ILO/iLO) физического сервера и никогда не содержит учётные данные."
   },
   "submitLabel": {
     "en": "Save host",
@@ -131,9 +131,9 @@
         "ru": "https://ilo-kvm-01.example/"
       },
       "help": {
-        "en": "Integrated Lights-Out (BMC/iLO) management URL for this physical server. Opens in a new tab; never include credentials or tokens.",
-        "de": "Integrated-Lights-Out-Verwaltungs-URL (BMC/iLO) für diesen physischen Server. Wird in einem neuen Tab geöffnet; niemals Anmeldedaten oder Tokens einfügen.",
-        "ru": "URL управления Integrated Lights-Out (BMC/iLO) для этого физического сервера. Открывается в новой вкладке; никогда не указывайте учётные данные или токены."
+        "en": "Integrated Lights-Out (ILO/iLO) management URL for this physical server. Opens in a new tab; never include credentials or tokens.",
+        "de": "Integrated-Lights-Out-Verwaltungs-URL (ILO/iLO) für diesen physischen Server. Wird in einem neuen Tab geöffnet; niemals Anmeldedaten oder Tokens einfügen.",
+        "ru": "URL управления Integrated Lights-Out (ILO/iLO) для этого физического сервера. Открывается в новой вкладке; никогда не указывайте учётные данные или токены."
       }
     },
     {

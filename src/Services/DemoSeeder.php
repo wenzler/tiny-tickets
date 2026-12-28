@@ -2899,9 +2899,9 @@ final class DemoSeeder
                     'rotationPolicyDays' => 7, 'metadata' => ['owner' => 'platform-ops'],
                 ],
                 [
-                    'name' => 'Northwind Demo BMC KVM 01', 'description' => 'Metadata locator for demo primary KVM BMC credential.',
-                    'provider' => 'vault', 'purpose' => 'bmc', 'scope' => 'host', 'hostId' => $host1Id,
-                    'path' => 'skywriter/hosts/northwind-kvm-01/bmc', 'key' => 'admin_password_locator',
+                    'name' => 'Northwind Demo ILO KVM 01', 'description' => 'Metadata locator for demo primary KVM ILO credential.',
+                    'provider' => 'vault', 'purpose' => 'ilo', 'scope' => 'host', 'hostId' => $host1Id,
+                    'path' => 'skywriter/hosts/northwind-kvm-01/ilo', 'key' => 'admin_password_locator',
                     'rotationPolicyDays' => 30, 'metadata' => ['vendor' => 'example'],
                 ],
             ];

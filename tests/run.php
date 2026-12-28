@@ -28777,9 +28777,9 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
     $hostId = (string) $host['id'];
 
     $base = [
-        'name' => 'Platform BMC ' . $tag, 'description' => 'External BMC credential locator.',
-        'provider' => 'openbao', 'purpose' => 'bmc', 'scope' => 'platform',
-        'path' => 'skywriter/platform/bmc-' . $tag, 'key' => 'admin_password', 'version' => '3',
+        'name' => 'Platform ILO ' . $tag, 'description' => 'External ILO credential locator.',
+        'provider' => 'openbao', 'purpose' => 'ilo', 'scope' => 'platform',
+        'path' => 'skywriter/platform/ilo-' . $tag, 'key' => 'admin_password', 'version' => '3',
         'rotationPolicyDays' => 30, 'expiresAt' => '2030-01-01T00:00:00Z',
         'metadata' => ['owner' => 'platform-ops', 'region' => 'eu-central'],
     ];
@@ -28789,7 +28789,7 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
     same(false, $platformRef['hasValue'] ?? null, 'secret reference explicitly reports no value stored');
     same(false, $platformRef['valueStored'] ?? null);
     same('unresolved', $platformRef['resolutionStatus'] ?? null);
-    same('skywriter/platform/bmc-' . $tag, $platformRef['path'] ?? null);
+    same('skywriter/platform/ilo-' . $tag, $platformRef['path'] ?? null);
     same('admin_password', $platformRef['key'] ?? null);
     ok(!array_key_exists('value', $platformRef) && !array_key_exists('secretValue', $platformRef), 'secret reference response contains no value fields');
 
@@ -28824,9 +28824,9 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
         [array_merge($base, ['name' => 'Bad Rotation ' . $tag, 'rotationPolicyDays' => -1]), 'rotationPolicyDays'],
         [array_merge($base, ['name' => 'Bad Expiry ' . $tag, 'expiresAt' => 'tomorrow-ish']), 'expiresAt'],
         [array_merge($base, ['name' => 'Platform Site ' . $tag, 'siteId' => $siteId]), 'scope'],
-        [['name' => 'Site No Site ' . $tag, 'provider' => 'openbao', 'purpose' => 'bmc', 'scope' => 'site', 'path' => 'p/1'], 'siteId'],
-        [['name' => 'Host No Host ' . $tag, 'provider' => 'openbao', 'purpose' => 'bmc', 'scope' => 'host', 'path' => 'p/1'], 'hostId'],
-        [['name' => 'Metadata List ' . $tag, 'provider' => 'openbao', 'purpose' => 'bmc', 'scope' => 'tenant', 'path' => 'p/1', 'metadata' => ['not-an-object']], 'metadata'],
+        [['name' => 'Site No Site ' . $tag, 'provider' => 'openbao', 'purpose' => 'ilo', 'scope' => 'site', 'path' => 'p/1'], 'siteId'],
+        [['name' => 'Host No Host ' . $tag, 'provider' => 'openbao', 'purpose' => 'ilo', 'scope' => 'host', 'path' => 'p/1'], 'hostId'],
+        [['name' => 'Metadata List ' . $tag, 'provider' => 'openbao', 'purpose' => 'ilo', 'scope' => 'tenant', 'path' => 'p/1', 'metadata' => ['not-an-object']], 'metadata'],
     ] as [$input, $field]) {
         $err = expectHttp(fn () => $app->skywriterService->createSecretRef($ctx, $input), 422, 'validation_failed');
         ok(isset($err->details['fields'][$field]), 'secret reference validation reports ' . $field);
@@ -28883,9 +28883,9 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
         ok(in_array($action, $auditActions, true), 'secret reference audit projection present: ' . $action);
     }
     $auditJson = (string) json_encode($audit['items']);
-    ok(!str_contains($auditJson, 'skywriter/platform/bmc-' . $tag) && !str_contains($auditJson, 'admin_password') && !str_contains($auditJson, 'super-secret-value'), 'secret reference audit excludes locators and secret values');
+    ok(!str_contains($auditJson, 'skywriter/platform/ilo-' . $tag) && !str_contains($auditJson, 'admin_password') && !str_contains($auditJson, 'super-secret-value'), 'secret reference audit excludes locators and secret values');
     $refsRaw = (string) file_get_contents($app->store->tenantDirectory($tenant->id) . '/apps/skywriter/skywriter_secret_refs.json');
-    ok(str_contains($refsRaw, 'skywriter/platform/bmc-' . $tag) && !str_contains($refsRaw, 'super-secret-value') && !str_contains($refsRaw, 'BEGIN PRIVATE KEY'), 'secret reference document stores locators only and never secret values');
+    ok(str_contains($refsRaw, 'skywriter/platform/ilo-' . $tag) && !str_contains($refsRaw, 'super-secret-value') && !str_contains($refsRaw, 'BEGIN PRIVATE KEY'), 'secret reference document stores locators only and never secret values');
 
     // Tenant export/clone keeps only tenant-scoped locator metadata; platform/site/host refs are excluded; clone clears resolution timestamps.
     $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
@@ -28893,7 +28893,7 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
     same(1, count($bundle['sections']['skywriterSecretRefs']), 'only tenant-scoped secret references exported');
     $exportedRef = $bundle['sections']['skywriterSecretRefs'][0];
     same($tenantRefId, $exportedRef['id'] ?? null);
-    ok(!str_contains((string) json_encode($bundle['sections']), 'skywriter/platform/bmc-' . $tag) && !str_contains((string) json_encode($bundle['sections']), 'skywriter/hosts/host-' . $tag), 'platform/site/host secret references excluded from tenant export');
+    ok(!str_contains((string) json_encode($bundle['sections']), 'skywriter/platform/ilo-' . $tag) && !str_contains((string) json_encode($bundle['sections']), 'skywriter/hosts/host-' . $tag), 'platform/site/host secret references excluded from tenant export');
     ok(!str_contains((string) json_encode($bundle['sections']), 'super-secret-value'), 'export contains no secret values');
     $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Secrets Clone ' . $tag, 'slug' => 'skywriter-secrets-clone-' . $tag]);
     $cloneId = (string) ($clone['tenant']['id'] ?? '');
@@ -33364,7 +33364,7 @@ test('Skywriter enrollment tokens, certificate identities, rotation/revocation f
         $tempCredentialIds[] = $tempCred->id;
     }
     $devRef = $app->skywriterService->createSecretRef($ctx, [
-        'name' => 'Security Dev File ' . $tag, 'provider' => 'dev_file', 'purpose' => 'bmc', 'scope' => 'tenant',
+        'name' => 'Security Dev File ' . $tag, 'provider' => 'dev_file', 'purpose' => 'ilo', 'scope' => 'tenant',
         'path' => '/tmp/dev-secret-' . $tag, 'key' => 'dev_locator', 'active' => true,
     ]);
     $devRefId = (string) $devRef['id'];
@@ -35414,6 +35414,36 @@ test('Skywriter ILO URLs, packaging checks, offline migration and backup target 
     ok(str_contains(implode("\n", $migOut3), '0 host change(s), 0 file(s)'), 'ILO URL migration is idempotent');
     @unlink($migDir . '/skywriter_fleet.json');
     @rmdir($migDir);
+
+    // Offline migration converts legacy tenant SecretRef purpose bmc -> ilo.
+    $purposeDir = $app->store->directory() . '/ilo-purpose-migration-' . $tag . '/tenants/ten_ilo_mig/apps/skywriter';
+    @mkdir($purposeDir, 0770, true);
+    $legacyRefs = ['items' => [
+        ['id' => 'swsec_legacy_1', 'tenantId' => 'ten_ilo_mig', 'purpose' => 'bmc', 'name' => 'Legacy ILO ref'],
+        ['id' => 'swsec_current_1', 'tenantId' => 'ten_ilo_mig', 'purpose' => 'ilo', 'name' => 'Current ILO ref'],
+    ]];
+    $refsPath = $purposeDir . '/skywriter_secret_refs.json';
+    file_put_contents($refsPath, json_encode($legacyRefs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    $purposeScript = $root . '/bin/migrate-skywriter-ilo-secret-purpose';
+    $purposeBase = dirname($purposeDir, 4);
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($purposeScript) . ' --data-dir=' . escapeshellarg($purposeBase) . ' --dry-run 2>&1', $purposeOut, $purposeCode);
+    same(0, $purposeCode, 'ILO secret-purpose migration dry-run succeeds: ' . implode("\n", $purposeOut));
+    $beforePurpose = json_decode((string) file_get_contents($refsPath), true);
+    same('bmc', $beforePurpose['items'][0]['purpose'] ?? null, 'dry-run leaves legacy secret purpose unchanged');
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($purposeScript) . ' --data-dir=' . escapeshellarg($purposeBase) . ' 2>&1', $purposeOut2, $purposeCode2);
+    same(0, $purposeCode2, 'ILO secret-purpose migration applies: ' . implode("\n", $purposeOut2));
+    $afterPurpose = json_decode((string) file_get_contents($refsPath), true);
+    same('ilo', $afterPurpose['items'][0]['purpose'] ?? null, 'legacy secret purpose migrated to ilo');
+    same('ilo', $afterPurpose['items'][1]['purpose'] ?? null, 'current ilo secret purpose preserved');
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($purposeScript) . ' --data-dir=' . escapeshellarg($purposeBase) . ' 2>&1', $purposeOut3, $purposeCode3);
+    same(0, $purposeCode3);
+    ok(str_contains(implode("\n", $purposeOut3), '0 secret reference change(s), 0 file(s)'), 'ILO secret-purpose migration is idempotent');
+    @unlink($refsPath);
+    @rmdir($purposeDir);
+    @rmdir(dirname($purposeDir, 1));
+    @rmdir(dirname($purposeDir, 2));
+    @rmdir(dirname($purposeDir, 3));
+    @rmdir($purposeBase);
 
     // Host packaging/static contract and thin-agent threat-model validation.
     exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/skywriter-compose-check') . ' --static-only', $checkOutput, $checkCode);

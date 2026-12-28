@@ -89,7 +89,7 @@ function baseMeta() {
     skywriterDeploymentModes: [{ id: 'development', label: 'Development' }, { id: 'production', label: 'Production' }],
     skywriterSiteSnapshots: [],
     skywriterSecretProviders: [{ id: 'openbao', label: 'OpenBao' }, { id: 'vault', label: 'Vault' }, { id: 'docker_secret', label: 'Docker secret' }, { id: 'kubernetes_secret', label: 'Kubernetes secret' }, { id: 'dev_file', label: 'Dev file' }],
-    skywriterSecretPurposes: [{ id: 'bmc', label: 'BMC' }, { id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
+    skywriterSecretPurposes: [{ id: 'ilo', label: 'ILO' }, { id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
     skywriterSecretScopes: [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'host', label: 'Host' }, { id: 'tenant', label: 'Tenant' }],
     skywriterMetrics: [
       { id: 'compute.vcpu', label: 'vCPU allocation', unit: 'vcpu_hour', billableCandidate: true },
@@ -1069,13 +1069,13 @@ test('Skywriter settings secret references list metadata, redact locators and ma
   host.querySelector('[data-skywriter-add-secret-ref]').click();
   const addModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => addModal.querySelector('input[name="name"]'));
-  addModal.querySelector('input[name="name"]').value = 'Platform BMC';
-  addModal.querySelector('input[name="path"]').value = 'skywriter/platform/bmc';
+  addModal.querySelector('input[name="name"]').value = 'Platform ILO';
+  addModal.querySelector('input[name="path"]').value = 'skywriter/platform/ilo';
   addModal.querySelector('input[name="key"]').value = 'admin_password';
   addModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => created.length === 1);
-  assert.equal(created[0].name, 'Platform BMC');
-  assert.equal(created[0].path, 'skywriter/platform/bmc');
+  assert.equal(created[0].name, 'Platform ILO');
+  assert.equal(created[0].path, 'skywriter/platform/ilo');
   assert.equal(created[0].key, 'admin_password');
   assert.equal(created[0].active, true);
   assert.equal('secretValue' in created[0], false);
