@@ -45,16 +45,17 @@ Invariants for every new capability:
 
 ## UI projection (provisional layer superseded by the framework redesign)
 
-The `UiGatekeepingContributorInterface` / `UiGatekeepingRegistry` / `UiGatekeepingService` / `access.ui` / `core/gatekeeping.js` addition is a **provisional stopgap**, not the target architecture. It proved that role-derived navigation is needed, but it did so by hand-listing Skywriter views/navigation in PHP, emitting synthetic object/scope decisions into a second authorization-like projection and leaving app-specific sidebars/routes/pages in place. Do not add new apps, views or permissions to this layer.
+The `UiGatekeepingContributorInterface` / `UiGatekeepingRegistry` / `UiGatekeepingService` / `access.ui` / `core/gatekeeping.js` addition is a **provisional stopgap**, not the target architecture. It proved that role-derived navigation is needed, but it did so by hand-listing Skywriter views/navigation in PHP, emitting synthetic object/scope decisions into a second authorization-like projection and leaving app-specific sidebars/routes/pages in place. Do not add new apps, views or permissions to this layer. Milestone 17 (#133–#151) implements the replacement; #138 deletes this provisional layer outright with no compatibility fallback.
 
-The target design is [`framework-redesign.md`](framework-redesign.md):
+The target design is [`framework-redesign.md`](framework-redesign.md), implemented step-by-step in milestone 17 (#133–#151) with no compatibility adapter:
 
-- Kernel `AppModel` object/method/tree/query/screen definitions are the single source for endpoints, authorization operations, query contracts, forms/screens, navigation, OpenAPI and browser projection.
-- Tenant is isolation; teams have manager/member/consuming relationships; resources carry `ownerId`/`ownerTeamId` and sharing/consumption grants; capabilities and ownership relations decide access rather than flat tenant-wide role bundles.
-- The kernel exposes one **effective-access/query projection** from the same resolver and method/query compiler used by endpoint enforcement. The browser builds navigation, actions, screens and allowed query filters from that projection; no synthetic UI decisions, raw role-permission matrices or separate frontend authorization path.
-- Framework-owned generic screens/navigation replace app-specific sidebars, route lists and page shells; custom components run inside framework chrome and access/query contracts.
+- Kernel `AppModel` object/method/tree/query/screen definitions are the single source for endpoints, capability/query/field contracts, forms/screens, navigation, OpenAPI and browser projection.
+- Capabilities are generated/registered by the framework; app-owned role packs map capabilities/scopes/actor kinds, and app extensions provide contextual role slots/resolvers. Shared teams model hierarchy, manager/member/owner/consuming relations; resources carry `ownerId`/`ownerTeamId` and sharing/consumption grants. Tenant is isolation, not a department.
+- Every decision is evaluated over an explicit `EvaluationContext` (actor/principal/token, tenant/team/ownership, app/workspace/object tree, operation/query/input, workflow/role-slot/four-eyes/time, environment). Standard and app `ContextProviderInterface` providers assemble it; app hooks cannot widen scope/tenant authority.
+- The kernel exposes one **context-aware effective-access/query projection** from the same resolver and method/query compiler used by endpoint enforcement. The browser builds navigation, actions, screens, filters and field controls from that projection; no synthetic UI decisions, raw role-permission matrices, policy internals or separate frontend authorization path.
+- Framework-owned generic screens/navigation replace app-specific sidebars, route lists and page shells; custom components run inside framework chrome and access/query/context contracts.
 
-The provisional layer's removal is part of framework implementation and the Skywriter port: `UiGatekeepingContributorInterface`, `UiGatekeepingRegistry`, `UiGatekeepingService`, `access.ui`, `core/gatekeeping.js`, Skywriter's manual UI descriptor and the Skywriter-specific sidebar branch are deleted as the effective-access projection and AppModel runtime replace them.
+#138 deletes `UiGatekeepingContributorInterface`, `UiGatekeepingRegistry`, `UiGatekeepingService`, `access.ui` and `core/gatekeeping.js`; #139 adds the generic UI runtime; #143 removes the Skywriter manual UI descriptor/sidebar branch during the no-compatibility Skywriter port. No fallback/projection compatibility path is kept.
 
 ## Visibility contract: read vs work vs administer
 

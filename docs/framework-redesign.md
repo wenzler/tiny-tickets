@@ -1,245 +1,346 @@
-# Framework redesign: kernel object/method model, team ownership and effective access
+# Framework redesign: AppModel, scoped capability RBAC, context and framework-owned UI
 
-**Status:** design accepted for implementation in phases; no framework porting in this phase.
-**Scope:** kernel contracts, shared role/ownership model, effective-access/query projection and framework-owned UI runtime.
-**Out of scope for this phase:** porting individual apps. App porting happens one by one after the framework contracts and runtime are in place.
-
-This design supersedes the provisional `UiGatekeepingContributorInterface` / `UiGatekeepingService` / `access.ui` / `core/gatekeeping.js` addition. That layer manually listed Skywriter views in PHP, duplicated route/sidebar/form metadata and introduced a second authorization-like projection. It must be removed as the new model replaces it, not extended.
+**Status:** design accepted; implementation tracked in GitHub milestone [17 — Framework redesign](https://github.com/wenzler/tiny-tickets/milestone/17) as steps **#133–#151**.
+**Scope:** kernel contracts, capability/RBAC model, team hierarchy/ownership, context-aware evaluation and effective access, method/query runtime, framework-owned UI, then app ports one by one.
+**Cutover rule:** no compatibility layer, no legacy adapter and no dual metadata paths. Steps may leave the working tree/apps temporarily non-functional until their port step lands. A step replaces the previous mechanism outright; the milestone is complete only after all apps are ported and the full suite passes.
 
 ## 1. Why the current shape is wrong
 
-Tiny Tickets already has strong pieces, but they are not one framework model:
+Tiny Tickets has strong individual pieces, but they are not one framework model:
 
 | Concern | Current location | Problem |
 | --- | --- | --- |
-| Object authorization | `AuthorizationPolicyContributorInterface` / `AuthorizationPolicyRegistry` | Declares object types and operations separately from HTTP routes, forms, screens and ownership. |
-| HTTP endpoints | Each module registers routes/controllers manually; `RoutePolicyCatalog` maps them afterwards for OpenAPI | Routes, method semantics, policy operations and query rules can drift apart. |
-| Resource queries | `ScopedResourceDefinition` / `ScopedResourceService` | Reusable, but disconnected from object trees, endpoints, UI query controls and navigation. |
-| Forms and screens | `config/forms/*.json`, `public/assets/pages/*.json`, `ui/list-screen.js`, `ui/detail-screen.js`, templates | Data-driven pieces exist, but app pages still hand-write fetch calls, actions and shells. |
-| Frontend routes/navigation | `public/assets/js/modules/*.js`, custom sidebar functions in `ui/plugin-sidebar.js`, page modules | Each app owns its own route list, rail/sidebar branch and page chrome. The framework does not run the app UI. |
-| Views/gatekeeping | Provisional `UiGatekeeping*` layer and `access.ui` | Another hand-authored declaration beside all the above; synthetic authorization decisions and raw policy/role metadata leaked to the browser. |
-| Roles and teams | Flat capability roles plus `team`-scoped assignments; shared `groups` | No first-class manager/owner relation, no consuming-team relation, no universal resource ownership/team scope. Roles behave like tenant-wide capability sets. |
+| Object authorization | `AuthorizationPolicyContributorInterface` / `AuthorizationPolicyRegistry` | Separate from HTTP routes, forms, screens and ownership. |
+| HTTP endpoints | Manual module route/controller registration; `RoutePolicyCatalog` maps routes afterwards for OpenAPI | Routes, method semantics, policies and query rules can drift. |
+| Resource queries | `ScopedResourceDefinition` / `ScopedResourceService` | Reusable, but disconnected from objects, endpoints, UI filters and navigation. |
+| Forms/screens | `config/forms/*.json`, `public/assets/pages/*.json`, `ui/list-screen.js`, `ui/detail-screen.js`, templates | Data-driven pieces exist, but apps still hand-write fetch calls, actions and shells. |
+| Frontend routes/navigation | `public/assets/js/modules/*.js`, custom sidebar functions, bespoke page modules | Each app owns its own route list, rail/sidebar branch and page chrome. The framework does not run the app UI. |
+| Roles/teams | Flat capability/permission bundles plus narrow `team` scope | No hierarchical teams, manager/member/consumer relations, universal resource ownership or context-aware evaluation. |
+| UI projection | Provisional `UiGatekeeping*` / `access.ui` / `core/gatekeeping.js` | Hand-listed Skywriter views, synthetic authorization decisions, duplicate metadata and leaked policy/role internals. It is removed in #138, not extended. |
 
-The redesign therefore does not add another registry on top. It makes one **application model** the source for endpoints, authorization, queries, forms/screens, navigation, OpenAPI and the browser's effective-access projection, and makes **manager/team/resource ownership** first-class in the authorization/query model.
+The redesign replaces these separate declarations with one **application model**, one **capability/RBAC + context engine** and one **effective-access/query projection**.
 
 ## 2. Target architecture
 
 ```text
 App runtime provider
   ├─ AppModel
-  │    ├─ ObjectDefinition tree (roots, children, references)
+  │    ├─ ObjectDefinition tree (roots, children, references, ownership fields)
   │    ├─ MethodDefinition (list/read/create/update/delete/actions)
   │    │    ├─ HTTP mapping + handler binding
-  │    │    ├─ authorization operation/scope/ownership rules
-  │    │    ├─ query contract (filters/sort/search/scope fields)
-  │    │    ├─ input form/schema + output projection
-  │    │    └─ UI action placement/labels + audit/event/approval hooks
-  │    └─ Screen/view bindings (forms, page templates/descriptors, custom slots)
-  ├─ Storage/lifecycle/transfer/provider operations/events/settings (existing app contracts)
-  └─ Custom domain components/services (only where generic screens are insufficient)
+  │    │    ├─ capability + scope/ownership/context/role-slot rules
+  │    │    ├─ query contract (filters/sort/search/scope/expands)
+  │    │    ├─ input form/schema + output projection/fields
+  │    │    └─ UI action metadata + audit/event/approval hooks
+  │    └─ ScreenDefinition/custom slots (forms, templates/page descriptors, components)
+  ├─ App-owned role pack/capability mapping + contextual role-slot definitions/hooks
+  ├─ Context provider contributions (project/drawer/service/queue/state/etc.)
+  └─ Storage/lifecycle/transfer/provider operations/events/settings (existing contracts)
 
 Kernel
-  ├─ validates AppModel + policy + form/template references at composition
-  ├─ compiles routes, policy catalog, query contracts, OpenAPI, UI model and navigation
-  ├─ exposes one Effective Access projection for the browser
-  ├─ dispatches object methods through scoped query/field/authorization enforcement
-  └─ renders app shell, object tree navigation, list/detail/form screens and actions
+  ├─ validates AppModel/capability/role-pack/context/role-slot descriptors at composition
+  ├─ compiles routes, query contracts, OpenAPI and UI screen/navigation model
+  ├─ builds EvaluationContext and evaluates capabilities/scopes/relationships/hooks
+  ├─ exposes one context-aware effective-access/query projection
+  ├─ dispatches object methods through one scoped query/field/authorization runtime
+  └─ renders framework shell, app/object tree navigation, list/detail/form screens and actions
 
 Browser
-  └─ generic runtime consumes AppModel + Effective Access; custom components run inside framework chrome
+  └─ generic runtime consumes compiled AppModel + context-aware effective access;
+     custom components run only in declared screen slots/regions
 ```
 
-The framework owns the runtime. Apps provide domain definitions and domain behaviour, not shells, sidebars, route lists, permission maps or duplicate view declarations.
+The framework runs apps. Apps provide domain objects, methods, capabilities, role packs, context providers, domain hooks and custom components — not app shells, sidebars, route lists, permission matrices or UI gatekeeping metadata.
 
 ## 3. Application model (single source of truth)
 
 ### 3.1 ObjectDefinition and ObjectTree
 
-An app declares a namespace-qualified object type and its place in the app's object tree:
+An app declares namespaced object types and their tree position:
 
-- identity: `id` (`<app>.<object>`), labels/descriptions, icon, optional plural/child conventions;
-- tree: optional `parent` object reference and ordered `children`/root nodes, root-switcher context resolver where an app has multiple workspaces (projects, drawers, teams);
-- storage/scope: tenant-scoped or platform-scoped, declared ownership fields (`ownerId`, `ownerTeamId`), team-sharing rules, soft-archive/delete lifecycle;
-- policy descriptor: operations derive from methods; hooks (ownership, ACL, constraints, visibility) attach to methods/objects;
-- representation: form names for create/edit/filter, output projection/redaction rules, version field and id/tenant field conventions;
-- navigation: tree position, group/order/label/icon, default object/view hint (object reference, not URL).
+- identity: `id` (`<app>.<object>`), labels/descriptions, icon, plural/child conventions;
+- tree: optional `parent`, ordered `children`/roots, root-switcher context resolver where a workspace has multiple root contexts (projects, drawers, teams);
+- storage/scope: tenant-scoped or platform-scoped, declared ownership fields (`ownerId`, `ownerTeamId`), sharing/consumption rules, archive/delete lifecycle;
+- representation: form names for create/edit/filter, output projection/field redaction, version field/id/tenant field conventions;
+- navigation: tree placement and ordering; landing/default object hint references an object/screen, not a browser URL.
 
-Object trees replace hand-maintained sidebars where practical. Dynamic trees (project tree, drawer tree, team/workspace switcher) are produced by declared tree-root resolvers and generic tree components, not app-specific sidebar HTML.
+Dynamic trees (project tree, drawer tree, team/workspace switcher) are produced by declared tree-root resolvers and generic tree components.
 
 ### 3.2 MethodDefinition
 
 Every endpoint is an object method. A method declares:
 
-- `operation` (`list`, `read`, `create`, `update`, `delete`, action names) and auth policy:
-  - required capabilities/role grants, allowed scope kinds, ownership/team relation, ACL/visibility/domain hooks;
-- HTTP mapping:
-  - verb and path pattern (defaults exist; explicit paths allowed so existing API URLs can be retained during porting);
-  - handler binding: generic scoped CRUD/query handler or named app service callback for custom actions;
-- query contract (for collection methods):
-  - allowed filters (field/operator/type/source), search fields, sort fields, default sort/limit/max limit, scope selectors (`tenant`, `team`, `owner`, `team_consuming`, `accessible`), allowed include/expand keys;
-  - validation is generated and enforced by the endpoint dispatcher; unknown or disallowed query parameters fail as validation errors;
-- input/output contract:
-  - form/schema reference, write allowlist, validation callback/hook where needed;
-  - output transformer/projection and field redaction/field-access facets;
-- lifecycle/side effects:
-  - audit event/action, domain event, approval parent/requirements, read-only kill-switch class, idempotency/version expectations;
-- UI action metadata:
-  - label/icon/tone, placement (row/detail/global/bulk), confirmation/form modal, visibility derived from effective access.
-
-Standard methods are handled by kernel list/read/create/update/delete/query dispatchers. Custom actions bind to a service method but still use the same method metadata, authorization, query, audit and UI projection.
+- `operation` (`list`, `read`, `create`, `update`, `delete`, action names) and capability/scope requirements;
+- HTTP mapping (verb/path; defaults may preserve existing API URLs during porting);
+- handler binding: generic scoped CRUD/query handler or named app service callback for custom actions;
+- query contract for collections: allowed filters/operators/sources, search fields, sort fields, defaults/limits, allowed scope selectors (`tenant`, `team`, `team_subtree`, `owner`, `consuming_team`, app-registered scopes), allowed expands;
+- input/output contract: form/schema reference, write allowlist, output transformer, field facets/redaction;
+- context requirements: registered context providers needed for evaluation and role-slot/workflow/time/environment checks;
+- lifecycle/side effects: audit action, domain event, approval parent/requirements, read-only class, idempotency/version rules;
+- UI action metadata: label/icon/tone, placement (row/detail/global/bulk), confirmation/form modal; visibility comes from effective access.
 
 ### 3.3 ScreenDefinition and templates/forms
 
-Screens are compiled from object/method metadata plus existing data-driven UI assets:
+Screens compile from object/method metadata plus existing data-driven UI assets:
 
-- `config/forms/<form>.json` supplies inputs; `FormRenderer` remains the field renderer;
-- page descriptors/templates supply page chrome/layout where a standard template is not enough;
-- object tree + method UI metadata supplies navigation, action buttons, row/detail bindings and default list/detail screens;
-- custom screens/regions are explicit slots registered against a view/object (for diagrams, bespoke workspaces, complex editors). A custom component owns only its domain interaction; the framework still owns shell, navigation, access projection, query validation and route registration.
+- `config/forms/*.json` supplies inputs; `FormRenderer` remains the field renderer;
+- page descriptors/templates supply standard layouts where needed;
+- object tree + method UI metadata supplies navigation, action buttons and default list/detail bindings;
+- custom screens/regions are explicit slots registered against a screen/object. Custom components own their domain interaction; the framework owns shell, navigation, route registration, context resolution, effective access and query/action contracts.
 
-Ported apps must not keep a separate JS route table, sidebar function or page-shell metadata list.
+Ported apps must not keep a separate JS route table, sidebar branch or page-shell metadata list.
 
 ### 3.4 Startup validation matrix
 
-Composition fails if any model breaks the invariants below:
+Composition fails if any model breaks these invariants:
 
-- every object belongs to one app namespace and has a policy descriptor;
-- every method has an auth operation, handler binding, query/input contract and UI/action policy where applicable;
-- every route belongs to exactly one method or an explicit `public`/`auth`/provider classification;
-- every object/method references existing forms/templates/policy operations and every ported app's menu/route comes from its object/screen model;
-- generated OpenAPI route coverage, policy catalog, UI model and query contract agree with the same model (no post-hoc drift catalog).
+- every object belongs to one app namespace and has a valid capability/ownership descriptor;
+- every method has auth/capability rules, handler binding, query/input contract and UI/action policy where applicable;
+- every route maps to exactly one method or explicit `public`/`auth`/provider classification;
+- every object/method references existing forms/templates/policies/capabilities/context providers;
+- generated route policy, OpenAPI, UI model and query contracts agree with the same model (no post-hoc drift catalog).
+- a ported app has no remaining legacy route/sidebar/page/UI-gatekeeping source.
 
-## 4. Role, manager and team ownership model
+## 4. Capability RBAC, app-owned roles and principals
 
-Tenant is an isolation boundary, not an organisational department. The redesign separates capabilities from organisational relationships.
+### 4.1 Split of ownership
 
-### 4.1 Concepts
+**Framework owns:**
 
-- **Capability role**: a named set of capabilities/permissions (`app:skywriter:vm_manager`, `app:sales:rep`, etc.) with allowed scope kinds and optional object/responsibility hints. Role definitions stay in shared `config/itsm/roles.json` + permission bundles and are the only role source used by PHP and the projected browser contract.
-- **Team**: the shared kernel team/group entity (`groups.json` / `GroupDTO`), extended with explicit relationships:
-  - manager(s) / team-scoped manager role assignments;
-  - members/users;
-  - optional parent/child team structure later; no duplicate team store.
-- **Resource ownership**: every ownable resource declares `ownerId` and/or `ownerTeamId` (or an app-declared equivalent). Ownership is data, not a tenant-wide role grant.
-- **Sharing/consumption**: an owning team/resource can share or delegate consumption/use to other teams, users or groups with explicit capabilities. Team members consume resources owned/shared with their team; a team manager manages resources owned by that team and its members' team context.
+- the capability registry and capability descriptor validation;
+- core capability families for framework-level concerns;
+- scoped role assignments (`principal + role + scope + validity`) and standard scopes/relationships;
+- evaluation of capabilities + scope/ownership/team/context predicates;
+- policy/constraint/role-slot/context extension contracts;
+- one effective-access/query projection.
 
-### 4.2 Standard relationships and authority
+**Apps own:**
 
-| Actor relation to resource | Typical authority |
+- their role catalogues and names (ITIL/ITSM practice roles, PRINCE2/project roles, sales roles, bot roles, etc.);
+- capability-to-role mapping for their app capabilities;
+- app role-pack metadata (allowed scopes/actor kinds/object hints);
+- app-specific role slots/resolvers (PRINCE2 board roles, ITIL service/practice ownership, etc.);
+- domain constraints, approval/four-eyes rules and role-assignment UX.
+
+The kernel contains no ITIL/PRINCE2/sales role ontology and no universal world of roles.
+
+### 4.2 Core capability families
+
+Object capabilities are generated from AppModel methods (`<app>.<object>.<operation>`). Core defines only a small common vocabulary for framework concerns:
+
+| Family | Examples | Notes |
+| --- | --- | --- |
+| Object/query | `read`, `list`, `create`, `update`, `delete`, custom actions | Generated from method definitions; apps may declare controlled aliases/composites |
+| Ownership/sharing | `share`, `grant_access`, `transfer_owner`, `consume` | Core semantics; app object policy decides use |
+| Approval/workflow | `request`, `approve`, `reject`, `delegate` | Shared workflow primitives; context determines applicability |
+| Team/organisation | `team.manage`, `team.members.manage`, `team.manager.assign` | Core team model |
+| Access administration | `role.assign`, `role.delegate`, `access_grant.manage` | Core only; strictly scoped |
+| Settings/configuration | `settings.read`, `settings.manage` | Core app setting contract |
+| Audit/reporting | `audit.view`, `report.view`, `export` | Object/framework methods |
+| Automation/API | `automation.run`, `token.issue`, `provider.call` | Core principal/token rules + app operation policy |
+
+Apps cannot grant undeclared capabilities or widen token/grant ceilings.
+
+### 4.3 Role and assignment JSON
+
+Role definition (app-owned pack):
+
+```json
+{
+  "id": "app:skywriter:vm_operator",
+  "app": "skywriter",
+  "label": "Virtual machine operator",
+  "capabilities": [
+    "app:skywriter:virtual_machine.read",
+    "app:skywriter:virtual_machine.start",
+    "app:skywriter:virtual_machine.stop",
+    "app:skywriter:virtual_machine.console"
+  ],
+  "allowedScopes": ["team", "owner", "consuming_team"],
+  "allowedActorKinds": ["user", "service_account"],
+  "objectHints": { "primary": "app:skywriter:virtual_machine" }
+}
+```
+
+Assignment:
+
+```json
+{
+  "principalId": "usr_123",
+  "principalKind": "user",
+  "roleId": "app:skywriter:vm_operator",
+  "scope": { "type": "team", "id": "grp_netops" },
+  "validFrom": "2026-12-28T00:00:00Z",
+  "validUntil": null
+}
+```
+
+Roles contain no routes, menus, views or policy implementations. Landing and navigation derive from effective access, object hints and the app tree.
+
+### 4.4 Principal kinds (human and automation)
+
+Every principal is one of:
+
+- **human user** — interactive login/MFA, team membership, accountable roles/approvals;
+- **API-only service account/bot** — no interactive UI navigation by default; capabilities + scoped assignments + token ability ceiling; accountable owner/team; audit attribution;
+- **delegated app/agent** — acts on behalf of a user/tenant with grant/audience/scope subset; both app and on-behalf-of actor are audited;
+- **actorless provider credential** — allowlisted provider operations only, tenant grant + scope limited, no tenant user row; user-owned writes/approvals reject it.
+
+Role packs, role slots and methods declare allowed actor kinds. Governance/approval slots can require human actors; bots cannot become PRINCE2 board members or approve their own actions unless an app policy explicitly permits service actors. Bots belong to an accountable owner/team and can be team-owned automation consumers without becoming tenant managers.
+
+## 5. Shared team hierarchy, ownership and sharing
+
+Tenant is isolation, not an organisational department. Shared kernel teams/groups (`groups.json`) are extended, never duplicated:
+
+- data-driven `kind` (department, division, team, squad, practice, on-call rota, project team, etc.);
+- `parentId` hierarchy with cycle/scope validation;
+- manager(s), deputies, members and optional multi-team membership for matrix organisations;
+- explicit non-widening rule: child-team manager never manages siblings/parents; parent oversight only via declared `team_subtree` capability/scope; platform/tenant authority stays separate.
+
+Resources declare `ownerId` / `ownerTeamId` and optional sharing/consumption grants. Standard relations:
+
+| Relation | Typical authority |
 | --- | --- |
-| Owning team manager / resource owner | Manage/update/delete within tenant + object policy constraints; view team/member activity; approve where the policy assigns the manager role. |
-| Owning team member/consumer | Read/use/operate resources owned by or shared with the team, limited to method capabilities (for example start/stop/console but not delete or retire). |
-| Consuming team member (shared resource) | Only the explicitly granted consumption capabilities; no ownership transfer unless granted separately. |
-| Tenant administrator | Administrative/oversight authority explicitly granted by policy; does not automatically become every team's operational owner. |
-| Platform operator/administrator | Platform fleet/control-plane authority only; tenant object access only through an explicit grant/tenant role. |
-| Approver / separation-of-duties role | Decision authority on matching object/scope approval steps; no implicit fleet/tenant mutation rights. |
+| Owning-team manager / resource owner | Manage/update/delete/share within tenant + method policy; team/approval duties where app policy assigns them |
+| Owning-team member | Consume/use resources owned by/team-shared with the team, limited to method capabilities |
+| Consuming-team member | Only explicitly shared consumption capabilities; no ownership transfer unless granted |
+| Tenant administrator | Administrative oversight explicitly granted by policy; not automatic operational owner |
+| Platform operator/administrator | Platform fleet/control-plane authority only; tenant data only via explicit grant/tenant role |
+| Approver/role-slot holder | Decision authority only in matching object/workspace/workflow context; no implicit mutation rights |
 
-`AuthorizationService` gets kernel-level ownership/team relationship hooks built from the object/method definition rather than each app re-emitting ad-hoc ownership closures. Existing `AccessGrantService` and ledger/audit remain additive grant mechanisms for exceptions.
+Collection methods declare allowed query scopes (`tenant`, `team`, `team_subtree`, `owner`, `consuming_team`, app scopes). List/count/search/export/detail all enforce the same predicates; hidden rows never leak via counts or filters. Public sharing/consumption adds a team to a resource's `sharedWith` with capability ceilings; app policy can require extra constraints.
 
-### 4.3 Query scopes
+## 6. Context awareness (first-class)
 
-Collection methods declare allowed scope kinds, for example:
+Context is not implicit in scopes. Every decision is `can(principal, capability, evaluationContext)` (and query/field compilation uses the same context). Context dimensions:
 
-- `tenant`: tenant-wide oversight/support roles only;
-- `team`: resources owned by the actor's team(s) or shared to them (default for team members);
-- `owned`: resources where the actor is owner/manager;
-- `consuming`: resources shared with the actor's team for consumption;
-- `accessible`: union the policy allows for that method, returned by the effective-access projection.
+| Dimension | Examples |
+| --- | --- |
+| Actor | principal id/kind, active tenant, teams + member/manager/deputy relations, on-behalf-of actor, token abilities/audience/grant scopes, step-up/MFA state |
+| Organisation | active team/workspace, team subtree, resource owner/ownerTeam, consuming/shared teams |
+| App/workspace | enabled app, active app object tree root, active project/drawer/service/queue/workspace, parent object chain |
+| Target object | object type/id, parent/children, ownership/assignment, state/lifecycle/version, classification, config/custom fields, open incidents/approval state/maintenance state |
+| Operation | method/action (`list`, `read`, `start`, `approve`, `export`), query filters/sorts/search, requested fields, bulk/selection inputs |
+| Workflow/decision | approval step, role slot, requester vs approver, four-eyes/self-approval, PRINCE2 stage/tolerance/exception, ITIL incident/change/service state, delegation/on-call/validity window |
+| UI/screen | active screen/region, object/list context, selected tab, team/project switcher, action placement |
+| Environment | read-only deployment, tenant feature flags/app enablement, provider feature availability, time/timezone, maintenance window |
 
-Scoped queries are generated from the same definitions and enforced server-side on list/count/search/export/detail. Browser filters use the projected query contract; hidden rows never leak through counts or filters.
+### 6.1 EvaluationContext and providers
 
-### 4.4 Shared role definition and landing
+- Kernel defines a versioned `EvaluationContext` envelope and standard context providers (tenant, principal, teams, app enablement, target object loader, time/environment).
+- Apps contribute `ContextProviderInterface` providers for project/drawer/service/queue/resource state/workflow/tolerance/maintenance/role-slot context. Providers are validated, tenant-scoped, deterministic/pure where possible and fail closed.
+- Context is resolved in two stages: base request context (principal/tenant/teams/token/grant/app) then target context (object/tree/workspace/workflow/role slot/query/input). Policy hooks see only the validated context and cannot widen authority.
+- Audit records an effective context snapshot/fingerprint (tenant, actor/on-behalf, teams/ownership, object ids, workflow/slot/time) without hidden data/secrets.
 
-Role definitions expose capabilities, labels, allowed scope kinds and optional **default object/scope hints** (for example a Skywriter approver anchors on the approvals object, a tenant operator on their team's VM object, a billing administrator on billing objects). They do not store per-app URL route maps or duplicate sidebar structure. The server derives landing pages from accessible objects/methods and those object hints. The browser receives only the effective-access projection and role display metadata needed for UI; no page checks role IDs.
+### 6.2 App role slots and contextual accountability
 
-## 5. Effective access and query projection
+Apps may define contextual role slots through the kernel extension contract:
 
-Replace `access.ui` with one canonical projection derived from the same `AppModel`, `AuthorizationService`, ownership/team relations and query contracts used by endpoints. Suggested versioned contract: `tiny-tickets-effective-access-v1`.
+```json
+{
+  "slotId": "project_executive",
+  "appliesTo": "app:scope_crepe:project",
+  "allowedPrincipalKinds": ["user"],
+  "minOccupants": 1,
+  "maxOccupants": 1,
+  "incompatibleWith": ["project_manager", "team_manager"],
+  "decisionRights": ["stage_gate.decide", "tolerance_exception.decide"],
+  "delegable": false
+}
+```
 
-It contains:
+Slot assignments are scoped to the owning object/workspace and evaluated in context. Apps own slot names/semantics (PRINCE2 board/assurance roles, ITIL service/practice ownership, etc.); the kernel enforces eligibility, incompatibilities, validity, actor kind, decision rights and audit. Capabilities say what an actor may do; slots say who is accountable for a particular object/workspace and which decisions they own there.
 
-- **Actor/context**: user id/label, active tenant, teams with `member`/`manager` flags, active team context if applicable, platform admin flag;
-- **App tree**: enabled apps, root objects and child tree nodes, labels/icons/navigation placement, default landing object/screen;
-- **Object decisions**: per object node, visible methods/actions with `allowed` and stable denial code where useful; `list`/`read`/`create`/`update`/`delete`/custom actions;
-- **Query contracts**: per list method, allowed filters/search/sort/scope selectors and allowed scope values (for example specific team ids/owned/consuming/tenant), pagination bounds, allowed expands;
-- **Field contract**: per form/method readable/writable/redacted fields and write validation facets;
-- **UI screen model**: compiled generic screen descriptors (list columns/actions/detail sections/forms) plus custom slot identifiers;
-- **No policy implementation leakage**: no full role permission matrices, raw policy hook definitions or synthetic object-scope decisions. UI receives effective decisions and stable capability codes, not the authorization engine's internals.
+## 7. Effective access and query projection
 
-Endpoints and the projection call the same resolver and object-method/query compiler. A projection decision cannot disagree with endpoint enforcement. The browser generic runtime uses this projection to build navigation, actions, screens and filter controls; API endpoints remain the security boundary and still validate every request.
+The kernel exposes one versioned context-aware projection (`tiny-tickets-effective-access-v1`) derived from the same `EvaluationContext`, authorization engine, method definitions and query/field compilers as endpoint enforcement. It replaces `access.ui`.
 
-## 6. Framework-owned UI runtime
+Request context selects the app/workspace/object/screen/operation/active team and optional query intent. Response contains:
 
-The browser runtime becomes generic:
+- actor context (principal kind, tenant, teams with member/manager/owner relations, active team/workspace, platform admin flag, on-behalf/app context as needed);
+- enabled app/object tree with labels, icons, navigation placement, default landing screen;
+- per-object method/action decisions (`allowed`, stable denial code where useful; method metadata/labels/confirmation/placement from AppModel);
+- per-list query contracts: allowed scopes (including explicit allowed scope values such as team ids/owned/consuming/tenant), filters/operators, search, sorts, pagination bounds, allowed expands;
+- field contracts: readable/writable/redacted fields and facets per form/method;
+- compiled screen descriptors (list columns/actions, detail sections/forms, custom slot identifiers).
 
-- **App/object navigation**: shell rail/sidebar/breadcrumbs/object tree rendered from the effective-access app tree; no `skywriterSidebarBodyHtml` or app-specific sidebar branches.
-- **Route registration**: routes come from the compiled AppModel screen/object definitions or server-projected screen routes; no app `modules/*.js` route list for ported apps. Route guards read the effective-access object/screen decision; API enforcement remains authoritative.
-- **Generic screens**: list/detail/create/edit/action screens compiled from object/method metadata + forms + templates/page descriptors + access projection. List screens build only projected filters/sorts/actions and call generated method endpoints; detail screens render projected sections/actions.
-- **Custom components**: registered slots for complex interactions (diagrams, special editors, bespoke dashboards). They receive screen context and use generic query/action helpers and projected access; they do not own shell/nav/route metadata or reinterpret roles.
-- **Removal of provisional code**: `UiGatekeepingContributorInterface`, `UiGatekeepingRegistry`, `UiGatekeepingService`, `access.ui`, `core/gatekeeping.js`, Skywriter's manual UI descriptor and the Skywriter-specific sidebar branch are deleted/superseded during framework/runtime implementation and the Skywriter port.
+It does not expose role permission matrices, raw policy hook definitions or synthetic decisions. Endpoints recompute/validate every request; projection and enforcement cannot disagree. UI/API clients use only projected decisions/query/field contracts; UI never checks role IDs, permission bundles or reinterprets policy reasons.
 
-## 7. Framework endpoint runtime
+## 8. Framework method/query runtime
 
-The kernel hosts one generic object-method dispatcher:
+Kernel hosts one generic object-method dispatcher:
 
-- resolves route → method → object/scope context;
-- runs `AuthorizationService` with declared ownership/team hooks and constraints;
-- validates query against the method query contract and runs the scoped query helper/repository;
-- validates input against the form/schema, applies field-write facets and version checks;
-- invokes generic CRUD handler or bound custom service action;
-- runs audit/domain-event/notification/approval hooks declared on the method;
-- returns standard `access` maps/fields only where object-level decisions are dynamic.
+1. route/verb → MethodDefinition;
+2. resolve `EvaluationContext` (base + app providers);
+3. evaluate capability + scope/ownership/team/role-slot/context constraints;
+4. validate query against QueryContract; execute scoped query/count/search/export/detail;
+5. validate input against form/schema, field-write facets, version/read-only/idempotency rules;
+6. run generic CRUD/scoped query handler or bound custom service callback;
+7. run declared audit/event/notification/approval hooks;
+8. return standard payloads/access maps where object-level decisions are dynamic.
 
-`RoutePolicyCatalog`, OpenAPI generation and route coverage checks derive from the same method definitions rather than scanning manually registered module routes afterwards. Existing module route registration remains only behind the bounded legacy adapter described in §9.
+`RoutePolicyCatalog`, OpenAPI and route-coverage checks derive from the same method definitions. Unknown/disallowed query keys/fields/scopes fail with standard validation errors.
 
-## 8. Isolation and extensibility invariants
+## 9. Framework-owned UI runtime
 
-1. **Kernel has no app, role or object switchboards.** No `if ($app === 'skywriter')`, no app-specific sidebar functions in core, no hardcoded role/view matrix in JS or PHP.
-2. **App namespace and boundaries.** Object IDs, methods, routes, forms, templates, storage documents and provider operations are app-namespaced. Cross-app data access goes through declared provider operations/grant boundaries only, never another app's repositories.
-3. **Tenant isolation first, then relationship scope.** Every model method/resolver starts tenant-scoped; platform objects live in platform scope; team/owner/consumer scopes narrow access and never widen tenant/platform authority.
-4. **Declarative metadata is validated, not trusted.** Schema-versioned AppModel descriptors fail composition on missing forms/templates/routes/policies/ownership fields/query fields. The same model generates runtime endpoints, UI model, access projection and OpenAPI; drift checks fail tests.
-5. **Data-driven, not hardcoded vocabularies.** Controlled values remain in config/forms/lists; labels/keys are localizable; roles/capabilities are config data.
-6. **Remote/standalone apps use the same contract.** The AppModel/effective-access provider operation contract is versioned and accessible to standalone app clients; no core session internals are required.
-7. **Lifecycle from day one.** Ownership/team additions declare export/clone remapping, cascade deletion, archive/privacy, audit and offline migration scripts where persisted shapes change. External feeds/workers/SMTP/runtime services stay external providers.
-8. **Custom UI is bounded.** Custom components can replace a screen region or bespoke workspace; they cannot bypass framework navigation, route/access projection or server query/authorization enforcement.
+The browser runtime is generic and context-aware:
 
-## 9. Migration and coexistence plan (no permanent parallel layers)
+- **Shell and navigation:** app rail/sidebar/object tree/breadcrumbs/context switchers render from compiled AppModel + effective-access projection. No app-specific sidebar functions/branches.
+- **Routes:** compiled from screen/object definitions or server screen model; route guards consult effective access for the route/screen context; API enforcement remains authoritative. No per-app `modules/*.js` route lists for ported apps.
+- **Generic screens:** list/detail/create/edit/action screens compiled from object/method metadata + forms + templates/page descriptors + projection. Lists build only projected columns/filters/sorts/actions and call generic method endpoints; detail screens render projected sections/actions.
+- **Context switches:** team/project/drawer/object/screen context lives in URL/state and triggers effective-access re-evaluation; UI does not locally derive context decisions.
+- **Custom components:** declared screen/region slots for complex interactions (diagrams, editors, boards, special dashboards). They receive screen/context/action/query helpers and projected access; they do not own shell/nav/route metadata or role rules.
+- **Provisional removal:** `UiGatekeepingContributorInterface`, `UiGatekeepingRegistry`, `UiGatekeepingService`, `access.ui`, `core/gatekeeping.js`, `SkywriterModule::uiGatekeeping()` and the Skywriter-specific sidebar branch are deleted in #138/#139 as the new projection/runtime land. No fallback path remains.
 
-### Phase A — redesign (this phase)
+## 10. Isolation and extensibility invariants
 
-- This design document, product-model decision and guiding-doc updates.
-- No app porting and no new app-facing gatekeeping metadata.
+1. **Kernel has no app, role or object switchboards.** No `if ($app === 'skywriter')`, no app-specific sidebar functions in core, no hardcoded role/view matrix in PHP/JS.
+2. **App boundaries.** Objects/methods/routes/forms/templates/storage/provider operations are app-namespaced. Cross-app data access goes through declared provider operations/grants only, never another app's repositories.
+3. **Tenant isolation first, then relationship/context scope.** Every query/mutation starts tenant-scoped; platform objects live platform-scoped; team/owner/consumer/role-slot/context scopes narrow, never widen tenant/platform authority.
+4. **Metadata is validated, not trusted.** Schema-versioned AppModel/capability/role-pack/context/role-slot descriptors fail composition on missing forms/templates/routes/policies/ownership/query/context refs. Same model generates endpoints, UI model, access projection, OpenAPI and drift tests.
+5. **Data-driven config.** Controlled vocabularies in config/forms/lists; labels/i18n keys localizable; roles/capabilities app-owned config data, not core hardcoded names.
+6. **Remote/standalone apps use the same contract.** AppModel/effective-access/provider operation contracts are versioned and accessible to standalone clients; no session internals required.
+7. **Lifecycle from day one.** Ownership/team changes declare export/clone/remap, cascade deletion, archive/privacy, audit and offline migration scripts where persisted formats change; runtime readers never read old formats. External feeds/workers/SMTP/runtime stay external.
+8. **Custom UI is bounded.** Custom components may replace a screen region/workspace; they cannot bypass framework shell/navigation/route/effective-access or server query/authorization enforcement.
 
-### Phase B — framework core and runtime
+## 11. Step-based implementation milestone (milestone 17, #133–#151)
 
-- Implement schema-versioned AppModel DTOs/registry, validation matrix and compiler outputs (routes, policy descriptor generation, query contracts, OpenAPI, UI model, effective-access projection).
-- Implement kernel ownership/team hooks, team manager/member semantics, resource ownership fields and scoped query compilation.
-- Implement generic method dispatcher, generic list/detail/form screen runtime, app tree/sidebar/nav runtime and action rendering.
-- Build framework contract tests/fixtures and remove `UiGatekeeping*`/`access.ui` when effective access replaces it.
-- Keep one explicit **legacy module adapter** for unported apps during the transition. Rules:
-  - unported apps continue using `ModuleInterface` route/meta registration unchanged;
-  - ported apps may use only AppModel definitions for their objects (no mixed old/new source for the same object/route/sidebar);
-  - no new feature may target the legacy adapter;
-  - remove the adapter when all apps are ported. It is migration scaffolding, not a target API.
+No step adds compatibility/legacy adapters or a permanent parallel source. Breaking intermediate states are expected; only the framework steps are sequenced before app ports, and the milestone closes only when all apps are ported and tests pass.
 
-### Phase C — port apps one by one (later)
+### Framework core/runtime steps
 
-Proposed order to prove the model with increasing complexity:
+| Step | Issue | Outcome |
+| --- | --- | --- |
+| 1 | **#133** Kernel AppModel contracts, registries and startup validation | Schema-versioned AppModel/object/method/tree/query/screen/capability/role/context contracts, registry and validation matrix + fixture. |
+| 2 | **#134** Scoped capability RBAC, core capability catalogue and app-owned role packs | Capability registry, core capability families, app-owned role packs/definitions, scoped assignments, actor kinds and tests. |
+| 3 | **#135** Team hierarchy, manager/member/consumer relations and resource ownership | Shared teams extended with kind/hierarchy/managers/deputies/members; universal owner/shared/consumer metadata + scoped query predicates. |
+| 4 | **#136** EvaluationContext, context providers and role-slot extension contract | First-class context resolution, standard/app context providers, contextual role slots/role resolvers and context audit. |
+| 5 | **#137** Generic method dispatcher, query/field enforcement and generated route/policy/OpenAPI | One dispatcher/query/field/input/audit runtime, generated routes/OpenAPI/policy coverage and query validation. |
+| 6 | **#138** Context-aware effective-access/query projection; remove provisional gatekeeping | Versioned projection endpoint/contract from same resolver, parity tests, delete `UiGatekeeping*`/`access.ui`/`core/gatekeeping.js`/Skywriter descriptor. |
+| 7 | **#139** Framework-owned UI runtime | Generic shell/object-tree navigation/context routes, compiled list/detail/form/action screens, custom slots and DOM fixture tests. |
+| 8 | **#140** Offline migration tooling for framework persisted formats | Dry-run/idempotent migration scripts for role/assignment/team/ownership shapes; no runtime compatibility readers. |
 
-1. **Sale Sail** — already has owner/team `teamId`, manager/rep roles and sharing semantics; best first proof for manager/team ownership, scoped queries and simple CRUD/screens.
-2. **Work Plaza** — small self-service object tree; proves catalogue/screens, delegated app boundary and approval/request workflow metadata.
-3. **Skywriter** — proves platform vs tenant objects, object tree with children, effective access, role landing without manual view descriptors, and team/ownership for infrastructure resources; remove its provisional gatekeeping/sidebar/page metadata.
-4. **Scope Crepe** and **Doc Drawer** — prove dynamic tree-root workspaces (projects, drawers), custom components, ACLs and team-owned spaces.
-5. **Governance** — proves read-model/dossier/report screens, larger workflows and approvals.
-6. **Tiny Tickets** — largest legacy surface; port by object groups (incidents, changes, problems, service requests, assets/DCIM, knowledge, customers, admin/settings) until all routes/nav/screens use the framework model.
+### App port steps (one by one, after framework steps)
 
-Each port is complete only when its objects/methods/screens/navigation/query contracts/actions/policy are in AppModel, its legacy route/sidebar/page registration is removed, ownership/team scopes are enforced and tested, and OpenAPI/UI model/access projection derive from the same model. Data format changes (for example adding `ownerTeamId` to persisted resources) use offline `bin/` migration scripts; runtime repositories never read old formats.
+| Step | Issue | Scope |
+| --- | --- | --- |
+| 9 | **#141** Sale Sail | First proof: app-owned roles, team/owner/consuming semantics, generic CRUD/screens/custom slots; delete old module/route/sidebar/page metadata. |
+| 10 | **#142** Work Plaza | Catalogue/requests/products/approval/feedback/portal objects, delegated portal boundaries and custom portal slots. |
+| 11 | **#143** Skywriter fleet/compute/resources | Sites/site cells/hosts/clusters/storage/network/volumes/quotas/IPs/ACLs/VM specs/pools/templates/ISOs/VMs/console/guest images/CMDB; platform/tenant + ownership context. |
+| 12 | **#144** Skywriter operations/plans/approvals/billing/recovery/observability/settings | Complete Skywriter port: operations/plans/leases/approvals/usage/billing/backups/DR/rollouts/healing/alerts/audit/secrets/enrollment/settings; old Skywriter UI/route metadata gone. |
+| 13 | **#145** Scope Crepe | Project tree/work items/sprints/standups/ceremonies/PRINCE2 with app-owned PRINCE2 role slots/context and custom board/chart slots. |
+| 14 | **#146** Doc Drawer | Drawer tree/editor/history/ACL/manifests/connectors/archive with custom editor/preview slots and team ownership. |
+| 15 | **#147** Governance | Lifecycle/compliance/privacy/audit/evidence/dossiers with app-owned Governance roles/slots/context and custom report/PDF slots. |
+| 16 | **#148** Tiny Tickets service desk/workflow | Incidents/timeline/attachments/tasks/approvals/queues/routing/catalogue/service requests/SLA/dashboard/notifications/knowledge + app role packs/context. |
+| 17 | **#149** Tiny Tickets ITSM/CMDB/customers/reporting | Changes/releases/problems/PIR/improvement/assets/DCIM/vulnerabilities/customers/contracts/reports/knowledge quality + roles/context. |
+| 18 | **#150** Core identity/team/admin/platform/integration objects | Users/teams/roles/assignments, tenants/platform apps/grants/credentials/federation, auth/security/SCIM/OIDC, i18n/forms/data admin, mail/outbox/notifications/webhooks/jobs, explicit public/auth/provider operations. |
+| 19 | **#151** Closure | Delete remaining legacy module/frontend/UI paths, assert no old route/sidebar/page/UI-gatekeeping references, full PHP/DOM/i18n/OpenAPI/Skywriter/Python/compose verification, docs/demo/product-model closure. |
 
-## 10. Acceptance criteria for the framework phase
+## 12. Final acceptance criteria
 
-- An app fixture can declare objects/methods/forms/screens and receive working generated endpoints, policy enforcement, scoped queries, navigation, list/detail/form UI and OpenAPI from one model with no core edits.
-- Manager/owner/team membership/consuming-team scopes work consistently on list/count/detail/mutation/query and effective access; tenant admin/platform operator boundaries remain separate.
-- Effective access projection includes object method decisions and allowed query/filter/sort/field contracts; browser UI requires no role/permission checks; API and projection agree in tests.
-- Ported apps have no manual JS route list, no custom sidebar branch, no hand-written sidebar/action metadata or duplicate authorization descriptor.
-- Kernel source contains no app-specific/role-specific conditionals; startup and tests fail on model drift.
-- No new core dependencies; external agents/workers remain outside core.
+- A fixture app declares objects/methods/trees/screens/role pack/context providers and gets working endpoints, policy enforcement, scoped/context queries, navigation, list/detail/form screens and OpenAPI from one model with no core edits.
+- Manager/owner/team-member/consuming-team and app role-slot/model semantics work consistently on list/count/detail/mutation/query and effective access; tenant administration/platform boundaries remain separate.
+- Effective access is context-aware and agrees with endpoint enforcement in tests; browser requires no role/permission checks; bots/delegated/actorless principals cannot exceed role/scope/token/grant ceilings.
+- Ported apps have no hand-written route list, custom sidebar branch, page shell metadata or duplicate authorization descriptor; all role models are app-owned capability mappings/extensions.
+- Kernel contains no app-specific/role-specific conditionals; startup/tests fail on model/capability/context/licence drift.
+- No new core dependencies; external agents/workers remain outside core; all persisted changes have offline migration scripts.
