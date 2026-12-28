@@ -3651,3 +3651,46 @@ test('Skywriter guest image catalog renders metadata, handles CRUD modals and ex
   assert.equal(calls.vmCreated[0].provisioningMode, 'cloud_init');
   emitted.push('ok');
 });
+
+
+test('Skywriter stage 2 closure overview renders the full implemented provider feature set, observability summary and stage 2 navigation', async () => {
+  const stage2Features = [
+    'plans', 'site_cells', 'fencing', 'live_migration', 'self_healing', 'rolling_upgrades',
+    'backup_dr', 'observability', 'billing_showback', 'cmdb_correlation', 'guest_images',
+  ];
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_site' ? siteForm : settingsForm),
+    getSkywriterOverview: async () => baseOverview({
+      provider: {
+        mode: 'local', billingMode: 'showback',
+        health: { status: 'ok', provider: 'local', version: 'stage2-local-mock', providerApiVersion: 'v1-2026.12', message: 'Local mock provider is ready.' },
+        capabilities: { provider: 'local', apiVersion: 'v1', providerApiVersion: 'v1-2026.12', supportedFeatures: stage2Features, features: ['sites', 'operations', 'observed'] },
+      },
+      counts: { sites: 1, readySites: 1, operations: 4, activeOperations: 0, failedOperations: 0, observations: 1 },
+      observability: {
+        status: 'warning',
+        alerts: { open: 1, acknowledged: 1, suppressed: 0 },
+        warnings: ['Stage 2 demo warning: one alert is open'],
+      },
+    }),
+  });
+  const meta = baseMeta();
+  meta.skywriterProviderFeatures = stage2Features.map((id) => ({ id, label: id.replaceAll('_', ' ') }));
+  store.state.meta = meta;
+  await renderSkywriterPage({ path: '/skywriter', query: {}, isCurrent: () => true });
+  const overview = await waitFor(() => document.querySelector('[data-skywriter-overview]'));
+  const providerText = overview.querySelector('[data-skywriter-provider-card]').textContent;
+  for (const feature of ['cmdb_correlation', 'guest_images', 'backup_dr', 'billing_showback', 'self_healing']) {
+    assert.match(providerText, new RegExp(feature), `overview displays provider feature ${feature}`);
+  }
+  const observability = overview.querySelector('[data-skywriter-overview-observability]');
+  assert.ok(observability, 'observability summary card renders on overview');
+  assert.match(observability.textContent, /Stage 2 demo warning/);
+  assert.ok(observability.querySelector('a[href="#/skywriter/alerts"]'), 'observability summary links to Alerts');
+  const sidebar = document.createElement('nav');
+  sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
+  const navTargets = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.getAttribute('href'));
+  for (const target of ['#/skywriter/images', '#/skywriter/plans', '#/skywriter/site-cells', '#/skywriter/billing', '#/skywriter/backups', '#/skywriter/recovery', '#/skywriter/upgrades', '#/skywriter/healing', '#/skywriter/alerts']) {
+    assert.ok(navTargets.includes(target), `stage 2 navigation target present: ${target}`);
+  }
+});

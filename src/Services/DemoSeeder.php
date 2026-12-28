@@ -28,6 +28,8 @@ use TinyTickets\Dto\SaleSailOpportunityDTO;
 use TinyTickets\Dto\SkywriterBillingAccountDTO;
 use TinyTickets\Dto\SkywriterInvoiceDraftDTO;
 use TinyTickets\Dto\SkywriterRateCardDTO;
+use TinyTickets\Dto\SkywriterPlanDTO;
+use TinyTickets\Dto\SkywriterPlanStepDTO;
 use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\FixedDecimal;
@@ -2551,6 +2553,54 @@ final class DemoSeeder
                 $snapshot = $repo->findSnapshot($tenantId, (string) ($created['id'] ?? ''));
             }
 
+            // Stage 2 guest image catalog fixtures (#119): tenant and platform curated metadata only.
+            $tenantGuestImageId = '';
+            foreach ($repo->guestImagesForTenant($tenantId) as $row) {
+                if ($row->name === 'Northwind Ubuntu 24.04 Cloud') { $tenantGuestImageId = $row->id; break; }
+            }
+            if ($tenantGuestImageId === '') {
+                try {
+                    $created = $svc->createGuestImage($ctx, [
+                        'scope' => 'tenant', 'name' => 'Northwind Ubuntu 24.04 Cloud',
+                        'description' => 'Curated Ubuntu cloud image metadata for demo cloud-init VMs (no image binary stored).',
+                        'distro' => 'ubuntu', 'version' => '24.04', 'release' => 'LTS', 'architecture' => 'x86_64',
+                        'format' => 'qcow2', 'sourceType' => 'path',
+                        'sourceLocator' => '/var/lib/skywriter/images/northwind-ubuntu-24.04.qcow2',
+                        'checksum' => 'sha256:' . hash('sha256', 'northwind-demo-ubuntu-24.04-cloud'),
+                        'sizeBytes' => 4 * 1073741824, 'firmwares' => ['bios', 'uefi'],
+                        'virtioDrivers' => true, 'cloudInit' => true, 'guestTools' => true,
+                        'defaultUser' => 'ubuntu', 'provisioningModes' => ['cloud_init', 'autoinstall'],
+                        'status' => 'active', 'metadata' => ['fixture' => 'northwind-demo', 'source' => 'curated'],
+                    ]);
+                    $tenantGuestImageId = (string) ($created['id'] ?? '');
+                } catch (\Throwable $e) {
+                    error_log('[tiny-tickets] Skywriter demo tenant guest image skipped: ' . $e->getMessage());
+                }
+            }
+            $platformGuestImageId = '';
+            foreach ($repo->platformGuestImages() as $row) {
+                if ($row->name === 'Northwind Debian 12 Cloud Base') { $platformGuestImageId = $row->id; break; }
+            }
+            if ($platformGuestImageId === '') {
+                try {
+                    $created = $svc->createGuestImage($ctx, [
+                        'scope' => 'platform', 'name' => 'Northwind Debian 12 Cloud Base',
+                        'description' => 'Shared platform-curated Debian cloud image metadata (read-only to tenants).',
+                        'distro' => 'debian', 'version' => '12', 'release' => 'bookworm', 'architecture' => 'x86_64',
+                        'format' => 'qcow2', 'sourceType' => 'url',
+                        'sourceLocator' => 'https://images.northwind.example/debian-12-genericcloud-amd64.qcow2',
+                        'checksum' => 'sha256:' . hash('sha256', 'northwind-demo-debian-12-cloud'),
+                        'sizeBytes' => 2 * 1073741824, 'firmwares' => ['bios', 'uefi'],
+                        'virtioDrivers' => true, 'cloudInit' => true, 'guestTools' => true,
+                        'defaultUser' => 'debian', 'provisioningModes' => ['cloud_init', 'preseed'],
+                        'status' => 'active', 'metadata' => ['fixture' => 'northwind-demo', 'shared' => true],
+                    ]);
+                    $platformGuestImageId = (string) ($created['id'] ?? '');
+                } catch (\Throwable $e) {
+                    error_log('[tiny-tickets] Skywriter demo platform guest image skipped: ' . $e->getMessage());
+                }
+            }
+
             $vmConfig = [
                 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $host1Id !== '' ? $host1Id : null,
                 'cpuCores' => 2, 'memoryGiB' => 4, 'numaEnabled' => false, 'firmware' => 'uefi', 'tpmEnabled' => true,
@@ -2665,6 +2715,144 @@ final class DemoSeeder
                     $svc->stopVm($ctx, $vm2->id);
                     $vm2 = $repo->findVm($tenantId, $vm2->id) ?? $vm2;
                 }
+            }
+
+            // Stage 2 cloud-init VM fixture (#119) using the tenant curated guest image.
+            $cloudVm = null;
+            foreach ($repo->vmsForTenant($tenantId) as $row) {
+                if ($row->name === 'northwind-demo-cloud-01') { $cloudVm = $row; break; }
+            }
+            if ($cloudVm === null && $tenantGuestImageId !== '' && $specId !== '') {
+                try {
+                    $created = $svc->createVm($ctx, array_merge($vmConfig, [
+                        'name' => 'northwind-demo-cloud-01',
+                        'description' => 'Demo cloud-init VM provisioned from the curated Ubuntu guest image.',
+                        'vmSpecId' => $specId, 'vmPoolId' => $poolId,
+                        'guestImageId' => $tenantGuestImageId, 'firmware' => 'uefi',
+                        'hostname' => 'cloud-01.northwind.example',
+                        'sshAuthorizedKeys' => ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINorthwindDemoFixturePublicKeyOnly northwind-demo@example'],
+                        'enableSerialConsole' => true, 'provisioningMode' => 'cloud_init',
+                    ]));
+                    $cloudVm = $repo->findVm($tenantId, (string) ($created['id'] ?? ''));
+                    if ($cloudVm !== null) {
+                        $svc->startVm($ctx, $cloudVm->id);
+                        $cloudVm = $repo->findVm($tenantId, $cloudVm->id) ?? $cloudVm;
+                    }
+                } catch (\Throwable $e) {
+                    error_log('[tiny-tickets] Skywriter demo cloud VM skipped: ' . $e->getMessage());
+                }
+            }
+
+            // Stage 2 CMDB fixtures (#118): host CI link (platform-scoped) and a deliberate CI conflict sample.
+            try {
+                $hostCi = null;
+                foreach ($this->app->assetsRepo->forTenant($tenantId) as $row) {
+                    if ($row->name === 'Northwind Demo KVM 01 CI') { $hostCi = $row; break; }
+                }
+                if ($hostCi === null) {
+                    $hostCi = $this->app->assetService->create($ctx, [
+                        'name' => 'Northwind Demo KVM 01 CI', 'type' => 'server', 'environment' => 'production',
+                        'criticality' => 'high', 'description' => 'Demo CMDB CI linked to the primary KVM host.',
+                    ]);
+                }
+                if ($host1 !== null && $hostCi !== null && $repo->findPlatformCmdbLinkForResource('host', $host1->id) === null) {
+                    $this->app->skywriterCmdbCorrelationService->linkResource($ctx, 'host', $host1->id, ['ciId' => $hostCi->id]);
+                }
+            } catch (\Throwable $e) {
+                error_log('[tiny-tickets] Skywriter demo host CMDB fixture skipped: ' . $e->getMessage());
+            }
+            $conflictVm = null;
+            foreach ($repo->vmsForTenant($tenantId) as $row) {
+                if ($row->name === 'northwind-demo-cmdb-conflict') { $conflictVm = $row; break; }
+            }
+            if ($conflictVm === null && $specId !== '') {
+                try {
+                    $created = $svc->createVm($ctx, array_merge($vmConfig, [
+                        'name' => 'northwind-demo-cmdb-conflict',
+                        'description' => 'Demo VM with a decommissioned CMDB CI to showcase explicit conflict reconciliation.',
+                        'vmSpecId' => $specId, 'vmPoolId' => $poolId,
+                    ]));
+                    $conflictVm = $repo->findVm($tenantId, (string) ($created['id'] ?? ''));
+                } catch (\Throwable $e) {
+                    error_log('[tiny-tickets] Skywriter demo CMDB conflict VM skipped: ' . $e->getMessage());
+                }
+            }
+            if ($conflictVm !== null) {
+                try {
+                    $link = $this->app->skywriterCmdbCorrelationService->linkForResource($ctx, 'virtual_machine', $conflictVm->id);
+                    if (!is_array($link) || (($link['status'] ?? '') !== 'conflict')) {
+                        if (!is_array($link) || empty($link['ciId'])) {
+                            $reconciled = $this->app->skywriterCmdbCorrelationService->reconcileResource($ctx, 'virtual_machine', $conflictVm->id);
+                            $link = $reconciled['link'] ?? null;
+                        }
+                        $ciId = is_array($link) ? (string) ($link['ciId'] ?? '') : '';
+                        if ($ciId !== '') {
+                            $asset = $this->app->assetsRepo->find($tenantId, $ciId);
+                            if ($asset !== null && !$asset->isDecommissioned()) {
+                                $this->app->assetService->decommission($ctx, $ciId, ['reason' => 'Demo fixture: manual CMDB retirement produces explicit conflict on reconcile']);
+                            }
+                            $this->app->skywriterCmdbCorrelationService->reconcileResource($ctx, 'virtual_machine', $conflictVm->id);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    error_log('[tiny-tickets] Skywriter demo CMDB conflict fixture skipped: ' . $e->getMessage());
+                }
+            }
+
+            // Stage 2 site-cell/snapshot fixture (#102).
+            try {
+                $demoCell = null;
+                foreach ($repo->siteCells() as $row) {
+                    if ($row->siteId === $siteId && $row->name === 'Northwind Demo Primary Cell') { $demoCell = $row; break; }
+                }
+                if ($demoCell === null) {
+                    $cell = $this->app->skywriterSiteCellService->createSiteCell($ctx, [
+                        'siteId' => $siteId, 'name' => 'Northwind Demo Primary Cell', 'role' => 'primary',
+                        'protocol' => 'https_mtls', 'autonomyMode' => 'full', 'maxOfflineSeconds' => 300,
+                        'capabilities' => ['plans', 'site_cells'], 'allowedSharedScopes' => ['site_metadata', 'virtual_machines'],
+                        'agentVersion' => 'site-cell-demo',
+                    ]);
+                    $demoCell = $repo->findSiteCell((string) ($cell['id'] ?? ''));
+                }
+                if ($demoCell !== null && $demoCell->status === 'pending') {
+                    $this->app->skywriterSiteCellService->enrollSiteCell($ctx, $demoCell->id, ['agentVersion' => 'site-cell-demo']);
+                }
+                if ($demoCell !== null) {
+                    $this->app->skywriterSiteCellService->heartbeatSiteCell($ctx, $demoCell->id, [
+                        'status' => 'online', 'observedAt' => Dates::now(),
+                        'lastLocalReconcileAt' => Dates::now(), 'bufferedEvents' => 0,
+                        'lastRelayStatus' => 'clear', 'relayLagSeconds' => 0,
+                    ]);
+                }
+                if ($repo->siteSnapshots($siteId) === []) {
+                    $snapshotRow = $this->app->skywriterSiteCellService->createSiteSnapshot($ctx, $siteId, ['metadata' => ['fixture' => 'northwind-demo']]);
+                    $this->app->skywriterSiteCellService->verifySiteSnapshot($ctx, $siteId, (string) ($snapshotRow['id'] ?? ''));
+                }
+            } catch (\Throwable $e) {
+                error_log('[tiny-tickets] Skywriter demo site-cell/snapshot fixture skipped: ' . $e->getMessage());
+            }
+
+            // Stage 2 durable plan fixture (#101): persisted planned sample with no side effects.
+            $hasDemoPlan = false;
+            foreach ($repo->plansForTenant($tenantId) as $planRow) {
+                if (($planRow->input['fixture'] ?? '') === 'northwind-demo-plan') { $hasDemoPlan = true; break; }
+            }
+            if (!$hasDemoPlan) {
+                $planNow = Dates::now();
+                $demoStep = new SkywriterPlanStepDTO(
+                    id: Ids::new('swstep'), key: 'verify-site', type: 'operation', sequence: 1,
+                    resourceType: 'site', resourceId: $siteId, siteId: $siteId,
+                    operationType: 'operation.sync', status: 'pending',
+                    input: ['reason' => 'Northwind demo verification plan sample'], createdAt: $planNow, updatedAt: $planNow,
+                );
+                $demoPlan = new SkywriterPlanDTO(
+                    id: Ids::new('swplan'), tenantId: $tenantId, type: 'custom', siteId: $siteId,
+                    resourceType: 'site', resourceId: $siteId, status: 'planned', desiredGeneration: 1,
+                    requestedBy: $ctx->actorId() ?? '', requestedByName: $ctx->actorName(),
+                    input: ['fixture' => 'northwind-demo-plan', 'title' => 'Northwind Demo verification plan'],
+                    steps: [$demoStep], createdAt: $planNow, updatedAt: $planNow,
+                );
+                $repo->savePlan($demoPlan);
             }
 
             // Quotas show current-vs-limit projections; storage is deliberately near its limit.
@@ -2890,6 +3078,104 @@ final class DemoSeeder
                 }
             }
 
+            // Stage 2 observability/DR fixtures (#107/#108): tenant alert rule + open alert, backup policy,
+            // verified restore point, recovery plan and non-destructive drill. Local mock only, no secrets.
+            try {
+                $hasDemoRule = false;
+                foreach ($this->app->skywriterObservabilityService->listAlertRules($ctx, ['search' => 'Northwind Demo'])['items'] ?? [] as $row) {
+                    if (($row['name'] ?? '') === 'Northwind Demo quota warning') { $hasDemoRule = true; break; }
+                }
+                if (!$hasDemoRule) {
+                    $rule = $this->app->skywriterObservabilityService->createAlertRule($ctx, [
+                        'name' => 'Northwind Demo quota warning', 'description' => 'Demo tenant alert rule for quota utilisation.',
+                        'scope' => 'tenant', 'scopeId' => '', 'siteId' => $siteId,
+                        'metric' => 'quota_usage_percent', 'comparator' => 'gte', 'threshold' => 1,
+                        'durationSeconds' => 0, 'severity' => 'warning', 'enabled' => true,
+                        'suppressDuringMaintenance' => true, 'createIncident' => false, 'createTask' => false,
+                        'notificationRoles' => [],
+                    ]);
+                    if ($rule !== null) {
+                        $this->app->skywriterObservabilityService->evaluate($ctx, ['siteId' => $siteId]);
+                    }
+                }
+            } catch (\Throwable $e) {
+                error_log('[tiny-tickets] Skywriter demo alert fixture skipped: ' . $e->getMessage());
+            }
+            try {
+                $demoBackup = null;
+                foreach ($repo->backupPoliciesForTenant($tenantId) as $row) {
+                    if ($row->name === 'Northwind Demo Backup Policy') { $demoBackup = $row; break; }
+                }
+                if ($demoBackup === null) {
+                    $created = $this->app->skywriterRecoveryService->createBackupPolicy($ctx, [
+                        'name' => 'Northwind Demo Backup Policy', 'description' => 'Demo metadata-only daily backup policy (local mock destination).',
+                        'scope' => 'tenant', 'scopeId' => '', 'siteId' => $siteId,
+                        'resourceTypes' => ['virtual_machines', 'volumes'], 'schedule' => 'daily', 'retentionDays' => 14,
+                        'destinationProvider' => 'local_mock', 'destinationRef' => 'northwind-demo/' . $tenantId,
+                        'encryptionKeyRef' => 'northwind-demo-key-ref', 'immutable' => true, 'offsite' => false, 'active' => true,
+                    ]);
+                    $demoBackup = $repo->findBackupPolicy($tenantId, (string) ($created['id'] ?? ''));
+                }
+                if ($demoBackup !== null) {
+                    $points = array_values(array_filter($repo->restorePointsForTenant($tenantId), static fn ($p): bool => $p->backupPolicyId === $demoBackup->id));
+                    $point = $points[0] ?? null;
+                    if ($point === null) {
+                        $run = $this->app->skywriterRecoveryService->runBackupPolicy($ctx, $demoBackup->id, []);
+                        $pointId = (string) ($run['restorePoint']['id'] ?? '');
+                        if ($pointId !== '') {
+                            $this->app->skywriterRecoveryService->verifyRestorePoint($ctx, $pointId, []);
+                            $point = $repo->findRestorePoint($tenantId, $pointId);
+                        }
+                    }
+                    if ($point !== null) {
+                        $hasPlan = false;
+                        foreach ($repo->recoveryPlansForTenant($tenantId) as $plan) {
+                            if ($plan->name === 'Northwind Demo Tenant Restore Plan') { $hasPlan = true; break; }
+                        }
+                        if (!$hasPlan) {
+                            $plan = $this->app->skywriterRecoveryService->createRecoveryPlan($ctx, [
+                                'name' => 'Northwind Demo Tenant Restore Plan', 'description' => 'Demo non-destructive restore drill plan.',
+                                'scope' => 'tenant', 'scopeId' => '', 'planType' => 'system_restore',
+                                'sourceSiteId' => $siteId, 'restorePointId' => $point->id, 'backupPolicyId' => $demoBackup->id,
+                                'objectiveRpoSeconds' => 900, 'objectiveRtoSeconds' => 3600,
+                                'preconditions' => ['Confirm restore point verification'], 'checks' => ['Tenant records readable after drill'],
+                            ]);
+                            $this->app->skywriterRecoveryService->drillRecoveryPlan($ctx, (string) ($plan['id'] ?? ''), []);
+                        }
+                    }
+                }
+                $drSite = null;
+                foreach ($repo->sites() as $row) {
+                    if ($row->name === 'Northwind Demo Leeds DR') { $drSite = $row; break; }
+                }
+                if ($drSite === null) {
+                    $created = $svc->createSite($ctx, [
+                        'name' => 'Northwind Demo Leeds DR', 'location' => 'Leeds, UK',
+                        'description' => 'Demo one-way replication target site (metadata only).',
+                    ]);
+                    $drSite = $repo->findSite((string) ($created['id'] ?? ''));
+                }
+                $demoReplication = null;
+                foreach ($repo->replicationPoliciesForTenant($tenantId) as $row) {
+                    if ($row->name === 'Northwind Demo Replication Policy') { $demoReplication = $row; break; }
+                }
+                if ($demoReplication === null && $drSite !== null) {
+                    $created = $this->app->skywriterRecoveryService->createReplicationPolicy($ctx, [
+                        'name' => 'Northwind Demo Replication Policy',
+                        'description' => 'Demo one-way replication policy to the Leeds DR site (metadata only).',
+                        'scope' => 'tenant', 'scopeId' => '', 'sourceSiteId' => $siteId, 'targetSiteIds' => [$drSite->id],
+                        'resourceTypes' => ['virtual_machines', 'volumes'], 'mode' => 'async', 'direction' => 'one_way',
+                        'rpoSeconds' => 900, 'batchSize' => 10, 'maxConcurrent' => 2, 'active' => true,
+                    ]);
+                    $demoReplication = $repo->findReplicationPolicy($tenantId, (string) ($created['id'] ?? ''));
+                }
+                if ($demoReplication !== null && $demoReplication->lastSyncAt === '') {
+                    $this->app->skywriterRecoveryService->syncReplicationPolicy($ctx, $demoReplication->id, []);
+                }
+            } catch (\Throwable $e) {
+                error_log('[tiny-tickets] Skywriter demo recovery fixture skipped: ' . $e->getMessage());
+            }
+
             // Pending shared-approval example for a high-risk VM delete (no deletion occurs).
             if ($vm2 !== null) {
                 $gatedData = $this->app->itsm->all();
@@ -3033,6 +3319,12 @@ final class DemoSeeder
                 'rateCards' => count($this->app->skywriterRepo->rateCardsForTenant($this->tenantId)),
                 'billingAccounts' => count($this->app->skywriterRepo->billingAccountsForTenant($this->tenantId)),
                 'invoiceDrafts' => count($this->app->skywriterRepo->invoiceDraftsForTenant($this->tenantId)),
+                'guestImages' => count($this->app->skywriterRepo->guestImagesForTenant($this->tenantId)) + count($this->app->skywriterRepo->platformGuestImages()),
+                'cmdbLinks' => count($this->app->skywriterRepo->cmdbLinksForTenant($this->tenantId)),
+                'alertRules' => count($this->app->skywriterRepo->alertRulesForTenant($this->tenantId)),
+                'backupPolicies' => count($this->app->skywriterRepo->backupPoliciesForTenant($this->tenantId)),
+                'replicationPolicies' => count($this->app->skywriterRepo->replicationPoliciesForTenant($this->tenantId)),
+                'plans' => count($this->app->skywriterRepo->plansForTenant($this->tenantId)),
                 'operations' => count($this->app->skywriterRepo->operationsForTenant($this->tenantId)),
                 'pendingApprovals' => count(array_filter($this->app->skywriterRepo->operationsForTenant($this->tenantId), static fn ($op): bool => $op->status === 'requested' && $op->approvalId !== '')),
             ],

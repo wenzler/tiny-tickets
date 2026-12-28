@@ -5,7 +5,7 @@ This guide covers the two working ways to try Skywriter today:
 - **Path A — local mock demo:** one Tiny Tickets web instance, no external services, no KVM required. This demonstrates the authored UI/API, approvals, operations, audit and simulated observed state.
 - **Path B — functional single-site KVM MVP (stage 1.5):** one Tiny Tickets web instance, one reference `skywriter-control` service and one reference `skywriter-host-agent` on a single KVM/libvirt host. This can create/define/start/stop/restart/delete a real libvirt domain; with the fake host-agent backend it can be validated without KVM.
 
-> Stage 1 (#91–#99) delivered the core Skywriter app and provider contracts with a local mock provider. Stage 1.5 (#113–#117) adds the minimal reference control/host-agent services and wiring for one real single-site KVM host. Stage 2 (#100–#119) contracts #100–#111, CMDB correlation #118 and guest image catalog/cloud-init provisioning/image helper #119 are implemented; #112 closure and full production external Skywriter services remain separate/planned.
+> Stage 1 (#91–#99) delivered the core Skywriter app and provider contracts with a local mock provider. Stage 1.5 (#113–#117) adds the minimal reference control/host-agent services and wiring for one real single-site KVM host. Stage 2 (#100–#119) contracts #100–#111, CMDB correlation #118, guest image catalog/cloud-init provisioning/image helper #119 and end-to-end mock/demo/docs closure #112 are implemented — stage 2/M2 is complete in core/reference scope; full production external Skywriter services remain separate.
 
 ## Fast path — one-command KVM demo helper (`bin/skywriter-kvm-demo`)
 
@@ -83,7 +83,7 @@ Open <http://127.0.0.1:8080> and complete setup, ticking **Create a sample demo 
 
 1. Sign in as `demo@northwind.example` / `demo` (or `demo-skywriter-operator@northwind.example` / `demo`).
 2. Open **Skywriter** in the rail. The demo fleet/hosts/VMs/storage/networks/usage/quota fixtures are seeded with `providerMode=local`.
-3. Try `Overview`, `Sites`, `Hosts`, `Virtual machines`, `Storage`, `Networks`, `Operations`, `Usage`, `Approvals` and `Audit log`.
+3. Try `Overview`, `Sites`, `Site cells`, `Hosts`, `Virtual machines`, `Storage`, `Networks`, `Images`, `Operations`, `Plans`, `Usage`, `Billing`, `Backups`, `Recovery`, `Upgrades`, `Healing`, `Alerts`, `Approvals` and `Audit log`; stage 2 demo fixtures include curated tenant/platform guest images, a cloud-init VM, VM CMDB links plus a platform host CI link and explicit CI-conflict sample, an online site cell and verified snapshot, an alert rule/open alert, a verified backup restore point and drilled recovery plan.
 4. As `demo-skywriter-approver@northwind.example` / `demo`, inspect the pending VM-delete approval in **Approvals**.
 5. **Skywriter settings** shows the provider mode and metadata-only secret references.
 
@@ -298,4 +298,4 @@ The PHP suite includes an integrated stage 1.5 test that starts the reference co
 
 - Stage 1 core + local mock remains the dependency-free default; existing single-node installations/tests are unchanged.
 - Stage 1.5 adds a **reference** Python control/host-agent for one KVM host. The services are intentionally small and synchronous; they are not a production control plane, have no durable workflow engine, queue, HA, multi-site autonomy, PKI/enrollment lifecycle or self-healing.
-- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway, high availability, live migration, rolling upgrades, DR, observability and billing belong to later stage 2/full Skywriter work (milestone 14, #104–#119, including CMDB correlation #118 and guest image/cloud-init provisioning #119 implemented as core metadata/reference host-agent/helper flows; external execution remains separate). The MVP is the working baseline those slices can build on.
+- Real Ceph/RBD, OVN/OVS, PXE/Redfish, console gateway and real external execution of HA, live migration, rolling upgrades, DR, observability and billing remain outside core; milestone 14 #100–#119 stage 2 contracts/closure — including CMDB correlation #118, guest image/cloud-init provisioning #119 and end-to-end mock/demo/docs closure #112 — are implemented in core/reference scope. The MVP is the working baseline those slices build on.
