@@ -1478,6 +1478,66 @@ final class SkywriterService
         return $this->hostView($ctx, $fresh) + ['operation' => $operation];
     }
 
+    /**
+     * Request asynchronous ILA display-metadata resolution through the provider
+     * seam. Core never performs outbound ILA lookups or schedules timers; the
+     * provider operation callback applies only safe display fields (label and
+     * lastResolvedAt) while never changing desired/observed host state.
+     *
+     * @return array<string, mixed>
+     */
+    public function requestIlaResolution(AuthContextDTO $ctx, string $hostId, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($hostId);
+        $errors = [];
+        $this->assertNoSecretInput($input, $errors);
+        $simulateRaw = $input['simulate'] ?? '';
+        $allowedSimulate = ['', 'ila_unavailable', 'ila_malformed', 'fail', 'timeout'];
+        $simulate = is_scalar($simulateRaw) ? strtolower(trim((string) $simulateRaw)) : null;
+        if ($simulate === null || !in_array($simulate, $allowedSimulate, true)) {
+            $errors['simulate'] = 'Select a supported ILA resolution simulation mode.';
+        }
+        $idempotencyKeyRaw = $input['idempotencyKey'] ?? '';
+        $idempotencyKey = is_scalar($idempotencyKeyRaw) ? trim((string) $idempotencyKeyRaw) : '';
+        if (!is_scalar($idempotencyKeyRaw) || strlen($idempotencyKey) > 200 || preg_match('/[\x00-\x1F\x7F]/', $idempotencyKey) === 1) {
+            $errors['idempotencyKey'] = 'Idempotency key must be a single line of 200 characters or fewer.';
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        if (!is_array($host->ilaRef) || trim((string) ($host->ilaRef['id'] ?? '')) === '') {
+            throw HttpException::conflict('Set an ILA pointer before requesting metadata resolution.', 'ila_ref_missing', [
+                'hostId' => $host->id,
+            ]);
+        }
+        if ($idempotencyKey === '') {
+            $idempotencyKey = 'host-resolve-ila-' . $host->id . '-' . bin2hex(random_bytes(4));
+        }
+        $operationInput = [
+            'hostId' => $host->id,
+            'ilaRefId' => (string) $host->ilaRef['id'],
+            'expectedHostEpoch' => max(1, $host->hostEpoch),
+            'requestedAt' => Dates::now(),
+        ];
+        if ($simulate !== '') {
+            $operationInput['simulate'] = $simulate;
+        }
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'host.resolve_ila',
+            'siteId' => $host->siteId,
+            'resourceType' => 'host',
+            'resourceId' => $host->id,
+            'desiredGeneration' => $host->desiredGeneration,
+            'idempotencyKey' => $idempotencyKey,
+            'input' => $operationInput,
+        ], false);
+        $fresh = $this->repo->findHost($host->id) ?? $host;
+        return $this->hostView($ctx, $fresh) + ['operation' => $operation];
+    }
+
     /** @return array<string, mixed> */
     public function deleteHost(AuthContextDTO $ctx, string $id): array
     {
@@ -7050,6 +7110,24 @@ final class SkywriterService
         } elseif ($resourceId === '') {
             $errors['resourceId'] = 'Enter the target resource identifier.';
         }
+        if ($type === 'host.resolve_ila') {
+            if ($host === null) {
+                $errors['resourceId'] = 'Choose an existing Skywriter host.';
+            } elseif ($checkPermission && !$this->authorization->can($ctx, 'skywriter_kvm_host', 'resolve_ila', SkywriterPolicies::fleetObject($host->toArray()))) {
+                throw HttpException::forbidden('You do not have permission to resolve Skywriter ILA metadata.');
+            }
+            $ilaInput = is_array($input['input'] ?? null) ? $input['input'] : [];
+            $ilaId = is_scalar($ilaInput['ilaRefId'] ?? null) ? trim((string) $ilaInput['ilaRefId']) : '';
+            if ($ilaId === '' || !is_array($host?->ilaRef) || trim((string) ($host->ilaRef['id'] ?? '')) !== $ilaId) {
+                $errors['ilaRefId'] = 'The operation must target the current ILA pointer of the host.';
+            }
+            if (array_key_exists('simulate', $ilaInput)) {
+                $simulateMode = is_scalar($ilaInput['simulate']) ? strtolower(trim((string) $ilaInput['simulate'])) : null;
+                if ($simulateMode === null || !in_array($simulateMode, ['', 'ila_unavailable', 'ila_malformed', 'fail', 'timeout'], true)) {
+                    $errors['simulate'] = 'Select a supported ILA resolution simulation mode.';
+                }
+            }
+        }
         if ($siteId !== '' && !isset($errors['siteId']) && $this->repo->findSite($siteId) === null) {
             $errors['siteId'] = 'Choose an existing Skywriter site.';
         }
@@ -7157,6 +7235,15 @@ final class SkywriterService
             );
             $this->repo->saveOperation($operation);
             $this->publish($ctx, 'operation.created', $this->operationEventPayload($operation), 'operation-created-' . $operation->id);
+            if ($operation->type === 'host.resolve_ila') {
+                $this->publish($ctx, 'host.ila_resolution_requested', [
+                    'hostId' => $operation->resourceId,
+                    'hostName' => $this->repo->findHost($operation->resourceId)?->name ?? '',
+                    'siteId' => $operation->siteId,
+                    'ilaRefId' => (string) ($safeInput['ilaRefId'] ?? ''),
+                    'operationId' => $operation->id,
+                ], 'host-ila-resolution-requested-' . $operation->id);
+            }
             if ($approvalId !== '') {
                 $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-approved-' . $operation->id);
             }
@@ -7222,8 +7309,26 @@ final class SkywriterService
         $operation->updatedAt = $completedAt;
         $this->repo->saveOperation($operation);
 
+        if ($operation->type === 'host.resolve_ila') {
+            if ($operation->status === 'succeeded') {
+                try {
+                    $this->applyIlaResolutionOutcome($ctx, $operation, 'succeeded', $result);
+                } catch (\Throwable $e) {
+                    $operation->status = 'failed';
+                    $operation->providerStatus = 'ila_invalid_response';
+                    $operation->error = mb_substr($e->getMessage(), 0, 500);
+                    $operation->completedAt = Dates::now();
+                    $operation->updatedAt = Dates::now();
+                    $this->repo->saveOperation($operation);
+                    $this->applyIlaResolutionOutcome($ctx, $operation, 'failed', []);
+                }
+            } else {
+                $this->applyIlaResolutionOutcome($ctx, $operation, $operation->status, []);
+            }
+        }
+
         $observedPayload = null;
-        if ($operation->status === 'succeeded') {
+        if ($operation->status === 'succeeded' && $operation->type !== 'host.resolve_ila') {
             try {
                 $observedResponse = $provider->getObserved([
                     'tenantId' => $tenantId,
@@ -7790,6 +7895,9 @@ final class SkywriterService
             $operation->attempts = max(1, $operation->attempts);
         }
         $this->plans?->validateOperationCallback($ctx, $operation, $status, $payload);
+        if ($operation->type === 'host.resolve_ila') {
+            $this->applyIlaResolutionOutcome($ctx, $operation, $status, ['ilaRef' => $resultData['ilaRef'] ?? ($payload['ilaRef'] ?? null)]);
+        }
         $this->repo->saveOperation($operation);
         if ($status === 'approved') {
             $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-approved-' . $operation->id);
@@ -8494,6 +8602,85 @@ final class SkywriterService
     }
 
     /**
+     * Apply a provider-delivered ILA resolution outcome. Only display metadata
+     * (label and lastResolvedAt) may change; host identity, URL, desired state,
+     * observed state, generations and epochs stay untouched. Stale or mismatched
+     * responses are rejected before persistence. Failed/unavailable lookups emit
+     * a metadata-only event and never mutate the host or block host edits.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function applyIlaResolutionOutcome(AuthContextDTO $ctx, SkywriterOperationDTO $operation, string $status, array $payload): bool
+    {
+        if ($operation->type !== 'host.resolve_ila') {
+            return false;
+        }
+        $host = $this->repo->findHost($operation->resourceId);
+        $expectedId = trim((string) ($operation->input['ilaRefId'] ?? ''));
+        if ($status !== 'succeeded') {
+            $reason = $operation->error !== '' ? $operation->error : 'provider_operation_' . $status;
+            $this->publish($ctx, 'host.ila_resolution_failed', [
+                'hostId' => $operation->resourceId,
+                'hostName' => $host?->name ?? '',
+                'siteId' => $operation->siteId,
+                'ilaRefId' => $expectedId,
+                'operationId' => $operation->id,
+                'reason' => mb_substr($reason, 0, 200),
+            ], 'host-ila-resolution-failed-' . $operation->id . '-' . ($operation->updatedAt !== '' ? $operation->updatedAt : Dates::now()));
+            return false;
+        }
+        if ($host === null) {
+            throw HttpException::notFound('Skywriter host not found.', 'skywriter_host_not_found');
+        }
+        if ($expectedId === '' || !is_array($host->ilaRef) || trim((string) ($host->ilaRef['id'] ?? '')) !== $expectedId) {
+            throw HttpException::conflict('The ILA pointer changed after this resolution was requested.', 'ila_ref_stale', [
+                'hostId' => $host->id,
+                'expectedIlaRefId' => $expectedId,
+                'currentIlaRefId' => (string) ($host->ilaRef['id'] ?? ''),
+            ]);
+        }
+        $raw = $payload['ilaRef'] ?? (is_array($payload['result'] ?? null) ? ($payload['result']['ilaRef'] ?? null) : null);
+        if (!is_array($raw)) {
+            throw HttpException::validation(['ilaRef' => 'The provider must return ILA display metadata.']);
+        }
+        $errors = [];
+        $normalized = $this->normalizeIlaRef($raw, $errors);
+        if ($errors !== [] || $normalized === null) {
+            if ($errors === []) {
+                $errors['ilaRef'] = 'The provider returned invalid ILA display metadata.';
+            }
+            throw HttpException::validation($errors);
+        }
+        if ($normalized['id'] !== $expectedId) {
+            throw HttpException::conflict('The resolved ILA record does not match the host pointer.', 'ila_ref_mismatch', [
+                'hostId' => $host->id,
+                'expectedIlaRefId' => $expectedId,
+                'resolvedIlaRefId' => $normalized['id'],
+            ]);
+        }
+        $now = Dates::now();
+        $updated = $host->ilaRef;
+        if (array_key_exists('label', $normalized)) {
+            $updated['label'] = $normalized['label'];
+        }
+        $resolvedAt = $normalized['lastResolvedAt'] ?? $now;
+        $updated['lastResolvedAt'] = $resolvedAt;
+        $host->ilaRef = $updated;
+        $host->updatedAt = $now;
+        $this->repo->saveHost($host);
+        $this->publish($ctx, 'host.ila_resolved', [
+            'hostId' => $host->id,
+            'hostName' => $host->name,
+            'siteId' => $host->siteId,
+            'ilaRefId' => $expectedId,
+            'label' => (string) ($updated['label'] ?? ''),
+            'lastResolvedAt' => $resolvedAt,
+            'operationId' => $operation->id,
+        ], 'host-ila-resolved-' . $host->id . '-' . $operation->id);
+        return true;
+    }
+
+    /**
      * Validate and normalize the nullable KVM host ILA pointer. The pointer
      * only stores the external record id and optional display/deep-link cache;
      * credentials, extra fields and secret-bearing URLs are rejected.
@@ -8701,6 +8888,7 @@ final class SkywriterService
             'canEvacuate' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'evacuate', SkywriterPolicies::fleetObject($host->toArray())),
             'canResume' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'resume', SkywriterPolicies::fleetObject($host->toArray())),
             'canReplace' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'replace', SkywriterPolicies::fleetObject($host->toArray())),
+            'canResolveIla' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'resolve_ila', SkywriterPolicies::fleetObject($host->toArray())),
         ];
         $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_kvm_host', SkywriterPolicies::fleetObject($host->toArray()));
         if (!$mutable) {

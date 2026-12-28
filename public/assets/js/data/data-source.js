@@ -977,6 +977,7 @@ export class HttpDataSource {
   async enrollSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/enroll`, payload)).data; }
   async reimageSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/reimage`, payload)).data; }
   async retireSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/retire`, payload)).data; }
+  async resolveSkywriterHostIla(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/resolve-ila`, payload)).data; }
   async fenceSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/fence`, payload)).data; }
   async unfenceSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/unfence`, payload)).data; }
   async drainSkywriterHost(id, payload = {}) { return (await this.http.post(`/skywriter/hosts/${encodeURIComponent(id)}/drain`, payload)).data; }

@@ -312,8 +312,8 @@ final class SkywriterPolicies
             self::ROLE_VIEWER => ['read'],
         ];
         $hostManageGrants = [
-            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace'],
-            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace'],
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace', 'resolve_ila'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace', 'resolve_ila'],
             self::ROLE_SITE_OPERATOR => ['read'],
             self::ROLE_TENANT_OPERATOR => ['read'],
             self::ROLE_APPROVER => ['read'],
@@ -726,10 +726,11 @@ final class SkywriterPolicies
                     'evacuate' => ['permission' => 'app:skywriter:host.manage'],
                     'resume' => ['permission' => 'app:skywriter:host.manage'],
                     'replace' => ['permission' => 'app:skywriter:host.manage'],
+                    'resolve_ila' => ['permission' => 'app:skywriter:host.manage'],
                 ],
                 'constraints' => [
                     ['operations' => ['read'], 'check' => $fleetReadConstraint],
-                    ['operations' => ['create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace'], 'check' => $fleetConstraint],
+                    ['operations' => ['create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace', 'resolve_ila'], 'check' => $fleetConstraint],
                 ],
                 'roleGrants' => $hostManageGrants,
             ],

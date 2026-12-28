@@ -322,6 +322,7 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
   const reimaged = [];
   const retired = [];
   const transitioned = [];
+  const ilaResolved = [];
   const ila = { id: 'ila-host-1', url: 'https://ila.example/hosts/ila-host-1', label: 'Frankfurt KVM 01' };
   let host = {
     id: 'swh_1', name: 'Frankfurt KVM 01', hostname: 'kvm-01.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
@@ -330,6 +331,7 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
     providerStatus: 'discovered', desiredGeneration: 1, observedGeneration: 0, lastObservedAt: null, lastError: null,
     ilaRef: ila, availableTransitions: ['enrolled', 'retired'], hasDrift: true,
     access: { read: true, update: true, delete: true, manage: true, enroll: true, retire: true },
+    permissions: { canResolveIla: true },
     operations: [{
       id: 'swop_h1', type: 'host.discover', typeLabel: 'Discover host', status: 'succeeded', statusLabel: 'Succeeded',
       siteId: 'sws_1', resourceType: 'host', resourceId: 'swh_1', desiredGeneration: 1, observedGeneration: 1,
@@ -361,6 +363,11 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
     reimageSkywriterHost: async (id) => { reimaged.push(id); return { ...host, state: 'ready' }; },
     retireSkywriterHost: async (id) => { retired.push(id); return { ...host, state: 'retired' }; },
     transitionSkywriterHost: async (id, payload) => { transitioned.push({ id, payload }); return { ...host, state: payload.state }; },
+    resolveSkywriterHostIla: async (id, payload) => {
+      ilaResolved.push({ id, payload });
+      host = { ...host, ilaRef: { ...host.ilaRef, label: 'Resolved ILA ' + id, lastResolvedAt: '2026-12-27T10:00:00Z' } };
+      return { ...host, operation: { id: 'swop_ila', type: 'host.resolve_ila', status: 'succeeded' } };
+    },
     listSkywriterClusters: async () => ({ items: [{ id: 'swc_1', name: 'Cluster 1', siteName: 'Frankfurt DC 1', siteId: 'sws_1', status: 'active', statusLabel: 'Active', hostCount: 1 }], total: 1, permissions: { canManageHosts: true } }),
     listSkywriterHostImages: async () => ({ items: [], total: 0, permissions: { canManageHosts: true } }),
     listSkywriterHostConfigs: async () => ({ items: [], total: 0, permissions: { canManageHosts: true } }),
@@ -432,13 +439,20 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
 
   // Host detail shows desired vs observed, ILA pointer and lifecycle actions.
   await renderSkywriterPage({ path: '/skywriter/hosts/swh_1', query: {}, isCurrent: () => true });
-  const detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
+  let detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
   assert.match(detail.querySelector('[data-skywriter-host-desired]').textContent, /Desired state/);
   assert.match(detail.querySelector('[data-skywriter-host-desired]').textContent, /Frankfurt KVM 01/);
   assert.match(detail.querySelector('[data-skywriter-host-observed]').textContent, /Observed state/);
   assert.match(detail.querySelector('[data-skywriter-host-observed]').textContent, /Discovered|Quarantined/);
   assert.ok(detail.querySelector('[data-skywriter-host-ila] [data-skywriter-ila-link="ila-host-1"]'));
+  assert.ok(detail.querySelector('[data-skywriter-host-ila] [data-skywriter-refresh-ila="swh_1"]'));
   assert.ok(detail.querySelector('[data-skywriter-host-operations] [data-skywriter-operation-row="swop_h1"]'));
+  detail.querySelector('[data-skywriter-refresh-ila="swh_1"]').click();
+  await waitFor(() => ilaResolved.length === 1);
+  assert.equal(ilaResolved[0].id, 'swh_1');
+  assert.deepEqual(ilaResolved[0].payload, {});
+  await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"] [data-skywriter-host-ila]').textContent.includes('Resolved ILA swh_1'));
+  detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
   assert.ok(detail.querySelector('[data-skywriter-transition-host][data-skywriter-transition-state="retired"]'));
 
   document.querySelector('[data-skywriter-enroll-host="swh_1"]').click();
@@ -3344,4 +3358,19 @@ test('Skywriter production security UI manages enrollments, identity credentials
   assert.equal(readOnlyHost.querySelector('[data-skywriter-revoke-identity-credential]'), null);
   assert.equal(readOnlyHost.querySelector('[data-skywriter-rotate-console-signing-key]'), null);
   assert.equal(readOnlyHost.querySelector('[data-skywriter-revoke-console-signing-key]'), null);
+});
+
+test('Skywriter host detail hides ILA refresh without platform host manage permission', async () => {
+  const host = {
+    id: 'swh_ro', name: 'Readonly KVM', hostname: 'kvm-ro.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    state: 'ready', stateLabel: 'Ready', observedState: 'ready', observedStateLabel: 'Ready', desiredGeneration: 2, observedGeneration: 2,
+    ilaRef: { id: 'ila-ro', url: 'https://ila.example/hosts/ila-ro', label: 'Readonly ILA' },
+    access: { read: true, update: false, delete: false, manage: false }, permissions: { canResolveIla: false },
+    operations: [], observations: [], latestObservation: null,
+  };
+  stubDataSource({ getSkywriterHost: async () => host });
+  await renderSkywriterPage({ path: '/skywriter/hosts/swh_ro', query: {}, isCurrent: () => true });
+  const detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_ro"]'));
+  assert.ok(detail.querySelector('[data-skywriter-host-ila] [data-skywriter-ila-link="ila-ro"]'));
+  assert.equal(detail.querySelector('[data-skywriter-refresh-ila]'), null);
 });

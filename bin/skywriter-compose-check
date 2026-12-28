@@ -38,9 +38,11 @@ $mvpComposePath = $root . '/deploy/compose/skywriter/compose.mvp.yaml';
 $mvpFakePath = $root . '/deploy/compose/skywriter/compose.mvp.fake.yaml';
 $mvpServiceDockerfilePath = $root . '/services/skywriter/Dockerfile';
 $mvpSystemdPath = $root . '/deploy/systemd/skywriter-host-agent.service';
+$systemdReadmePath = $root . '/deploy/systemd/README.md';
+$systemdEnvExamplePath = $root . '/deploy/systemd/skywriter-host-agent.env.example';
 $composeReadmePath = $root . '/deploy/compose/skywriter/README.md';
 
-foreach ([$composePath, $envExamplePath, $mtlsExamplePath, $dockerfilePath, $dockerignorePath, $mvpComposePath, $mvpFakePath, $mvpServiceDockerfilePath, $mvpSystemdPath, $composeReadmePath] as $path) {
+foreach ([$composePath, $envExamplePath, $mtlsExamplePath, $dockerfilePath, $dockerignorePath, $mvpComposePath, $mvpFakePath, $mvpServiceDockerfilePath, $mvpSystemdPath, $systemdReadmePath, $systemdEnvExamplePath, $composeReadmePath] as $path) {
     $ok(is_file($path), 'missing required deployment contract file: ' . str_replace($root . '/', '', $path));
 }
 
@@ -282,6 +284,8 @@ $mvpCompose = (string) file_get_contents($mvpComposePath);
 $mvpFake = (string) file_get_contents($mvpFakePath);
 $mvpDockerfile = (string) file_get_contents($mvpServiceDockerfilePath);
 $mvpSystemd = (string) file_get_contents($mvpSystemdPath);
+$systemdReadme = (string) file_get_contents($systemdReadmePath);
+$systemdEnvExample = (string) file_get_contents($systemdEnvExamplePath);
 $composeReadme = (string) file_get_contents($root . '/deploy/compose/skywriter/README.md');
 $ok(str_contains($composeReadme, 'v1-2026.12') && str_contains($composeReadme, 'no `v1`/`v2` compatibility') && str_contains($composeReadme, 'provider_version_incompatible'), 'Compose README documents the evolving provider contract/capability expectations');
 $ok(preg_match('/\bAS\s+control\b/i', $mvpDockerfile) === 1 && preg_match('/\bAS\s+agent\b/i', $mvpDockerfile) === 1, 'MVP services Dockerfile defines control/agent multi-targets');
@@ -301,6 +305,23 @@ foreach (['ProtectHome=true', 'PrivateTmp=true', 'PrivateMounts=true', 'ProtectK
 }
 $ok(str_contains($mvpSystemd, 'ReadWritePaths=/var/lib/skywriter') && !str_contains($mvpSystemd, '/var/lib/tiny-tickets') && !str_contains($mvpSystemd, '../data'), 'host-agent systemd unit limits writable paths and never mounts core data');
 $ok(str_contains($mvpSystemd, 'SKYWRITER_HOST_AGENT_TOKEN_FILE') && str_contains($mvpSystemd, 'chmod 0600'), 'host-agent systemd unit documents external secret-file injection');
+$ok(str_contains($mvpSystemd, 'DeviceAllow=/dev/kvm rw') && str_contains($mvpSystemd, 'CapabilityBoundingSet=') && !str_contains($mvpSystemd, 'CapabilityBoundingSet=CAP_'), 'host-agent systemd unit limits device access and drops all capabilities');
+$ok(str_contains($mvpSystemd, 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6') && str_contains($mvpSystemd, 'ProtectClock=true') && str_contains($mvpSystemd, 'ProtectHostname=true') && str_contains($mvpSystemd, 'UMask=0077'), 'host-agent systemd unit restricts address families, clock/hostname and umask');
+$ok(!preg_match('/^User=root$/m', $mvpSystemd) && !str_contains($mvpSystemd, 'EnvironmentFile=/etc/skywriter') && !str_contains($mvpSystemd, 'SKYWRITER_HOST_AGENT_TOKEN='), 'host-agent systemd unit never runs as root and uses an external mode-0600 token file instead of literal tokens');
+$ok(str_contains($systemdReadme, 'Container vs systemd/thin-agent trade-offs') && str_contains($systemdReadme, 'Threat model notes') && str_contains($systemdReadme, 'core data directories are never mounted') && str_contains($systemdReadme, 'mode-0600'), 'systemd thin-package reference README documents container trade-offs and threat model');
+$ok(!str_contains($systemdReadme, 'PRIVATE KEY-----') && !str_contains($systemdEnvExample, 'PRIVATE KEY-----'), 'host-agent systemd docs/env example contain no private key material');
+$systemdEnvHasSecret = false;
+$systemdEnvHasCoreData = false;
+foreach (preg_split('/\r?\n/', $systemdEnvExample) ?: [] as $line) {
+    $trimmed = trim($line);
+    if ($trimmed === '' || str_starts_with($trimmed, '#')) continue;
+    if (preg_match('/^([A-Z0-9_]+)=(.*)$/', $trimmed, $m) === 1) {
+        if (preg_match('/(?:PASSWORD|SECRET|TOKEN|API_KEY|PRIVATE_KEY|ACCESS_KEY)(?:_|$)/', $m[1]) === 1 || preg_match('/\b(?:ttapp_|swjoin_)[A-Za-z0-9_-]{8,}/', $m[2]) === 1) $systemdEnvHasSecret = true;
+        if (str_contains($m[2], '/var/lib/tiny-tickets') || str_contains($m[2], '../data') || str_contains($m[2], 'tiny-tickets-data')) $systemdEnvHasCoreData = true;
+    }
+}
+$ok(!$systemdEnvHasSecret, 'host-agent systemd env example contains non-secret variables only');
+$ok(!$systemdEnvHasCoreData, 'host-agent systemd env example never references Tiny Tickets core data');
 $ok(str_contains($mvpCompose, 'no-new-privileges:true') && str_contains($mvpCompose, 'read_only: true') && !str_contains($mvpCompose, 'privileged: true'), 'MVP host agent/control run read-only with no-new-privileges and never privileged');
 $mvpHostBlock = '';
 if (preg_match('/\n  skywriter-host-agent:\n(.*?)(?=\n  [a-z0-9_-]+:\n|\nvolumes:)/s', $mvpCompose, $hm) === 1) $mvpHostBlock = $hm[1];

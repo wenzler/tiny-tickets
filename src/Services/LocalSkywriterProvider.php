@@ -44,7 +44,7 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'operationTypes' => [
                 'site.provision', 'site.update', 'site.delete', 'site.sync',
                 'host.discover', 'host.enroll', 'host.provision', 'host.sync', 'host.reimage', 'host.retire',
-                'host.drain', 'host.evict', 'host.resume', 'host.replace', 'host.fence', 'host.unfence', 'host.upgrade', 'host.rollback',
+                'host.drain', 'host.evict', 'host.resume', 'host.replace', 'host.fence', 'host.unfence', 'host.upgrade', 'host.rollback', 'host.resolve_ila',
                 'virtual_machine.migrate', 'virtual_machine.evict', 'cluster.rebalance',
                 'storage.cluster.create', 'storage.cluster.update', 'storage.cluster.delete',
                 'storage.pool.create', 'storage.pool.update', 'storage.pool.delete',
@@ -196,6 +196,7 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'drill_fail' => ['code' => 'restore_drill_failed', 'message' => 'Simulated recovery drill failure.'],
             'failover_fencing_reject' => ['code' => 'fencing_rejected', 'message' => 'Simulated failover fencing rejection.'],
             'replica_lag' => ['code' => 'replication_lag_exceeded', 'message' => 'Simulated replication lag.'],
+            'ila_unavailable' => ['code' => 'ila_unavailable', 'message' => 'Simulated ILA lookup unavailable.'],
             'fail', 'failure' => ['code' => 'provider_operation_failed', 'message' => 'Simulated provider failure.'],
             default => null,
         };
@@ -411,6 +412,24 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             ];
             $observedFacts['consoleSigningKey'] = $consoleKeyResult;
         }
+        $ilaResult = null;
+        if ($type === 'host.resolve_ila' && !$simulateFailure && !$simulateTimeout) {
+            $ilaId = trim((string) ($input['ilaRefId'] ?? ''));
+            if ($simulate === 'ila_malformed') {
+                $ilaResult = [
+                    'id' => 'bad ILA id with spaces',
+                    'label' => str_repeat('x', 200),
+                    'lastResolvedAt' => 'not-a-timestamp',
+                    'token' => 'should-never-persist',
+                ];
+            } elseif ($ilaId !== '') {
+                $ilaResult = [
+                    'id' => $ilaId,
+                    'label' => 'ILA ' . $ilaId . ' (resolved)',
+                    'lastResolvedAt' => $now,
+                ];
+            }
+        }
         $observedGeneration = ($simulateFailure || $simulateTimeout) ? max(0, $desiredGeneration - 1) : $desiredGeneration;
         $observed = [
             'resourceType' => $resourceType,
@@ -465,6 +484,7 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         if ($recoveryResult !== null) $result['recovery'] = $recoveryResult;
         if ($identityResult !== null) $result['identity'] = $identityResult;
         if ($consoleKeyResult !== null) $result['consoleSigningKey'] = $consoleKeyResult;
+        if ($ilaResult !== null) $result['ilaRef'] = $ilaResult;
         if (in_array($type, ['storage.volume.create', 'storage.volume.clone', 'storage.volume.update', 'storage.snapshot.create'], true)) {
             $state = 'available';
             $observed['state'] = $state;

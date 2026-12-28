@@ -1133,6 +1133,7 @@ async function renderHostDetail(shell, hostId) {
     const canEvacuate = canManage && !hostFenced && host.state !== 'retired' && host.drainState !== 'evacuated' && hostPermissions.canEvacuate !== false;
     const canResume = canManage && !hostFenced && hostPermissions.canResume !== false && (host.state === 'maintenance' || (host.drainState && host.drainState !== 'none'));
     const canReplace = canManage && !hostFenced && host.state !== 'retired' && !host.replacedByHostId && hostPermissions.canReplace !== false;
+    const canResolveIla = canManage && !hostFenced && hostPermissions.canResolveIla !== false && host.ilaRef && host.ilaRef.id;
     shell.setHeader({
       title: `${t('pages.skywriter.host.title')}: ${host.name || host.id}`,
       subtitle: t('pages.skywriter.host.subtitle'),
@@ -1185,8 +1186,8 @@ async function renderHostDetail(shell, hostId) {
       <div class="row g-3 mb-3">
         <div class="col-lg-5">
           <section class="tt-card h-100" data-skywriter-host-ila>
-            ${renderCardHead({ titleHtml: `<i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.ilaPointer'))}` })}
-            <div class="tt-card-body">${ilaHtml}</div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.ilaPointer'))}`, actionsHtml: canResolveIla ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh-ila="${skywriterEscape(host.id)}"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.host.refreshIla'))}</button>` : '' })}
+            <div class="tt-card-body">${ilaHtml}${canResolveIla ? `<div class="small text-body-secondary mt-2">${escapeHtml(t('pages.skywriter.host.ilaResolveHint'))}</div>` : ''}</div>
           </section>
         </div>
         <div class="col-lg-7">
@@ -1247,6 +1248,23 @@ async function renderHostDetail(shell, hostId) {
     shell.contentEl.querySelector('[data-skywriter-evacuate-host]')?.addEventListener('click', () => openHostMaintenanceModal(host, 'evacuate', load));
     shell.contentEl.querySelector('[data-skywriter-resume-host]')?.addEventListener('click', (event) => runAction(event.currentTarget, () => dataSource.resumeSkywriterHost(host.id, { state: 'available', reason: 'maintenance' }), 'pages.skywriter.hostResumed'));
     shell.contentEl.querySelector('[data-skywriter-replace-host]')?.addEventListener('click', () => openHostReplaceModal(host, load));
+    shell.contentEl.querySelector('[data-skywriter-refresh-ila]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const result = await dataSource.resolveSkywriterHostIla(host.id, {});
+        const operation = result && typeof result.operation === 'object' ? result.operation : {};
+        if (String(operation.status || '') === 'succeeded') {
+          toast(t('pages.skywriter.host.ilaResolved'), { type: 'success', title: t('pages.skywriter.title') });
+        } else {
+          toast(operation.error || t('pages.skywriter.host.ilaRefreshFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+        }
+        await load();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriter.host.ilaRefreshFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+      }
+    });
     bindOperationActions(shell, load);
   };
   try {

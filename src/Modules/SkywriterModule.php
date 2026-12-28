@@ -63,6 +63,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->post('/api/skywriter/hosts/{id}/enroll', fn (Request $r, array $p) => $controller->enrollHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/reimage', fn (Request $r, array $p) => $controller->reimageHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/retire', fn (Request $r, array $p) => $controller->retireHost($r, $p));
+        $router->post('/api/skywriter/hosts/{id}/resolve-ila', fn (Request $r, array $p) => $controller->resolveHostIla($r, $p));
         $router->post('/api/skywriter/hosts/{id}/drain', fn (Request $r, array $p) => $controller->drainHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/evacuate', fn (Request $r, array $p) => $controller->evacuateHost($r, $p));
         $router->post('/api/skywriter/hosts/{id}/resume', fn (Request $r, array $p) => $controller->resumeHost($r, $p));

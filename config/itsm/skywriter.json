@@ -416,6 +416,11 @@
         "resourceType": "host"
       },
       {
+        "id": "host.resolve_ila",
+        "label": "Resolve ILA metadata",
+        "resourceType": "host"
+      },
+      {
         "id": "restore.apply",
         "label": "Apply restore",
         "resourceType": "site"

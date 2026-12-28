@@ -772,6 +772,7 @@ final class RoutePolicyCatalog
             'POST /api/skywriter/hosts/{id}/enroll' => ['enroll'],
             'POST /api/skywriter/hosts/{id}/reimage' => ['reimage'],
             'POST /api/skywriter/hosts/{id}/retire' => ['retire'],
+            'POST /api/skywriter/hosts/{id}/resolve-ila' => ['resolve_ila'],
             'POST /api/skywriter/hosts/{id}/drain' => ['drain'],
             'POST /api/skywriter/hosts/{id}/evacuate' => ['evacuate'],
             'POST /api/skywriter/hosts/{id}/resume' => ['resume'],

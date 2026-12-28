@@ -76370,6 +76370,142 @@
                 }
             }
         },
+        "/api/skywriter/hosts/{id}/resolve-ila": {
+            "post": {
+                "operationId": "postApiSkywriterHostsByIdResolveIla",
+                "tags": [
+                    "skywriter"
+                ],
+                "summary": "POST /api/skywriter/hosts/{id}/resolve-ila",
+                "description": "POST endpoint owned by module skywriter (app skywriter). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "skywriter",
+                    "appId": "skywriter",
+                    "source": "SkywriterModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "skywriter_kvm_host",
+                        "operations": [
+                            "resolve_ila"
+                        ],
+                        "permissions": [
+                            "app:skywriter:host.manage"
+                        ],
+                        "operationPolicies": {
+                            "resolve_ila": {
+                                "permissions": [
+                                    "app:skywriter:host.manage"
+                                ],
+                                "scopeTypes": [
+                                    "platform",
+                                    "tenant"
+                                ],
+                                "capabilityOnly": false,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "capabilityOnly": false,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
         "/api/skywriter/hosts/{id}/resume": {
             "post": {
                 "operationId": "postApiSkywriterHostsByIdResume",
@@ -137547,7 +137683,8 @@
                     "drain",
                     "evacuate",
                     "resume",
-                    "replace"
+                    "replace",
+                    "resolve_ila"
                 ],
                 "operationPolicies": {
                     "read": {
@@ -137789,6 +137926,22 @@
                         "overrideRoles": [
                             "core:master_administrator"
                         ]
+                    },
+                    "resolve_ila": {
+                        "permissions": [
+                            "app:skywriter:host.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": false,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "platform",
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
                     }
                 },
                 "scopeTypes": [
@@ -137811,7 +137964,8 @@
                         "drain",
                         "evacuate",
                         "resume",
-                        "replace"
+                        "replace",
+                        "resolve_ila"
                     ],
                     "app:skywriter:platform_operator": [
                         "read",
@@ -137828,7 +137982,8 @@
                         "drain",
                         "evacuate",
                         "resume",
-                        "replace"
+                        "replace",
+                        "resolve_ila"
                     ],
                     "app:skywriter:site_operator": [
                         "read"
@@ -147079,14 +147234,14 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 913,
+            "totalRoutes": 914,
             "byCoverage": {
                 "auth": 10,
                 "dynamic": 5,
-                "policy": 865,
+                "policy": 866,
                 "public": 33
             },
-            "policyMappedRoutes": 884,
+            "policyMappedRoutes": 885,
             "mappedObjectTypes": [
                 "approval",
                 "asset",
@@ -147331,7 +147486,7 @@
                 "security": 2,
                 "service_catalog": 5,
                 "service_requests": 4,
-                "skywriter": 294,
+                "skywriter": 295,
                 "slm": 23,
                 "standalone": 6,
                 "support_queues": 2,
