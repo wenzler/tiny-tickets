@@ -25,8 +25,12 @@ use TinyTickets\Dto\SaleSailMailMessageDTO;
 use TinyTickets\Dto\SaleSailMailThreadDTO;
 use TinyTickets\Dto\SaleSailOfferDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
+use TinyTickets\Dto\SkywriterBillingAccountDTO;
+use TinyTickets\Dto\SkywriterInvoiceDraftDTO;
+use TinyTickets\Dto\SkywriterRateCardDTO;
 use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Dto\UserDTO;
+use TinyTickets\Support\FixedDecimal;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
@@ -291,6 +295,8 @@ final class DemoSeeder
             ['demo-sales-manager', 'demo-sales-manager@northwind.example', 'Demo Sales Manager', 'Sales Manager', ['app:sale_sail:sales_manager'], [$this->groups['sales']['id'] ?? '']],
             ['demo-skywriter-operator', 'demo-skywriter-operator@northwind.example', 'Demo Skywriter Operator', 'Skywriter Tenant Operator', ['app:skywriter:tenant_operator'], [$servicedesk]],
             ['demo-skywriter-approver', 'demo-skywriter-approver@northwind.example', 'Demo Skywriter Approver', 'Skywriter Approver', ['app:skywriter:approver'], [$servicedesk]],
+            ['demo-skywriter-billing-admin', 'demo-skywriter-billing-admin@northwind.example', 'Demo Skywriter Billing Admin', 'Skywriter Billing Administrator', ['app:skywriter:billing_admin'], [$servicedesk]],
+            ['demo-skywriter-billing-approver', 'demo-skywriter-billing-approver@northwind.example', 'Demo Skywriter Billing Approver', 'Skywriter Billing Approver', ['app:skywriter:billing_approver'], [$servicedesk]],
         ];
         foreach ($defs as [$login, $email, $name, $title, $roles, $groupIds]) {
             if ($this->demoAccountExists($email)) {
@@ -2769,6 +2775,121 @@ final class DemoSeeder
                 $svc->ingestUsageRecords($ctx, $usageRecords);
             }
 
+            // Billing showback/chargeback fixtures are seeded directly while billing stays disabled by default.
+            $now = Dates::now();
+            $rateCardDefs = [
+                [
+                    'name' => 'Northwind Demo vCPU Card', 'description' => 'Demo currency rate card for vCPU usage.',
+                    'resourceClass' => 'virtual_machine', 'metric' => 'compute.vcpu',
+                    'pricing' => [['unit' => 'currency', 'amount' => '0.50', 'cadence' => 'monthly', 'perSeat' => false, 'currency' => 'GBP', 'metric' => 'compute.vcpu', 'resourceClass' => 'virtual_machine', 'effectiveFrom' => '2025-01-01T00:00:00.000Z', 'effectiveTo' => '', 'priority' => 10, 'includedQuantity' => '0.000000', 'tiers' => []]],
+                ],
+                [
+                    'name' => 'Northwind Demo Storage Card', 'description' => 'Demo token rate card for block storage usage.',
+                    'resourceClass' => 'volume', 'metric' => 'storage.block',
+                    'pricing' => [['unit' => 'token', 'amount' => '1.00', 'cadence' => 'monthly', 'perSeat' => false, 'currency' => null, 'metric' => 'storage.block', 'resourceClass' => 'volume', 'effectiveFrom' => '2025-01-01T00:00:00.000Z', 'effectiveTo' => '', 'priority' => 10, 'includedQuantity' => '0.000000', 'tiers' => []]],
+                ],
+                [
+                    'name' => 'Northwind Demo Console Card', 'description' => 'Demo token rate card for console session usage.',
+                    'resourceClass' => 'virtual_machine', 'metric' => 'console.session',
+                    'pricing' => [['unit' => 'token', 'amount' => '0.05', 'cadence' => 'monthly', 'perSeat' => false, 'currency' => null, 'metric' => 'console.session', 'resourceClass' => 'virtual_machine', 'effectiveFrom' => '2025-01-01T00:00:00.000Z', 'effectiveTo' => '', 'priority' => 10, 'includedQuantity' => '0.000000', 'tiers' => []]],
+                ],
+                [
+                    'name' => 'Northwind Demo Egress Card', 'description' => 'Demo token rate card for network egress usage.',
+                    'resourceClass' => 'network', 'metric' => 'network.egress',
+                    'pricing' => [['unit' => 'token', 'amount' => '0.02', 'cadence' => 'monthly', 'perSeat' => false, 'currency' => null, 'metric' => 'network.egress', 'resourceClass' => 'network', 'effectiveFrom' => '2025-01-01T00:00:00.000Z', 'effectiveTo' => '', 'priority' => 10, 'includedQuantity' => '0.000000', 'tiers' => []]],
+                ],
+            ];
+            $demoRateCards = [];
+            foreach ($rateCardDefs as $def) {
+                $card = null;
+                foreach ($repo->rateCardsForTenant($tenantId) as $row) {
+                    if ($row->name === $def['name']) { $card = $row; break; }
+                }
+                if ($card === null) {
+                    $card = new SkywriterRateCardDTO(
+                        id: Ids::new('swrc'), tenantId: $tenantId, name: $def['name'], description: $def['description'],
+                        scope: 'tenant', resourceClass: $def['resourceClass'], metric: $def['metric'], pricing: $def['pricing'],
+                        active: true, approvalState: 'approved', approvedBy: $ctx->actorId() ?? '',
+                        approvedAt: $now, createdBy: $ctx->actorId() ?? '', updatedBy: $ctx->actorId() ?? '',
+                        createdAt: $now, updatedAt: $now,
+                    );
+                    $repo->saveRateCard($card);
+                }
+                $demoRateCards[$card->metric . '|' . $card->resourceClass] = $card;
+            }
+            $billingAccount = null;
+            foreach ($repo->billingAccountsForTenant($tenantId) as $row) {
+                if ($row->name === 'Northwind Demo Billing Account') { $billingAccount = $row; break; }
+            }
+            if ($billingAccount === null) {
+                $billingAccount = new SkywriterBillingAccountDTO(
+                    id: Ids::new('swba'), tenantId: $tenantId, name: 'Northwind Demo Billing Account',
+                    description: 'Demo showback/chargeback billing account (billing disabled by default; no payment credentials).',
+                    projectId: $projectId !== '' ? $projectId : null, costCenter: 'DEMO-CC-100',
+                    billingContactRef: 'finance@northwind.example', currency: 'GBP', statementCadence: 'monthly',
+                    status: 'active', createdBy: $ctx->actorId() ?? '', updatedBy: $ctx->actorId() ?? '',
+                    createdAt: $now, updatedAt: $now,
+                );
+                $repo->saveBillingAccount($billingAccount);
+            }
+            if ($billingAccount !== null && $repo->invoiceDraftsForTenant($tenantId) === []) {
+                $demoRollups = $repo->usageRollupsForTenant($tenantId);
+                $lines = [];
+                $sourceIds = [];
+                $totals = ['currency|GBP' => FixedDecimal::zero(), 'token|' => FixedDecimal::zero()];
+                $lineCounts = ['currency|GBP' => 0, 'token|' => 0];
+                foreach ($demoRollups as $rollup) {
+                    $card = $demoRateCards[$rollup->metric . '|' . $rollup->resourceType] ?? null;
+                    if ($card === null || $card->pricing === []) continue;
+                    $priceLine = $card->pricing[0];
+                    $unit = (string) ($priceLine['unit'] ?? 'token');
+                    $rate = (string) ($priceLine['amount'] ?? '0');
+                    $quantity = FixedDecimal::normalize($rollup->quantity, false) ?? FixedDecimal::zero();
+                    $amount = FixedDecimal::mul($quantity, $rate);
+                    $currency = $unit === 'currency' ? 'GBP' : null;
+                    $lines[] = [
+                        'metric' => $rollup->metric, 'metricLabel' => $card->metric === 'compute.vcpu' ? 'vCPU allocation' : ($rollup->metric === 'storage.block' ? 'Block storage' : ($rollup->metric === 'network.egress' ? 'Network egress' : 'Console session')),
+                        'resourceClass' => $rollup->resourceType, 'resourceType' => $rollup->resourceType,
+                        'resourceId' => $rollup->resourceId, 'projectId' => $rollup->projectId, 'siteId' => $rollup->siteId,
+                        'quantity' => $quantity, 'usageUnit' => $rollup->unit, 'unit' => $unit, 'currency' => $currency,
+                        'rate' => $rate, 'includedQuantity' => FixedDecimal::zero(), 'billableQuantity' => $quantity,
+                        'tiers' => [], 'tierBreakdown' => [], 'amount' => $amount, 'rateCardId' => $card->id,
+                        'rateCardName' => $card->name, 'rateCardPriority' => 10, 'cadence' => 'monthly',
+                        'effectiveFrom' => '2025-01-01T00:00:00.000Z', 'effectiveTo' => '',
+                        'credits' => [], 'adjustments' => [], 'taxNotes' => '',
+                        'sourceRollupIds' => [$rollup->id], 'periodStart' => $rollup->periodStart,
+                        'periodEnd' => $rollup->periodEnd, 'unrated' => false,
+                    ];
+                    $sourceIds[] = $rollup->id;
+                    $key = $unit . '|' . ($currency ?? '');
+                    $totals[$key] = FixedDecimal::add($totals[$key] ?? FixedDecimal::zero(), $amount);
+                    $lineCounts[$key] = ($lineCounts[$key] ?? 0) + 1;
+                }
+                if ($lines !== []) {
+                    $totalsRows = [];
+                    foreach ($totals as $key => $amount) {
+                        if (($lineCounts[$key] ?? 0) === 0) continue;
+                        [$unit, $currency] = explode('|', $key, 2);
+                        $totalsRows[] = [
+                            'unit' => $unit, 'currency' => $currency !== '' ? $currency : null,
+                            'lineAmount' => $amount, 'credits' => FixedDecimal::zero(),
+                            'adjustments' => FixedDecimal::zero(), 'amount' => $amount, 'lineCount' => $lineCounts[$key],
+                        ];
+                    }
+                    $draft = new SkywriterInvoiceDraftDTO(
+                        id: Ids::new('swinv'), tenantId: $tenantId, billingAccountId: $billingAccount->id,
+                        periodStart: substr($periodStart, 0, 10), periodEnd: substr($periodEnd, 0, 10), status: 'draft',
+                        lines: $lines, credits: [], adjustments: [],
+                        taxNotes: 'Demo fixture only; no tax calculated in core.', totals: $totalsRows,
+                        snapshotHash: hash('sha256', (string) json_encode([$billingAccount->id, substr($periodStart, 0, 10), substr($periodEnd, 0, 10), $lines, $sourceIds], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
+                        sourceRollupIds: array_values(array_unique($sourceIds)), currency: 'GBP',
+                        calculatedAt: $now, createdBy: $ctx->actorId() ?? '', updatedBy: $ctx->actorId() ?? '',
+                        createdAt: $now, updatedAt: $now,
+                    );
+                    $repo->saveInvoiceDraft($draft);
+                }
+            }
+
             // Pending shared-approval example for a high-risk VM delete (no deletion occurs).
             if ($vm2 !== null) {
                 $gatedData = $this->app->itsm->all();
@@ -2864,6 +2985,8 @@ final class DemoSeeder
                 'demo-sales-manager@northwind.example' => 'Sales Manager (Sale Sail transfers and reports)',
                 'demo-skywriter-operator@northwind.example' => 'Skywriter Tenant Operator (operations and usage summaries)',
                 'demo-skywriter-approver@northwind.example' => 'Skywriter Approver (pending high-risk operation approvals)',
+                'demo-skywriter-billing-admin@northwind.example' => 'Skywriter Billing Administrator (rate cards, billing accounts, invoice drafts)',
+                'demo-skywriter-billing-approver@northwind.example' => 'Skywriter Billing Approver (rate card and invoice-draft approval/export/void)',
             ],
             'servers' => count($this->servers),
             'services' => count($this->services),
@@ -2907,6 +3030,9 @@ final class DemoSeeder
                 'quotas' => count($this->app->skywriterRepo->quotasForTenant($this->tenantId)),
                 'secretRefs' => count($this->app->skywriterRepo->secretRefsForTenant($this->tenantId)),
                 'usageRollups' => count($this->app->skywriterRepo->usageRollupsForTenant($this->tenantId)),
+                'rateCards' => count($this->app->skywriterRepo->rateCardsForTenant($this->tenantId)),
+                'billingAccounts' => count($this->app->skywriterRepo->billingAccountsForTenant($this->tenantId)),
+                'invoiceDrafts' => count($this->app->skywriterRepo->invoiceDraftsForTenant($this->tenantId)),
                 'operations' => count($this->app->skywriterRepo->operationsForTenant($this->tenantId)),
                 'pendingApprovals' => count(array_filter($this->app->skywriterRepo->operationsForTenant($this->tenantId), static fn ($op): bool => $op->status === 'requested' && $op->approvalId !== '')),
             ],

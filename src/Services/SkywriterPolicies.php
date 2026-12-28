@@ -26,6 +26,8 @@ final class SkywriterPolicies
     public const ROLE_APPROVER = 'app:skywriter:approver';
     public const ROLE_VIEWER = 'app:skywriter:viewer';
     public const ROLE_PROVIDER_AGENT = 'app:skywriter:provider_agent';
+    public const ROLE_BILLING_ADMIN = 'app:skywriter:billing_admin';
+    public const ROLE_BILLING_APPROVER = 'app:skywriter:billing_approver';
 
     public const ROLE_LABELS = [
         self::ROLE_PLATFORM_ADMIN => 'Skywriter platform administrator',
@@ -35,6 +37,8 @@ final class SkywriterPolicies
         self::ROLE_APPROVER => 'Skywriter approver',
         self::ROLE_VIEWER => 'Skywriter viewer',
         self::ROLE_PROVIDER_AGENT => 'Skywriter provider agent',
+        self::ROLE_BILLING_ADMIN => 'Skywriter billing administrator',
+        self::ROLE_BILLING_APPROVER => 'Skywriter billing approver',
     ];
 
     public const SITE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'fence', 'unfence'];
@@ -56,6 +60,10 @@ final class SkywriterPolicies
     public const LEASE_OPERATIONS = ['read', 'manage', 'acquire', 'renew', 'release'];
     public const SECRET_REF_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'deactivate'];
     public const USAGE_OPERATIONS = ['read', 'ingest'];
+    public const RATE_CARD_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'approve'];
+    public const BILLING_ACCOUNT_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
+    public const INVOICE_DRAFT_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'approve', 'export', 'void'];
+    public const BILLING_REPORT_OPERATIONS = ['read', 'export'];
     public const OPERATION_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'];
     public const PLAN_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry', 'rollback', 'pause', 'resume', 'approve'];
     public const SITE_CELL_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'enroll', 'rotate', 'revoke', 'heartbeat', 'refresh', 'sync', 'relay_ack'];
@@ -79,7 +87,7 @@ final class SkywriterPolicies
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
     public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'plans', 'usage', 'heartbeat'];
-    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_enrollment', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_site_cells', 'manage_control_plane', 'manage_healing', 'manage_rollouts', 'manage_recovery', 'manage_alerts', 'manage_enrollment', 'manage_billing', 'approve_billing', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
     {
@@ -406,6 +414,48 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'ingest'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_BILLING_ADMIN => ['read'],
+            self::ROLE_BILLING_APPROVER => ['read'],
+        ];
+        $rateCardGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::RATE_CARD_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => ['read'],
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+            self::ROLE_BILLING_ADMIN => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_BILLING_APPROVER => ['read', 'approve'],
+        ];
+        $billingAccountGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::BILLING_ACCOUNT_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => ['read'],
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+            self::ROLE_BILLING_ADMIN => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_BILLING_APPROVER => ['read'],
+        ];
+        $invoiceDraftGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::INVOICE_DRAFT_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => ['read'],
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+            self::ROLE_BILLING_ADMIN => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_BILLING_APPROVER => ['read', 'approve', 'export', 'void'],
+        ];
+        $billingReportGrants = [
+            self::ROLE_PLATFORM_ADMIN => self::BILLING_REPORT_OPERATIONS,
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'export'],
+            self::ROLE_SITE_OPERATOR => ['read', 'export'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'export'],
+            self::ROLE_APPROVER => ['read', 'export'],
+            self::ROLE_VIEWER => ['read', 'export'],
+            self::ROLE_BILLING_ADMIN => ['read', 'export'],
+            self::ROLE_BILLING_APPROVER => ['read', 'export'],
         ];
         $secretRefGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'deactivate'],
@@ -983,6 +1033,59 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => $usageGrants,
             ],
+            'skywriter_rate_card' => [
+                'label' => 'Skywriter rate card',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:billing.manage'],
+                    'update' => ['permission' => 'app:skywriter:billing.manage'],
+                    'delete' => ['permission' => 'app:skywriter:billing.manage'],
+                    'manage' => ['permission' => 'app:skywriter:billing.manage'],
+                    'approve' => ['permission' => 'app:skywriter:billing.approve'],
+                ],
+                'roleGrants' => $rateCardGrants,
+            ],
+            'skywriter_billing_account' => [
+                'label' => 'Skywriter billing account',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:billing.manage'],
+                    'update' => ['permission' => 'app:skywriter:billing.manage'],
+                    'delete' => ['permission' => 'app:skywriter:billing.manage'],
+                    'manage' => ['permission' => 'app:skywriter:billing.manage'],
+                ],
+                'roleGrants' => $billingAccountGrants,
+            ],
+            'skywriter_invoice_draft' => [
+                'label' => 'Skywriter invoice draft',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:billing.manage'],
+                    'update' => ['permission' => 'app:skywriter:billing.manage'],
+                    'delete' => ['permission' => 'app:skywriter:billing.manage'],
+                    'manage' => ['permission' => 'app:skywriter:billing.manage'],
+                    'approve' => ['permission' => 'app:skywriter:billing.approve'],
+                    'export' => ['permission' => 'app:skywriter:billing.approve'],
+                    'void' => ['permission' => 'app:skywriter:billing.approve'],
+                ],
+                'roleGrants' => $invoiceDraftGrants,
+            ],
+            'skywriter_billing_report' => [
+                'label' => 'Skywriter billing showback report',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'export' => ['permission' => 'app:skywriter:view'],
+                ],
+                'roleGrants' => $billingReportGrants,
+            ],
             'skywriter_secret_ref' => [
                 'label' => 'Skywriter secret reference',
                 'allowMasterOverride' => true,
@@ -1416,6 +1519,8 @@ final class SkywriterPolicies
                     'manage_recovery' => ['permission' => 'app:skywriter:recovery.manage'],
                     'manage_alerts' => ['permission' => 'app:skywriter:alerts.manage'],
                     'manage_enrollment' => ['permission' => 'app:skywriter:enrollment.manage'],
+                    'manage_billing' => ['permission' => 'app:skywriter:billing.manage'],
+                    'approve_billing' => ['permission' => 'app:skywriter:billing.approve'],
                     'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],
                     'approve' => ['permission' => 'app:skywriter:approve'],
                     'view_audit' => ['permission' => 'app:skywriter:view'],
@@ -1428,6 +1533,8 @@ final class SkywriterPolicies
                     self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_plans', 'manage_healing', 'manage_recovery', 'manage_alerts', 'provider_health'],
                     self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],
                     self::ROLE_VIEWER => ['read', 'view_audit', 'provider_health'],
+                    self::ROLE_BILLING_ADMIN => ['read', 'manage_billing', 'provider_health'],
+                    self::ROLE_BILLING_APPROVER => ['read', 'approve_billing', 'provider_health'],
                 ],
             ],
         ];

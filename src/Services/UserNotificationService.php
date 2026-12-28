@@ -297,6 +297,7 @@ final class UserNotificationService
             'sale_sail_offer' => '#/sale-sail/approvals',
             'skywriter_operation' => $approvalInbox ? '#/skywriter/approvals' : ($id !== '' ? '#/skywriter/operations/' . $id : '#/skywriter/operations'),
             'skywriter_plan' => $approvalInbox ? '#/skywriter/approvals' : ($id !== '' ? '#/skywriter/plans/' . $id : '#/skywriter/plans'),
+            'skywriter_rate_card', 'skywriter_invoice_draft' => '#/skywriter/billing',
             'task' => '#/dashboard',
             default => '#/dashboard',
         };

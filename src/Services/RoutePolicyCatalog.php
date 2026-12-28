@@ -442,6 +442,14 @@ final class RoutePolicyCatalog
                 $candidates = ['skywriter_lease'];
             } elseif (str_starts_with($path, '/api/skywriter/secret-refs')) {
                 $candidates = ['skywriter_secret_ref'];
+            } elseif (str_starts_with($path, '/api/skywriter/rate-cards')) {
+                $candidates = ['skywriter_rate_card'];
+            } elseif (str_starts_with($path, '/api/skywriter/billing-accounts')) {
+                $candidates = ['skywriter_billing_account'];
+            } elseif (str_starts_with($path, '/api/skywriter/invoice-drafts')) {
+                $candidates = ['skywriter_invoice_draft'];
+            } elseif (str_starts_with($path, '/api/skywriter/billing/showback')) {
+                $candidates = ['skywriter_billing_report'];
             } elseif (str_starts_with($path, '/api/skywriter/usage')) {
                 $candidates = ['skywriter_usage'];
             } elseif (str_starts_with($path, '/api/skywriter/operations')) {
@@ -991,6 +999,11 @@ final class RoutePolicyCatalog
             'GET /api/skywriter/production-readiness' => ['read'],
             'GET /api/skywriter/settings' => ['read'],
             'PATCH /api/skywriter/settings' => ['manage'],
+            'POST /api/skywriter/rate-cards/{id}/approval' => ['approve'],
+            'POST /api/skywriter/invoice-drafts/{id}/approval' => ['approve'],
+            'POST /api/skywriter/invoice-drafts/{id}/export' => ['export'],
+            'POST /api/skywriter/invoice-drafts/{id}/void' => ['void'],
+            'GET /api/skywriter/billing/showback' => ['read', 'export'],
         ];
         $key = $method . ' ' . $path;
         if (isset($specific[$key])) {

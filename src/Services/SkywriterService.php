@@ -382,6 +382,18 @@ final class SkywriterService
             'usageLimits' => $this->config()['usageLimits'] ?? [],
             'quotaWarningPercent' => $this->config()['quotaWarningPercent'] ?? 80,
             'billingModes' => $this->config()['billingModes'] ?? [],
+            'billingRateCardScopes' => $this->config()['billingRateCardScopes'] ?? [],
+            'billingPricingUnits' => $this->config()['billingPricingUnits'] ?? [],
+            'billingCadences' => $this->config()['billingCadences'] ?? [],
+            'billingResourceClasses' => $this->config()['billingResourceClasses'] ?? [],
+            'billingAccountStatuses' => $this->config()['billingAccountStatuses'] ?? [],
+            'billingStatementCadences' => $this->config()['billingStatementCadences'] ?? [],
+            'billingRateCardApprovalStates' => $this->config()['billingRateCardApprovalStates'] ?? [],
+            'billingInvoiceStatuses' => $this->config()['billingInvoiceStatuses'] ?? [],
+            'billingLimits' => $this->config()['billingLimits'] ?? [],
+            'billingGates' => $this->config()['billingGates'] ?? [],
+            'billingShowbackGroupings' => $this->config()['billingShowbackGroupings'] ?? [],
+            'billingAccounts' => [],
             'providerContract' => [
                 'apiVersion' => SkywriterProviderContract::API_VERSION,
                 'providerApiVersion' => SkywriterProviderContract::PROVIDER_API_VERSION,
@@ -552,6 +564,15 @@ final class SkywriterService
                 $options['subnets'][] = ['id' => $subnet->id, 'name' => $subnet->name, 'networkId' => $subnet->networkId, 'networkName' => $network?->name ?? '', 'siteId' => $network?->siteId ?? '', 'cidr' => $subnet->cidr, 'label' => $subnet->name . ' (' . $subnet->cidr . ')'];
             }
             $tenantId = $ctx->tenant->id;
+            foreach ($this->repo->billingAccountsForTenant($tenantId) as $account) {
+                $options['billingAccounts'][] = [
+                    'id' => $account->id,
+                    'name' => $account->name,
+                    'currency' => $account->currency,
+                    'status' => $account->status,
+                    'label' => $account->name . ($account->currency !== '' ? ' (' . $account->currency . ')' : ''),
+                ];
+            }
             foreach ($this->repo->volumesForTenant($tenantId) as $volume) {
                 $options['volumes'][] = ['id' => $volume->id, 'name' => $volume->name, 'storagePoolId' => $volume->storagePoolId, 'siteId' => $volume->siteId, 'sizeGiB' => $volume->sizeGiB, 'status' => $volume->status, 'label' => $volume->name];
             }
@@ -6927,9 +6948,12 @@ final class SkywriterService
         $result['providerModes'] = $this->config()['providerModes'] ?? [];
         $result['haModes'] = $this->config()['haModes'] ?? [];
         $result['deploymentModes'] = $this->config()['deploymentModes'] ?? [];
+        $result['billingModes'] = $this->config()['billingModes'] ?? [];
+        $billingMode = (string) ($result['settings']['billingMode'] ?? $this->config()['defaultBillingMode'] ?? 'disabled');
         $result['billing'] = [
-            'mode' => (string) ($result['settings']['billingMode'] ?? $this->config()['defaultBillingMode'] ?? 'disabled'),
-            'enabled' => false,
+            'mode' => $billingMode,
+            'enabled' => $billingMode !== 'disabled' && ($result['settings']['billingAckFinanceReview'] ?? false) === true,
+            'chargingDisabled' => true,
             'metrics' => $this->config()['metrics'] ?? [],
             'unitCatalog' => $this->config()['units'] ?? [],
         ];

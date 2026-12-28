@@ -43,6 +43,9 @@ use TinyTickets\Dto\SkywriterSubnetDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
 use TinyTickets\Dto\SkywriterUsageRecordDTO;
 use TinyTickets\Dto\SkywriterUsageRollupDTO;
+use TinyTickets\Dto\SkywriterRateCardDTO;
+use TinyTickets\Dto\SkywriterBillingAccountDTO;
+use TinyTickets\Dto\SkywriterInvoiceDraftDTO;
 use TinyTickets\Dto\SkywriterVirtualMachineDTO;
 use TinyTickets\Dto\SkywriterVmPoolDTO;
 use TinyTickets\Dto\SkywriterVmSpecDTO;
@@ -513,6 +516,33 @@ interface SkywriterRepositoryInterface
     public function savePlan(SkywriterPlanDTO $plan): void;
 
     public function deletePlan(string $tenantId, string $id): void;
+
+    /** @return SkywriterRateCardDTO[] newest first */
+    public function rateCardsForTenant(string $tenantId): array;
+
+    public function findRateCard(string $tenantId, string $id): ?SkywriterRateCardDTO;
+
+    public function saveRateCard(SkywriterRateCardDTO $rateCard): void;
+
+    public function deleteRateCard(string $tenantId, string $id): void;
+
+    /** @return SkywriterBillingAccountDTO[] newest first */
+    public function billingAccountsForTenant(string $tenantId): array;
+
+    public function findBillingAccount(string $tenantId, string $id): ?SkywriterBillingAccountDTO;
+
+    public function saveBillingAccount(SkywriterBillingAccountDTO $account): void;
+
+    public function deleteBillingAccount(string $tenantId, string $id): void;
+
+    /** @return SkywriterInvoiceDraftDTO[] newest first */
+    public function invoiceDraftsForTenant(string $tenantId): array;
+
+    public function findInvoiceDraft(string $tenantId, string $id): ?SkywriterInvoiceDraftDTO;
+
+    public function saveInvoiceDraft(SkywriterInvoiceDraftDTO $draft): void;
+
+    public function deleteInvoiceDraft(string $tenantId, string $id): void;
 
     /** @param array<string, string> $filters @return SkywriterObservationDTO[] newest first */
     public function observationsForTenant(string $tenantId, array $filters = []): array;

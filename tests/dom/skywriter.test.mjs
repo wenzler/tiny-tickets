@@ -10,6 +10,7 @@ const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderSkywriterPage } = await import('../../public/assets/js/pages/skywriter.js');
 const { renderSkywriterSettingsPage } = await import('../../public/assets/js/pages/skywriter-settings.js');
+const { renderSkywriterBillingPage } = await import('../../public/assets/js/pages/skywriter-billing.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { skywriterSidebarBodyHtml, hydratePluginSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const skywriterModule = (await import('../../public/assets/js/modules/skywriter.js')).default;
@@ -25,6 +26,12 @@ const enrollmentClaimForm = JSON.parse(fs.readFileSync(new URL('../../config/for
 const identityRotateForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_identity_rotate.json', import.meta.url), 'utf8'));
 const consoleKeyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_console_signing_key.json', import.meta.url), 'utf8'));
 const planForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_plan.json', import.meta.url), 'utf8'));
+const rateCardForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_rate_card.json', import.meta.url), 'utf8'));
+const billingAccountForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_billing_account.json', import.meta.url), 'utf8'));
+const invoiceDraftForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_invoice_draft.json', import.meta.url), 'utf8'));
+const invoiceExportForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_invoice_export.json', import.meta.url), 'utf8'));
+const invoiceVoidForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_invoice_void.json', import.meta.url), 'utf8'));
+const approvalDecisionForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_approval_decision.json', import.meta.url), 'utf8'));
 const siteCellForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site_cell.json', import.meta.url), 'utf8'));
 const siteSnapshotForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site_snapshot.json', import.meta.url), 'utf8'));
 const skywriterManifest = pluginsJson.apps.find((app) => app.id === 'skywriter');
@@ -90,6 +97,16 @@ function baseMeta() {
     ],
     skywriterUsageResourceTypes: [{ id: 'tenant', label: 'Tenant' }, { id: 'project', label: 'Project' }, { id: 'site', label: 'Site' }, { id: 'volume', label: 'Volume' }],
     skywriterUsageSources: [{ id: 'provider', label: 'Provider' }, { id: 'site', label: 'Site' }, { id: 'manual', label: 'Manual' }],
+    skywriterBillingRateCardScopes: [{ id: 'tenant', label: 'Tenant' }, { id: 'project', label: 'Project' }, { id: 'site', label: 'Site' }],
+    skywriterBillingPricingUnits: [{ id: 'token', label: 'Token' }, { id: 'currency', label: 'Currency' }],
+    skywriterBillingCadences: [{ id: 'one_time', label: 'One-time' }, { id: 'monthly', label: 'Monthly' }],
+    skywriterBillingResourceClasses: [{ id: 'project', label: 'Project' }, { id: 'virtual_machine', label: 'Virtual machine' }, { id: 'volume', label: 'Volume' }],
+    skywriterBillingAccountStatuses: [{ id: 'active', label: 'Active' }, { id: 'suspended', label: 'Suspended' }, { id: 'archived', label: 'Archived' }],
+    skywriterBillingStatementCadences: [{ id: 'monthly', label: 'Monthly' }, { id: 'quarterly', label: 'Quarterly' }],
+    skywriterBillingRateCardApprovalStates: [{ id: 'pending_approval', label: 'Pending approval' }, { id: 'approved', label: 'Approved' }, { id: 'rejected', label: 'Rejected' }],
+    skywriterBillingInvoiceStatuses: [{ id: 'draft', label: 'Draft' }, { id: 'pending_approval', label: 'Pending approval' }, { id: 'approved', label: 'Approved' }, { id: 'exported', label: 'Exported' }, { id: 'void', label: 'Void' }],
+    skywriterBillingShowbackGroupings: [{ id: 'metric', label: 'Metric' }, { id: 'resourceClass', label: 'Resource class' }, { id: 'projectId', label: 'Project' }, { id: 'siteId', label: 'Site' }, { id: 'teamId', label: 'Team' }, { id: 'serviceId', label: 'Service' }, { id: 'costCenter', label: 'Cost center' }, { id: 'billingAccountId', label: 'Billing account' }, { id: 'unit', label: 'Unit' }, { id: 'currency', label: 'Currency' }],
+    skywriterBillingAccounts: [{ id: 'swba_1', name: 'Northwind Billing Account', currency: 'GBP' }],
     skywriterUsageLimits: { maxStoredRecords: 1000, maxRollups: 2000, maxRecordBytes: 4096, maxMetadataBytes: 2048, maxQuantity: 1000000000, maxPeriodDays: 366 },
     skywriterQuotaWarningPercent: 80,
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
@@ -183,7 +200,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/backups', '/skywriter/recovery', '/skywriter/upgrades', '/skywriter/upgrades/:id', '/skywriter/healing', '/skywriter/alerts', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/billing', '/skywriter/backups', '/skywriter/recovery', '/skywriter/upgrades', '/skywriter/upgrades/:id', '/skywriter/healing', '/skywriter/alerts', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
     assert.ok(paths.includes(expected), `module registers route ${expected}`);
   }
   assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
@@ -198,7 +215,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   const sidebar = document.createElement('nav');
   sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
   const labels = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.textContent.trim());
-  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Backups', 'Recovery', 'Upgrades', 'Healing', 'Alerts', 'Approvals', 'Audit log']);
+  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Billing', 'Backups', 'Recovery', 'Upgrades', 'Healing', 'Alerts', 'Approvals', 'Audit log']);
   assert.ok(sidebar.querySelector('[data-skywriter-nav="overview"].active'));
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="fleet"]').querySelector('.tt-tree-label').textContent.trim(), 'Fleet');
   assert.equal(sidebar.querySelector('[data-skywriter-nav-group="resources"]').querySelector('.tt-tree-label').textContent.trim(), 'Resources');
@@ -939,7 +956,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   const host = await waitFor(() => document.querySelector('[data-skywriter-settings]'));
   assert.match(document.title !== undefined ? host.textContent : '', /Provider connection/);
   assert.match(host.textContent, /Secrets never belong in Tiny Tickets settings/);
-  assert.match(host.textContent, /Billing mode is disabled in stage 1/);
+  assert.match(host.textContent, /Billing mode is disabled/);
   assert.match(host.textContent, /control-1\.0/);
   assert.ok(host.querySelector('[data-skywriter-settings-metrics]'));
   assert.equal(host.querySelector('[data-skywriter-settings-mode]').value, 'http');
@@ -964,6 +981,9 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   host.querySelector('[data-skywriter-settings-timeout]').value = '12';
   host.querySelector('[data-skywriter-settings-max-response]').value = '8192';
   host.querySelector('[data-skywriter-settings-retries]').value = '3';
+  assert.equal(host.querySelector('[data-skywriter-settings-billing-mode]').value, 'disabled');
+  host.querySelector('[data-skywriter-settings-billing-mode]').value = 'showback';
+  host.querySelector('[data-skywriter-settings-billing-ack]').checked = true;
   host.querySelector('[data-skywriter-settings-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => saved.length === 1);
   assert.deepEqual(saved[0], {
@@ -971,6 +991,7 @@ test('Skywriter settings page renders provider/billing status, validates permiss
     verifyTls: false, mtlsCertPath: '/run/secrets/new-client.crt', mtlsKeyPath: '/run/secrets/new-client.key', caCertPath: '', timeoutSeconds: 12, maxResponseBytes: 8192, retryCount: 3,
     haMode: 'leader_standby', failoverEndpoints: ['https://skywriter-standby.example'], readReplicaMaxLagSeconds: 90,
     deploymentMode: 'development', productionAckAuthHardening: false, productionAckProviderHardening: false,
+    billingMode: 'showback', billingAckFinanceReview: true,
   });
 
   // Read-only settings hide save and disable controls.
@@ -1136,7 +1157,7 @@ test('Skywriter usage page renders rollups, quotas, filters, CSV export and empt
     await renderSkywriterPage({ path: '/skywriter/usage', query: {}, isCurrent: () => true });
     const host = await waitFor(() => document.querySelector('[data-skywriter-usage]'));
     assert.ok(document.querySelector('.tt-sidebar [data-skywriter-nav="usage"].active'));
-    assert.match(host.textContent, /Billing mode is disabled in stage 1/);
+    assert.match(host.textContent, /Billing mode is disabled/);
     assert.match(host.textContent, /Usage rollups/);
     const row = host.querySelector('[data-skywriter-usage-row="swroll_1"]');
     assert.ok(row, 'usage rollup row renders');
@@ -1203,6 +1224,492 @@ test('Skywriter usage page renders rollups, quotas, filters, CSV export and empt
     assert.match(document.body.textContent, /Usage summaries could not be loaded/);
     assert.match(document.body.textContent, /Usage service unavailable/);
     assert.ok(errorHost);
+  } finally {
+    window.URL.createObjectURL = originalCreate;
+    window.URL.revokeObjectURL = originalRevoke;
+    dom.window.HTMLAnchorElement.prototype.click = anchorClick;
+  }
+});
+
+test('Skywriter billing page respects disabled-by-default state and hides mutations without permission', async () => {
+  const showbackCalls = [];
+  let enabled = false;
+  const responses = () => ({
+    billing: { mode: enabled ? 'showback' : 'disabled', enabled, financeAck: enabled, chargingDisabled: true },
+    permissions: { canCreate: true, canManage: true, canApprove: true, canDelete: true, canExport: true, canVoid: true },
+    options: {
+      metrics: baseMeta().skywriterMetrics,
+      resourceClasses: baseMeta().skywriterBillingResourceClasses,
+      showbackGroupings: baseMeta().skywriterBillingShowbackGroupings,
+    },
+  });
+  stubDataSource({
+    listSkywriterRateCards: async () => ({
+      ...responses(),
+      items: [{
+        id: 'swrc_1', name: 'Northwind Demo vCPU Card', scope: 'tenant', scopeLabel: 'Tenant',
+        resourceClass: 'virtual_machine', resourceClassLabel: 'Virtual machine', metric: 'compute.vcpu', metricLabel: 'vCPU allocation',
+        pricing: [{ unit: 'currency', currency: 'GBP', amount: '0.500000', cadence: 'monthly', includedQuantity: '0.000000', tiers: [] }],
+        active: true, approvalState: 'pending_approval', approvalStateLabel: 'Pending approval',
+        permissions: { canManage: true, canDelete: true, canApprove: true }, access: { manage: true, delete: true, approve: true },
+      }],
+      total: 1,
+    }),
+    listSkywriterBillingAccounts: async () => ({
+      ...responses(),
+      items: [{
+        id: 'swba_1', name: 'Northwind Billing Account', description: 'Metadata only', currency: 'GBP',
+        statementCadence: 'monthly', statementCadenceLabel: 'Monthly', status: 'active', statusLabel: 'Active',
+        projectName: 'Billing Project', costCenter: 'CC-100', billingContactRef: 'finance@northwind.example',
+        permissions: { canManage: true, canDelete: true }, access: { manage: true, delete: true },
+      }],
+      total: 1,
+    }),
+    listSkywriterInvoiceDrafts: async () => ({
+      ...responses(),
+      items: [{
+        id: 'swinv_1', billingAccountId: 'swba_1', billingAccountName: 'Northwind Billing Account',
+        currency: 'GBP', periodStart: '2026-12-01', periodEnd: '2026-12-31', status: 'pending_approval', statusLabel: 'Pending approval',
+        lines: [{ metric: 'compute.vcpu' }], sourceRollupIds: ['swroll_1'], totals: [{ unit: 'currency', currency: 'GBP', amount: '3.000000' }],
+        permissions: { canApprove: true, canExport: false, canVoid: true }, access: { approve: true, export: true, void: true },
+      }],
+      total: 1,
+    }),
+    getSkywriterBillingShowback: async (params) => {
+      showbackCalls.push({ ...params });
+      return { items: [], total: 0, totals: [], filters: params, permissions: { canRead: true, canExport: true } };
+    },
+  });
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }];
+  store.state.meta.skywriterBillingAccounts = [{ id: 'swba_1', name: 'Northwind Billing Account', currency: 'GBP' }];
+
+  await renderSkywriterBillingPage({ path: '/skywriter/billing' });
+  const host = await waitFor(() => document.querySelector('[data-skywriter-billing]'));
+  assert.ok(document.querySelector('.tt-sidebar [data-skywriter-nav="billing"].active'), 'billing nav item active');
+  assert.match(host.textContent, /billing is disabled by default/i);
+  assert.match(host.querySelector('[data-skywriter-rate-cards]').textContent, /Northwind Demo vCPU Card/);
+  assert.match(host.querySelector('[data-skywriter-rate-cards]').textContent, /0\.5 GBP\/monthly/);
+  assert.match(host.querySelector('[data-skywriter-billing-accounts]').textContent, /Northwind Billing Account/);
+  assert.match(host.querySelector('[data-skywriter-billing-accounts]').textContent, /CC-100/);
+  assert.match(host.querySelector('[data-skywriter-invoice-drafts]').textContent, /3 GBP/);
+  assert.match(host.querySelector('[data-skywriter-billing-showback]').textContent, /Showback reports require billing mode/);
+  assert.equal(host.querySelector('[data-skywriter-create-rate-card]'), null);
+  assert.equal(host.querySelector('[data-skywriter-create-billing-account]'), null);
+  assert.equal(host.querySelector('[data-skywriter-create-invoice-draft]'), null);
+  assert.equal(host.querySelector('[data-skywriter-approve-rate-card]'), null);
+  assert.equal(host.querySelector('[data-skywriter-approve-invoice]'), null);
+  assert.equal(showbackCalls.length, 0, 'disabled billing does not call showback API');
+
+  // Enabled viewer with no mutation permissions sees records but no write controls.
+  enabled = true;
+  stubDataSource({
+    listSkywriterRateCards: async () => ({
+      ...responses(),
+      items: [{
+        id: 'swrc_view', name: 'Approved viewer card', scope: 'tenant', scopeLabel: 'Tenant',
+        resourceClass: 'project', resourceClassLabel: 'Project', metric: 'compute.vcpu', metricLabel: 'vCPU allocation',
+        pricing: [{ unit: 'token', amount: '1.000000', cadence: 'monthly' }], active: true,
+        approvalState: 'approved', approvalStateLabel: 'Approved',
+        permissions: { canManage: false, canDelete: false, canApprove: false }, access: { read: true },
+      }],
+      total: 1,
+      permissions: { canCreate: false, canManage: false, canApprove: false, canDelete: false },
+    }),
+    listSkywriterBillingAccounts: async () => ({
+      ...responses(),
+      items: [{
+        id: 'swba_view', name: 'Viewer account', currency: 'GBP', statementCadence: 'monthly', statementCadenceLabel: 'Monthly',
+        status: 'active', statusLabel: 'Active', permissions: { canManage: false, canDelete: false }, access: { read: true },
+      }],
+      total: 1,
+      permissions: { canCreate: false, canManage: false, canDelete: false },
+    }),
+    listSkywriterInvoiceDrafts: async () => ({
+      ...responses(),
+      items: [{
+        id: 'swinv_view', billingAccountId: 'swba_view', billingAccountName: 'Viewer account', currency: 'GBP',
+        periodStart: '2026-12-01', periodEnd: '2026-12-31', status: 'pending_approval', statusLabel: 'Pending approval',
+        lines: [], sourceRollupIds: [], totals: [], permissions: { canApprove: false, canExport: false, canVoid: false }, access: { read: true },
+      }],
+      total: 1,
+      permissions: { canCreate: false, canManage: false, canApprove: false, canExport: false, canVoid: false },
+    }),
+    getSkywriterBillingShowback: async (params) => {
+      showbackCalls.push({ ...params });
+      return {
+        items: [{ metric: 'compute.vcpu', metricLabel: 'vCPU allocation', resourceClass: 'project', resourceClassLabel: 'Project', projectId: 'prj_1', siteId: 'sws_1', costCenter: 'CC-100', quantity: '2.000000', unit: 'token', currency: '', amount: '2.000000', rollupCount: 1, unratedCount: 0, sourceRollupIds: ['swroll_1'] }],
+        total: 1, totals: [{ unit: 'token', currency: null, amount: '2.000000' }], filters: params, permissions: { canRead: true, canExport: false },
+      };
+    },
+  });
+  await renderSkywriterBillingPage({ path: '/skywriter/billing' });
+  const viewerHost = await waitFor(() => document.querySelector('[data-skywriter-billing]'));
+  assert.match(viewerHost.textContent, /Billing mode is showback/);
+  assert.match(viewerHost.textContent, /Approved viewer card/);
+  await waitFor(() => viewerHost.querySelector('[data-skywriter-showback-row]'));
+  assert.match(viewerHost.querySelector('[data-skywriter-showback-row]').textContent, /vCPU allocation/);
+  assert.equal(viewerHost.querySelector('[data-skywriter-create-rate-card]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-create-billing-account]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-create-invoice-draft]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-edit-rate-card]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-delete-rate-card]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-edit-billing-account]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-approve-invoice]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-export-invoice]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-void-invoice]'), null);
+  assert.equal(showbackCalls.length, 1);
+});
+
+test('Skywriter billing page manages rate cards, accounts, invoice drafts, approvals, showback filters and exports', async () => {
+  const calls = {
+    createRateCard: [], updateRateCard: [], deleteRateCard: [], decideRateCard: [],
+    createAccount: [], updateAccount: [], deleteAccount: [],
+    createInvoice: [], decideInvoice: [], exportInvoice: [], voidInvoice: [],
+    showback: [],
+  };
+  const billing = { mode: 'showback', enabled: true, financeAck: true, chargingDisabled: true };
+  let rateCards = [{
+    id: 'swrc_pending', name: 'Legacy VM Card', description: 'Old pending card', scope: 'tenant', scopeLabel: 'Tenant',
+    resourceClass: 'virtual_machine', resourceClassLabel: 'Virtual machine', metric: 'compute.vcpu', metricLabel: 'vCPU allocation',
+    pricing: [{ unit: 'currency', currency: 'GBP', amount: '0.500000', cadence: 'monthly', includedQuantity: '0.000000', tiers: [] }],
+    active: true, approvalState: 'pending_approval', approvalStateLabel: 'Pending approval', approvalTitle: 'Rate card approval: Legacy VM Card',
+    permissions: { canManage: true, canDelete: true, canApprove: true }, access: { manage: true, delete: true, approve: true },
+  }, {
+    id: 'swrc_approved', name: 'Storage Card', description: 'Approved token card', scope: 'tenant', scopeLabel: 'Tenant',
+    resourceClass: 'volume', resourceClassLabel: 'Volume', metric: 'storage.block', metricLabel: 'Block storage',
+    pricing: [{ unit: 'token', amount: '1.000000', cadence: 'monthly', includedQuantity: '0.000000', tiers: [] }],
+    active: true, approvalState: 'approved', approvalStateLabel: 'Approved',
+    permissions: { canManage: true, canDelete: true, canApprove: false }, access: { manage: true, delete: true, approve: false },
+  }];
+  let accounts = [{
+    id: 'swba_1', name: 'Northwind Billing Account', description: 'Metadata only', currency: 'GBP',
+    statementCadence: 'monthly', statementCadenceLabel: 'Monthly', status: 'active', statusLabel: 'Active',
+    customerOrganisationName: 'Northwind Customer', contractName: 'Support Contract', projectName: 'Billing Project',
+    costCenter: 'CC-100', billingContactRef: 'finance@northwind.example',
+    permissions: { canManage: true, canDelete: true }, access: { manage: true, delete: true },
+  }];
+  let invoices = [{
+    id: 'swinv_pending', billingAccountId: 'swba_1', billingAccountName: 'Northwind Billing Account', currency: 'GBP',
+    periodStart: '2026-12-01', periodEnd: '2026-12-31', status: 'pending_approval', statusLabel: 'Pending approval',
+    lines: [{ metric: 'compute.vcpu', metricLabel: 'vCPU allocation', quantity: '6.000000', unit: 'currency', currency: 'GBP', amount: '3.000000' }],
+    sourceRollupIds: ['swroll_1'], totals: [{ unit: 'currency', currency: 'GBP', amount: '3.000000' }],
+    permissions: { canApprove: true, canExport: false, canVoid: true }, access: { approve: true, export: true, void: true },
+  }];
+  const options = {
+    metrics: baseMeta().skywriterMetrics,
+    resourceClasses: baseMeta().skywriterBillingResourceClasses,
+    showbackGroupings: baseMeta().skywriterBillingShowbackGroupings,
+  };
+  const resultBase = (permissions) => ({
+    billing, options, permissions: permissions || { canCreate: true, canManage: true, canApprove: true, canDelete: true, canExport: true, canVoid: true },
+  });
+  stubDataSource({
+    getForm: async (name) => ({
+      skywriter_rate_card: rateCardForm, skywriter_billing_account: billingAccountForm, skywriter_invoice_draft: invoiceDraftForm,
+      skywriter_invoice_export: invoiceExportForm, skywriter_invoice_void: invoiceVoidForm, skywriter_approval_decision: approvalDecisionForm,
+    }[name] || siteForm),
+    listSkywriterRateCards: async (params) => ({ ...resultBase(), items: rateCards, total: rateCards.length, filters: params }),
+    createSkywriterRateCard: async (payload) => {
+      calls.createRateCard.push(payload);
+      const row = {
+        id: 'swrc_new', ...payload, scopeLabel: 'Tenant', resourceClassLabel: 'Project', metricLabel: 'vCPU allocation',
+        approvalState: 'pending_approval', approvalStateLabel: 'Pending approval', approvalTitle: 'Rate card approval: New VM Card',
+        permissions: { canManage: true, canDelete: true, canApprove: true }, access: { manage: true, delete: true, approve: true },
+      };
+      rateCards = [...rateCards, row];
+      return row;
+    },
+    updateSkywriterRateCard: async (id, payload) => { calls.updateRateCard.push({ id, payload }); return rateCards.find((row) => row.id === id); },
+    deleteSkywriterRateCard: async (id) => { calls.deleteRateCard.push(id); rateCards = rateCards.filter((row) => row.id !== id); return { id, deleted: true }; },
+    decideSkywriterRateCardApproval: async (id, payload) => {
+      calls.decideRateCard.push({ id, payload });
+      const nextState = payload.action === 'reject' ? 'rejected' : 'approved';
+      rateCards = rateCards.map((row) => (row.id === id ? {
+        ...row, approvalState: nextState, approvalStateLabel: nextState === 'rejected' ? 'Rejected' : 'Approved',
+        permissions: { ...row.permissions, canApprove: false }, access: { ...row.access, approve: false },
+      } : row));
+      return { rateCard: rateCards.find((row) => row.id === id), approval: { id: 'apr_1', status: nextState } };
+    },
+    listSkywriterBillingAccounts: async (params) => ({ ...resultBase(), items: accounts, total: accounts.length, filters: params }),
+    createSkywriterBillingAccount: async (payload) => {
+      calls.createAccount.push(payload);
+      const row = {
+        id: 'swba_new', ...payload, statementCadenceLabel: 'Monthly', statusLabel: 'Active', projectName: payload.projectId === 'prj_1' ? 'Billing Project' : '',
+        permissions: { canManage: true, canDelete: true }, access: { manage: true, delete: true },
+      };
+      accounts = [...accounts, row];
+      return row;
+    },
+    updateSkywriterBillingAccount: async (id, payload) => { calls.updateAccount.push({ id, payload }); return accounts.find((row) => row.id === id); },
+    deleteSkywriterBillingAccount: async (id) => { calls.deleteAccount.push(id); accounts = accounts.filter((row) => row.id !== id); return { id, deleted: true }; },
+    listSkywriterInvoiceDrafts: async (params) => ({ ...resultBase(), items: invoices, total: invoices.length, filters: params }),
+    createSkywriterInvoiceDraft: async (payload) => {
+      calls.createInvoice.push(payload);
+      const row = {
+        id: 'swinv_new', billingAccountId: payload.billingAccountId, billingAccountName: 'Northwind Billing Account', currency: 'GBP',
+        periodStart: payload.periodStart, periodEnd: payload.periodEnd, status: 'pending_approval', statusLabel: 'Pending approval',
+        lines: [{ metric: 'compute.vcpu', metricLabel: 'vCPU allocation', quantity: '6.000000', unit: 'currency', currency: 'GBP', amount: '3.000000' }],
+        sourceRollupIds: ['swroll_1'], totals: [{ unit: 'currency', currency: 'GBP', amount: '3.000000' }],
+        permissions: { canApprove: true, canExport: false, canVoid: true }, access: { approve: true, export: true, void: true },
+      };
+      invoices = [...invoices, row];
+      return row;
+    },
+    decideSkywriterInvoiceDraftApproval: async (id, payload) => {
+      calls.decideInvoice.push({ id, payload });
+      const nextState = payload.action === 'reject' ? 'void' : 'approved';
+      invoices = invoices.map((row) => (row.id === id ? {
+        ...row, status: nextState, statusLabel: nextState === 'approved' ? 'Approved' : 'Void',
+        permissions: { canApprove: false, canExport: nextState === 'approved', canVoid: nextState !== 'void' },
+        access: { approve: false, export: true, void: true },
+      } : row));
+      return { invoice: invoices.find((row) => row.id === id), approval: { id: 'apr_2', status: nextState } };
+    },
+    exportSkywriterInvoiceDraft: async (id, payload) => {
+      calls.exportInvoice.push({ id, payload });
+      invoices = invoices.map((row) => (row.id === id ? {
+        ...row, status: 'exported', statusLabel: 'Exported', externalRef: payload.externalRef || 'ERP-' + id.toUpperCase(),
+        permissions: { canApprove: false, canExport: false, canVoid: true },
+      } : row));
+      return {
+        invoice: invoices.find((row) => row.id === id),
+        export: { format: 'json', filename: `skywriter-invoice-${id}.json`, mime: 'application/json', content: `{"invoiceDraftId":"${id}","paymentProcessing":false}` },
+      };
+    },
+    voidSkywriterInvoiceDraft: async (id, payload) => {
+      calls.voidInvoice.push({ id, payload });
+      invoices = invoices.map((row) => (row.id === id ? {
+        ...row, status: 'void', statusLabel: 'Void', voidReason: payload.reason,
+        permissions: { canApprove: false, canExport: false, canVoid: false },
+      } : row));
+      return invoices.find((row) => row.id === id);
+    },
+    getSkywriterBillingShowback: async (params) => {
+      calls.showback.push({ ...params });
+      if (params.format === 'csv') {
+        return { format: 'csv', filename: 'skywriter-showback.csv', mime: 'text/csv;charset=utf-8', content: 'metric,resourceClass,unit,currency,quantity,amount\ncompute.vcpu,project,currency,GBP,6.000000,1.500000\n', total: 1 };
+      }
+      const report = {
+        items: [{
+          metric: 'compute.vcpu', metricLabel: 'vCPU allocation', resourceClass: 'project', resourceClassLabel: 'Project',
+          projectId: 'prj_1', siteId: 'sws_1', costCenter: 'CC-100', quantity: '6.000000',
+          unit: 'currency', currency: 'GBP', amount: '1.500000', rollupCount: 2, unratedCount: 0,
+          sourceRollupIds: ['swroll_1', 'swroll_2'],
+        }],
+        total: 1, totals: [{ unit: 'currency', currency: 'GBP', amount: '1.500000' }], rollupCount: 2, unratedCount: 0,
+        filters: params, billing, options, permissions: { canRead: true, canExport: true },
+      };
+      return params.format === 'json' ? { ...report, format: 'json' } : report;
+    },
+  });
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }];
+  store.state.meta.skywriterBillingAccounts = [{ id: 'swba_1', name: 'Northwind Billing Account', currency: 'GBP' }];
+  store.state.meta.projects = [{ id: 'prj_1', key: 'BIL', name: 'Billing Project', label: 'BIL - Billing Project' }];
+  store.state.meta.customerOrganisations = [{ id: 'org_1', name: 'Northwind Customer' }];
+  store.state.meta.contracts = [{ id: 'con_1', name: 'Support Contract' }];
+
+  let downloadedBlob = null;
+  let downloadedFilename = null;
+  const originalCreate = window.URL.createObjectURL;
+  const originalRevoke = window.URL.revokeObjectURL;
+  window.URL.createObjectURL = (blob) => { downloadedBlob = blob; return 'blob:skywriter-billing'; };
+  window.URL.revokeObjectURL = () => {};
+  const anchorClick = dom.window.HTMLAnchorElement.prototype.click;
+  dom.window.HTMLAnchorElement.prototype.click = function stubAnchorClick() { downloadedFilename = this.download; };
+  const readBlob = () => new Promise((resolve, reject) => {
+    const reader = new dom.window.FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Unable to read downloaded blob'));
+    reader.readAsText(downloadedBlob);
+  });
+
+  try {
+    await renderSkywriterBillingPage({ path: '/skywriter/billing' });
+    const host = await waitFor(() => document.querySelector('[data-skywriter-billing]'));
+    assert.match(host.textContent, /Billing mode is showback/);
+    assert.match(host.querySelector('[data-skywriter-rate-card-row="swrc_pending"]').textContent, /Legacy VM Card/);
+    assert.match(host.querySelector('[data-skywriter-invoice-draft-row="swinv_pending"]').textContent, /3 GBP/);
+    await waitFor(() => host.querySelector('[data-skywriter-showback-row]'));
+    assert.match(host.querySelector('[data-skywriter-showback-row]').textContent, /vCPU allocation/);
+    assert.match(host.querySelector('[data-skywriter-showback-row]').textContent, /1\.5/);
+    assert.match(host.querySelector('[data-skywriter-showback-row]').textContent, /2/);
+
+    // Create rate card from form list row.
+    host.querySelector('[data-skywriter-create-rate-card]').click();
+    const cardModal = await waitFor(() => document.querySelector('.modal.show'));
+    await waitFor(() => cardModal.querySelector('input[name="name"]'));
+    cardModal.querySelector('input[name="name"]').value = 'New VM Card';
+    cardModal.querySelector('textarea[name="description"]').value = 'Created in DOM test';
+    const pricingRow = cardModal.querySelector('[data-field="pricing"] [data-list-row]');
+    pricingRow.querySelector('[data-list-field="unit"]').value = 'token';
+    pricingRow.querySelector('[data-list-field="amount"]').value = '1.50';
+    pricingRow.querySelector('[data-list-field="cadence"]').value = 'monthly';
+    cardModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.createRateCard.length === 1);
+    assert.equal(calls.createRateCard[0].name, 'New VM Card');
+    assert.equal(calls.createRateCard[0].scope, 'tenant');
+    assert.equal(calls.createRateCard[0].pricing.length, 1);
+    assert.equal(calls.createRateCard[0].pricing[0].unit, 'token');
+    assert.equal(calls.createRateCard[0].pricing[0].amount, '1.50');
+    assert.equal('token' in calls.createRateCard[0], false, 'rate card payload stores no secret token values');
+    await waitFor(() => !document.querySelector('.modal.show'));
+    await waitFor(() => document.querySelector('[data-skywriter-rate-card-row="swrc_new"]'));
+
+    // Approve new card, reject legacy card.
+    document.querySelector('[data-skywriter-approve-rate-card="swrc_new"]').click();
+    const approveCardModal = await waitFor(() => document.querySelector('.modal.show'));
+    await waitFor(() => approveCardModal.querySelector('select[name="action"]'));
+    assert.equal(approveCardModal.querySelector('select[name="action"]').value, 'approve');
+    approveCardModal.querySelector('textarea[name="note"]').value = 'Finance approved';
+    approveCardModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.decideRateCard.length === 1);
+    assert.deepEqual(calls.decideRateCard[0], { id: 'swrc_new', payload: { action: 'approve', note: 'Finance approved' } });
+    await waitFor(() => !document.querySelector('.modal.show'));
+    await waitFor(() => document.querySelector('[data-skywriter-rate-card-row="swrc_new"]')?.textContent.includes('Approved'));
+
+    document.querySelector('[data-skywriter-reject-rate-card="swrc_pending"]').click();
+    const rejectCardModal = await waitFor(() => document.querySelector('.modal.show'));
+    await waitFor(() => rejectCardModal.querySelector('select[name="action"]'));
+    assert.equal(rejectCardModal.querySelector('select[name="action"]').value, 'reject', 'reject action preset is sent to decision form');
+    rejectCardModal.querySelector('textarea[name="note"]').value = 'Superseded';
+    rejectCardModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.decideRateCard.length === 2);
+    assert.equal(calls.decideRateCard[1].payload.action, 'reject');
+    await waitFor(() => !document.querySelector('.modal.show'));
+    await waitFor(() => document.querySelector('[data-skywriter-rate-card-row="swrc_pending"]')?.textContent.includes('Rejected'));
+
+    // Create billing account, then delete it.
+    document.querySelector('[data-skywriter-create-billing-account]').click();
+    const accountModal = await waitFor(() => document.querySelector('.modal.show'));
+    await waitFor(() => accountModal.querySelector('input[name="name"]'));
+    accountModal.querySelector('input[name="name"]').value = 'Test Billing Account';
+    accountModal.querySelector('input[name="currency"]').value = 'GBP';
+    accountModal.querySelector('select[name="projectId"]').value = 'prj_1';
+    accountModal.querySelector('select[name="customerOrganisationId"]').value = 'org_1';
+    accountModal.querySelector('select[name="contractId"]').value = 'con_1';
+    accountModal.querySelector('input[name="costCenter"]').value = 'CC-200';
+    accountModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.createAccount.length === 1);
+    assert.equal(calls.createAccount[0].name, 'Test Billing Account');
+    assert.equal(calls.createAccount[0].currency, 'GBP');
+    assert.equal(calls.createAccount[0].projectId, 'prj_1');
+    assert.equal(calls.createAccount[0].customerOrganisationId, 'org_1');
+    assert.equal(calls.createAccount[0].costCenter, 'CC-200');
+    assert.equal('cardNumber' in calls.createAccount[0], false);
+    await waitFor(() => !document.querySelector('.modal.show'));
+    await waitFor(() => document.querySelector('[data-skywriter-billing-account-row="swba_new"]'));
+
+    document.querySelector('[data-skywriter-delete-billing-account="swba_new"]').click();
+    const deleteAccountConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+    deleteAccountConfirm.click();
+    await waitFor(() => calls.deleteAccount.length === 1);
+    assert.equal(calls.deleteAccount[0], 'swba_new');
+    await waitFor(() => !document.querySelector('.modal.show'));
+    await waitFor(() => !document.querySelector('[data-skywriter-billing-account-row="swba_new"]'));
+
+    // Close a period and create an invoice draft.
+    document.querySelector('[data-skywriter-create-invoice-draft]').click();
+    const invoiceModal = await waitFor(() => document.querySelector('.modal.show'));
+    await waitFor(() => invoiceModal.querySelector('select[name="billingAccountId"]'));
+    invoiceModal.querySelector('select[name="billingAccountId"]').value = 'swba_1';
+    invoiceModal.querySelector('input[name="periodStart"]').value = '2026-12-01';
+    invoiceModal.querySelector('input[name="periodEnd"]').value = '2026-12-31';
+    invoiceModal.querySelector('textarea[name="taxNotes"]').value = 'External tax engine only.';
+    invoiceModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.createInvoice.length === 1);
+    assert.equal(calls.createInvoice[0].billingAccountId, 'swba_1');
+    assert.equal(calls.createInvoice[0].periodStart, '2026-12-01');
+    assert.equal(calls.createInvoice[0].periodEnd, '2026-12-31');
+    assert.equal(calls.createInvoice[0].taxNotes, 'External tax engine only.');
+    await waitFor(() => !document.querySelector('.modal.show'));
+    await waitFor(() => document.querySelector('[data-skywriter-invoice-draft-row="swinv_new"]'));
+
+    // Approve, export and void the new invoice draft.
+    document.querySelector('[data-skywriter-approve-invoice="swinv_new"]').click();
+    const approveInvoiceModal = await waitFor(() => document.querySelector('.modal.show'));
+    await waitFor(() => approveInvoiceModal.querySelector('select[name="action"]'));
+    assert.equal(approveInvoiceModal.querySelector('select[name="action"]').value, 'approve');
+    approveInvoiceModal.querySelector('textarea[name="note"]').value = 'Approved by finance';
+    approveInvoiceModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.decideInvoice.length === 1);
+    assert.deepEqual(calls.decideInvoice[0], { id: 'swinv_new', payload: { action: 'approve', note: 'Approved by finance' } });
+    await waitFor(() => !document.querySelector('.modal.show'));
+    await waitFor(() => document.querySelector('[data-skywriter-export-invoice="swinv_new"]'));
+
+    document.querySelector('[data-skywriter-export-invoice="swinv_new"]').click();
+    const exportModal = await waitFor(() => document.querySelector('.modal.show'));
+    await waitFor(() => exportModal.querySelector('select[name="format"]'));
+    exportModal.querySelector('select[name="format"]').value = 'json';
+    exportModal.querySelector('input[name="externalRef"]').value = 'ERP-42';
+    exportModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.exportInvoice.length === 1);
+    assert.deepEqual(calls.exportInvoice[0], { id: 'swinv_new', payload: { format: 'json', externalRef: 'ERP-42' } });
+    const exportResult = await waitFor(() => document.querySelector('[data-skywriter-invoice-export="swinv_new"]'));
+    assert.match(exportResult.textContent, /skywriter-invoice-swinv_new\.json/);
+    assert.match(exportResult.textContent, /Core does not transmit it, charge money or calculate tax/);
+    assert.match(exportResult.querySelector('[data-skywriter-invoice-export-content]').textContent, /"paymentProcessing":false/);
+    exportResult.closest('.modal').querySelector('[data-bs-dismiss="modal"]').click();
+    await waitFor(() => !document.querySelector('.modal.show'));
+
+    document.querySelector('[data-skywriter-void-invoice="swinv_new"]').click();
+    const voidModal = await waitFor(() => document.querySelector('.modal.show'));
+    await waitFor(() => voidModal.querySelector('textarea[name="reason"]'));
+    voidModal.querySelector('textarea[name="reason"]').value = 'Incorrect period';
+    voidModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.voidInvoice.length === 1);
+    assert.deepEqual(calls.voidInvoice[0], { id: 'swinv_new', payload: { reason: 'Incorrect period' } });
+    await waitFor(() => !document.querySelector('.modal.show'));
+    await waitFor(() => document.querySelector('[data-skywriter-invoice-draft-row="swinv_new"]')?.textContent.includes('Void'));
+
+    // Showback filters and exports.
+    const showbackHost = document.querySelector('[data-skywriter-billing-showback]');
+    showbackHost.querySelector('[name="periodStart"]').value = '2026-12-01';
+    showbackHost.querySelector('[name="periodEnd"]').value = '2026-12-31';
+    showbackHost.querySelector('[name="metric"]').value = 'compute.vcpu';
+    showbackHost.querySelector('[name="resourceClass"]').value = 'project';
+    showbackHost.querySelector('[name="siteId"]').value = 'sws_1';
+    showbackHost.querySelector('[name="projectId"]').value = 'prj_1';
+    showbackHost.querySelector('[name="costCenter"]').value = 'CC-100';
+    showbackHost.querySelector('[name="ciId"]').value = 'ast_1';
+    showbackHost.querySelector('[name="serviceId"]').value = 'svc_1';
+    showbackHost.querySelector('[name="teamId"]').value = 'team_1';
+    showbackHost.querySelector('[name="billingAccountId"]').value = 'swba_1';
+    showbackHost.querySelector('[name="currency"]').value = 'GBP';
+    const groupSelect = showbackHost.querySelector('[name="groupBy"]');
+    for (const option of groupSelect.options) option.selected = ['resourceClass', 'projectId'].includes(option.value);
+    const beforeFilterCalls = calls.showback.length;
+    showbackHost.querySelector('[data-skywriter-showback-filters]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await waitFor(() => calls.showback.length > beforeFilterCalls);
+    const filteredCall = calls.showback[calls.showback.length - 1];
+    assert.equal(filteredCall.periodStart, '2026-12-01');
+    assert.equal(filteredCall.periodEnd, '2026-12-31');
+    assert.equal(filteredCall.metric, 'compute.vcpu');
+    assert.equal(filteredCall.resourceClass, 'project');
+    assert.equal(filteredCall.siteId, 'sws_1');
+    assert.equal(filteredCall.projectId, 'prj_1');
+    assert.equal(filteredCall.costCenter, 'CC-100');
+    assert.equal(filteredCall.ciId, 'ast_1');
+    assert.equal(filteredCall.serviceId, 'svc_1');
+    assert.equal(filteredCall.teamId, 'team_1');
+    assert.equal(filteredCall.billingAccountId, 'swba_1');
+    assert.equal(filteredCall.currency, 'GBP');
+    assert.equal(filteredCall.groupBy, 'resourceClass,projectId');
+
+    document.querySelector('[data-skywriter-export-showback-csv]').click();
+    await waitFor(() => downloadedFilename === 'skywriter-showback.csv');
+    const csvText = await readBlob();
+    assert.match(csvText, /^metric,resourceClass,unit,currency,quantity,amount/);
+    assert.match(csvText, /compute\.vcpu/);
+    assert.equal(calls.showback[calls.showback.length - 1].format, 'csv');
+    assert.equal(calls.showback[calls.showback.length - 1].projectId, 'prj_1');
+
+    downloadedFilename = null;
+    document.querySelector('[data-skywriter-export-showback-json]').click();
+    await waitFor(() => downloadedFilename === 'skywriter-showback.json');
+    const jsonText = await readBlob();
+    assert.match(jsonText, /"total": 1/);
+    assert.match(jsonText, /"projectId": "prj_1"/);
+    assert.equal(calls.showback[calls.showback.length - 1].format, 'json');
   } finally {
     window.URL.createObjectURL = originalCreate;
     window.URL.revokeObjectURL = originalRevoke;

@@ -294,6 +294,35 @@
       "type": "checkbox",
       "col": 6,
       "default": false
+    },
+    {
+      "name": "billingMode",
+      "label": {
+        "en": "Billing mode",
+        "de": "Abrechnungsmodus",
+        "ru": "Режим выставления счетов"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterBillingModes",
+      "default": "disabled",
+      "help": {
+        "en": "Disabled by default. Showback and chargeback reporting require an explicit finance/legal review acknowledgement; no payment or tax processing runs in core.",
+        "de": "Standardmäßig deaktiviert. Showback- und Chargeback-Berichte erfordern eine ausdrückliche Bestätigung der Finanz-/Rechtsprüfung; in Core läuft keine Zahlungs- oder Steuerverarbeitung.",
+        "ru": "По умолчанию отключено. Отчёты showback/chargeback требуют явного подтверждения финансово-юридической проверки; в ядре нет обработки платежей или налогов."
+      }
+    },
+    {
+      "name": "billingAckFinanceReview",
+      "label": {
+        "en": "Acknowledge finance/legal billing review",
+        "de": "Finanz-/Rechtsprüfung der Abrechnung bestätigen",
+        "ru": "Подтвердить финансово-юридическую проверку биллинга"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "default": false
     }
   ]
 }

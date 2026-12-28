@@ -1,0 +1,41 @@
+{
+  "id": "skywriter_invoice_export",
+  "title": {
+    "en": "Export invoice draft",
+    "de": "Rechnungsentwurf exportieren",
+    "ru": "Экспорт черновика счёта"
+  },
+  "description": {
+    "en": "Export an approved invoice draft as JSON or CSV for an external ERP/finance adapter. Core transmits nothing and charges nothing.",
+    "de": "Exportiert einen genehmigten Rechnungsentwurf als JSON oder CSV für einen externen ERP-/Finanzadapter. Core überträgt nichts und belastet nichts.",
+    "ru": "Экспортирует утверждённый черновик счёта в JSON или CSV для внешнего ERP/финансового адаптера. Ядро ничего не отправляет и не списывает средства."
+  },
+  "submitLabel": {
+    "en": "Export draft",
+    "de": "Entwurf exportieren",
+    "ru": "Экспортировать черновик"
+  },
+  "fields": [
+    {
+      "name": "format",
+      "label": {"en": "Format", "de": "Format", "ru": "Формат"},
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "options": [
+        {"value": "json", "label": "JSON"},
+        {"value": "csv", "label": "CSV"}
+      ],
+      "default": "json"
+    },
+    {
+      "name": "externalRef",
+      "label": {"en": "External ERP reference", "de": "Externe ERP-Referenz", "ru": "Внешняя ссылка ERP"},
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "ERP-2026-001"
+    }
+  ]
+}

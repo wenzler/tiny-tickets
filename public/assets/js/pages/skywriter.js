@@ -50,6 +50,7 @@ function activeKeyForPath(path) {
   if (path.startsWith('/skywriter/operations')) return 'operations';
   if (path.startsWith('/skywriter/plans')) return 'plans';
   if (path.startsWith('/skywriter/usage')) return 'usage';
+  if (path.startsWith('/skywriter/billing')) return 'billing';
   if (path.startsWith('/skywriter/alerts')) return 'alerts';
   if (path.startsWith('/skywriter/backups')) return 'backups';
   if (path.startsWith('/skywriter/recovery')) return 'recovery';

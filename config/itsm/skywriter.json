@@ -744,9 +744,261 @@
       {
         "id": "disabled",
         "label": "Disabled"
+      },
+      {
+        "id": "showback",
+        "label": "Showback only"
+      },
+      {
+        "id": "chargeback",
+        "label": "Chargeback reporting"
       }
     ],
     "defaultBillingMode": "disabled",
+    "billingRateCardScopes": [
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      },
+      {
+        "id": "project",
+        "label": "Project"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      }
+    ],
+    "billingPricingUnits": [
+      {
+        "id": "token",
+        "label": "Token"
+      },
+      {
+        "id": "currency",
+        "label": "Currency"
+      }
+    ],
+    "billingCadences": [
+      {
+        "id": "one_time",
+        "label": "One-time"
+      },
+      {
+        "id": "monthly",
+        "label": "Monthly"
+      }
+    ],
+    "billingResourceClasses": [
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      },
+      {
+        "id": "project",
+        "label": "Project"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "host",
+        "label": "Host"
+      },
+      {
+        "id": "storage_cluster",
+        "label": "Storage cluster"
+      },
+      {
+        "id": "storage_pool",
+        "label": "Storage pool"
+      },
+      {
+        "id": "volume",
+        "label": "Volume"
+      },
+      {
+        "id": "snapshot",
+        "label": "Snapshot"
+      },
+      {
+        "id": "network",
+        "label": "Network"
+      },
+      {
+        "id": "subnet",
+        "label": "Subnet"
+      },
+      {
+        "id": "ip_allocation",
+        "label": "IP allocation"
+      },
+      {
+        "id": "network_acl",
+        "label": "Network ACL"
+      },
+      {
+        "id": "fabric_profile",
+        "label": "Fabric profile"
+      },
+      {
+        "id": "virtual_machine",
+        "label": "Virtual machine"
+      },
+      {
+        "id": "console_session",
+        "label": "Console session"
+      },
+      {
+        "id": "template",
+        "label": "Template"
+      },
+      {
+        "id": "iso",
+        "label": "ISO"
+      },
+      {
+        "id": "vm_spec",
+        "label": "VM spec"
+      },
+      {
+        "id": "vm_pool",
+        "label": "VM pool"
+      },
+      {
+        "id": "quota",
+        "label": "Quota"
+      }
+    ],
+    "billingAccountStatuses": [
+      {
+        "id": "active",
+        "label": "Active"
+      },
+      {
+        "id": "suspended",
+        "label": "Suspended"
+      },
+      {
+        "id": "archived",
+        "label": "Archived"
+      }
+    ],
+    "billingStatementCadences": [
+      {
+        "id": "monthly",
+        "label": "Monthly"
+      },
+      {
+        "id": "quarterly",
+        "label": "Quarterly"
+      },
+      {
+        "id": "annual",
+        "label": "Annual"
+      }
+    ],
+    "billingRateCardApprovalStates": [
+      {
+        "id": "pending_approval",
+        "label": "Pending approval"
+      },
+      {
+        "id": "approved",
+        "label": "Approved"
+      },
+      {
+        "id": "rejected",
+        "label": "Rejected"
+      }
+    ],
+    "billingInvoiceStatuses": [
+      {
+        "id": "draft",
+        "label": "Draft"
+      },
+      {
+        "id": "pending_approval",
+        "label": "Pending approval"
+      },
+      {
+        "id": "approved",
+        "label": "Approved"
+      },
+      {
+        "id": "exported",
+        "label": "Exported"
+      },
+      {
+        "id": "void",
+        "label": "Void"
+      }
+    ],
+    "billingLimits": {
+      "maxRateCardsPerTenant": 100,
+      "maxBillingAccountsPerTenant": 100,
+      "maxInvoiceDraftsPerTenant": 200,
+      "maxPricingLines": 16,
+      "maxTiersPerLine": 12,
+      "maxAdjustments": 20,
+      "maxPeriodDays": 366,
+      "maxAmount": 1000000000,
+      "maxQuantity": 1000000000,
+      "roundingScale": 6,
+      "roundingMode": "half_up",
+      "showbackMaxRows": 500
+    },
+    "billingGates": {
+      "rateCardApproval": {
+        "requireApproval": true
+      },
+      "invoiceApproval": {
+        "requireApproval": true
+      }
+    },
+    "billingShowbackGroupings": [
+      {
+        "id": "metric",
+        "label": "Metric"
+      },
+      {
+        "id": "resourceClass",
+        "label": "Resource class"
+      },
+      {
+        "id": "projectId",
+        "label": "Project"
+      },
+      {
+        "id": "siteId",
+        "label": "Site"
+      },
+      {
+        "id": "teamId",
+        "label": "Team"
+      },
+      {
+        "id": "serviceId",
+        "label": "Service"
+      },
+      {
+        "id": "costCenter",
+        "label": "Cost center"
+      },
+      {
+        "id": "billingAccountId",
+        "label": "Billing account"
+      },
+      {
+        "id": "unit",
+        "label": "Unit"
+      },
+      {
+        "id": "currency",
+        "label": "Currency"
+      }
+    ],
     "callbacks": {
       "scopes": [
         "provider.observed",
@@ -1324,6 +1576,28 @@
             "name": "Skywriter approver",
             "approverType": "role",
             "approverId": "app:skywriter:approver"
+          }
+        ]
+      },
+      "rate_card": {
+        "chainName": "Skywriter rate card approval",
+        "mode": "single",
+        "steps": [
+          {
+            "name": "Skywriter billing approver",
+            "approverType": "role",
+            "approverId": "app:skywriter:billing_approver"
+          }
+        ]
+      },
+      "invoice": {
+        "chainName": "Skywriter invoice draft approval",
+        "mode": "single",
+        "steps": [
+          {
+            "name": "Skywriter billing approver",
+            "approverType": "role",
+            "approverId": "app:skywriter:billing_approver"
           }
         ]
       }

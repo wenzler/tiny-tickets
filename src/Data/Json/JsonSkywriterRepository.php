@@ -46,6 +46,9 @@ use TinyTickets\Dto\SkywriterSubnetDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
 use TinyTickets\Dto\SkywriterUsageRecordDTO;
 use TinyTickets\Dto\SkywriterUsageRollupDTO;
+use TinyTickets\Dto\SkywriterRateCardDTO;
+use TinyTickets\Dto\SkywriterBillingAccountDTO;
+use TinyTickets\Dto\SkywriterInvoiceDraftDTO;
 use TinyTickets\Dto\SkywriterVirtualMachineDTO;
 use TinyTickets\Dto\SkywriterVmPoolDTO;
 use TinyTickets\Dto\SkywriterVmSpecDTO;
@@ -88,6 +91,9 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const SECRET_REFS_FILE = 'skywriter_secret_refs.json';
     public const USAGE_RECORDS_FILE = 'skywriter_usage_records.json';
     public const USAGE_ROLLUPS_FILE = 'skywriter_usage_rollups.json';
+    public const RATE_CARDS_FILE = 'skywriter_rate_cards.json';
+    public const BILLING_ACCOUNTS_FILE = 'skywriter_billing_accounts.json';
+    public const INVOICE_DRAFTS_FILE = 'skywriter_invoice_drafts.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(
@@ -1762,6 +1768,99 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteUsageRollup(string $tenantId, string $id): void
     {
         $this->deleteTenantRow($tenantId, self::USAGE_ROLLUPS_FILE, trim($id));
+    }
+
+    /** @return SkywriterRateCardDTO[] newest first */
+    public function rateCardsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::RATE_CARDS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterRateCardDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterRateCardDTO $a, SkywriterRateCardDTO $b): int => strcmp($b->createdAt . '|' . $b->id, $a->createdAt . '|' . $a->id));
+        return $items;
+    }
+
+    public function findRateCard(string $tenantId, string $id): ?SkywriterRateCardDTO
+    {
+        foreach ($this->rateCardsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveRateCard(SkywriterRateCardDTO $rateCard): void
+    {
+        $this->saveTenantRow($rateCard->tenantId, self::RATE_CARDS_FILE, $rateCard->id, $rateCard->toArray());
+    }
+
+    public function deleteRateCard(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::RATE_CARDS_FILE, trim($id));
+    }
+
+    /** @return SkywriterBillingAccountDTO[] newest first */
+    public function billingAccountsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::BILLING_ACCOUNTS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterBillingAccountDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterBillingAccountDTO $a, SkywriterBillingAccountDTO $b): int => strcmp($b->createdAt . '|' . $b->id, $a->createdAt . '|' . $a->id));
+        return $items;
+    }
+
+    public function findBillingAccount(string $tenantId, string $id): ?SkywriterBillingAccountDTO
+    {
+        foreach ($this->billingAccountsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveBillingAccount(SkywriterBillingAccountDTO $account): void
+    {
+        $this->saveTenantRow($account->tenantId, self::BILLING_ACCOUNTS_FILE, $account->id, $account->toArray());
+    }
+
+    public function deleteBillingAccount(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::BILLING_ACCOUNTS_FILE, trim($id));
+    }
+
+    /** @return SkywriterInvoiceDraftDTO[] newest first */
+    public function invoiceDraftsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::INVOICE_DRAFTS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterInvoiceDraftDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterInvoiceDraftDTO $a, SkywriterInvoiceDraftDTO $b): int => strcmp($b->createdAt . '|' . $b->id, $a->createdAt . '|' . $a->id));
+        return $items;
+    }
+
+    public function findInvoiceDraft(string $tenantId, string $id): ?SkywriterInvoiceDraftDTO
+    {
+        foreach ($this->invoiceDraftsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveInvoiceDraft(SkywriterInvoiceDraftDTO $draft): void
+    {
+        $this->saveTenantRow($draft->tenantId, self::INVOICE_DRAFTS_FILE, $draft->id, $draft->toArray());
+    }
+
+    public function deleteInvoiceDraft(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::INVOICE_DRAFTS_FILE, trim($id));
     }
 
     /** @return array<int, array<string, mixed>> */

@@ -1,0 +1,30 @@
+{
+  "id": "skywriter_invoice_void",
+  "title": {
+    "en": "Void invoice draft",
+    "de": "Rechnungsentwurf stornieren",
+    "ru": "Аннулировать черновик счёта"
+  },
+  "description": {
+    "en": "Voiding keeps the audit trail and allows a later regeneration with recalculated inputs. Include a short reason.",
+    "de": "Die Stornierung bewahrt das Audit-Protokoll und ermöglicht später eine Neuerstellung mit neu berechneten Eingaben. Geben Sie einen kurzen Grund an.",
+    "ru": "Аннулирование сохраняет журнал аудита и позволяет позже пересоздать черновик с пересчитанными данными. Укажите краткую причину."
+  },
+  "submitLabel": {
+    "en": "Void draft",
+    "de": "Entwurf stornieren",
+    "ru": "Аннулировать черновик"
+  },
+  "fields": [
+    {
+      "name": "reason",
+      "label": {"en": "Void reason", "de": "Stornierungsgrund", "ru": "Причина аннулирования"},
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 500,
+      "rows": 2
+    }
+  ]
+}

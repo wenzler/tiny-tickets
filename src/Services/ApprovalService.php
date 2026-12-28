@@ -719,6 +719,7 @@ final class ApprovalService
         return match ($parentType) {
             'service_request' => 'work_plaza',
             'governance_assessment', 'governance_finding' => 'governance',
+            'skywriter_operation', 'skywriter_plan', 'skywriter_rate_card', 'skywriter_invoice_draft' => 'skywriter',
             default => 'tiny_tickets',
         };
     }

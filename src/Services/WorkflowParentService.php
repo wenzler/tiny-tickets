@@ -13,10 +13,11 @@ use TinyTickets\Dto\AuthContextDTO;
 /** Resolves supported workflow parents and enforces parent-module access. */
 final class WorkflowParentService
 {
-    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding', 'governance_assessment', 'skywriter_operation', 'skywriter_plan'];
+    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding', 'governance_assessment', 'skywriter_operation', 'skywriter_plan', 'skywriter_rate_card', 'skywriter_invoice_draft'];
 
     private ?GovernanceComplianceService $governance = null;
     private ?SkywriterService $skywriter = null;
+    private ?SkywriterBillingService $billing = null;
 
     public function __construct(
         private readonly TicketRepositoryInterface $tickets,
@@ -40,6 +41,11 @@ final class WorkflowParentService
     public function setSkywriterService(SkywriterService $skywriter): void
     {
         $this->skywriter = $skywriter;
+    }
+
+    public function setSkywriterBillingService(SkywriterBillingService $billing): void
+    {
+        $this->billing = $billing;
     }
 
     /** @return array{type:string,id:string,reference:string,title:string,createdById:?string} */
@@ -72,6 +78,12 @@ final class WorkflowParentService
                 'skywriter_plan' => $this->skywriter !== null
                     ? $this->skywriter->planApprovalParent($ctx, $parentId)
                     : throw HttpException::notFound('Skywriter plan not found.', 'skywriter_plan_not_found'),
+                'skywriter_rate_card' => $this->billing !== null
+                    ? $this->billing->rateCardApprovalParent($ctx, $parentId)
+                    : throw HttpException::notFound('Skywriter rate card not found.', 'skywriter_rate_card_not_found'),
+                'skywriter_invoice_draft' => $this->billing !== null
+                    ? $this->billing->invoiceApprovalParent($ctx, $parentId)
+                    : throw HttpException::notFound('Skywriter invoice draft not found.', 'skywriter_invoice_draft_not_found'),
             };
         } catch (HttpException $e) {
             if ($e->status === 422) {
@@ -117,6 +129,18 @@ final class WorkflowParentService
                 break;
             case 'skywriter_plan':
                 $parent = $this->skywriter?->planApprovalParent($ctx, $parentId) ?? [
+                    'reference' => '', 'title' => '', 'createdById' => null,
+                ];
+                $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];
+                break;
+            case 'skywriter_rate_card':
+                $parent = $this->billing?->rateCardApprovalParent($ctx, $parentId) ?? [
+                    'reference' => '', 'title' => '', 'createdById' => null,
+                ];
+                $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];
+                break;
+            case 'skywriter_invoice_draft':
+                $parent = $this->billing?->invoiceApprovalParent($ctx, $parentId) ?? [
                     'reference' => '', 'title' => '', 'createdById' => null,
                 ];
                 $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];

@@ -1,0 +1,172 @@
+{
+  "id": "skywriter_billing_account",
+  "title": {
+    "en": "Skywriter billing account",
+    "de": "Skywriter-Abrechnungskonto",
+    "ru": "Биллинговый счёт Skywriter"
+  },
+  "description": {
+    "en": "Store only safe billing account metadata and metadata references. Payment card, bank credentials, secrets and tokens are never accepted.",
+    "de": "Speichert nur sichere Metadaten und Referenzen des Abrechnungskontos. Zahlungskarten-, Bankdaten, Geheimnisse und Tokens werden nie akzeptiert.",
+    "ru": "Хранит только безопасные метаданные и ссылки биллингового счёта. Платёжные карты, банковские данные, секреты и токены не принимаются."
+  },
+  "submitLabel": {
+    "en": "Save billing account",
+    "de": "Abrechnungskonto speichern",
+    "ru": "Сохранить биллинговый счёт"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Name",
+        "de": "Name",
+        "ru": "Название"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "currency",
+      "label": {
+        "en": "Currency",
+        "de": "Währung",
+        "ru": "Валюта"
+      },
+      "type": "text",
+      "col": 2,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 3,
+      "uppercase": true,
+      "placeholder": "GBP"
+    },
+    {
+      "name": "statementCadence",
+      "label": {
+        "en": "Statement cadence",
+        "de": "Abrechnungstakt",
+        "ru": "Периодичность выписки"
+      },
+      "type": "select",
+      "col": 2,
+      "required": true,
+      "optionsSource": "skywriterBillingStatementCadences",
+      "default": "monthly"
+    },
+    {
+      "name": "status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
+      "type": "select",
+      "col": 2,
+      "required": true,
+      "optionsSource": "skywriterBillingAccountStatuses",
+      "default": "active"
+    },
+    {
+      "name": "customerOrganisationId",
+      "label": {
+        "en": "Customer organisation",
+        "de": "Kundenorganisation",
+        "ru": "Организация клиента"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "customerOrganisations",
+      "emptyOption": {
+        "en": "No organisation",
+        "de": "Keine Organisation",
+        "ru": "Без организации"
+      },
+      "help": {
+        "en": "Optional existing customer organisation reference.",
+        "de": "Optionale Referenz auf eine bestehende Kundenorganisation.",
+        "ru": "Необязательная ссылка на существующую организацию клиента."
+      }
+    },
+    {
+      "name": "contractId",
+      "label": {
+        "en": "Contract",
+        "de": "Vertrag",
+        "ru": "Договор"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "contracts",
+      "emptyOption": {
+        "en": "No contract",
+        "de": "Kein Vertrag",
+        "ru": "Без договора"
+      }
+    },
+    {
+      "name": "projectId",
+      "label": {
+        "en": "Project",
+        "de": "Projekt",
+        "ru": "Проект"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "projects",
+      "emptyOption": {
+        "en": "No project",
+        "de": "Kein Projekt",
+        "ru": "Без проекта"
+      }
+    },
+    {
+      "name": "costCenter",
+      "label": {
+        "en": "Cost center",
+        "de": "Kostenstelle",
+        "ru": "Центр затрат"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 80
+    },
+    {
+      "name": "billingContactRef",
+      "label": {
+        "en": "Billing contact reference",
+        "de": "Referenz Ansprechpartner Abrechnung",
+        "ru": "Ссылка на контакт биллинга"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 160,
+      "help": {
+        "en": "Safe reference only; do not enter payment credentials or secrets.",
+        "de": "Nur sichere Referenz; keine Zahlungsdaten oder Geheimnisse eingeben.",
+        "ru": "Только безопасная ссылка; не вводите платёжные данные или секреты."
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

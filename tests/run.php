@@ -3848,6 +3848,10 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(($demoApproverInbox['total'] ?? 0) >= 1, 'demo Skywriter approver inbox contains pending approval');
     $demoSkywriterOperator = $app->usersRepo->findByEmail('demo-skywriter-operator@northwind.example');
     ok($demoSkywriterOperator !== null && $demoSkywriterOperator->hasRole('app:skywriter:tenant_operator'), 'demo Skywriter operator account exists');
+    $demoBillingAdmin = $app->usersRepo->findByEmail('demo-skywriter-billing-admin@northwind.example');
+    ok($demoBillingAdmin !== null && $demoBillingAdmin->hasRole('app:skywriter:billing_admin'), 'demo Skywriter billing admin account exists');
+    $demoBillingApprover = $app->usersRepo->findByEmail('demo-skywriter-billing-approver@northwind.example');
+    ok($demoBillingApprover !== null && $demoBillingApprover->hasRole('app:skywriter:billing_approver'), 'demo Skywriter billing approver account exists');
     $demoSkywriterBundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
     foreach (['skywriterVirtualMachines', 'skywriterVolumes', 'skywriterSnapshots', 'skywriterVmSpecs', 'skywriterVmPools', 'skywriterTemplates', 'skywriterIsos', 'skywriterQuotas', 'skywriterUsageRollups', 'skywriterSecretRefs'] as $sectionName) {
         ok(array_key_exists($sectionName, $demoSkywriterBundle['sections']), 'demo Skywriter tenant section exported: ' . $sectionName);
@@ -26215,7 +26219,8 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     same('local', $config['defaultProviderMode'] ?? null);
     same('disabled', $config['defaultBillingMode'] ?? null);
     same(['local', 'http'], array_column($config['providerModes'] ?? [], 'id'));
-    same(['disabled'], array_column($config['billingModes'] ?? [], 'id'));
+    same(['disabled', 'showback', 'chargeback'], array_column($config['billingModes'] ?? [], 'id'));
+    same('disabled', $config['defaultBillingMode'] ?? null);
     $metricIds = array_column($config['metrics'] ?? [], 'id');
     ok(in_array('compute.vcpu', $metricIds, true) && in_array('storage.block', $metricIds, true) && in_array('network.ip', $metricIds, true) && in_array('console.session', $metricIds, true), 'planned usage metrics present');
     same('vcpu_hour', ($config['metrics'][0]['unit'] ?? null));
@@ -26248,7 +26253,7 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     $settingsDef = $app->appSettings->definition('skywriter_settings');
     same('skywriter', $settingsDef->appId);
     same('skywriter_settings.json', $settingsDef->file);
-    same(['providerMode', 'baseUrl', 'allowedHosts', 'allowPrivateHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'haMode', 'failoverEndpoints', 'readReplicaMaxLagSeconds', 'billingMode', 'deploymentMode', 'productionAckAuthHardening', 'productionAckProviderHardening'], $settingsDef->fieldNames());
+    same(['providerMode', 'baseUrl', 'allowedHosts', 'allowPrivateHosts', 'verifyTls', 'mtlsCertPath', 'mtlsKeyPath', 'caCertPath', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'haMode', 'failoverEndpoints', 'readReplicaMaxLagSeconds', 'billingMode', 'billingAckFinanceReview', 'deploymentMode', 'productionAckAuthHardening', 'productionAckProviderHardening'], $settingsDef->fieldNames());
     ok(!array_key_exists('token', $settingsDef->fields) && !array_key_exists('password', $settingsDef->fields), 'settings store no secret values');
     ok($app->forms->has('skywriter_site') && $app->forms->has('skywriter_settings'), 'skywriter forms auto-discovered');
     $siteForm = $app->forms->get('skywriter_site');
@@ -29369,6 +29374,344 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
     $app->skywriterRepo->deleteHost($hostId);
     $app->skywriterRepo->deleteCluster($clusterId);
     $app->skywriterRepo->deleteSite($siteId);
+});
+
+
+
+echo "\nSkywriter stage 2 metered billing, showback/chargeback and invoice-draft contracts\n";
+
+test('Skywriter billing rate cards, billing accounts, invoice drafts, approvals, showback, export and lifecycle boundaries', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Billing ' . $tag, 'slug' => 'skywriter-billing-' . $tag,
+        'supportEmail' => 'sky.billing.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $billingAdmin = $app->userService->create($ctx, [
+        'name' => 'Billing Admin ' . $tag, 'email' => 'billing.admin.' . $tag . '@example.test',
+        'role' => 'app:skywriter:billing_admin', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $billingAdminCtx = $app->auth->contextForUser($billingAdmin, $tenant->id);
+    $billingApprover = $app->userService->create($ctx, [
+        'name' => 'Billing Approver ' . $tag, 'email' => 'billing.approver.' . $tag . '@example.test',
+        'role' => 'app:skywriter:billing_approver', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $billingApproverCtx = $app->auth->contextForUser($billingApprover, $tenant->id);
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Billing Viewer ' . $tag, 'email' => 'billing.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $project = $app->projectService->create($ctx, [
+        'key' => 'B' . strtoupper($tag), 'name' => 'Billing Project ' . $tag,
+        'description' => 'Metered billing project.', 'type' => 'scrum', 'status' => 'active',
+    ]);
+    $projectId = (string) $project->id;
+
+    // Billing disabled by default and explicit finance acknowledgement required to enable.
+    same('disabled', $app->skywriterBillingService->billingMode($ctx), 'billing disabled by default');
+    same(false, $app->skywriterBillingService->billingEnabled($ctx), 'billing not enabled by default');
+    expectHttp(fn () => $app->skywriterBillingService->createRateCard($billingAdminCtx, [
+        'name' => 'Blocked card ' . $tag, 'scope' => 'tenant', 'resourceClass' => 'project', 'metric' => 'compute.vcpu',
+        'pricing' => [['unit' => 'token', 'amount' => '1.0', 'cadence' => 'monthly']],
+    ]), 409, 'billing_disabled');
+    expectHttp(fn () => $app->skywriterBillingService->showbackReport($viewerCtx, []), 409, 'billing_disabled');
+    $enableWithoutAck = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['billingMode' => 'showback']), 422, 'validation_failed');
+    ok(isset($enableWithoutAck->details['fields']['billingAckFinanceReview']), 'enabling billing requires finance/legal acknowledgement');
+    $savedSettings = $app->skywriterService->saveSettings($ctx, ['billingMode' => 'showback', 'billingAckFinanceReview' => true]);
+    same('showback', $savedSettings['settings']['billingMode'] ?? null);
+    same(true, $savedSettings['billing']['enabled'] ?? null, 'settings view reports billing/shows enabled after acknowledgement');
+    same('showback', $app->skywriterBillingService->billingMode($ctx));
+    ok(!array_key_exists('payment_card', $savedSettings['settings'] ?? []), 'settings store no payment credentials');
+
+    // Rate card validation: currency/token, scope, dates, tiers, duplicates, secret/payment input.
+    foreach ([
+        [['name' => 'X'], 'name'],
+        [['scope' => 'galaxy'], 'scope'],
+        [['pricing' => []], 'pricing'],
+        [['pricing' => [['unit' => 'currency', 'amount' => '1.00', 'cadence' => 'monthly', 'currency' => 'GB']]], 'pricing'],
+        [['pricing' => [['unit' => 'token', 'amount' => '1.00', 'cadence' => 'monthly', 'currency' => 'GBP']]], 'pricing'],
+        [['pricing' => [['unit' => 'token', 'amount' => '-1', 'cadence' => 'monthly']]], 'pricing'],
+        [['pricing' => [['unit' => 'token', 'amount' => '1.00', 'cadence' => 'monthly', 'tiers' => [['upTo' => '10', 'amount' => '1.00'], ['upTo' => '5', 'amount' => '0.50']]]]], 'pricing'],
+        [['pricing' => [
+            ['unit' => 'token', 'amount' => '1.00', 'cadence' => 'monthly'],
+            ['unit' => 'token', 'amount' => '2.00', 'cadence' => 'monthly'],
+        ]], 'pricing'],
+        [['pricing' => [['unit' => 'token', 'amount' => '1.00', 'cadence' => 'monthly', 'effectiveFrom' => '2026-12-10', 'effectiveTo' => '2026-12-01']]], 'pricing'],
+        [['secretToken' => 'never'], 'secretValue'],
+    ] as [$override, $field]) {
+        $base = [
+            'name' => 'Validated card ' . $tag . ' ' . $field, 'scope' => 'tenant', 'resourceClass' => 'project', 'metric' => 'compute.vcpu',
+            'pricing' => [['unit' => 'token', 'amount' => '1.00', 'cadence' => 'monthly']],
+        ];
+        $bad = expectHttp(fn () => $app->skywriterBillingService->createRateCard($billingAdminCtx, array_merge($base, $override)), 422, 'validation_failed');
+        ok(isset($bad->details['fields'][$field]), 'rate card validation reports ' . $field);
+    }
+
+    // Project-scoped tiered currency rate card (priority 5) beats tenant fallback; token card for another metric.
+    $projectCard = $app->skywriterBillingService->createRateCard($billingAdminCtx, [
+        'name' => 'Project VM card ' . $tag, 'description' => 'Project tiered currency card',
+        'scope' => 'project', 'projectId' => $projectId, 'resourceClass' => 'project', 'metric' => 'compute.vcpu',
+        'pricing' => [[
+            'unit' => 'currency', 'currency' => 'GBP', 'amount' => '0.50', 'cadence' => 'monthly', 'priority' => 5,
+            'includedQuantity' => '1', 'effectiveFrom' => '2026-01-01', 'effectiveTo' => '2027-01-01',
+            'tiers' => [['upTo' => '2', 'amount' => '0.50'], ['upTo' => null, 'amount' => '0.25']],
+        ]],
+    ]);
+    $projectCardId = (string) $projectCard['id'];
+    ok(str_starts_with($projectCardId, 'swrc_'), 'rate card id generated');
+    same('pending_approval', $projectCard['approvalState'] ?? null);
+    ok(($projectCard['approvalId'] ?? '') !== '', 'rate card approval request created');
+    expectHttp(fn () => $app->skywriterBillingService->decideRateCardApproval($billingAdminCtx, $projectCardId, ['action' => 'approve']), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterBillingService->decideRateCardApproval($billingApproverCtx, $projectCardId, ['action' => 'reject']), 422, 'validation_failed');
+    $inbox = $app->approvalService->inbox($billingApproverCtx, ['skywriter_rate_card']);
+    ok(($inbox['total'] ?? 0) >= 1, 'rate card approval appears in billing approver inbox');
+    $decidedCard = $app->skywriterBillingService->decideRateCardApproval($billingApproverCtx, $projectCardId, ['action' => 'approve', 'note' => 'Finance approved']);
+    same('approved', $decidedCard['rateCard']['approvalState'] ?? null);
+    same('approved', $decidedCard['approval']['status'] ?? null);
+    $tenantCard = $app->skywriterBillingService->createRateCard($billingAdminCtx, [
+        'name' => 'Tenant fallback VM card ' . $tag, 'scope' => 'tenant', 'resourceClass' => 'project', 'metric' => 'compute.vcpu',
+        'pricing' => [['unit' => 'currency', 'currency' => 'GBP', 'amount' => '9.00', 'cadence' => 'monthly', 'priority' => 0]],
+    ]);
+    $app->skywriterBillingService->decideRateCardApproval($billingApproverCtx, (string) $tenantCard['id'], ['action' => 'approve', 'note' => 'OK']);
+    $tokenCard = $app->skywriterBillingService->createRateCard($billingAdminCtx, [
+        'name' => 'Storage token card ' . $tag, 'scope' => 'tenant', 'resourceClass' => 'project', 'metric' => 'storage.block',
+        'pricing' => [['unit' => 'token', 'amount' => '0.5', 'cadence' => 'monthly', 'priority' => 1]],
+    ]);
+    $app->skywriterBillingService->decideRateCardApproval($billingApproverCtx, (string) $tokenCard['id'], ['action' => 'approve', 'note' => 'OK']);
+    $rejectedCard = $app->skywriterBillingService->createRateCard($billingAdminCtx, [
+        'name' => 'Rejected card ' . $tag, 'scope' => 'tenant', 'resourceClass' => 'project', 'metric' => 'console.session',
+        'pricing' => [['unit' => 'token', 'amount' => '1.0', 'cadence' => 'monthly']],
+    ]);
+    $rejected = $app->skywriterBillingService->decideRateCardApproval($billingApproverCtx, (string) $rejectedCard['id'], ['action' => 'reject', 'note' => 'Not competitive']);
+    same('rejected', $rejected['rateCard']['approvalState'] ?? null);
+    expectHttp(fn () => $app->skywriterBillingService->decideRateCardApproval($billingApproverCtx, (string) $rejectedCard['id'], ['action' => 'approve']), 409, 'invalid_rate_card_state');
+    expectHttp(fn () => $app->skywriterBillingService->createRateCard($viewerCtx, [
+        'name' => 'Viewer card ' . $tag, 'scope' => 'tenant', 'resourceClass' => 'project', 'metric' => 'compute.vcpu',
+        'pricing' => [['unit' => 'token', 'amount' => '1.0', 'cadence' => 'monthly']],
+    ]), 403, 'forbidden');
+    $updatedCard = $app->skywriterBillingService->updateRateCard($billingAdminCtx, $projectCardId, ['description' => 'Updated tiered card']);
+    same('pending_approval', $updatedCard['approvalState'] ?? null, 'editing approved rate card requires fresh approval');
+    ok(($updatedCard['approvalId'] ?? '') !== $projectCard['approvalId'], 'update creates fresh approval request');
+    $app->skywriterBillingService->decideRateCardApproval($billingApproverCtx, $projectCardId, ['action' => 'approve', 'note' => 'Re-approved']);
+
+    // Billing account validation and metadata-only references.
+    foreach ([
+        [['currency' => 'GB'], 'currency'],
+        [['projectId' => 'missing_project_' . $tag], 'projectId'],
+        [['cardNumber' => '4111111111111111'], 'paymentCredentials'],
+    ] as [$override, $field]) {
+        $baseAccount = ['name' => 'Bad account ' . $tag, 'currency' => 'GBP', 'statementCadence' => 'monthly', 'status' => 'active'];
+        $badAccount = expectHttp(fn () => $app->skywriterBillingService->createBillingAccount($billingAdminCtx, array_merge($baseAccount, $override)), 422, 'validation_failed');
+        ok(isset($badAccount->details['fields'][$field]), 'billing account validation reports ' . $field);
+    }
+    $account = $app->skywriterBillingService->createBillingAccount($billingAdminCtx, [
+        'name' => 'Northwind Billing Account ' . $tag, 'description' => 'Finance account',
+        'projectId' => $projectId, 'costCenter' => 'CC-100', 'billingContactRef' => 'finance@example.test',
+        'currency' => 'GBP', 'statementCadence' => 'monthly', 'status' => 'active',
+    ]);
+    $accountId = (string) $account['id'];
+    ok(str_starts_with($accountId, 'swba_'), 'billing account id generated');
+    same('GBP', $account['currency'] ?? null);
+    same('Billing Project ' . $tag, $account['projectName'] ?? null);
+    same(false, $account['paymentCredentialsStored'] ?? null);
+    $viewerAccounts = $app->skywriterBillingService->listBillingAccounts($viewerCtx);
+    same(1, $viewerAccounts['total'] ?? null, 'viewer can read billing accounts');
+    expectHttp(fn () => $app->skywriterBillingService->createBillingAccount($viewerCtx, ['name' => 'Nope ' . $tag, 'currency' => 'GBP']), 403, 'forbidden');
+
+    // Deterministic usage rollups for rating (quantity 6 tiered with included quantity + credits/adjustments; quantity 4 token).
+    $periodStart = '2026-12-01T00:00:00Z';
+    $periodEnd = '2026-12-02T00:00:00Z';
+    $record = static function (string $metric, string $quantity, string $unit, string $key) use ($projectId, $periodStart, $periodEnd): array {
+        return [
+            'projectId' => $projectId, 'resourceType' => 'project', 'resourceId' => $projectId,
+            'metric' => $metric, 'quantity' => (float) $quantity, 'unit' => $unit,
+            'periodStart' => $periodStart, 'periodEnd' => $periodEnd, 'source' => 'provider',
+            'idempotencyKey' => $key, 'metadata' => ['costCenter' => 'CC-100'],
+        ];
+    };
+    $ingest = $app->skywriterService->ingestUsageRecords($ctx, [
+        $record('compute.vcpu', '6', 'vcpu_hour', 'billing-vcpu-' . $tag),
+        $record('storage.block', '4', 'gib_month', 'billing-storage-' . $tag),
+    ]);
+    same(2, $ingest['ingestedCount'] ?? null);
+    same(2, $ingest['rollupCount'] ?? null);
+
+    // Period close / invoice draft creation is idempotent with deterministic rounding and provenance.
+    $invoiceInput = [
+        'billingAccountId' => $accountId, 'periodStart' => '2026-12-01', 'periodEnd' => '2026-12-31',
+        'credits' => [['description' => 'Promotional credit', 'amount' => '0.25', 'unit' => 'currency', 'currency' => 'GBP']],
+        'adjustments' => [['description' => 'Rounding adjustment', 'amount' => '0.10', 'unit' => 'currency', 'currency' => 'GBP']],
+        'taxNotes' => 'External tax engine only; no tax calculated in core.',
+    ];
+    expectHttp(fn () => $app->skywriterBillingService->createInvoiceDraft($billingAdminCtx, array_merge($invoiceInput, ['billingAccountId' => 'swba_missing'])), 422, 'validation_failed');
+    $draft = $app->skywriterBillingService->createInvoiceDraft($billingAdminCtx, $invoiceInput);
+    $draftId = (string) ($draft['id'] ?? '');
+    ok(str_starts_with($draftId, 'swinv_'), 'invoice draft id generated');
+    same('pending_approval', $draft['status'] ?? null);
+    ok(($draft['approvalId'] ?? '') !== '', 'invoice approval request created');
+    same(2, count($draft['lines'] ?? []), 'both usage rollups produce invoice lines');
+    $lines = $draft['lines'] ?? [];
+    $vcpuLine = null; $storageLine = null;
+    foreach ($lines as $line) {
+        if (($line['metric'] ?? '') === 'compute.vcpu') $vcpuLine = $line;
+        if (($line['metric'] ?? '') === 'storage.block') $storageLine = $line;
+    }
+    ok($vcpuLine !== null && $storageLine !== null);
+    same($projectCardId, $vcpuLine['rateCardId'] ?? null, 'project priority rate card selected');
+    same('1.750000', $vcpuLine['amount'] ?? null, 'tiered included-quantity calculation is deterministic');
+    same('1.000000', $vcpuLine['includedQuantity'] ?? null);
+    same('5.000000', $vcpuLine['billableQuantity'] ?? null);
+    same('2.000000', $storageLine['amount'] ?? null, 'token line calculation keeps no currency');
+    ok(array_key_exists('currency', $storageLine) && $storageLine['currency'] === null, 'token line has no currency');
+    $totals = [];
+    foreach (($draft['totals'] ?? []) as $total) $totals[(string) $total['unit'] . '|' . (string) ($total['currency'] ?? '')] = $total;
+    same('1.600000', $totals['currency|GBP']['amount'] ?? null, 'credits subtract and adjustments add to totals');
+    same('2.000000', $totals['token|']['amount'] ?? null, 'token total stays exact');
+    same('0.250000', $totals['currency|GBP']['credits'] ?? null);
+    same('0.100000', $totals['currency|GBP']['adjustments'] ?? null);
+    ok(($draft['snapshotHash'] ?? '') !== '', 'invoice snapshot hash stored');
+    ok(in_array('billing.period_closed', array_column($app->skywriterService->auditLog($ctx, ['limit' => 100])['items'], 'action'), true), 'period close audit event recorded');
+    $duplicate = $app->skywriterBillingService->createInvoiceDraft($billingAdminCtx, $invoiceInput);
+    same($draftId, $duplicate['id'] ?? null, 'duplicate period close returns same draft');
+    same(true, $duplicate['idempotentReplay'] ?? null);
+    $invoiceList = $app->skywriterBillingService->listInvoiceDrafts($viewerCtx);
+    same(1, $invoiceList['total'] ?? null, 'duplicate period close creates no extra draft');
+    $app->skywriterService->ingestUsageRecords($ctx, [$record('compute.vcpu', '1', 'vcpu_hour', 'billing-vcpu-extra-' . $tag)]);
+    expectHttp(fn () => $app->skywriterBillingService->createInvoiceDraft($billingAdminCtx, $invoiceInput), 409, 'invoice_snapshot_changed');
+    expectHttp(fn () => $app->skywriterBillingService->decideInvoiceApproval($billingAdminCtx, $draftId, ['action' => 'approve']), 403, 'forbidden');
+    $invoiceInbox = $app->approvalService->inbox($billingApproverCtx, ['skywriter_invoice_draft']);
+    ok(($invoiceInbox['total'] ?? 0) >= 1, 'invoice approval appears in billing approver inbox');
+    expectHttp(fn () => $app->skywriterBillingService->decideInvoiceApproval($billingApproverCtx, $draftId, ['action' => 'reject']), 422, 'validation_failed');
+    $approvedDraft = $app->skywriterBillingService->decideInvoiceApproval($billingApproverCtx, $draftId, ['action' => 'approve', 'note' => 'Finance approved']);
+    same('approved', $approvedDraft['invoice']['status'] ?? null);
+    same('approved', $approvedDraft['approval']['status'] ?? null);
+    expectHttp(fn () => $app->skywriterBillingService->exportInvoiceDraft($billingAdminCtx, $draftId, ['format' => 'json']), 403, 'forbidden');
+    $exported = $app->skywriterBillingService->exportInvoiceDraft($billingApproverCtx, $draftId, ['format' => 'json', 'externalRef' => 'ERP-' . strtoupper($tag)]);
+    same('exported', $exported['invoice']['status'] ?? null);
+    same('ERP-' . strtoupper($tag), $exported['invoice']['externalRef'] ?? null);
+    same('json', $exported['export']['format'] ?? null);
+    $exportJson = json_decode((string) ($exported['export']['content'] ?? ''), true);
+    ok(is_array($exportJson) && ($exportJson['invoiceDraftId'] ?? '') === $draftId && ($exportJson['paymentProcessing'] ?? true) === false, 'JSON export is metadata-only and external-adapter shaped');
+    ok(!str_contains((string) ($exported['export']['content'] ?? ''), '4111111111111111') && !str_contains((string) ($exported['export']['content'] ?? ''), 'secret'), 'invoice export contains no payment credentials or secrets');
+    expectHttp(fn () => $app->skywriterBillingService->voidInvoiceDraft($billingAdminCtx, $draftId, ['reason' => 'Nope']), 403, 'forbidden');
+    $voided = $app->skywriterBillingService->voidInvoiceDraft($billingApproverCtx, $draftId, ['reason' => 'Wrong period']);
+    same('void', $voided['status'] ?? null);
+    same('Wrong period', $voided['voidReason'] ?? null);
+    expectHttp(fn () => $app->skywriterBillingService->voidInvoiceDraft($billingApproverCtx, $draftId, ['reason' => 'Again']), 409, 'invoice_already_void');
+    // Regenerate after void uses recalculated inputs and links provenance to the voided draft.
+    $regenerated = $app->skywriterBillingService->createInvoiceDraft($billingAdminCtx, $invoiceInput);
+    ok(($regenerated['id'] ?? '') !== $draftId, 'voided period can be regenerated as a new draft');
+    same($draftId, $regenerated['regeneratedFrom'] ?? null);
+    same('pending_approval', $regenerated['status'] ?? null);
+
+    // Showback/chargeback report with grouping, filters, provenance and CSV/JSON export.
+    $report = $app->skywriterBillingService->showbackReport($viewerCtx, ['projectId' => $projectId, 'costCenter' => 'CC-100']);
+    same(2, $report['total'] ?? null, 'showback report groups both metrics');
+    ok(($report['rollupCount'] ?? 0) >= 2 && ($report['unratedCount'] ?? 1) === 0, 'showback report tracks rollups and rated coverage');
+    foreach (($report['items'] ?? []) as $row) {
+        ok(!empty($row['sourceRollupIds']), 'showback row keeps source rollup provenance');
+    }
+    $metricFiltered = $app->skywriterBillingService->showbackReport($viewerCtx, ['metric' => 'storage.block', 'projectId' => $projectId]);
+    same(1, $metricFiltered['total'] ?? null);
+    same('token', $metricFiltered['items'][0]['unit'] ?? null);
+    same('2.000000', $metricFiltered['items'][0]['amount'] ?? null);
+    same(0, $app->skywriterBillingService->showbackReport($viewerCtx, ['projectId' => $projectId, 'costCenter' => 'UNKNOWN'] )['total'] ?? null);
+    $partialStart = $app->skywriterBillingService->showbackReport($viewerCtx, ['projectId' => $projectId, 'periodStart' => '2026-12-01']);
+    same(2, $partialStart['total'] ?? null, 'periodStart-only filter includes overlapping rollups');
+    same(0, $app->skywriterBillingService->showbackReport($viewerCtx, ['projectId' => $projectId, 'periodEnd' => '2026-11-01'])['total'] ?? null, 'periodEnd-only filter excludes later rollups');
+    $partialEnd = $app->skywriterBillingService->showbackReport($viewerCtx, ['projectId' => $projectId, 'periodEnd' => '2026-12-15']);
+    same(2, $partialEnd['total'] ?? null, 'periodEnd-only filter includes overlapping rollups');
+    expectHttp(fn () => $app->skywriterBillingService->showbackReport($viewerCtx, ['periodStart' => 'not-a-date']), 422, 'validation_failed');
+    $policyCatalog = new \TinyTickets\Services\RoutePolicyCatalog($app->authorizationPolicies);
+    $ratePolicy = $policyCatalog->metadata('POST', '/api/skywriter/rate-cards/{id}/approval');
+    same('skywriter_rate_card', $ratePolicy['objectType'] ?? null, 'rate card approval route maps to rate card policy');
+    ok(in_array('approve', $ratePolicy['operations'] ?? [], true));
+    $exportPolicy = $policyCatalog->metadata('POST', '/api/skywriter/invoice-drafts/{id}/export');
+    same('skywriter_invoice_draft', $exportPolicy['objectType'] ?? null, 'invoice export route maps to invoice policy');
+    ok(in_array('export', $exportPolicy['operations'] ?? [], true));
+    $showbackPolicy = $policyCatalog->metadata('GET', '/api/skywriter/billing/showback');
+    same('skywriter_billing_report', $showbackPolicy['objectType'] ?? null, 'showback route maps to billing report policy');
+    ok(in_array('read', $showbackPolicy['operations'] ?? [], true) && in_array('export', $showbackPolicy['operations'] ?? [], true));
+    ok($app->authorizationPolicies->hasObjectType('skywriter_rate_card') && $app->authorizationPolicies->hasObjectType('skywriter_billing_account') && $app->authorizationPolicies->hasObjectType('skywriter_invoice_draft') && $app->authorizationPolicies->hasObjectType('skywriter_billing_report'), 'billing policy object types registered');
+    $csv = $app->skywriterBillingService->showbackReport($viewerCtx, ['projectId' => $projectId, 'format' => 'csv']);
+    same('csv', $csv['format'] ?? null);
+    ok(str_contains((string) ($csv['content'] ?? ''), 'metric,resourceClass') && str_contains((string) ($csv['content'] ?? ''), 'compute.vcpu'), 'showback CSV export includes grouped columns and rows');
+    ok(!str_contains((string) ($csv['content'] ?? ''), 'secret') && !str_contains((string) ($csv['content'] ?? ''), '4111111111111111'), 'showback export contains no secrets');
+
+    // Tenant isolation, export/clone remapping and cascade deletion boundaries.
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Billing B ' . $tag, 'slug' => 'skywriter-billing-b-' . $tag,
+        'supportEmail' => 'sky.billing.b.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+    $app->skywriterService->saveSettings($ctxB, ['billingMode' => 'showback', 'billingAckFinanceReview' => true]);
+    same(0, $app->skywriterBillingService->listRateCards($ctxB)['total'] ?? null, 'other tenant rate cards isolated');
+    expectHttp(fn () => $app->skywriterBillingService->showRateCard($ctxB, $projectCardId), 404, 'skywriter_rate_card_not_found');
+    expectHttp(fn () => $app->skywriterBillingService->showInvoiceDraft($ctxB, $draftId), 404, 'skywriter_invoice_draft_not_found');
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    $sections = $bundle['sections'] ?? [];
+    ok(isset($sections['skywriterRateCards']) && count($sections['skywriterRateCards']) === 4, 'rate cards exported in tenant bundle');
+    ok(isset($sections['skywriterBillingAccounts']) && count($sections['skywriterBillingAccounts']) === 1, 'billing accounts exported in tenant bundle');
+    ok(isset($sections['skywriterInvoiceDrafts']) && count($sections['skywriterInvoiceDrafts']) === 2, 'invoice drafts exported in tenant bundle');
+    $bundleRaw = (string) json_encode(array_intersect_key($sections, array_flip(['skywriterRateCards', 'skywriterBillingAccounts', 'skywriterInvoiceDrafts'])));
+    ok(!str_contains($bundleRaw, (string) ($draft['approvalId'] ?? '__missing__')) && !str_contains($bundleRaw, (string) ($projectCard['approvalId'] ?? '__missing__')), 'bundle excludes approval internals');
+    ok(!str_contains($bundleRaw, '4111111111111111') && !str_contains($bundleRaw, 'payment_card'), 'bundle excludes payment credentials');
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Billing Clone ' . $tag, 'slug' => 'skywriter-billing-clone-' . $tag]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    $cloneCards = $app->skywriterRepo->rateCardsForTenant($cloneId);
+    $cloneAccounts = $app->skywriterRepo->billingAccountsForTenant($cloneId);
+    $cloneDrafts = $app->skywriterRepo->invoiceDraftsForTenant($cloneId);
+    $cloneRollups = $app->skywriterRepo->usageRollupsForTenant($cloneId);
+    same(4, count($cloneCards));
+    same(1, count($cloneAccounts));
+    same(2, count($cloneDrafts));
+    ok($cloneAccounts[0]->id !== $accountId, 'cloned billing account id remapped');
+    $cloneRollupIds = array_map(static fn (\TinyTickets\Dto\SkywriterUsageRollupDTO $r): string => $r->id, $cloneRollups);
+    $sourceApprovalIds = array_merge(
+        array_map(static fn (\TinyTickets\Dto\SkywriterRateCardDTO $c): string => $c->approvalId, $app->skywriterRepo->rateCardsForTenant($tenant->id)),
+        array_map(static fn (\TinyTickets\Dto\SkywriterInvoiceDraftDTO $d): string => $d->approvalId, $app->skywriterRepo->invoiceDraftsForTenant($tenant->id))
+    );
+    foreach ($cloneDrafts as $cloneDraft) {
+        same($cloneAccounts[0]->id, $cloneDraft->billingAccountId, 'cloned invoice account reference remapped');
+        same('pending_approval', $cloneDraft->status, 'cloned invoice requires fresh approval');
+        ok($cloneDraft->approvalId !== '' && !in_array($cloneDraft->approvalId, $sourceApprovalIds, true), 'cloned invoice gets a fresh approval request');
+        foreach ($cloneDraft->sourceRollupIds as $sourceId) {
+            ok(in_array($sourceId, $cloneRollupIds, true), 'cloned invoice source rollups remapped');
+        }
+    }
+    foreach ($cloneCards as $cloneCard) {
+        same('pending_approval', $cloneCard->approvalState, 'cloned rate cards await fresh approval');
+        ok($cloneCard->approvalId !== '' && !in_array($cloneCard->approvalId, $sourceApprovalIds, true), 'cloned rate card gets a fresh approval request');
+    }
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => 'skywriter-billing-clone-' . $tag]);
+    same([], $app->skywriterRepo->rateCardsForTenant($cloneId));
+    same([], $app->skywriterRepo->billingAccountsForTenant($cloneId));
+    same([], $app->skywriterRepo->invoiceDraftsForTenant($cloneId));
+
+    // Read-only deployment blocks billing writes while reads stay available.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $tenant->id);
+    ok(isset($roApp->skywriterBillingService->listRateCards($roCtx)['items']), 'read-only deployment can read billing records');
+    expectHttp(fn () => $roApp->skywriterBillingService->createRateCard($billingAdminCtx, [
+        'name' => 'RO card ' . $tag, 'scope' => 'tenant', 'resourceClass' => 'project', 'metric' => 'compute.vcpu',
+        'pricing' => [['unit' => 'token', 'amount' => '1.0', 'cadence' => 'monthly']],
+    ]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterBillingService->createBillingAccount($billingAdminCtx, ['name' => 'RO account ' . $tag, 'currency' => 'GBP']), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterBillingService->createInvoiceDraft($billingAdminCtx, $invoiceInput), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterBillingService->exportInvoiceDraft($billingApproverCtx, $draftId, ['format' => 'json']), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterBillingService->voidInvoiceDraft($billingApproverCtx, $draftId, ['reason' => 'Read only']), 403, 'read_only');
+
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => 'skywriter-billing-b-' . $tag]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => 'skywriter-billing-' . $tag]);
+    same([], $app->skywriterRepo->rateCardsForTenant($tenant->id));
+    same([], $app->skywriterRepo->billingAccountsForTenant($tenant->id));
+    same([], $app->skywriterRepo->invoiceDraftsForTenant($tenant->id));
 });
 
 

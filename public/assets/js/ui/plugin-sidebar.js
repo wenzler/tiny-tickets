@@ -514,6 +514,7 @@ export function skywriterSidebarBodyHtml({ active = 'overview' } = {}) {
       { key: 'operations', href: '#/skywriter/operations', label: t('pages.skywriter.nav.operations'), icon: 'bi-arrow-repeat' },
       { key: 'plans', href: '#/skywriter/plans', label: t('pages.skywriter.nav.plans'), icon: 'bi-diagram-3-fill' },
       { key: 'usage', href: '#/skywriter/usage', label: t('pages.skywriter.nav.usage'), icon: 'bi-bar-chart-line' },
+      { key: 'billing', href: '#/skywriter/billing', label: t('pages.skywriter.nav.billing'), icon: 'bi-receipt' },
       { key: 'backups', href: '#/skywriter/backups', label: t('pages.skywriter.nav.backups'), icon: 'bi-cloud-arrow-up' },
       { key: 'recovery', href: '#/skywriter/recovery', label: t('pages.skywriter.nav.recovery'), icon: 'bi-life-preserver' },
       { key: 'upgrades', href: '#/skywriter/upgrades', label: t('pages.skywriter.nav.upgrades'), icon: 'bi-arrow-up-circle' },
@@ -616,6 +617,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     else if (path.startsWith('/skywriter/operations')) active = 'operations';
     else if (path.startsWith('/skywriter/plans')) active = 'plans';
     else if (path.startsWith('/skywriter/usage')) active = 'usage';
+    else if (path.startsWith('/skywriter/billing')) active = 'billing';
     else if (path.startsWith('/skywriter/backups')) active = 'backups';
     else if (path.startsWith('/skywriter/recovery')) active = 'recovery';
     else if (path.startsWith('/skywriter/upgrades')) active = 'upgrades';

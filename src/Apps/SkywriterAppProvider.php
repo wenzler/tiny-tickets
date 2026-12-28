@@ -28,6 +28,9 @@ use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
 use TinyTickets\Dto\SkywriterUsageRollupDTO;
+use TinyTickets\Dto\SkywriterRateCardDTO;
+use TinyTickets\Dto\SkywriterBillingAccountDTO;
+use TinyTickets\Dto\SkywriterInvoiceDraftDTO;
 use TinyTickets\Dto\SkywriterVirtualMachineDTO;
 use TinyTickets\Dto\SkywriterVmPoolDTO;
 use TinyTickets\Dto\SkywriterVmSpecDTO;
@@ -36,6 +39,7 @@ use TinyTickets\Services\AppTransferContext;
 use TinyTickets\Services\AppTransferSection;
 use TinyTickets\Services\HttpSkywriterProvider;
 use TinyTickets\Services\LocalSkywriterProvider;
+use TinyTickets\Services\SkywriterBillingService;
 use TinyTickets\Services\SkywriterControlPlaneService;
 use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterIdentityService;
@@ -46,6 +50,7 @@ use TinyTickets\Services\SkywriterRecoveryService;
 use TinyTickets\Services\SkywriterObservabilityService;
 use TinyTickets\Services\SkywriterUpgradeService;
 use TinyTickets\Settings\AppSettingsDefinition;
+use TinyTickets\Support\Dates;
 use TinyTickets\Support\StreamHttpTransport;
 
 /** Built-in Skywriter infrastructure control-plane app ownership. */
@@ -94,6 +99,9 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_recovery_runs.json',
             'skywriter_alert_rules.json',
             'skywriter_alerts.json',
+            'skywriter_rate_cards.json',
+            'skywriter_billing_accounts.json',
+            'skywriter_invoice_drafts.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -211,6 +219,22 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'console_signing_key.rotated' => ['skywriter_console_signing_key', 'credentialId', 'keyId', ['targetType', 'targetId', 'status', 'fingerprintSha256', 'subject', 'issuer', 'notBefore', 'notAfter', 'secretRefId', 'keyRef', 'keyId', 'keyVersion', 'rotationSerial', 'lastRotatedAt', 'expiresAt']],
             'console_signing_key.revoked' => ['skywriter_console_signing_key', 'credentialId', 'keyId', ['targetType', 'targetId', 'status', 'fingerprintSha256', 'subject', 'issuer', 'notBefore', 'notAfter', 'secretRefId', 'keyRef', 'keyId', 'keyVersion', 'rotationSerial', 'lastRotatedAt', 'expiresAt', 'revokeReason']],
             'deployment_mode.changed' => ['skywriter_settings', 'mode', 'mode', ['previousMode', 'mode']],
+            'rate_card.created' => ['skywriter_rate_card', 'rateCardId', 'rateCardName', ['scope', 'projectId', 'siteId', 'metric', 'resourceClass', 'active', 'approvalState', 'lineCount']],
+            'rate_card.updated' => ['skywriter_rate_card', 'rateCardId', 'rateCardName', ['scope', 'projectId', 'siteId', 'metric', 'resourceClass', 'active', 'approvalState', 'lineCount']],
+            'rate_card.approval_requested' => ['skywriter_rate_card', 'rateCardId', 'rateCardName', ['approvalId', 'approvalState', 'scope', 'metric', 'resourceClass']],
+            'rate_card.approved' => ['skywriter_rate_card', 'rateCardId', 'rateCardName', ['approvalState', 'approvalStatus', 'scope', 'metric', 'resourceClass']],
+            'rate_card.rejected' => ['skywriter_rate_card', 'rateCardId', 'rateCardName', ['approvalState', 'approvalStatus', 'scope', 'metric', 'resourceClass']],
+            'rate_card.deleted' => ['skywriter_rate_card', 'rateCardId', 'rateCardName', ['scope', 'projectId', 'siteId', 'metric', 'resourceClass']],
+            'billing_account.created' => ['skywriter_billing_account', 'billingAccountId', 'billingAccountName', ['currency', 'statementCadence', 'status', 'costCenter', 'customerOrganisationId', 'contractId', 'projectId']],
+            'billing_account.updated' => ['skywriter_billing_account', 'billingAccountId', 'billingAccountName', ['currency', 'statementCadence', 'status', 'costCenter', 'customerOrganisationId', 'contractId', 'projectId']],
+            'billing_account.deleted' => ['skywriter_billing_account', 'billingAccountId', 'billingAccountName', ['currency', 'statementCadence', 'status', 'costCenter', 'customerOrganisationId', 'contractId', 'projectId']],
+            'invoice.draft_created' => ['skywriter_invoice_draft', 'invoiceDraftId', 'invoiceDraftId', ['billingAccountId', 'periodStart', 'periodEnd', 'status', 'currency', 'snapshotHash', 'lineCount', 'sourceRollupCount']],
+            'invoice.approval_requested' => ['skywriter_invoice_draft', 'invoiceDraftId', 'invoiceDraftId', ['approvalId', 'status', 'billingAccountId', 'periodStart', 'periodEnd', 'currency', 'snapshotHash']],
+            'invoice.approved' => ['skywriter_invoice_draft', 'invoiceDraftId', 'invoiceDraftId', ['approvalStatus', 'status', 'billingAccountId', 'periodStart', 'periodEnd', 'currency', 'snapshotHash']],
+            'invoice.rejected' => ['skywriter_invoice_draft', 'invoiceDraftId', 'invoiceDraftId', ['approvalStatus', 'status', 'billingAccountId', 'periodStart', 'periodEnd', 'currency', 'snapshotHash']],
+            'invoice.exported' => ['skywriter_invoice_draft', 'invoiceDraftId', 'invoiceDraftId', ['status', 'billingAccountId', 'periodStart', 'periodEnd', 'currency', 'snapshotHash', 'format', 'externalRef']],
+            'invoice.voided' => ['skywriter_invoice_draft', 'invoiceDraftId', 'invoiceDraftId', ['status', 'billingAccountId', 'periodStart', 'periodEnd', 'currency', 'snapshotHash', 'voidReason']],
+            'billing.period_closed' => ['skywriter_invoice_draft', 'invoiceDraftId', 'invoiceDraftId', ['billingAccountId', 'periodStart', 'periodEnd', 'snapshotHash', 'lineCount', 'sourceRollupCount']],
             'virtual_machine.migration_started' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState']],
             'virtual_machine.migrated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
             'virtual_machine.evacuated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'sourceHostId', 'targetHostId', 'migrationMode', 'migrationState', 'operationType']],
@@ -321,7 +345,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
             $outcome = in_array($type, ['operation.failed', 'plan.failed', 'plan.step_failed'], true)
                 ? 'error'
-                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated', 'enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed'], true) ? 'info' : 'success');
+                : (in_array($type, ['observation.recorded', 'operation.created', 'plan.requested', 'plan.planned', 'plan.running', 'plan.paused', 'plan.resumed', 'plan.step_running', 'plan.step_updated', 'site_cell.heartbeat', 'site_cell.status_changed', 'site_cell.autonomy_changed', 'site.snapshot_verified', 'control_plane.readiness_changed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.callback_rejected', 'control_plane.stale_callback_rejected', 'virtual_machine.migration_started', 'virtual_machine.migration_failed', 'healing.evaluated', 'healing.action_proposed', 'healing.suppressed', 'healing.kill_switch_changed', 'rollout.created', 'rollout.approval_requested', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'backup_policy.created', 'backup_policy.updated', 'replication_policy.created', 'replication_policy.updated', 'restore_point.created', 'recovery_plan.created', 'recovery_plan.updated', 'recovery.run_requested', 'recovery.run_approved', 'alert_rule.created', 'alert_rule.updated', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated', 'enrollment.created', 'enrollment.claimed', 'enrollment.rotated', 'enrollment.revoked', 'identity.credential_issued', 'identity.credential_rotated', 'identity.credential_revoked', 'console_signing_key.rotated', 'console_signing_key.revoked', 'deployment_mode.changed', 'rate_card.created', 'rate_card.updated', 'rate_card.approval_requested', 'billing_account.created', 'billing_account.updated', 'invoice.draft_created', 'invoice.approval_requested', 'billing.period_closed'], true) ? 'info' : 'success');
             $defs[] = DomainDefinitionFactory::event('skywriter', $type, $entityType, $idKey, $refKey);
             $defs[] = DomainDefinitionFactory::audit('skywriter', $type, $entityType, $idKey, $refKey, $detailKeys, $outcome);
         }
@@ -522,8 +546,36 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             static fn (): mixed => $app->assetsRepo ?? null
         );
         $app->skywriterService->setObservabilityService($app->skywriterObservabilityService);
+        $app->skywriterBillingService = new SkywriterBillingService(
+            $app->skywriterRepo,
+            $app->skywriterService,
+            $app->itsm,
+            $app->workspacePlugins,
+            $app->authorization,
+            $app->domainEvents,
+            $app->appSettings,
+            $app->readOnly,
+            $app->approvalService,
+            static function (string $tenantId, string $projectId) use ($app): ?array {
+                if (!isset($app->projectsRepo)) return null;
+                $project = $app->projectsRepo->find($tenantId, $projectId);
+                return $project !== null ? ['id' => $project->id, 'name' => $project->name] : null;
+            },
+            static function (string $tenantId, string $orgId) use ($app): ?array {
+                if (!isset($app->customerOrganisationsRepo)) return null;
+                $org = $app->customerOrganisationsRepo->find($tenantId, $orgId);
+                return $org !== null ? ['id' => $org->id, 'name' => $org->name] : null;
+            },
+            static function (string $tenantId, string $contractId) use ($app): ?array {
+                if (!isset($app->contractsRepo)) return null;
+                $contract = $app->contractsRepo->find($tenantId, $contractId);
+                return $contract !== null ? ['id' => $contract->id, 'name' => $contract->name, 'organisationId' => $contract->organisationId] : null;
+            },
+            static fn (): mixed => $app->assetsRepo ?? null
+        );
         if (isset($app->workflowParents)) {
             $app->workflowParents->setSkywriterService($app->skywriterService);
+            $app->workflowParents->setSkywriterBillingService($app->skywriterBillingService);
         }
     }
 
@@ -531,6 +583,11 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
     {
         $controlPlaneConfig = $app->itsm->get('skywriter', []);
         $maxFailoverEndpoints = max(1, min(10, (int) ($controlPlaneConfig['controlPlane']['maxFailoverEndpoints'] ?? 3)));
+        $billingModeIds = array_values(array_filter(array_map(
+            static fn (mixed $row): string => is_array($row) ? (string) ($row['id'] ?? '') : (is_string($row) ? $row : ''),
+            is_array($controlPlaneConfig['billingModes'] ?? null) ? $controlPlaneConfig['billingModes'] : []
+        ), static fn (string $id): bool => $id !== ''));
+        if ($billingModeIds === []) $billingModeIds = ['disabled', 'showback', 'chargeback'];
         return [
             new AppSettingsDefinition(
                 id: 'skywriter_settings',
@@ -563,10 +620,11 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     'readReplicaMaxLagSeconds' => ['type' => 'int', 'default' => 60, 'min' => 1, 'max' => 86400, 'storage_key' => 'readReplicaMaxLagSeconds'],
                     'billingMode' => [
                         'type' => 'enum',
-                        'options' => ['disabled'],
+                        'options' => $billingModeIds,
                         'default' => 'disabled',
                         'storage_key' => 'billingMode',
                     ],
+                    'billingAckFinanceReview' => ['type' => 'bool', 'default' => false, 'storage_key' => 'billingAckFinanceReview'],
                     'deploymentMode' => [
                         'type' => 'enum',
                         'options' => ['development', 'production'],
@@ -578,7 +636,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 ],
                 permissions: ['read' => 'app:skywriter:view', 'manage' => 'app:skywriter:settings.manage'],
                 defaultDocumentLabel: 'Skywriter settings',
-                customValidator: static function (array $doc) use ($maxFailoverEndpoints): array {
+                customValidator: static function (array $doc) use ($maxFailoverEndpoints, $billingModeIds): array {
                     $errors = [];
                     $mode = (string) ($doc['providerMode'] ?? 'local');
                     $baseUrl = trim((string) ($doc['baseUrl'] ?? ''));
@@ -705,6 +763,12 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     $keyPath = trim((string) ($doc['mtlsKeyPath'] ?? ''));
                     if (($certPath === '') !== ($keyPath === '')) {
                         $errors[$certPath === '' ? 'mtlsCertPath' : 'mtlsKeyPath'] = 'Set both the client certificate and client key paths, or leave both empty.';
+                    }
+                    $billingMode = (string) ($doc['billingMode'] ?? 'disabled');
+                    if (!in_array($billingMode, $billingModeIds, true)) {
+                        $errors['billingMode'] = 'Select a valid Skywriter billing mode.';
+                    } elseif ($billingMode !== 'disabled' && ($doc['billingAckFinanceReview'] ?? false) !== true) {
+                        $errors['billingAckFinanceReview'] = 'Acknowledge the finance/legal review before enabling billing or showback.';
                     }
                     $deploymentMode = (string) ($doc['deploymentMode'] ?? 'development');
                     if (!in_array($deploymentMode, ['development', 'production'], true)) {
@@ -1094,6 +1158,102 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveUsageRollup(SkywriterUsageRollupDTO::fromArray($row));
+                },
+            ),
+            'skywriterRateCards' => new AppTransferSection(
+                name: 'skywriterRateCards', phase: 'transactions', fullOnly: true, idPrefix: 'swrc', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static function (SkywriterRateCardDTO $row): array {
+                    $data = $row->toArray();
+                    unset($data['approvalId'], $data['approvedBy'], $data['approvedAt']);
+                    return $data;
+                }, $app->skywriterRepo->rateCardsForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['approvedBy'] = $this->mapId($raw['approvedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['projectId'] = isset($raw['projectId']) && is_string($raw['projectId']) && $raw['projectId'] !== '' ? ($ctx->maps['project'][$raw['projectId']] ?? null) : null;
+                    $raw['siteId'] = isset($raw['siteId']) && is_string($raw['siteId']) && $raw['siteId'] !== '' ? $raw['siteId'] : null;
+                    $raw['approvalId'] = '';
+                    $raw['approvalState'] = 'pending_approval';
+                    $raw['approvedBy'] = '';
+                    $raw['approvedAt'] = '';
+                    $raw['updatedAt'] = Dates::now();
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $card = SkywriterRateCardDTO::fromArray($row);
+                    $ctx->app->skywriterRepo->saveRateCard($card);
+                    if (isset($ctx->app->skywriterBillingService)) {
+                        $approvalCtx = $ctx->auth->tenant->id === $ctx->targetTenantId
+                            ? $ctx->auth
+                            : $ctx->app->auth->contextForUser($ctx->auth->user, $ctx->targetTenantId);
+                        $ctx->app->skywriterBillingService->queueTransferredRateCardApproval($approvalCtx, $card);
+                    }
+                },
+            ),
+            'skywriterBillingAccounts' => new AppTransferSection(
+                name: 'skywriterBillingAccounts', phase: 'transactions', fullOnly: true, idPrefix: 'swba', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterBillingAccountDTO $row): array => $row->toArray(), $app->skywriterRepo->billingAccountsForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    foreach (['customerOrganisationId' => 'org', 'contractId' => 'contract', 'projectId' => 'project'] as $field => $mapKey) {
+                        $old = is_string($raw[$field] ?? null) ? $raw[$field] : '';
+                        $raw[$field] = $old !== '' ? ($ctx->maps[$mapKey][$old] ?? null) : null;
+                    }
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveBillingAccount(SkywriterBillingAccountDTO::fromArray($row)); },
+            ),
+            'skywriterInvoiceDrafts' => new AppTransferSection(
+                name: 'skywriterInvoiceDrafts', phase: 'transactions', fullOnly: true, idPrefix: 'swinv', setTenantId: true,
+                dependsOn: ['skywriterBillingAccounts', 'skywriterRateCards', 'skywriterUsageRollups'],
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static function (SkywriterInvoiceDraftDTO $row): array {
+                    $data = $row->toArray();
+                    unset($data['approvalId'], $data['approvedBy'], $data['approvedAt'], $data['exportedBy'], $data['exportedAt'], $data['voidedBy'], $data['voidedAt']);
+                    return $data;
+                }, $app->skywriterRepo->invoiceDraftsForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['billingAccountId'] = isset($raw['billingAccountId']) && is_string($raw['billingAccountId']) ? ($ctx->plannedIds['skywriterBillingAccounts'][$raw['billingAccountId']] ?? '') : '';
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['status'] = 'pending_approval';
+                    $raw['approvalId'] = '';
+                    $raw['approvedBy'] = '';
+                    $raw['approvedAt'] = '';
+                    $raw['exportedBy'] = '';
+                    $raw['exportedAt'] = '';
+                    $raw['exportFormat'] = '';
+                    $raw['externalRef'] = '';
+                    $raw['voidedBy'] = '';
+                    $raw['voidedAt'] = '';
+                    $raw['voidReason'] = '';
+                    $raw['regeneratedFrom'] = '';
+                    $rollupMap = $ctx->plannedIds['skywriterUsageRollups'] ?? [];
+                    $raw['sourceRollupIds'] = $this->mapList($raw['sourceRollupIds'] ?? [], $rollupMap);
+                    $lines = [];
+                    foreach ((is_array($raw['lines'] ?? null) ? $raw['lines'] : []) as $line) {
+                        if (!is_array($line)) continue;
+                        $line['projectId'] = isset($line['projectId']) && is_string($line['projectId']) && $line['projectId'] !== '' ? ($ctx->maps['project'][$line['projectId']] ?? '') : ($line['projectId'] ?? null);
+                        $oldSource = is_array($line['sourceRollupIds'] ?? null) ? $line['sourceRollupIds'] : [];
+                        $line['sourceRollupIds'] = $this->mapList($oldSource, $rollupMap);
+                        foreach (['rateCardId'] as $refField) {
+                            if (isset($line[$refField]) && is_string($line[$refField]) && $line[$refField] !== '') $line[$refField] = $ctx->plannedIds['skywriterRateCards'][$line[$refField]] ?? '';
+                        }
+                        $lines[] = $line;
+                    }
+                    $raw['lines'] = $lines;
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $draft = SkywriterInvoiceDraftDTO::fromArray($row);
+                    $ctx->app->skywriterRepo->saveInvoiceDraft($draft);
+                    if (isset($ctx->app->skywriterBillingService)) {
+                        $approvalCtx = $ctx->auth->tenant->id === $ctx->targetTenantId
+                            ? $ctx->auth
+                            : $ctx->app->auth->contextForUser($ctx->auth->user, $ctx->targetTenantId);
+                        $ctx->app->skywriterBillingService->queueTransferredInvoiceApproval($approvalCtx, $draft);
+                    }
                 },
             ),
         ];

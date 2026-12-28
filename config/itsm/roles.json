@@ -436,6 +436,22 @@
       "rank": 12,
       "color": "secondary",
       "permission": "app:skywriter:provider.ingest"
+    },
+    {
+      "id": "app:skywriter:billing_admin",
+      "label": "Skywriter billing administrator",
+      "description": "Maintains tenant rate cards, billing accounts and invoice drafts for showback/chargeback; does not approve finance drafts.",
+      "rank": 30,
+      "color": "info",
+      "permission": "app:skywriter:billing.manage"
+    },
+    {
+      "id": "app:skywriter:billing_approver",
+      "label": "Skywriter billing approver",
+      "description": "Four-eyes finance approver for Skywriter rate cards and invoice drafts, including export and void actions; does not edit rate cards or accounts.",
+      "rank": 35,
+      "color": "warning",
+      "permission": "app:skywriter:billing.approve"
     }
   ]
 }

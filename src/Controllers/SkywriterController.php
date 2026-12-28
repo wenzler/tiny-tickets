@@ -14,6 +14,7 @@ use TinyTickets\Services\SkywriterObservabilityService;
 use TinyTickets\Services\SkywriterService;
 use TinyTickets\Services\SkywriterHealingService;
 use TinyTickets\Services\SkywriterIdentityService;
+use TinyTickets\Services\SkywriterBillingService;
 use TinyTickets\Services\SkywriterSiteCellService;
 use TinyTickets\Services\SkywriterUpgradeService;
 
@@ -31,7 +32,14 @@ final class SkywriterController
         private readonly ?SkywriterRecoveryService $recovery = null,
         private readonly ?SkywriterObservabilityService $observability = null,
         private readonly ?SkywriterIdentityService $identity = null,
+        private readonly ?SkywriterBillingService $billing = null,
     ) {
+    }
+
+    private function billingService(): SkywriterBillingService
+    {
+        if ($this->billing === null) throw new \TinyTickets\Core\HttpException(503, 'billing_service_unavailable', 'Skywriter billing is not available.');
+        return $this->billing;
     }
 
     private function identityService(): SkywriterIdentityService
@@ -1698,6 +1706,114 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->identityService()->productionReadiness($ctx)]);
+    }
+
+    public function rateCards(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->listRateCards($ctx, $this->query($request, ['scope', 'scopeId', 'metric', 'resourceClass', 'approvalState', 'active', 'search', 'q']))]);
+    }
+
+    public function createRateCard(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->createRateCard($ctx, $request->json())], 201);
+    }
+
+    public function showRateCard(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->showRateCard($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateRateCard(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->updateRateCard($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteRateCard(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->deleteRateCard($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function decideRateCardApproval(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->decideRateCardApproval($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function billingAccounts(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->listBillingAccounts($ctx, $this->query($request, ['status', 'currency', 'search', 'q']))]);
+    }
+
+    public function createBillingAccount(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->createBillingAccount($ctx, $request->json())], 201);
+    }
+
+    public function showBillingAccount(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->showBillingAccount($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateBillingAccount(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->updateBillingAccount($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteBillingAccount(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->deleteBillingAccount($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function invoiceDrafts(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->listInvoiceDrafts($ctx, $this->query($request, ['status', 'billingAccountId', 'search', 'q']))]);
+    }
+
+    public function createInvoiceDraft(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->createInvoiceDraft($ctx, $request->json())], 201);
+    }
+
+    public function showInvoiceDraft(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->showInvoiceDraft($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function decideInvoiceApproval(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->decideInvoiceApproval($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function exportInvoiceDraft(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->exportInvoiceDraft($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function voidInvoiceDraft(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->voidInvoiceDraft($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function billingShowback(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->billingService()->showbackReport($ctx, $this->query($request, ['format', 'periodStart', 'periodEnd', 'projectId', 'siteId', 'metric', 'resourceClass', 'teamId', 'team', 'serviceId', 'service', 'ciId', 'costCenter', 'billingAccountId', 'currency', 'groupBy', 'limit', 'offset', 'search', 'q']))]);
     }
 
     public function settings(Request $request): Response

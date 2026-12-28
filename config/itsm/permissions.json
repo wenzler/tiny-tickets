@@ -506,7 +506,9 @@
       "app:skywriter:healing.manage",
       "app:skywriter:recovery.manage",
       "app:skywriter:alerts.manage",
-      "app:skywriter:enrollment.manage"
+      "app:skywriter:enrollment.manage",
+      "app:skywriter:billing.manage",
+      "app:skywriter:billing.approve"
     ],
     "app:skywriter:platform_operator": [
       "app:skywriter:view",
@@ -562,6 +564,16 @@
       "app:skywriter:provider.ingest",
       "app:skywriter:provider.usage",
       "app:skywriter:provider.plans"
+    ],
+    "app:skywriter:billing_admin": [
+      "app:skywriter:view",
+      "app:skywriter:settings.read",
+      "app:skywriter:billing.manage"
+    ],
+    "app:skywriter:billing_approver": [
+      "app:skywriter:view",
+      "app:skywriter:settings.read",
+      "app:skywriter:billing.approve"
     ]
   }
 }

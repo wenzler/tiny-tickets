@@ -47,6 +47,16 @@ function renderDeploymentModeOptions(modes, selected) {
   return list.map((row) => `<option value="${escapeHtml(row.id)}"${String(row.id) === String(selected) ? ' selected' : ''}>${escapeHtml(deploymentModeLabel(row.id, row.label))}</option>`).join('');
 }
 
+function billingModeLabel(mode, fallback = '') {
+  const key = `domain.skywriter.billingMode.${String(mode || 'disabled')}`;
+  return tOptional(key) ?? (fallback || mode || '');
+}
+
+function renderBillingModeOptions(modes, selected) {
+  const list = Array.isArray(modes) && modes.length ? modes : [{ id: 'disabled', label: 'Disabled' }, { id: 'showback', label: 'Showback only' }, { id: 'chargeback', label: 'Chargeback reporting' }];
+  return list.map((row) => `<option value="${escapeHtml(row.id)}"${String(row.id) === String(selected) ? ' selected' : ''}>${escapeHtml(billingModeLabel(row.id, row.label))}</option>`).join('');
+}
+
 function readinessCheckLabel(check) {
   const id = String(check?.id || '');
   return String(check?.label || tOptional(`domain.skywriter.productionReadinessCheck.${id}`) || id);
@@ -183,7 +193,7 @@ export async function renderSkywriterSettingsPage() {
       ${renderStatCard({ label: t('pages.skywriter.overview.providerMode'), value: providerModeLabel(settings.providerMode || 'local'), hint: t('pages.skywriterSettings.providerTitle'), tone: 'primary', icon: 'bi-plug', columnClass: 'col-6 col-lg-3' })}
       ${renderStatCard({ label: t('pages.skywriter.overview.providerHealth'), value: healthSummary.label, hint: healthSummary.message || healthSummary.version || '', tone: healthSummary.tone, icon: healthSummary.tone === 'success' ? 'bi-check-circle' : 'bi-exclamation-triangle', columnClass: 'col-6 col-lg-3' })}
       ${renderStatCard({ label: t('pages.skywriterSettings.deploymentModeLabel'), value: deploymentModeLabel(settings.deploymentMode || 'development'), hint: readinessData?.ready === true ? t('pages.skywriterSettings.readinessReady') : t('pages.skywriterSettings.readinessFailed'), tone: settings.deploymentMode === 'production' ? (readinessData?.ready ? 'success' : 'danger') : 'secondary', icon: 'bi-shield-check', columnClass: 'col-6 col-lg-3' })}
-      ${renderStatCard({ label: t('pages.skywriter.overview.billingMode'), value: String(billing.mode || settings.billingMode || 'disabled'), hint: t('pages.skywriterSettings.billingDisabled'), tone: 'secondary', icon: 'bi-receipt', columnClass: 'col-6 col-lg-3' })}
+      ${renderStatCard({ label: t('pages.skywriter.overview.billingMode'), value: String(billing.mode || settings.billingMode || 'disabled'), hint: billing.enabled ? t('pages.skywriterSettings.billingEnabled') : t('pages.skywriterSettings.billingDisabled'), tone: billing.enabled ? 'info' : 'secondary', icon: 'bi-receipt', columnClass: 'col-6 col-lg-3' })}
     </div>
     <section class="tt-card mb-3" data-skywriter-settings-provider-card>
       ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.providerTitle'))}`, subtitleHtml: escapeHtml(t('pages.skywriterSettings.providerSubtitle')) })}
@@ -208,6 +218,19 @@ export async function renderSkywriterSettingsPage() {
               <div class="form-check mt-4">
                 <input class="form-check-input" type="checkbox" id="skywriter-settings-ack-provider" name="productionAckProviderHardening" data-skywriter-settings-ack-provider ${settings.productionAckProviderHardening === true ? 'checked' : ''} ${canManage ? '' : 'disabled'}>
                 <label class="form-check-label" for="skywriter-settings-ack-provider">${escapeHtml(t('pages.skywriterSettings.ackProviderLabel'))}</label>
+              </div>
+            </div>
+            <div class="col-12 col-lg-4">
+              <label class="form-label" for="skywriter-settings-billing-mode">${escapeHtml(t('pages.skywriterSettings.billingModeLabel'))}</label>
+              <select class="form-select" id="skywriter-settings-billing-mode" name="billingMode" data-skywriter-settings-billing-mode ${canManage ? '' : 'disabled'}>
+                ${renderBillingModeOptions(data.billingModes, settings.billingMode || 'disabled')}
+              </select>
+              <div class="form-text">${escapeHtml(t('pages.skywriterSettings.billingModeHelp'))}</div>
+            </div>
+            <div class="col-12 col-lg-8">
+              <div class="form-check mt-4">
+                <input class="form-check-input" type="checkbox" id="skywriter-settings-billing-ack" name="billingAckFinanceReview" data-skywriter-settings-billing-ack ${settings.billingAckFinanceReview === true ? 'checked' : ''} ${canManage ? '' : 'disabled'}>
+                <label class="form-check-label" for="skywriter-settings-billing-ack">${escapeHtml(t('pages.skywriterSettings.billingAckLabel'))}</label>
               </div>
             </div>
             <div class="col-12 col-lg-6">
@@ -448,7 +471,7 @@ export async function renderSkywriterSettingsPage() {
         <section class="tt-card h-100" data-skywriter-settings-billing>
           ${renderCardHead({ titleHtml: `<i class="bi bi-receipt me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.billingTitle'))}`, subtitleHtml: escapeHtml(t('pages.skywriterSettings.metricsSubtitle')) })}
           <div class="tt-card-body">
-            ${renderAlert({ tone: 'info', icon: 'bi-info-circle', contentHtml: escapeHtml(t('pages.skywriterSettings.billingDisabled')) })}
+            ${renderAlert({ tone: billing.enabled ? 'warning' : 'info', icon: billing.enabled ? 'bi-receipt' : 'bi-info-circle', contentHtml: escapeHtml(t(billing.enabled ? 'pages.skywriterSettings.billingEnabled' : 'pages.skywriterSettings.billingDisabled')) })}
             ${metrics.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-settings-metrics>
               <thead><tr>
                 <th scope="col">${escapeHtml(t('pages.skywriterSettings.colMetric'))}</th>
@@ -720,6 +743,8 @@ export async function renderSkywriterSettingsPage() {
         deploymentMode: form.querySelector('[data-skywriter-settings-deployment-mode]')?.value || 'development',
         productionAckAuthHardening: Boolean(form.querySelector('[data-skywriter-settings-ack-auth]')?.checked),
         productionAckProviderHardening: Boolean(form.querySelector('[data-skywriter-settings-ack-provider]')?.checked),
+        billingMode: form.querySelector('[data-skywriter-settings-billing-mode]')?.value || 'disabled',
+        billingAckFinanceReview: Boolean(form.querySelector('[data-skywriter-settings-billing-ack]')?.checked),
       });
       toast(t('pages.skywriterSettings.savedToast'), { type: 'success', title: t('pages.skywriterSettings.title') });
       await renderSkywriterSettingsPage();

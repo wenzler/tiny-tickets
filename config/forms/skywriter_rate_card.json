@@ -1,0 +1,273 @@
+{
+  "id": "skywriter_rate_card",
+  "title": {
+    "en": "Skywriter rate card",
+    "de": "Skywriter-Preiskarte",
+    "ru": "Тарифная карта Skywriter"
+  },
+  "description": {
+    "en": "Define deterministic metered pricing lines for showback/chargeback. No payment or tax processing runs in core; changes require billing approver review.",
+    "de": "Definiert deterministische nutzungsbasierte Preise für Showback/Chargeback. In Core läuft keine Zahlungs- oder Steuerverarbeitung; Änderungen erfordern die Prüfung durch den Abrechnungsgenehmiger.",
+    "ru": "Задаёт детерминированные тарифные строки для showback/chargeback. В ядре нет обработки платежей или налогов; изменения требуют проверки утверждающим биллинга."
+  },
+  "submitLabel": {
+    "en": "Save rate card",
+    "de": "Preiskarte speichern",
+    "ru": "Сохранить тарифную карту"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Name",
+        "de": "Name",
+        "ru": "Название"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "scope",
+      "label": {
+        "en": "Scope",
+        "de": "Bereich",
+        "ru": "Область"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterBillingRateCardScopes",
+      "default": "tenant"
+    },
+    {
+      "name": "resourceClass",
+      "label": {
+        "en": "Resource class",
+        "de": "Ressourcenklasse",
+        "ru": "Класс ресурса"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterBillingResourceClasses"
+    },
+    {
+      "name": "metric",
+      "label": {
+        "en": "Usage metric",
+        "de": "Nutzungsmetrik",
+        "ru": "Метрика использования"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "skywriterMetrics"
+    },
+    {
+      "name": "projectId",
+      "label": {
+        "en": "Project (project scope)",
+        "de": "Projekt (Projektbereich)",
+        "ru": "Проект (область проекта)"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "projects",
+      "emptyOption": {
+        "en": "No project",
+        "de": "Kein Projekt",
+        "ru": "Без проекта"
+      }
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "No site",
+        "de": "Kein Standort",
+        "ru": "Без площадки"
+      }
+    },
+    {
+      "name": "active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активна"
+      },
+      "type": "checkbox",
+      "col": 3,
+      "default": true
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    },
+    {
+      "name": "pricing",
+      "label": {
+        "en": "Pricing lines",
+        "de": "Preiszeilen",
+        "ru": "Тарифные строки"
+      },
+      "type": "list",
+      "col": 12,
+      "required": true,
+      "addLabel": {
+        "en": "Add pricing line",
+        "de": "Preiszeile hinzufügen",
+        "ru": "Добавить тарифную строку"
+      },
+      "help": {
+        "en": "Token lines carry no currency; currency lines need a 3-letter ISO code. Tiers are optional JSON such as [{\"upTo\":\"100\",\"amount\":\"1.00\"},{\"upTo\":null,\"amount\":\"0.80\"}].",
+        "de": "Token-Zeilen haben keine Währung; Währungszeilen benötigen einen 3-stelligen ISO-Code. Staffeln sind optionales JSON wie [{\"upTo\":\"100\",\"amount\":\"1.00\"},{\"upTo\":null,\"amount\":\"0.80\"}].",
+        "ru": "Строки token не имеют валюты; строкам currency нужен 3-буквенный ISO-код. Уровни задаются необязательным JSON, например [{\"upTo\":\"100\",\"amount\":\"1.00\"},{\"upTo\":null,\"amount\":\"0.80\"}]."
+      },
+      "itemFields": [
+        {
+          "name": "unit",
+          "label": {
+            "en": "Unit",
+            "de": "Einheit",
+            "ru": "Единица"
+          },
+          "type": "select",
+          "col": 2,
+          "required": true,
+          "optionsSource": "skywriterBillingPricingUnits"
+        },
+        {
+          "name": "amount",
+          "label": {
+            "en": "Amount",
+            "de": "Betrag",
+            "ru": "Сумма"
+          },
+          "type": "text",
+          "col": 2,
+          "placeholder": "0.00"
+        },
+        {
+          "name": "cadence",
+          "label": {
+            "en": "Cadence",
+            "de": "Takt",
+            "ru": "Периодичность"
+          },
+          "type": "select",
+          "col": 2,
+          "required": true,
+          "optionsSource": "skywriterBillingCadences"
+        },
+        {
+          "name": "perSeat",
+          "label": {
+            "en": "Per seat",
+            "de": "Pro Platz",
+            "ru": "На место"
+          },
+          "type": "select",
+          "col": 1,
+          "options": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ]
+        },
+        {
+          "name": "currency",
+          "label": {
+            "en": "Currency",
+            "de": "Währung",
+            "ru": "Валюта"
+          },
+          "type": "text",
+          "col": 1,
+          "maxLength": 3,
+          "placeholder": "GBP"
+        },
+        {
+          "name": "priority",
+          "label": {
+            "en": "Priority",
+            "de": "Priorität",
+            "ru": "Приоритет"
+          },
+          "type": "number",
+          "col": 1,
+          "min": 0,
+          "max": 1000,
+          "step": 1
+        },
+        {
+          "name": "includedQuantity",
+          "label": {
+            "en": "Included qty",
+            "de": "Inklusivmenge",
+            "ru": "Включённое кол-во"
+          },
+          "type": "text",
+          "col": 1,
+          "placeholder": "0"
+        },
+        {
+          "name": "effectiveFrom",
+          "label": {
+            "en": "Effective from",
+            "de": "Gültig ab",
+            "ru": "Действует с"
+          },
+          "type": "date",
+          "col": 2
+        },
+        {
+          "name": "effectiveTo",
+          "label": {
+            "en": "Effective to",
+            "de": "Gültig bis",
+            "ru": "Действует до"
+          },
+          "type": "date",
+          "col": 2
+        },
+        {
+          "name": "tiers",
+          "label": {
+            "en": "Tiers JSON",
+            "de": "Staffel-JSON",
+            "ru": "JSON уровней"
+          },
+          "type": "text",
+          "col": 4,
+          "placeholder": "[{\"upTo\":\"100\",\"amount\":\"1.00\"}]"
+        }
+      ]
+    }
+  ]
+}

@@ -25,7 +25,7 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService, $app->skywriterRecoveryService, $app->skywriterObservabilityService, $app->skywriterIdentityService);
+        $controller = new SkywriterController($app->skywriterService, $app->auth, $app->skywriterPlanService, $app->skywriterSiteCellService, $app->skywriterControlPlaneService, $app->skywriterHealingService, $app->skywriterUpgradeService, $app->skywriterRecoveryService, $app->skywriterObservabilityService, $app->skywriterIdentityService, $app->skywriterBillingService);
         $router->get('/api/skywriter/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->sites($r));
         $router->post('/api/skywriter/sites', fn (Request $r, array $p = []) => $controller->createSite($r));
@@ -240,6 +240,24 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->delete('/api/skywriter/secret-refs/{id}', fn (Request $r, array $p) => $controller->deactivateSecretRef($r, $p));
         $router->get('/api/skywriter/usage', fn (Request $r, array $p = []) => $controller->usage($r));
         $router->get('/api/skywriter/usage/{id}', fn (Request $r, array $p) => $controller->showUsageRollup($r, $p));
+        $router->get('/api/skywriter/rate-cards', fn (Request $r, array $p = []) => $controller->rateCards($r));
+        $router->post('/api/skywriter/rate-cards', fn (Request $r, array $p = []) => $controller->createRateCard($r));
+        $router->get('/api/skywriter/rate-cards/{id}', fn (Request $r, array $p) => $controller->showRateCard($r, $p));
+        $router->patch('/api/skywriter/rate-cards/{id}', fn (Request $r, array $p) => $controller->updateRateCard($r, $p));
+        $router->delete('/api/skywriter/rate-cards/{id}', fn (Request $r, array $p) => $controller->deleteRateCard($r, $p));
+        $router->post('/api/skywriter/rate-cards/{id}/approval', fn (Request $r, array $p) => $controller->decideRateCardApproval($r, $p));
+        $router->get('/api/skywriter/billing-accounts', fn (Request $r, array $p = []) => $controller->billingAccounts($r));
+        $router->post('/api/skywriter/billing-accounts', fn (Request $r, array $p = []) => $controller->createBillingAccount($r));
+        $router->get('/api/skywriter/billing-accounts/{id}', fn (Request $r, array $p) => $controller->showBillingAccount($r, $p));
+        $router->patch('/api/skywriter/billing-accounts/{id}', fn (Request $r, array $p) => $controller->updateBillingAccount($r, $p));
+        $router->delete('/api/skywriter/billing-accounts/{id}', fn (Request $r, array $p) => $controller->deleteBillingAccount($r, $p));
+        $router->get('/api/skywriter/invoice-drafts', fn (Request $r, array $p = []) => $controller->invoiceDrafts($r));
+        $router->post('/api/skywriter/invoice-drafts', fn (Request $r, array $p = []) => $controller->createInvoiceDraft($r));
+        $router->get('/api/skywriter/invoice-drafts/{id}', fn (Request $r, array $p) => $controller->showInvoiceDraft($r, $p));
+        $router->post('/api/skywriter/invoice-drafts/{id}/approval', fn (Request $r, array $p) => $controller->decideInvoiceApproval($r, $p));
+        $router->post('/api/skywriter/invoice-drafts/{id}/export', fn (Request $r, array $p) => $controller->exportInvoiceDraft($r, $p));
+        $router->post('/api/skywriter/invoice-drafts/{id}/void', fn (Request $r, array $p) => $controller->voidInvoiceDraft($r, $p));
+        $router->get('/api/skywriter/billing/showback', fn (Request $r, array $p = []) => $controller->billingShowback($r));
         $router->get('/api/skywriter/operations', fn (Request $r, array $p = []) => $controller->operations($r));
         $router->post('/api/skywriter/operations', fn (Request $r, array $p = []) => $controller->createOperation($r));
         $router->get('/api/skywriter/operations/{id}', fn (Request $r, array $p) => $controller->showOperation($r, $p));
@@ -363,6 +381,18 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterUsageLimits'] = $meta['skywriter']['usageLimits'] ?? [];
         $meta['skywriterQuotaWarningPercent'] = $meta['skywriter']['quotaWarningPercent'] ?? 80;
         $meta['skywriterBillingModes'] = $meta['skywriter']['billingModes'] ?? [];
+        $meta['skywriterBillingRateCardScopes'] = $meta['skywriter']['billingRateCardScopes'] ?? [];
+        $meta['skywriterBillingPricingUnits'] = $meta['skywriter']['billingPricingUnits'] ?? [];
+        $meta['skywriterBillingCadences'] = $meta['skywriter']['billingCadences'] ?? [];
+        $meta['skywriterBillingResourceClasses'] = $meta['skywriter']['billingResourceClasses'] ?? [];
+        $meta['skywriterBillingAccountStatuses'] = $meta['skywriter']['billingAccountStatuses'] ?? [];
+        $meta['skywriterBillingStatementCadences'] = $meta['skywriter']['billingStatementCadences'] ?? [];
+        $meta['skywriterBillingRateCardApprovalStates'] = $meta['skywriter']['billingRateCardApprovalStates'] ?? [];
+        $meta['skywriterBillingInvoiceStatuses'] = $meta['skywriter']['billingInvoiceStatuses'] ?? [];
+        $meta['skywriterBillingLimits'] = $meta['skywriter']['billingLimits'] ?? [];
+        $meta['skywriterBillingGates'] = $meta['skywriter']['billingGates'] ?? [];
+        $meta['skywriterBillingShowbackGroupings'] = $meta['skywriter']['billingShowbackGroupings'] ?? [];
+        $meta['skywriterBillingAccounts'] = $meta['skywriter']['billingAccounts'] ?? [];
         $meta['skywriterProviderContract'] = $meta['skywriter']['providerContract'] ?? [];
         $meta['skywriterProviderFeatures'] = $meta['skywriter']['providerFeatures'] ?? [];
         $meta['skywriterPlanStates'] = $meta['skywriter']['planStates'] ?? [];
