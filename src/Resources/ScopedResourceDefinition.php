@@ -16,7 +16,7 @@ final class ScopedResourceDefinition
         'drawer' => ['drawerId', 'drawerIds'],
         'team' => ['teamId', 'teamIds', 'ownerTeamId'],
         'team_subtree' => ['teamId', 'ownerTeamId'],
-        'consuming_team' => ['sharedWith', 'sharedWithTeams', 'consumingTeamIds', 'consumingTeams'],
+        'consuming_team' => ['sharedWith'],
         'service' => ['serviceId', 'serviceIds'],
         'resource' => ['resourceId', 'resourceIds'],
     ];

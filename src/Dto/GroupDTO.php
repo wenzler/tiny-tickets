@@ -34,6 +34,14 @@ final class GroupDTO
 
     public static function fromArray(array $data): self
     {
+        foreach (['kind', 'parentId', 'managerIds', 'deputyIds'] as $field) {
+            if (!array_key_exists($field, $data)) {
+                throw new \RuntimeException('Group record is not in the current framework format (missing ' . $field . '); run php bin/migrate-framework-model offline.');
+            }
+        }
+        if (!is_array($data['managerIds']) || !is_array($data['deputyIds']) || ($data['parentId'] !== null && !is_string($data['parentId']))) {
+            throw new \RuntimeException('Group record is not in the current framework format (invalid hierarchy fields); run php bin/migrate-framework-model offline.');
+        }
         return new self(
             (string) ($data['id'] ?? ''),
             (string) ($data['tenantId'] ?? ''),

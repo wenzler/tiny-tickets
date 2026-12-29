@@ -47,6 +47,17 @@ The restore example omits tenant, group and mailbox parameters: when `--tenant-d
 
 Use `--tenant-dump=-` to read the bundle from stdin, for example in a pipeline. Run `php bin/install --help` for the generated option list.
 
+## Offline data-format migrations
+
+Take a backup (or full data-directory copy), stop web/worker/cron processes and run offline data-format migrations before serving upgraded traffic. The framework redesign migration rewrites role assignments/token abilities, directory/OIDC role mappings, team hierarchy metadata and declared app ownership fields:
+
+```sh
+php bin/migrate-framework-model --dry-run --json
+php bin/migrate-framework-model --json
+```
+
+Use `--data-dir=DIR`/`--sqlite=FILE` to target another volume and `--tenant=ID` to restrict tenant-scoped rewrites. The command validates references and cross-tenant isolation before writing, supports JSON/SQLite/PostgreSQL-compatible tenant stores, is idempotent and rolls back already-applied documents on a write failure. See [`framework-redesign.md`](framework-redesign.md) and [`storage.md`](storage.md) for the persisted shapes and app declarations; other domain migrations (`bin/migrate-*`) are listed in [`storage.md`](storage.md).
+
 ## Core setup parameters
 
 | CLI option | Setup field / behavior |

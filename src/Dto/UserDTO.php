@@ -63,24 +63,17 @@ final class UserDTO
 
     public static function fromArray(array $data): self
     {
-        $assignments = [];
-        if (isset($data['assignments']) && is_array($data['assignments'])) {
-            foreach ($data['assignments'] as $rawAssignment) {
-                $assignment = RoleAssignmentDTO::fromArray($rawAssignment);
-                if ($assignment !== null) {
-                    $assignments[$assignment->key()] = $assignment;
-                }
-            }
+        if (!array_key_exists('assignments', $data) || !is_array($data['assignments'])) {
+            throw new \RuntimeException('User record is not in the current framework format (missing canonical assignments for ' . (string) ($data['id'] ?? '?') . '); run php bin/migrate-framework-model offline.');
         }
-        if ($assignments === []) {
-            $roles = [];
-            if (isset($data['roles']) && is_array($data['roles'])) {
-                $roles = $data['roles'];
-            } elseif (isset($data['role']) && is_string($data['role'])) {
-                $roles = [$data['role']];
+        $assignments = [];
+        foreach ($data['assignments'] as $rawAssignment) {
+            if (!is_array($rawAssignment)) {
+                throw new \RuntimeException('User record is not in the current framework format (non-object role assignment); run php bin/migrate-framework-model offline.');
             }
-            foreach (Roles::canonicalList($roles) as $role) {
-                $assignments[$role . '|tenant|'] = new RoleAssignmentDTO($role, RoleAssignmentDTO::SCOPE_TENANT, null);
+            $assignment = RoleAssignmentDTO::fromArray($rawAssignment);
+            if ($assignment !== null) {
+                $assignments[$assignment->key()] = $assignment;
             }
         }
 

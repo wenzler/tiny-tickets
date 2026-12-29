@@ -14,8 +14,10 @@ use TinyTickets\Support\Ids;
  * Validating write boundary for scoped capability assignments. Assignments are
  * pinned to the current role-pack version and every write/revoke emits an
  * invalidation signal with dependency versions so #152's resolved-access cache
- * can invalidate affected principals, roles and scopes. Persistence and offline
- * conversion of legacy role assignments remain the #140 migration boundary.
+ * can invalidate affected principals, roles and scopes. Offline conversion of
+ * legacy role assignments to app-owned capability roles is handled by
+ * FrameworkModelMigrationService/bin/migrate-framework-model (#140); live
+ * assignment persistence follows app ports.
  */
 final class CapabilityAssignmentService
 {

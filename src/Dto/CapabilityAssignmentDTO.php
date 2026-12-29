@@ -9,7 +9,7 @@ use InvalidArgumentException;
 
 /**
  * Scoped capability RBAC assignment: principal + role + scope + validity.
- * Stored/transfer conversion is handled offline by the framework migration.
+ * Stored/transfer conversion is handled offline by bin/migrate-framework-model.
  */
 final class CapabilityAssignmentDTO
 {

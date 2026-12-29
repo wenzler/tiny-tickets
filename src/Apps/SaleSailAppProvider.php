@@ -44,6 +44,40 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
     {
         return ['sale_sail_'];
     }
+
+    public function frameworkMigration(): array
+    {
+        $withOwner = static fn (string $file): array => [
+            'file' => $file,
+            'appId' => 'sale_sail',
+            'scope' => 'tenant',
+            'collection' => 'items',
+            'fields' => [
+                'ownerId' => ['from' => ['ownerId'], 'kind' => 'user', 'default' => null],
+                'ownerTeamId' => ['from' => ['ownerTeamId', 'teamId'], 'kind' => 'team', 'default' => null],
+                'sharedWith' => ['from' => ['sharedWith'], 'kind' => 'shares', 'default' => []],
+            ],
+        ];
+        $withTeam = static fn (string $file): array => [
+            'file' => $file,
+            'appId' => 'sale_sail',
+            'scope' => 'tenant',
+            'collection' => 'items',
+            'fields' => [
+                'ownerTeamId' => ['from' => ['ownerTeamId', 'teamId'], 'kind' => 'team', 'default' => null],
+                'sharedWith' => ['from' => ['sharedWith'], 'kind' => 'shares', 'default' => []],
+            ],
+        ];
+        return [
+            'ownershipDocuments' => [
+                $withOwner('sale_sail_leads.json'),
+                $withOwner('sale_sail_opportunities.json'),
+                $withTeam('sale_sail_companies.json'),
+                $withTeam('sale_sail_contacts.json'),
+                $withOwner('sale_sail_mail_threads.json'),
+            ],
+        ];
+    }
     public function domainEvents(): array
     {
         $defs = [];

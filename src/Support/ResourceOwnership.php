@@ -19,10 +19,8 @@ final class ResourceOwnership
     /** @param array<string,mixed> $resource */
     public static function ownerId(array $resource): ?string
     {
-        foreach (['ownerId', 'owner_id'] as $key) {
-            if (isset($resource[$key]) && is_scalar($resource[$key]) && trim((string) $resource[$key]) !== '') {
-                return trim((string) $resource[$key]);
-            }
+        if (isset($resource['ownerId']) && is_scalar($resource['ownerId']) && trim((string) $resource['ownerId']) !== '') {
+            return trim((string) $resource['ownerId']);
         }
         return null;
     }
@@ -30,10 +28,8 @@ final class ResourceOwnership
     /** @param array<string,mixed> $resource */
     public static function ownerTeamId(array $resource): ?string
     {
-        foreach (['ownerTeamId', 'owner_team_id'] as $key) {
-            if (isset($resource[$key]) && is_scalar($resource[$key]) && trim((string) $resource[$key]) !== '') {
-                return trim((string) $resource[$key]);
-            }
+        if (isset($resource['ownerTeamId']) && is_scalar($resource['ownerTeamId']) && trim((string) $resource['ownerTeamId']) !== '') {
+            return trim((string) $resource['ownerTeamId']);
         }
         return null;
     }
@@ -80,22 +76,19 @@ final class ResourceOwnership
     }
 
     /**
-     * Normalize share metadata from sharedWith/sharedWithTeams/consumingTeamIds.
-     * Supports plain team ids and objects with teamId/id/groupId plus
-     * capabilities/allowedCapabilities/actions capability ceilings.
+     * Normalize canonical sharedWith team consumption grants. Supports plain
+     * team ids and objects with teamId plus capabilities ceilings.
      *
      * @param array<string,mixed> $resource
      * @return array<int,array{teamId:string,capabilities:string[]}>
      */
     public static function shareEntries(array $resource): array
     {
-        $entries = [];
-        foreach (['sharedWith', 'sharedWithTeams', 'sharedWithTeamIds', 'shared_team_ids', 'consumingTeamIds', 'consumingTeams'] as $key) {
-            if (!array_key_exists($key, $resource) || !is_array($resource[$key])) {
-                continue;
-            }
-            self::collectEntries($resource[$key], $entries);
+        if (!array_key_exists('sharedWith', $resource) || !is_array($resource['sharedWith'])) {
+            return [];
         }
+        $entries = [];
+        self::collectEntries($resource['sharedWith'], $entries);
         return $entries;
     }
 
@@ -113,24 +106,14 @@ final class ResourceOwnership
             if (!is_array($item)) {
                 continue;
             }
-            $teamId = '';
-            foreach (['teamId', 'id', 'groupId', 'team'] as $key) {
-                if (isset($item[$key]) && is_scalar($item[$key]) && trim((string) $item[$key]) !== '') {
-                    $teamId = trim((string) $item[$key]);
-                    break;
-                }
-            }
+            $teamId = isset($item['teamId']) && is_scalar($item['teamId']) && trim((string) $item['teamId']) !== ''
+                ? trim((string) $item['teamId'])
+                : '';
             if ($teamId !== '') {
                 $caps = [];
-                foreach (['capabilities', 'allowedCapabilities', 'actions', 'capabilityCeilings'] as $capKey) {
-                    if (!isset($item[$capKey])) {
-                        continue;
-                    }
-                    $values = is_array($item[$capKey]) ? $item[$capKey] : [$item[$capKey]];
-                    foreach ($values as $cap) {
-                        if (is_scalar($cap) && trim((string) $cap) !== '') {
-                            $caps[] = trim((string) $cap);
-                        }
+                foreach (is_array($item['capabilities'] ?? null) ? $item['capabilities'] : [] as $cap) {
+                    if (is_scalar($cap) && trim((string) $cap) !== '') {
+                        $caps[] = trim((string) $cap);
                     }
                 }
                 $entries[] = ['teamId' => $teamId, 'capabilities' => array_values(array_unique($caps))];

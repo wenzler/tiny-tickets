@@ -50,6 +50,22 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
     {
         return ['drawer_'];
     }
+
+    public function frameworkMigration(): array
+    {
+        return [
+            'ownershipDocuments' => [[
+                'file' => 'drawer_drawers.json',
+                'appId' => 'doc_drawer',
+                'scope' => 'tenant',
+                'collection' => 'items',
+                'fields' => [
+                    'ownerTeamId' => ['from' => ['ownerTeamId', 'teamId'], 'kind' => 'team', 'default' => null],
+                    'sharedWith' => ['from' => ['sharedWith'], 'kind' => 'shares', 'default' => []],
+                ],
+            ]],
+        ];
+    }
     public function modules(): array
     {
         return [new \TinyTickets\Modules\DrawerModule()];

@@ -1,0 +1,166 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for framework persisted model formats.
+ *
+ * Rewrites users, directories, auth config, groups and declared app ownership
+ * documents to the current framework generation. Validates references and
+ * cross-tenant isolation before writing; used with --dry-run to preview, and
+ * rolls back already-applied documents if a later write fails. Idempotent.
+ *
+ * Usage:
+ *   php bin/migrate-framework-model [--data-dir=DIR] [--sqlite=FILE] [--tenant=ID] [--dry-run] [--json]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Apps\AppRuntimeRegistry;
+use TinyTickets\Contracts\AppModelContributorInterface;
+use TinyTickets\Contracts\StorageInterface;
+use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+use TinyTickets\Data\Tenant\TenantStorageRouter;
+use TinyTickets\Model\AppModelDefinition;
+use TinyTickets\Services\FrameworkModelMigrationService;
+use TinyTickets\Support\ItsmConfig;
+
+$options = ['dry-run' => false, 'json' => false, 'describe' => false];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-framework-model [--data-dir=DIR] [--sqlite=FILE] [--tenant=ID] [--dry-run] [--json] [--describe]\n";
+        echo "Rewrites framework role assignments, team hierarchy metadata and declared ownership/team fields to the current generation.\n";
+        echo "Offline only; validates references and rolls back on write failure. Idempotent.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif ($arg === '--json') {
+        $options['json'] = true;
+    } elseif ($arg === '--describe') {
+        $options['describe'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--sqlite=(.*)$/', $arg, $m) === 1) {
+        $options['sqlite'] = $m[1];
+    } elseif (preg_match('/^--tenant=(.*)$/', $arg, $m) === 1) {
+        $options['tenant'] = trim($m[1]);
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+if ($options['describe']) {
+    echo json_encode([
+        'schema' => 'tiny-tickets-cli-description-v1',
+        'command' => 'migrate-framework-model',
+        'description' => 'Offline migration for framework persisted role assignments, team hierarchy metadata and declared ownership/team fields.',
+        'offlineRequired' => true,
+        'idempotent' => true,
+        'options' => [
+            '--data-dir=DIR' => 'Installation data directory (default config data_dir). Uses per-tenant storage profiles (JSON/SQLite/PostgreSQL) through the tenant storage router.',
+            '--sqlite=FILE' => 'Direct SQLite document store file (default DATA_DIR/storage.sqlite) for legacy/global SQLite volumes.',
+            '--tenant=ID' => 'Restrict tenant-scoped rewrites and tenant-bound users to one tenant.',
+            '--dry-run' => 'Validate and report planned changes without writing.',
+            '--json' => 'Emit machine-readable JSON summary on stdout and structured errors on stderr.',
+            '--describe' => 'Print this machine-readable command description.',
+        ],
+        'exitCodes' => [
+            ['code' => 0, 'meaning' => 'success'],
+            ['code' => 1, 'meaning' => 'validation or write/rollback failure'],
+            ['code' => 2, 'meaning' => 'usage error'],
+        ],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    exit(0);
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) $options['dry-run'];
+$json = (bool) $options['json'];
+$tenantFilter = isset($options['tenant']) && $options['tenant'] !== '' ? [(string) $options['tenant']] : null;
+
+try {
+    $runtime = AppRuntimeRegistry::builtIn();
+    $extraRoleIds = [];
+    foreach ($runtime->all() as $provider) {
+        if (!$provider instanceof AppModelContributorInterface) {
+            continue;
+        }
+        $descriptor = $provider->appModel();
+        if ($descriptor instanceof AppModelDefinition) {
+            foreach ($descriptor->rolePacks as $pack) {
+                foreach ($pack->roles as $roleId => $role) {
+                    $extraRoleIds[] = $role->id;
+                }
+            }
+        } elseif (is_array($descriptor)) {
+            foreach (is_array($descriptor['rolePacks'] ?? null) ? $descriptor['rolePacks'] : [] as $pack) {
+                foreach (is_array($pack['roles'] ?? null) ? $pack['roles'] : [] as $key => $role) {
+                    if (is_array($role) && is_string($role['id'] ?? null)) {
+                        $extraRoleIds[] = $role['id'];
+                    } elseif (is_string($key)) {
+                        $extraRoleIds[] = $key;
+                    }
+                }
+            }
+        }
+    }
+
+    /** @var StorageInterface $store */
+    if (isset($options['sqlite'])) {
+        $sqlitePath = trim((string) $options['sqlite']);
+        if ($sqlitePath === '') {
+            $sqlitePath = $dataDir . '/storage.sqlite';
+        }
+        if (!is_file($sqlitePath)) {
+            throw new RuntimeException("SQLite database not found: {$sqlitePath}");
+        }
+        $store = new SqlDocumentStore($dataDir, $sqlitePath, $dryRun);
+    } else {
+        $controlStore = new JsonFileStore($dataDir, $dryRun);
+        $store = new TenantStorageRouter($dataDir, $controlStore, $config, $dryRun, $runtime);
+    }
+    $itsm = ItsmConfig::fromDirectory($root . '/config/itsm');
+    $service = new FrameworkModelMigrationService($itsm, $runtime, array_values(array_unique($extraRoleIds)));
+    $summary = $service->migrate($store, $dryRun, $tenantFilter);
+} catch (Throwable $e) {
+    if ($json) {
+        fwrite(STDERR, json_encode([
+            'schema' => 'tiny-tickets-cli-error-v1',
+            'error' => ['code' => 'framework_migration_failed', 'message' => $e->getMessage()],
+        ], JSON_UNESCAPED_SLASHES) . "\n");
+    } else {
+        fwrite(STDERR, 'Framework model migration failed: ' . $e->getMessage() . "\n");
+    }
+    exit(1);
+}
+
+if ($json) {
+    echo json_encode($summary, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    exit(0);
+}
+
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "Framework model migration ({$mode}) in {$dataDir}\n";
+echo "Tenants scanned: {$summary['tenantsScanned']}\n";
+echo "Documents scanned: {$summary['documentsScanned']}\n";
+echo "Documents changed: {$summary['documentsChanged']}\n";
+echo "Users scanned: {$summary['usersScanned']}\n";
+echo "Users changed: {$summary['usersChanged']}\n";
+echo "Role assignments mapped: {$summary['assignmentsMapped']} (expanded: {$summary['assignmentsExpanded']}, normalized: {$summary['assignmentsNormalized']})\n";
+echo "Configured roles mapped: {$summary['configuredRolesMapped']}\n";
+echo "Token abilities mapped: {$summary['tokenAbilitiesMapped']}\n";
+echo "Directory records changed: {$summary['directoriesChanged']}\n";
+echo "Auth configs changed: {$summary['authConfigsChanged']}\n";
+echo "Groups scanned: {$summary['groupsScanned']}\n";
+echo "Groups changed: {$summary['groupsChanged']}\n";
+echo "Ownership documents scanned: {$summary['ownershipDocumentsScanned']}\n";
+echo "Ownership records changed: {$summary['ownershipRecordsChanged']}\n";
+echo "Ownership fields normalized: {$summary['ownershipFieldsNormalized']}\n";
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

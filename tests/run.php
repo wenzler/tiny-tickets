@@ -5539,6 +5539,477 @@ test('offline migration moves legacy privacy officer roles and permission abilit
     @rmdir($migDir);
 });
 
+
+test('offline framework model migration rewrites users, team hierarchy, auth mappings and declared app ownership idempotently (JSON + SQLite)', function () use ($root): void {
+    $base = sys_get_temp_dir() . '/tt-fw-migrate-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    $dir = $base . '/json';
+    $writeDoc = static function (string $path, array $doc): void {
+        if (!is_dir(dirname($path))) {
+            mkdir(dirname($path), 0770, true);
+        }
+        file_put_contents($path, json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+    };
+    $seedJson = static function (string $dir) use ($writeDoc): void {
+        mkdir($dir, 0770, true);
+        $tenant = static fn (string $id, string $slug, string $name): array => [
+            'id' => $id, 'slug' => $slug, 'name' => $name, 'supportEmail' => null,
+            'timezone' => 'UTC', 'brandColor' => '#4f8cff',
+            'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z',
+        ];
+        $writeDoc($dir . '/tenants.json', ['version' => 1, 'items' => [$tenant('ten_a', 'a', 'Tenant A'), $tenant('ten_b', 'b', 'Tenant B')]]);
+        $writeDoc($dir . '/secrets.json', [
+            'version' => 1,
+            'app' => ['initialized' => true, 'appSecret' => str_repeat('a', 64)],
+            'users' => [
+                [
+                    'id' => 'usr_master', 'tenantId' => 'ten_a', 'name' => 'Master', 'email' => 'master@example.test',
+                    'passwordHash' => '', 'roles' => ['master_admin'], 'active' => true, 'groupIds' => ['grp_a'], 'apiTokens' => [],
+                ],
+                [
+                    'id' => 'usr_mgr', 'tenantId' => 'ten_a', 'name' => 'Manager', 'email' => 'mgr@example.test',
+                    'passwordHash' => '', 'roles' => ['incident_manager', 'asset_manager'], 'active' => true, 'groupIds' => ['grp_team'], 'apiTokens' => [],
+                ],
+                [
+                    'id' => 'usr_dep', 'tenantId' => 'ten_a', 'name' => 'Deputy', 'email' => 'dep@example.test',
+                    'passwordHash' => '', 'roles' => ['service_requester'], 'active' => true, 'groupIds' => [], 'apiTokens' => [],
+                ],
+                [
+                    'id' => 'usr_bot', 'tenantId' => 'ten_a', 'name' => 'Bot', 'email' => 'bot@example.test',
+                    'passwordHash' => '', 'roles' => ['ci_discovery'], 'active' => true, 'accountType' => 'service', 'apiOnly' => true,
+                    'groupIds' => [], 'apiTokens' => [[
+                        'id' => 'tok_1', 'name' => 'Bot token', 'type' => 'full',
+                        'abilities' => ['tickets.viewAll', 'drawer.view', '*', 'app:tiny_tickets:privacy.manage'],
+                        'tokenHash' => str_repeat('b', 64), 'createdAt' => '2026-01-01T00:00:00Z',
+                    ]],
+                ],
+                [
+                    'id' => 'usr_b', 'tenantId' => 'ten_b', 'name' => 'Tenant B User', 'email' => 'b@example.test',
+                    'passwordHash' => '', 'roles' => ['drawer_admin'], 'active' => true, 'groupIds' => [], 'apiTokens' => [],
+                ],
+            ],
+        ]);
+        $oldGroup = static fn (string $id, string $tenantId, string $name, string $code): array => [
+            'id' => $id, 'tenantId' => $tenantId, 'name' => $name, 'code' => $code, 'description' => '',
+            'email' => null, 'routingStrategy' => 'round_robin', 'routingCursor' => 0, 'active' => true,
+            'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z', 'externalId' => null,
+        ];
+        $writeDoc($dir . '/tenants/ten_a/groups.json', ['version' => 1, 'items' => [
+            $oldGroup('grp_a', 'ten_a', 'Department', 'DEPT'),
+            $oldGroup('grp_team', 'ten_a', 'Team', 'TEAM') + ['kind' => 'team', 'parentId' => 'grp_a', 'managerIds' => ['usr_mgr'], 'deputyIds' => ['usr_dep']],
+        ]]);
+        $writeDoc($dir . '/tenants/ten_b/groups.json', ['version' => 1, 'items' => [$oldGroup('grp_b1', 'ten_b', 'Tenant B Team', 'BT')]]);
+        $writeDoc($dir . '/tenants/ten_a/tenant_directories.json', ['version' => 1, 'items' => [[
+            'id' => 'dir_a', 'tenantId' => 'ten_a', 'enabled' => true, 'host' => 'ldap.example.test', 'port' => 389,
+            'encryption' => 'starttls', 'tlsVerify' => true, 'baseDn' => 'dc=example,dc=test', 'bindDn' => '',
+            'bindPasswordEncrypted' => '', 'userFilter' => '', 'nameAttribute' => '', 'emailAttribute' => '',
+            'idAttribute' => '', 'titleAttribute' => '', 'phoneAttribute' => '', 'locationAttribute' => '',
+            'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z',
+            'defaultRole' => 'service_requester', 'roleMappings' => [['group' => 'Ops', 'role' => 'incident_manager']],
+        ]]]);
+        $writeDoc($dir . '/tenants/ten_a/auth_config.json', [
+            'version' => 1,
+            'oidc' => ['enabled' => false, 'defaultRole' => 'service_requester', 'roleMappings' => ['Admins' => 'change_manager']],
+            'session' => [], 'mfa' => [],
+            'identityFederation' => ['enabled' => false, 'providers' => [[
+                'id' => 'idp_one', 'label' => 'IdP One', 'enabled' => true,
+                'defaultRole' => 'service_requester', 'roleMappings' => ['Ops' => 'drawer_admin'],
+            ]]],
+        ]);
+        $writeDoc($dir . '/tenants/ten_a/apps/sale_sail/sale_sail_leads.json', ['version' => 1, 'items' => [[
+            'id' => 'lead_1', 'tenantId' => 'ten_a', 'name' => 'Lead One', 'ownerId' => 'usr_mgr', 'teamId' => 'grp_team',
+        ]]]);
+        $writeDoc($dir . '/tenants/ten_a/apps/doc_drawer/drawer_drawers.json', ['version' => 1, 'items' => [[
+            'id' => 'drw_1', 'tenantId' => 'ten_a', 'name' => 'Drawer One', 'teamId' => 'grp_team',
+        ]]]);
+    };
+    $seedJson($dir);
+    $cli = static function (array $args) use ($root): array {
+        $proc = proc_open(
+            array_merge([PHP_BINARY, $root . '/bin/migrate-framework-model'], $args),
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]) ?: '';
+        $err = stream_get_contents($pipes[2]) ?: '';
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        return [proc_close($proc), $out, $err];
+    };
+    $beforeSecrets = (string) file_get_contents($dir . '/secrets.json');
+    $beforeGroups = (string) file_get_contents($dir . '/tenants/ten_a/groups.json');
+
+    [$code, $out, $err] = $cli(['--describe']);
+    same(0, $code, 'framework migration --describe exits cleanly');
+    $described = json_decode($out, true);
+    ok(is_array($described) && ($described['command'] ?? null) === 'migrate-framework-model' && isset($described['options']['--dry-run'], $described['exitCodes'][0]['code']), 'framework migration --describe emits machine-readable contract');
+
+    [$code, $out, $err] = $cli(['--data-dir=' . $dir, '--dry-run', '--json']);
+    same(0, $code, 'framework migration dry-run exits cleanly: ' . $err);
+    $dry = json_decode($out, true);
+    ok(is_array($dry) && ($dry['schema'] ?? null) === 'tiny-tickets-framework-migration-summary-v1', 'dry-run emits structured JSON summary');
+    same(true, $dry['dryRun'] ?? null);
+    same(true, $dry['changed'] ?? null, 'dry-run reports pending changes');
+    same(5, $dry['usersChanged'] ?? null, 'dry-run reports all legacy users needing normalization');
+    same(6, $dry['assignmentsMapped'] ?? null, 'dry-run reports migrated role assignments');
+    same(3, $dry['tokenAbilitiesMapped'] ?? null, 'dry-run reports migrated token abilities');
+    same(6, $dry['configuredRolesMapped'] ?? null, 'dry-run reports migrated directory/OIDC role ids');
+    ok(($dry['ownershipRecordsChanged'] ?? 0) === 2 && ($dry['ownershipFieldsNormalized'] ?? 0) === 4, 'dry-run reports declared ownership conversions');
+    same($beforeSecrets, (string) file_get_contents($dir . '/secrets.json'), 'dry-run leaves secrets.json untouched');
+    same($beforeGroups, (string) file_get_contents($dir . '/tenants/ten_a/groups.json'), 'dry-run leaves groups.json untouched');
+
+    [$code, $out, $err] = $cli(['--data-dir=' . $dir, '--tenant=ten_b', '--json']);
+    same(0, $code, 'tenant-filtered migration exits cleanly: ' . $err);
+    $filtered = json_decode($out, true);
+    same(1, $filtered['tenantsScanned'] ?? null, 'tenant filter scans one tenant');
+    same(1, $filtered['usersScanned'] ?? null, 'tenant filter migrates only that tenant\'s users');
+    $afterFilterSecrets = json_decode((string) file_get_contents($dir . '/secrets.json'), true);
+    $filteredUsers = [];
+    foreach ($afterFilterSecrets['users'] as $filteredUser) {
+        $filteredUsers[$filteredUser['id']] = $filteredUser;
+    }
+    same(['incident_manager', 'asset_manager'], $filteredUsers['usr_mgr']['roles'], 'tenant-filtered migration leaves other tenants unchanged');
+    same(['app:doc_drawer:drawer_admin'], $filteredUsers['usr_b']['roles'], 'tenant-filtered migration rewrites the selected tenant');
+    same('app:doc_drawer:drawer_admin', $filteredUsers['usr_b']['assignments'][0]['role'] ?? null, 'tenant-filtered selected user assignment canonicalized');
+
+    // Apply the full migration on the original fixture again.
+    $seedJson($dir . '-full');
+    [$code, $out, $err] = $cli(['--data-dir=' . $dir . '-full', '--json']);
+    same(0, $code, 'framework migration applies cleanly: ' . $err);
+    $applied = json_decode($out, true);
+    same(false, $applied['dryRun'] ?? null);
+    same(true, $applied['changed'] ?? null);
+    same(7, $applied['documentsChanged'] ?? null, 'secrets, both groups, directory/auth config and two app ownership documents rewritten');
+
+    $users = json_decode((string) file_get_contents($dir . '-full/secrets.json'), true)['users'];
+    $byId = [];
+    foreach ($users as $user) {
+        $byId[$user['id']] = $user;
+    }
+    same(['core:master_administrator'], $byId['usr_master']['roles'], 'legacy master alias mapped to canonical role');
+    same('global', $byId['usr_master']['assignments'][0]['scopeType'] ?? null, 'master assignment normalized to global scope');
+    ok(array_key_exists('tenantId', $byId['usr_master']) && $byId['usr_master']['tenantId'] === null, 'master account normalized above tenants');
+    same([], $byId['usr_master']['groupIds'] ?? null, 'master account clears group memberships');
+    ok(!array_key_exists('role', $byId['usr_mgr']), 'legacy singular role field removed');
+    same(['app:tiny_tickets:incident_manager', 'app:tiny_tickets:configuration_manager'], $byId['usr_mgr']['roles'], 'manager roles mapped to app-owned namespaced roles');
+    same(['app:tiny_tickets:tickets.viewAll', 'app:doc_drawer:drawer.view', '*', 'core:governance.privacy.manage'], $byId['usr_bot']['apiTokens'][0]['abilities'], 'token abilities mapped and deduped');
+    same(['app:doc_drawer:drawer_admin'], $byId['usr_b']['roles'], 'tenant B role mapped');
+    $groups = json_decode((string) file_get_contents($dir . '-full/tenants/ten_a/groups.json'), true)['items'];
+    same('team', $groups[0]['kind'] ?? null, 'legacy group backfilled with default kind');
+    ok(array_key_exists('parentId', $groups[0]) && $groups[0]['parentId'] === null, 'legacy group backfilled with null parent');
+    same([], $groups[0]['managerIds'] ?? null, 'legacy group backfilled with manager list');
+    same([], $groups[0]['deputyIds'] ?? null, 'legacy group backfilled with deputy list');
+    same(['usr_mgr'], $groups[1]['managerIds'] ?? null, 'existing group manager preserved');
+    same(['usr_dep'], $groups[1]['deputyIds'] ?? null, 'existing group deputy preserved');
+    $tenantBGroups = json_decode((string) file_get_contents($dir . '-full/tenants/ten_b/groups.json'), true)['items'];
+    same('team', $tenantBGroups[0]['kind'] ?? null, 'second tenant group backfilled');
+    $directory = json_decode((string) file_get_contents($dir . '-full/tenants/ten_a/tenant_directories.json'), true)['items'][0];
+    same('app:tiny_tickets:service_requester', $directory['defaultRole'] ?? null, 'directory default role migrated');
+    same('app:tiny_tickets:incident_manager', $directory['roleMappings'][0]['role'] ?? null, 'directory role mapping migrated');
+    $authConfig = json_decode((string) file_get_contents($dir . '-full/tenants/ten_a/auth_config.json'), true);
+    same('app:tiny_tickets:service_requester', $authConfig['oidc']['defaultRole'] ?? null, 'OIDC default role migrated');
+    same('app:tiny_tickets:change_manager', $authConfig['oidc']['roleMappings']['Admins'] ?? null, 'OIDC role mapping migrated');
+    same('app:tiny_tickets:service_requester', $authConfig['identityFederation']['providers'][0]['defaultRole'] ?? null, 'identity federation default role migrated');
+    same('app:doc_drawer:drawer_admin', $authConfig['identityFederation']['providers'][0]['roleMappings']['Ops'] ?? null, 'identity federation role mapping migrated');
+    $lead = json_decode((string) file_get_contents($dir . '-full/tenants/ten_a/apps/sale_sail/sale_sail_leads.json'), true)['items'][0];
+    same('grp_team', $lead['ownerTeamId'] ?? null, 'Sale Sail teamId converted to standard ownerTeamId');
+    same([], $lead['sharedWith'] ?? null, 'Sale Sail sharedWith default materialized');
+    same('grp_team', $lead['teamId'] ?? null, 'legacy teamId retained until app port removes it');
+    $drawer = json_decode((string) file_get_contents($dir . '-full/tenants/ten_a/apps/doc_drawer/drawer_drawers.json'), true)['items'][0];
+    same('grp_team', $drawer['ownerTeamId'] ?? null, 'Doc Drawer teamId converted to standard ownerTeamId');
+
+    $hashes = [];
+    foreach ([$dir . '-full/secrets.json', $dir . '-full/tenants/ten_a/groups.json', $dir . '-full/tenants/ten_a/tenant_directories.json', $dir . '-full/tenants/ten_a/auth_config.json', $dir . '-full/tenants/ten_a/apps/sale_sail/sale_sail_leads.json', $dir . '-full/tenants/ten_a/apps/doc_drawer/drawer_drawers.json'] as $path) {
+        $hashes[$path] = hash_file('sha256', $path);
+    }
+    [$code, $out, $err] = $cli(['--data-dir=' . $dir . '-full', '--json']);
+    same(0, $code, 'second framework migration run exits cleanly: ' . $err);
+    $again = json_decode($out, true);
+    same(false, $again['changed'] ?? null, 'second run reports no changes');
+    same(0, $again['documentsChanged'] ?? null);
+    same(0, $again['usersChanged'] ?? null);
+    same(0, $again['assignmentsMapped'] ?? null);
+    same(0, $again['assignmentsNormalized'] ?? null);
+    same(0, $again['tokenAbilitiesMapped'] ?? null);
+    same(0, $again['configuredRolesMapped'] ?? null);
+    same(0, $again['directoriesChanged'] ?? null);
+    same(0, $again['authConfigsChanged'] ?? null);
+    same(0, $again['groupsChanged'] ?? null);
+    same(0, $again['ownershipRecordsChanged'] ?? null);
+    same(0, $again['ownershipFieldsNormalized'] ?? null);
+    foreach ($hashes as $path => $hash) {
+        same($hash, hash_file('sha256', $path), 'idempotent migration leaves ' . basename($path) . ' byte-identical');
+    }
+
+    // Repository readers accept only the current generation.
+    $mustThrow = static function (callable $fn, string $needle, string $message): void {
+        try {
+            $fn();
+            throw new RuntimeException($message . ' did not fail');
+        } catch (Throwable $e) {
+            if (str_contains($e->getMessage(), $message . ' did not fail')) {
+                throw $e;
+            }
+            ok(str_contains($e->getMessage(), $needle), $message . ' message mismatch: ' . $e->getMessage());
+        }
+    };
+    $mustThrow(fn () => \TinyTickets\Dto\UserDTO::fromArray(['id' => 'usr_old', 'roles' => ['app:tiny_tickets:support_agent']]), 'migrate-framework-model', 'UserDTO rejects legacy missing assignments');
+    $mustThrow(fn () => \TinyTickets\Dto\GroupDTO::fromArray(['id' => 'grp_old', 'tenantId' => 'ten_a', 'name' => 'Old']), 'migrate-framework-model', 'GroupDTO rejects legacy missing hierarchy fields');
+
+    // Invalid references fail before any write and leave all documents untouched.
+    $badDir = $base . '/bad';
+    $seedJson($badDir);
+    $badSecrets = json_decode((string) file_get_contents($badDir . '/secrets.json'), true);
+    $badSecrets['users'][2]['assignments'] = [];
+    $badSecrets['users'][2]['roles'] = ['retired_unknown_role'];
+    $writeDoc($badDir . '/secrets.json', $badSecrets);
+    $badGroups = json_decode((string) file_get_contents($badDir . '/tenants/ten_a/groups.json'), true);
+    $badGroups['items'][0]['parentId'] = 'grp_team';
+    $badGroups['items'][1]['parentId'] = 'grp_a';
+    $writeDoc($badDir . '/tenants/ten_a/groups.json', $badGroups);
+    $badLeads = json_decode((string) file_get_contents($badDir . '/tenants/ten_a/apps/sale_sail/sale_sail_leads.json'), true);
+    $badLeads['items'][0]['teamId'] = 'grp_b1';
+    $writeDoc($badDir . '/tenants/ten_a/apps/sale_sail/sale_sail_leads.json', $badLeads);
+    $badHashes = [hash_file('sha256', $badDir . '/secrets.json'), hash_file('sha256', $badDir . '/tenants/ten_a/groups.json')];
+    [$code, $out, $err] = $cli(['--data-dir=' . $badDir, '--json']);
+    same(1, $code, 'invalid framework migration exits non-zero');
+    $badJson = json_decode($err, true);
+    ok(is_array($badJson) && ($badJson['error']['code'] ?? null) === 'framework_migration_failed', 'validation failure emits structured JSON error on stderr');
+    $message = (string) ($badJson['error']['message'] ?? '');
+    ok(str_contains($message, 'retired_unknown_role') && str_contains($message, 'cycle') && str_contains($message, 'cross-tenant team'), 'validation failure reports all reference/role problems: ' . $message);
+    same($badHashes, [hash_file('sha256', $badDir . '/secrets.json'), hash_file('sha256', $badDir . '/tenants/ten_a/groups.json')], 'validation failure writes nothing');
+
+    // SQLite store: CLI and service both migrate and stay idempotent.
+    if (in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        $sqlDir = $base . '/sqlite';
+        mkdir($sqlDir, 0770, true);
+        $db = $sqlDir . '/storage.sqlite';
+        $seedSql = static function (string $dir, string $db) use ($writeDoc): void {
+            $store = new \TinyTickets\Data\Sql\SqlDocumentStore($dir, $db);
+            $store->mutate('tenants.json', static function (array &$doc): void {
+                $doc['version'] = 1;
+                $doc['items'] = [[
+                    'id' => 'ten_sql', 'slug' => 'sql', 'name' => 'SQL Tenant', 'supportEmail' => null,
+                    'timezone' => 'UTC', 'brandColor' => '#4f8cff', 'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z',
+                ]];
+            }, ['version' => 1, 'items' => []]);
+            $store->mutate('secrets.json', static function (array &$doc): void {
+                $doc['version'] = 1;
+                $doc['app'] = ['initialized' => true, 'appSecret' => str_repeat('c', 64)];
+                $doc['users'] = [[
+                    'id' => 'usr_sql', 'tenantId' => 'ten_sql', 'name' => 'SQL User', 'email' => 'sql.user@example.test',
+                    'passwordHash' => '', 'roles' => ['incident_manager'], 'active' => true, 'groupIds' => ['grp_sql'], 'apiTokens' => [],
+                ]];
+            }, ['version' => 1, 'app' => [], 'users' => []]);
+            $store->mutateTenant('ten_sql', 'groups.json', static function (array &$doc): void {
+                $doc = ['version' => 1, 'items' => [[
+                    'id' => 'grp_sql', 'tenantId' => 'ten_sql', 'name' => 'SQL Team', 'code' => 'SQL',
+                    'description' => '', 'email' => null, 'routingStrategy' => 'round_robin', 'routingCursor' => 0,
+                    'active' => true, 'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z', 'externalId' => null,
+                ]]];
+            }, ['version' => 1, 'items' => []]);
+            $store->mutateTenant('ten_sql', 'sale_sail_leads.json', static function (array &$doc): void {
+                $doc = ['version' => 1, 'items' => [[
+                    'id' => 'lead_sql', 'tenantId' => 'ten_sql', 'name' => 'SQL Lead', 'ownerId' => 'usr_sql', 'teamId' => 'grp_sql',
+                ]]];
+            }, ['version' => 1, 'items' => []]);
+        };
+        $seedSql($sqlDir, $db);
+        $service = new \TinyTickets\Services\FrameworkModelMigrationService(null, \TinyTickets\Apps\AppRuntimeRegistry::builtIn());
+        $sqlStore = new \TinyTickets\Data\Sql\SqlDocumentStore($sqlDir, $db);
+        $sqlSummary = $service->migrate($sqlStore, false, null);
+        ok(($sqlSummary['changed'] ?? false) === true, 'SQLite framework migration reports changes');
+        $sqlUsers = $sqlStore->read('secrets.json', ['users' => []])['users'];
+        same(['app:tiny_tickets:incident_manager'], $sqlUsers[0]['roles'] ?? null, 'SQLite user role mapped');
+        $sqlGroups = $sqlStore->readTenant('ten_sql', 'groups.json', ['version' => 1, 'items' => []])['items'];
+        same('team', $sqlGroups[0]['kind'] ?? null, 'SQLite group kind backfilled');
+        same([], $sqlGroups[0]['managerIds'] ?? null, 'SQLite group hierarchy defaults backfilled');
+        $sqlLead = $sqlStore->readTenant('ten_sql', 'sale_sail_leads.json', ['version' => 1, 'items' => []])['items'][0];
+        same('grp_sql', $sqlLead['ownerTeamId'] ?? null, 'SQLite ownership declaration migrated');
+        $sqlAgain = $service->migrate(new \TinyTickets\Data\Sql\SqlDocumentStore($sqlDir, $db), false, null);
+        same(false, $sqlAgain['changed'] ?? null, 'SQLite framework migration is idempotent');
+        $cliSqlOut = [];
+        $cliSqlCode = 0;
+        exec(PHP_BINARY . ' ' . escapeshellarg($root . '/bin/migrate-framework-model') . ' --data-dir=' . escapeshellarg($sqlDir) . ' --sqlite=' . escapeshellarg($db) . ' --json 2>&1', $cliSqlOut, $cliSqlCode);
+        same(0, $cliSqlCode, 'CLI --sqlite migration exits cleanly');
+        $cliSql = json_decode(implode("\n", $cliSqlOut), true);
+        ok(is_array($cliSql) && ($cliSql['changed'] ?? null) === false, 'CLI --sqlite uses the SQLite store idempotently');
+    } else {
+        ok(true, 'pdo_sqlite not loaded; SQLite framework migration check skipped');
+    }
+
+    foreach ([$dir, $dir . '-full', $badDir, $base . '/sqlite', $base] as $path) {
+        if (!is_dir($path)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($path);
+    }
+});
+
+test('framework model migration supports declared role/ownership metadata and rolls back failed writes', function () use ($root): void {
+    $base = sys_get_temp_dir() . '/tt-fw-migrate-custom-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    $writeDoc = static function (string $path, array $doc): void {
+        if (!is_dir(dirname($path))) {
+            mkdir(dirname($path), 0770, true);
+        }
+        file_put_contents($path, json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+    };
+    $dir = $base . '/declared';
+    $writeDoc($dir . '/tenants.json', ['version' => 1, 'items' => [[
+        'id' => 'ten_x', 'slug' => 'x', 'name' => 'Tenant X', 'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z',
+    ], [
+        'id' => 'ten_y', 'slug' => 'y', 'name' => 'Tenant Y', 'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z',
+    ]]]);
+    $writeDoc($dir . '/secrets.json', [
+        'version' => 1, 'app' => ['initialized' => true, 'appSecret' => str_repeat('d', 64)],
+        'users' => [[
+            'id' => 'usr_x', 'tenantId' => 'ten_x', 'name' => 'X User', 'email' => 'x@example.test',
+            'passwordHash' => '', 'roles' => ['legacy_operator'], 'active' => true, 'groupIds' => ['grp_x'],
+            'assignments' => [['role' => 'legacy_operator', 'scopeType' => 'tenant', 'scopeId' => null]],
+            'apiTokens' => [[
+                'id' => 'tok_x', 'name' => 'X token', 'type' => 'full', 'abilities' => ['legacy.view'],
+                'tokenHash' => str_repeat('e', 64), 'createdAt' => '2026-01-01T00:00:00Z',
+            ]],
+        ]],
+    ]);
+    $writeDoc($dir . '/tenants/ten_x/groups.json', ['version' => 1, 'items' => [[
+        'id' => 'grp_x', 'tenantId' => 'ten_x', 'name' => 'Team X', 'code' => 'X', 'description' => '',
+        'email' => null, 'routingStrategy' => 'round_robin', 'routingCursor' => 0, 'active' => true,
+        'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z', 'externalId' => null,
+        'kind' => 'team', 'parentId' => null, 'managerIds' => [], 'deputyIds' => [],
+    ]]]);
+    $writeDoc($dir . '/tenants/ten_x/custom_notes.json', ['version' => 1, 'items' => [[
+        'id' => 'note_1', 'tenantId' => 'ten_x',
+        'legacyOwnerId' => 'usr_x', 'legacyTeamId' => 'grp_x',
+        'legacySharedWith' => ['grp_x', ['teamId' => 'grp_x', 'capabilities' => ['app:tiny_tickets:tasks.view']]],
+    ]]]);
+
+    $provider = new class extends \TinyTickets\Apps\AbstractAppRuntimeProvider {
+        public function appId(): string
+        {
+            return 'migfixture';
+        }
+
+        public function frameworkMigration(): array
+        {
+            return [
+                'roleMappings' => ['legacy_operator' => ['app:migfixture:capability_operator', 'app:tiny_tickets:support_agent']],
+                'permissionMappings' => ['legacy.view' => 'app:tiny_tickets:tickets.viewAll'],
+                'ownershipDocuments' => [[
+                    'file' => 'custom_notes.json',
+                    'appId' => 'migfixture',
+                    'scope' => 'tenant',
+                    'collection' => 'items',
+                    'fields' => [
+                        'ownerId' => ['from' => ['ownerId', 'legacyOwnerId'], 'kind' => 'user'],
+                        'ownerTeamId' => ['from' => ['ownerTeamId', 'legacyTeamId'], 'kind' => 'team'],
+                        'sharedWith' => ['from' => ['sharedWith', 'legacySharedWith'], 'kind' => 'shares', 'default' => []],
+                    ],
+                    'removeFields' => ['legacyOwnerId', 'legacyTeamId', 'legacySharedWith'],
+                ]],
+            ];
+        }
+    };
+    $runtime = new \TinyTickets\Apps\AppRuntimeRegistry([new \TinyTickets\Apps\CoreAppRuntimeProvider(), $provider]);
+    $service = new \TinyTickets\Services\FrameworkModelMigrationService(
+        \TinyTickets\Support\ItsmConfig::fromDirectory($root . '/config/itsm'),
+        $runtime,
+        ['app:migfixture:capability_operator']
+    );
+    $store = new \TinyTickets\Data\Json\JsonFileStore($dir);
+    $summary = $service->migrate($store, false, null);
+    ok(($summary['assignmentsMapped'] ?? 0) === 1 && ($summary['assignmentsExpanded'] ?? 0) === 1, 'declared role metadata expands a legacy role into multiple app-owned capability roles');
+    $users = json_decode((string) file_get_contents($dir . '/secrets.json'), true)['users'];
+    same(['app:migfixture:capability_operator', 'app:tiny_tickets:support_agent'], $users[0]['roles'] ?? null, 'expanded capability role assignments persisted');
+    same(['app:tiny_tickets:tickets.viewAll'], $users[0]['apiTokens'][0]['abilities'] ?? null, 'declared permission mapping applies to token abilities');
+    $note = json_decode((string) file_get_contents($dir . '/tenants/ten_x/custom_notes.json'), true)['items'][0];
+    same('usr_x', $note['ownerId'] ?? null, 'declared owner mapping applied');
+    same('grp_x', $note['ownerTeamId'] ?? null, 'declared owner team mapping applied');
+    same([['teamId' => 'grp_x', 'capabilities' => ['app:tiny_tickets:tasks.view']]], $note['sharedWith'] ?? null, 'declared sharedWith entries normalized with capability ceilings');
+    ok(!array_key_exists('legacyOwnerId', $note) && !array_key_exists('legacyTeamId', $note) && !array_key_exists('legacySharedWith', $note), 'legacy ownership fields removed after conversion');
+    $again = $service->migrate(new \TinyTickets\Data\Json\JsonFileStore($dir), false, null);
+    same(false, $again['changed'] ?? null, 'declared migration is idempotent');
+
+    // Rollback: fail the second document write and verify the first applied document is restored.
+    $rollDir = $base . '/rollback';
+    $writeDoc($rollDir . '/tenants.json', ['version' => 1, 'items' => [[
+        'id' => 'ten_r', 'slug' => 'r', 'name' => 'Tenant R', 'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z',
+    ]]]);
+    $writeDoc($rollDir . '/secrets.json', [
+        'version' => 1, 'app' => ['initialized' => true, 'appSecret' => str_repeat('f', 64)],
+        'users' => [[
+            'id' => 'usr_r', 'tenantId' => 'ten_r', 'name' => 'R User', 'email' => 'r@example.test',
+            'passwordHash' => '', 'roles' => ['incident_manager'], 'active' => true, 'groupIds' => ['grp_r'], 'apiTokens' => [],
+        ]],
+    ]);
+    $writeDoc($rollDir . '/tenants/ten_r/groups.json', ['version' => 1, 'items' => [[
+        'id' => 'grp_r', 'tenantId' => 'ten_r', 'name' => 'Team R', 'code' => 'R', 'description' => '',
+        'email' => null, 'routingStrategy' => 'round_robin', 'routingCursor' => 0, 'active' => true,
+        'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z', 'externalId' => null,
+    ]]]);
+    $origSecrets = (string) file_get_contents($rollDir . '/secrets.json');
+    $origGroups = (string) file_get_contents($rollDir . '/tenants/ten_r/groups.json');
+    $inner = new \TinyTickets\Data\Json\JsonFileStore($rollDir);
+    $failingStore = new class($inner, 2) implements \TinyTickets\Contracts\StorageInterface {
+        public int $writes = 0;
+        public function __construct(private readonly \TinyTickets\Contracts\StorageInterface $inner, private readonly int $failOn)
+        {
+        }
+        public function directory(): string { return $this->inner->directory(); }
+        public function capabilities(): \TinyTickets\Dto\StorageCapabilitiesDTO { return $this->inner->capabilities(); }
+        public function legacyLayoutDetected(): bool { return $this->inner->legacyLayoutDetected(); }
+        public function read(string $file, array $default = []): array { return $this->inner->read($file, $default); }
+        public function mutate(string $file, callable $mutator, array $default = []): mixed
+        {
+            if (++$this->writes === $this->failOn) {
+                throw new RuntimeException('simulated disk failure');
+            }
+            return $this->inner->mutate($file, $mutator, $default);
+        }
+        public function appendLine(string $file, string $line, int $mode = 0660): void { $this->inner->appendLine($file, $line, $mode); }
+        public function restrict(string $file, int $mode): void { $this->inner->restrict($file, $mode); }
+        public function tenantDirectory(string $tenantId): string { return $this->inner->tenantDirectory($tenantId); }
+        public function readTenant(string $tenantId, string $file, array $default = []): array { return $this->inner->readTenant($tenantId, $file, $default); }
+        public function mutateTenant(string $tenantId, string $file, callable $mutator, array $default = []): mixed
+        {
+            if (++$this->writes === $this->failOn) {
+                throw new RuntimeException('simulated disk failure');
+            }
+            return $this->inner->mutateTenant($tenantId, $file, $mutator, $default);
+        }
+        public function tenantFileExists(string $tenantId, string $file): bool { return $this->inner->tenantFileExists($tenantId, $file); }
+        public function tenantIds(): array { return $this->inner->tenantIds(); }
+        public function deleteTenantDirectory(string $tenantId): bool { return $this->inner->deleteTenantDirectory($tenantId); }
+        public function isReadOnly(): bool { return $this->inner->isReadOnly(); }
+        public function tenantArchiveFiles(string $tenantId, string $type): array { return $this->inner->tenantArchiveFiles($tenantId, $type); }
+    };
+    $failed = false;
+    try {
+        $service->migrate($failingStore, false, null);
+    } catch (Throwable $e) {
+        $failed = str_contains($e->getMessage(), 'simulated disk failure') && str_contains($e->getMessage(), 'rolled back');
+    }
+    ok($failed, 'write failure reports rollback of already-applied documents');
+    ok($failingStore->writes >= 3, 'rollback rewrote the earlier applied document');
+    same($origSecrets, (string) file_get_contents($rollDir . '/secrets.json'), 'rolled-back secrets.json restored byte-for-byte');
+    same($origGroups, (string) file_get_contents($rollDir . '/tenants/ten_r/groups.json'), 'failed groups.json remains original');
+
+    foreach ([$base] as $path) {
+        if (!is_dir($path)) {
+            continue;
+        }
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($path);
+    }
+});
+
 echo "\nChange templates and freeze / maintenance calendar\n";
 
 test('standard change templates prefill fields, schedule next window, snapshot versions and pre-approve safely', function () use ($app, &$adminCtx, &$changeAgentCtx, &$changeManagerCtx, &$requesterCtx): void {

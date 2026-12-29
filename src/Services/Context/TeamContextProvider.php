@@ -42,6 +42,15 @@ final class TeamContextProvider implements ContextProviderInterface
     public function provide(EvaluationContextRequestDTO $request, AuthContextDTO $ctx, array $base): array
     {
         $target = is_array($base['object'] ?? null) ? $base['object'] : ($request->object ?? []);
+        if (!isset($target['ownerId']) && isset($target['owner_id'])) {
+            $target['ownerId'] = $target['owner_id'];
+        }
+        if (!isset($target['ownerTeamId']) && isset($target['owner_team_id'])) {
+            $target['ownerTeamId'] = $target['owner_team_id'];
+        }
+        if (!array_key_exists('sharedWith', $target) && is_array($target['shared_team_ids'] ?? null)) {
+            $target['sharedWith'] = $target['shared_team_ids'];
+        }
         $tc = $this->teams->contextFor($ctx, $request->activeTeamId);
         $eval = $this->teams->evaluationContext($ctx, $target, $request->activeTeamId);
         $scope = [
