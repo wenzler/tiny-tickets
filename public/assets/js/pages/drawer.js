@@ -55,6 +55,7 @@ function drawerActionsHtml(drawer) {
 }
 
 export async function renderDrawerHomePage(navCtx) {
+  const reloadPage = () => renderDrawerHomePage(navCtx);
   const shell = renderShell({
     path: '/drawer',
     title: t('pages.drawer.title'),
@@ -183,7 +184,7 @@ export async function renderDrawerHomePage(navCtx) {
       try {
         await dataSource.restoreDrawer(drawerId);
         toast(t(isStage1 ? 'pages.drawerSpace.restoreArchiveToast' : 'pages.drawerSpace.drawerRestoredToast'), { type: 'success' });
-        location.reload();
+        await reloadPage();
       } catch (error) {
         action.disabled = false;
         toast(error?.message || t('pages.drawerSpace.restoreFailed'), { type: 'danger' });

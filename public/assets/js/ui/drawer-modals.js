@@ -161,7 +161,6 @@ export async function openNewFolderModal(drawerId, nodes = [], parentId = '') {
         type: 'folder', title: form.querySelector('[name="title"]').value.trim(), parentId: form.querySelector('[name="parentId"]').value,
       });
       toast(t('ui.drawerModals.folderCreatedToast'), { type: 'success' });
-      location.reload();
       return detail;
     },
   });
@@ -241,7 +240,7 @@ export function accessEventsHtml(events = []) {
   </div>`).join('');
 }
 
-export async function openNodeAccessModal(nodeId) {
+export async function openNodeAccessModal(nodeId, { onSaved = null } = {}) {
   let data;
   try {
     data = await dataSource.getDrawerNodeAccess(nodeId);
@@ -343,7 +342,9 @@ export async function openNodeAccessModal(nodeId) {
       await dataSource.updateDrawerNodeAccess(nodeId, { inheritAccess, access: rows });
       toast(t('ui.drawerModals.nodeAccessUpdatedToast'), { type: 'success', title: t('ui.drawerModals.accessSavedTitle') });
       modal.hide();
-      location.reload();
+      if (typeof onSaved === 'function') {
+        await onSaved();
+      }
       return true;
     } catch (error) {
       const fields = error?.fields || {};

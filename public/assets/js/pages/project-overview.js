@@ -223,6 +223,7 @@ function projectInsightsBodyHtml(data) {
 }
 
 export async function renderProjectOverviewPage(navCtx) {
+  const reloadPage = () => renderProjectOverviewPage(navCtx);
   const id = navCtx.params.id;
   let project;
   try {
@@ -412,7 +413,7 @@ export async function renderProjectOverviewPage(navCtx) {
           submitLabel: t('pages.projectOverview.saveProject'),
           onSubmit: (values) => dataSource.updateProject(project.id, values),
         });
-        if (updated) { toast(t('pages.projectOverview.projectUpdatedToast'), { type: 'success', title: t('pages.projectOverview.savedTitle') }); location.reload(); }
+        if (updated) { toast(t('pages.projectOverview.projectUpdatedToast'), { type: 'success', title: t('pages.projectOverview.savedTitle') }); await reloadPage(); }
         return;
       }
       if (action === 'new-item') {
@@ -434,13 +435,13 @@ export async function renderProjectOverviewPage(navCtx) {
         if (!ok) return;
         await dataSource.archiveProject(project.id);
         toast(t('pages.projectOverview.projectArchivedToast'), { type: 'success' });
-        location.reload();
+        await reloadPage();
         return;
       }
       if (action === 'restore-project') {
         await dataSource.restoreProject(project.id);
         toast(t('pages.projectOverview.projectRestoredToast'), { type: 'success' });
-        location.reload();
+        await reloadPage();
       }
     } catch (error) {
       toast(error.message || t('pages.projectOverview.actionFailed'), { type: 'danger', title: t('pages.projectOverview.projectActionTitle') });

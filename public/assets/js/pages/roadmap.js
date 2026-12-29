@@ -332,7 +332,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
         submitLabel: t('pages.roadmap.createEpicSubmit'),
         onSubmit: (values) => dataSource.createWorkItem(targetProject.id, values),
       });
-      if (created) { toast(t('pages.roadmap.epicAddedToast', { reference: created.reference }), { type: 'success', title: t('pages.roadmap.epicCreatedTitle') }); location.reload(); }
+      if (created) { toast(t('pages.roadmap.epicAddedToast', { reference: created.reference }), { type: 'success', title: t('pages.roadmap.epicCreatedTitle') }); await renderRoadmapView(navCtx, { portfolio }); }
     } catch (error) { toast(error.message || t('pages.roadmap.createEpicFailed'), { type: 'danger', title: t('pages.problems.createFailedTitle') }); }
   });
 }

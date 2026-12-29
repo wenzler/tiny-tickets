@@ -218,8 +218,10 @@ export async function renderSetupPage() {
     backBtn.disabled = true;
     try {
       await dataSource.completeSetup(collected);
+      const context = await dataSource.getContext();
+      store.applyContext(context);
       window.location.hash = '#/dashboard';
-      window.location.reload();
+      window.dispatchEvent(new (window.HashChangeEvent || window.Event)('hashchange'));
     } catch (error) {
       setButtonLoading(nextBtn, false);
       nextBtn.disabled = false;

@@ -20,6 +20,7 @@ import { t } from '../i18n/messages.js';
 
 
 export async function renderWorkItemDetailPage(navCtx) {
+  const reloadPage = () => renderWorkItemDetailPage(navCtx);
   const id = navCtx.params.id;
   let item;
   try {
@@ -164,7 +165,7 @@ export async function renderWorkItemDetailPage(navCtx) {
     try {
       const updated = await dataSource.moveWorkItem(item.id, { status: event.target.value });
       toast(t('pages.workItemDetail.movedToast', { reference: updated.reference || item.reference, status: metaLabel('workItemStatuses', updated.status || event.target.value, updated.status || event.target.value) }), { type: 'success', title: t('pages.workItemDetail.statusUpdatedTitle') });
-      location.reload();
+      await reloadPage();
     } catch (error) { toast(error.message || t('pages.workItemDetail.moveFailedMessage'), { type: 'danger', title: t('pages.workItemDetail.moveFailedTitle') }); }
   });
 
@@ -181,7 +182,7 @@ export async function renderWorkItemDetailPage(navCtx) {
           submitLabel: t('pages.workItemDetail.saveWorkItem'),
           onSubmit: (values) => dataSource.updateWorkItem(item.id, values),
         });
-        if (updated) { toast(t('pages.workItemDetail.updatedToast', { reference: item.reference }), { type: 'success', title: t('pages.workItemDetail.savedTitle') }); location.reload(); }
+        if (updated) { toast(t('pages.workItemDetail.updatedToast', { reference: item.reference }), { type: 'success', title: t('pages.workItemDetail.savedTitle') }); await reloadPage(); }
         return;
       }
       if (action === 'add-comment') {
@@ -190,7 +191,7 @@ export async function renderWorkItemDetailPage(navCtx) {
         if (!body) { toast(t('pages.workItemDetail.commentRequiredMessage'), { type: 'warning', title: t('pages.workItemDetail.commentRequiredTitle') }); textarea?.focus(); return; }
         await dataSource.addWorkItemComment(item.id, { body });
         toast(t('pages.workItemDetail.commentAddedToast'), { type: 'success', title: t('pages.workItemDetail.commentPostedTitle') });
-        location.reload();
+        await reloadPage();
         return;
       }
       if (action === 'delete-item') {

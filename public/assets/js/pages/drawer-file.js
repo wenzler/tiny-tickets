@@ -10,6 +10,7 @@ import { renderEmptyState, renderAlert, renderChip, renderCardHead } from '../ui
 import { t } from '../i18n/messages.js';
 
 export async function renderDrawerFilePage(navCtx) {
+  const reloadPage = () => renderDrawerFilePage(navCtx);
   const id = navCtx.params.id;
   let data;
   try {
@@ -122,7 +123,7 @@ export async function renderDrawerFilePage(navCtx) {
     try {
       await dataSource.uploadDrawerFileVersion(id, chosen);
       toast(t('pages.drawerFile.uploadedToast'), { type: 'success' });
-      location.reload();
+      await reloadPage();
     } catch (error) {
       const fields = error?.fields || {};
       toast(Object.values(fields)[0] || error?.message || t('pages.drawerFile.unableUploadVersion'), { type: 'danger' });

@@ -21,6 +21,7 @@ import { t } from '../i18n/messages.js';
 import { catalogProjectDefinitionOfDone, catalogProjectPlanningTechniques } from '../ui/catalog-labels.js';
 
 export async function renderProjectPlanningPage(navCtx) {
+  const reloadPage = () => renderProjectPlanningPage(navCtx);
   const id = navCtx.params.id;
   let data;
   try {
@@ -148,7 +149,7 @@ export async function renderProjectPlanningPage(navCtx) {
     try {
       const item = await dataSource.updateWorkItem(select.dataset.pushItem, { sprintId: select.value });
       toast(t('pages.projectPlanning.itemAddedToast', { reference: item.reference, sprint: item.sprintName || t('pages.projectPlanning.theSprint') }), { type: 'success', title: t('pages.projectPlanning.sprintUpdatedTitle') });
-      location.reload();
+      await reloadPage();
     } catch (error) { toast(error.message || t('pages.projectPlanning.addItemFailed'), { type: 'danger', title: t('pages.projectPlanning.planningUpdateFailedTitle') }); select.value = ''; }
   });
 
@@ -158,7 +159,7 @@ export async function renderProjectPlanningPage(navCtx) {
       try {
         const item = await dataSource.updateWorkItem(removeBtn.dataset.removeFromSprint, { sprintId: '' });
         toast(t('pages.projectPlanning.itemReturnedToast', { reference: item.reference }), { type: 'success' });
-        location.reload();
+        await reloadPage();
       } catch (error) { toast(error.message || t('pages.projectPlanning.returnItemFailed'), { type: 'danger' }); }
       return;
     }
@@ -177,7 +178,7 @@ export async function renderProjectPlanningPage(navCtx) {
           submitLabel: t('pages.projectPlanning.createSprintSubmit'),
           onSubmit: (values) => dataSource.createSprint(project.id, values),
         });
-        if (created) { toast(t('pages.projectPlanning.sprintPlannedToast', { name: created.name }), { type: 'success', title: t('pages.projectPlanning.sprintCreatedTitle') }); location.reload(); }
+        if (created) { toast(t('pages.projectPlanning.sprintPlannedToast', { name: created.name }), { type: 'success', title: t('pages.projectPlanning.sprintCreatedTitle') }); await reloadPage(); }
         return;
       }
       if (action === 'edit-sprint' && sprint) {
@@ -188,13 +189,13 @@ export async function renderProjectPlanningPage(navCtx) {
           submitLabel: t('pages.projectPlanning.saveSprintSubmit'),
           onSubmit: (values) => dataSource.updateSprint(sprint.id, values),
         });
-        if (updated) { toast(t('pages.projectPlanning.sprintSavedToast'), { type: 'success' }); location.reload(); }
+        if (updated) { toast(t('pages.projectPlanning.sprintSavedToast'), { type: 'success' }); await reloadPage(); }
         return;
       }
       if (action === 'start-sprint' && sprint) {
         await dataSource.startSprint(sprint.id);
         toast(t('pages.projectPlanning.sprintStartedToast', { name: sprint.name }), { type: 'success', title: t('pages.projectPlanning.sprintStartedTitle') });
-        location.reload();
+        await reloadPage();
         return;
       }
       if (action === 'delete-sprint' && sprint) {
@@ -202,7 +203,7 @@ export async function renderProjectPlanningPage(navCtx) {
         if (!ok) return;
         await dataSource.deleteSprint(sprint.id);
         toast(t('pages.projectPlanning.sprintDeletedToast'), { type: 'success' });
-        location.reload();
+        await reloadPage();
       }
     } catch (error) { toast(error.message || t('pages.projectPlanning.sprintActionFailed'), { type: 'danger', title: t('pages.projectPlanning.sprintPlanningTitle') }); }
   });

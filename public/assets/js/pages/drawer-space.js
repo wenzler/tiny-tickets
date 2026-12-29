@@ -93,7 +93,7 @@ function openNewPageInDrawer(drawerId, nodes) {
 }
 
 
-function openAccessModal(drawer) {
+function openAccessModal(drawer, onSaved = null) {
   const meta = store.state.meta || {};
   const users = Array.isArray(meta.drawerUsers) && meta.drawerUsers.length ? meta.drawerUsers : (meta.assignableUsers || []);
   const groups = Array.isArray(meta.drawerGroups) && meta.drawerGroups.length ? meta.drawerGroups : (meta.groups || []);
@@ -185,7 +185,9 @@ function openAccessModal(drawer) {
       await dataSource.updateDrawerAccess(drawer.id, { access: rows });
       toast(t('pages.drawerSpace.accessSavedToast'), { type: 'success', title: t('pages.drawerSpace.accessSavedTitle') });
       modal.hide();
-      location.reload();
+      if (typeof onSaved === 'function') {
+        await onSaved();
+      }
     } catch (error) {
       const fields = error?.fields || {};
       errorEl.textContent = Object.values(fields)[0] || error?.message || t('pages.drawerSpace.accessSaveFailed');
@@ -197,6 +199,10 @@ function openAccessModal(drawer) {
 }
 
 export async function renderDrawerSpacePage(navCtx) {
+  const reloadPage = async () => {
+    const query = Object.fromEntries(Object.entries(navCtx.query || {}).filter(([key]) => key !== 'new'));
+    await renderDrawerSpacePage({ ...navCtx, query });
+  };
   const id = navCtx.params.id;
   let data;
   try {
@@ -282,7 +288,7 @@ export async function renderDrawerSpacePage(navCtx) {
       try {
         await dataSource.archiveDrawer(data.id);
         toast(t('pages.drawerSpace.drawerArchivedToast'), { type: 'success' });
-        location.reload();
+        await reloadPage();
       } catch (error) { toast(error?.message || t('pages.drawerSpace.archiveFailed'), { type: 'danger' }); }
       return;
     }
@@ -297,7 +303,7 @@ export async function renderDrawerSpacePage(navCtx) {
       try {
         await dataSource.restoreDrawer(data.id);
         toast(t('pages.drawerSpace.drawerRestoredToast'), { type: 'success' });
-        location.reload();
+        await reloadPage();
       } catch (error) { toast(error?.message || t('pages.drawerSpace.restoreFailed'), { type: 'danger' }); }
       return;
     }
@@ -317,17 +323,20 @@ export async function renderDrawerSpacePage(navCtx) {
         if (archiving) await dataSource.archiveDrawerNode(nodeId);
         else await dataSource.restoreDrawerNode(nodeId);
         toast(t(archiving ? 'pages.drawerSpace.nodeArchivedToast' : 'pages.drawerSpace.nodeRestoredToast'), { type: 'success' });
-        location.reload();
+        await reloadPage();
       } catch (error) { toast(error?.message || t(archiving ? 'pages.drawerSpace.archiveFailed' : 'pages.drawerSpace.restoreFailed'), { type: 'danger' }); }
       return;
     }
     if (action === 'new-page') await openNewPageInDrawer(data.id, data.nodes || []);
-    else if (action === 'new-folder') await openNewFolderModal(data.id, data.nodes || []);
+    else if (action === 'new-folder') {
+      await openNewFolderModal(data.id, data.nodes || []);
+      await reloadPage();
+    }
     else if (action === 'upload-file') await openUploadFileModal(data.id, data.nodes || []);
     else if (action === 'node-access') {
-      await openNodeAccessModal(button.dataset.nodeId || '');
+      await openNodeAccessModal(button.dataset.nodeId || '', { onSaved: reloadPage });
     } else if (action === 'access-drawer') {
-      openAccessModal(data);
+      openAccessModal(data, reloadPage);
     } else if (action === 'edit-drawer') {
       try {
         const updated = await openFormModal({
@@ -339,7 +348,7 @@ export async function renderDrawerSpacePage(navCtx) {
         });
         if (updated) {
           toast(t('pages.drawerSpace.drawerUpdatedToast'), { type: 'success' });
-          location.reload();
+          await reloadPage();
         }
       } catch (error) { toast(error.message || t('pages.drawerSpace.updateFailed'), { type: 'danger' }); }
     }

@@ -271,6 +271,8 @@ export async function renderProjectCeremoniesPage(navCtx) {
   };
   renderTimer();
 
+  const reloadPage = async () => { stopTimer(); await renderProjectCeremoniesPage(navCtx); };
+
   const ceremonyPayload = (extra = {}) => ({
     ceremonyId: definition.id,
     contextId: session.contextId || data.contextId || '',
@@ -282,7 +284,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
     try {
       await dataSource.ceremonyAction(project.id, definition.id, ceremonyPayload(extra));
       if (successMessage) toast(successMessage, { type: 'success' });
-      location.reload();
+      await reloadPage();
     } catch (error) {
       toast(error.message || t('pages.projectCeremonies.ceremonyActionFailed'), { type: 'danger', title: t('pages.projectCeremonies.ceremonyTitle') });
     }

@@ -185,11 +185,22 @@ export async function renderProjectStandupPage(navCtx) {
   };
   renderTimer();
 
+  const reloadPage = async (nextDate = null) => {
+    stopTimer();
+    if (nextDate && nextDate !== date) {
+      const query = { ...(navCtx.query || {}), date: nextDate };
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/projects/${encodeURIComponent(project.id)}/standup?date=${encodeURIComponent(nextDate)}`);
+      await renderProjectStandupPage({ ...navCtx, query });
+      return;
+    }
+    await renderProjectStandupPage(navCtx);
+  };
+
   const saveOrder = async (nextOrder) => {
     try {
       await dataSource.setStandupOrder(project.id, { date, speakingOrder: nextOrder, timerSeconds });
       toast(t('pages.projectStandup.orderSavedToast'), { type: 'success', title: t('pages.projectStandup.standupOrderTitle') });
-      location.reload();
+      await reloadPage();
     } catch (error) { toast(error.message || t('pages.projectStandup.saveOrderFailed'), { type: 'danger', title: t('pages.projectStandup.orderFailedTitle') }); }
   };
 
@@ -211,7 +222,7 @@ export async function renderProjectStandupPage(navCtx) {
       if (!userId) return;
       try {
         await dataSource.standupSession(project.id, { date, action: 'select', userId });
-        location.reload();
+        await reloadPage();
       } catch (error) { toast(error.message || t('pages.projectStandup.changeSpeakerFailed'), { type: 'danger' }); }
       return;
     }
@@ -267,7 +278,7 @@ export async function renderProjectStandupPage(navCtx) {
       const action = sessionBtn.dataset.sessionAction;
       try {
         await dataSource.standupSession(project.id, { date, action });
-        location.reload();
+        await reloadPage();
       } catch (error) { toast(error.message || t('pages.projectStandup.sessionUpdateFailed'), { type: 'danger', title: t('pages.projectStandup.standupSessionTitle') }); }
     }
   });
@@ -290,8 +301,7 @@ export async function renderProjectStandupPage(navCtx) {
       });
       if (saved) {
         toast(t('pages.projectStandup.privateNotesSavedToast'), { type: 'success', title: t('pages.projectStandup.standupPreparedTitle') });
-        window.location.hash = `#/projects/${encodeURIComponent(project.id)}/standup?date=${encodeURIComponent(saved.date || values.date)}`;
-        location.reload();
+        await reloadPage(saved.date || values.date);
       }
     } catch (error) { toast(error.message || t('pages.projectStandup.saveNotesFailed'), { type: 'danger', title: t('pages.projectStandup.standupFailedTitle') }); }
   });

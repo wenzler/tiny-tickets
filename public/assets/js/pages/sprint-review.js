@@ -98,6 +98,7 @@ function sprintBurndownBodyHtml(data) {
 }
 
 export async function renderSprintReviewPage(navCtx) {
+  const reloadPage = () => renderSprintReviewPage(navCtx);
   const id = navCtx.params.id;
   let review;
   try {
@@ -287,7 +288,7 @@ export async function renderSprintReviewPage(navCtx) {
     try {
       await dataSource.completeSprint(id, payload);
       toast(t('pages.sprintReview.sprintCompletedToast', { name: review.name }), { type: 'success', title: t('pages.sprintReview.sprintCompletedTitle') });
-      location.reload();
+      await reloadPage();
     } catch (error) { toast(error.message || t('pages.sprintReview.completeFailed'), { type: 'danger', title: t('pages.sprintReview.completionFailedTitle') }); }
   });
 }

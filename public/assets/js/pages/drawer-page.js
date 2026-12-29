@@ -13,6 +13,7 @@ import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
 
 export async function renderDrawerPagePage(navCtx) {
+  const reloadPage = () => renderDrawerPagePage(navCtx);
   const id = navCtx.params.id;
   let data;
   try {
@@ -146,7 +147,7 @@ export async function renderDrawerPagePage(navCtx) {
     try {
       await dataSource.drawerWorkflow(id, { action, revisionId: revision?.id || '', note });
       toast(workflowLabel[action] || t('pages.drawerPage.workflowUpdated'), { type: 'success', title: t('pages.drawerPage.workflowTitle') });
-      location.reload();
+      await reloadPage();
       return true;
     } catch (error) {
       const fields = error?.fields || {};
@@ -527,7 +528,7 @@ export async function renderDrawerPagePage(navCtx) {
             if (isReject && note.length < 3) throw new Error(t('pages.drawerPage.requestChangesReasonRequired'));
             await dataSource.drawerWorkflow(id, { action, revisionId: revision?.id || '', note });
             toast(workflowLabel[action], { type: 'success', title: t('pages.drawerPage.workflowTitle') });
-            location.reload();
+            await reloadPage();
             return true;
           },
         });
@@ -541,7 +542,7 @@ export async function renderDrawerPagePage(navCtx) {
       return;
     }
     if (event.target.closest('[data-action="node-access"]')) {
-      await openNodeAccessModal(id);
+      await openNodeAccessModal(id, { onSaved: reloadPage });
       return;
     }
     if (event.target.closest('[data-action="archive-node"]')) {

@@ -14,6 +14,7 @@ import { t } from '../i18n/messages.js';
 
 import { renderLinkChip, renderCardHead } from '../ui/components.js';
 export async function renderProblemDetailPage(navCtx) {
+  const reloadPage = () => renderProblemDetailPage(navCtx);
   const id = navCtx.params.id;
   const screen = createDetailScreen({ path: '/problems', title: t('pages.problemDetail.title'), subtitle: t('pages.problemDetail.loading'), actionsHtml: `<a class="btn btn-outline-secondary" href="#/problems"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problems.title'))}</a>` });
   const p = await loadDetailScreen(screen, navCtx, () => dataSource.getProblem(id), t('pages.problemDetail.unableLoad'));
@@ -62,25 +63,25 @@ export async function renderProblemDetailPage(navCtx) {
     try {
       if (action === 'edit-problem') {
         const updated = await openFormModal({ title: t('pages.problemDetail.editTitle', { reference: p.reference }), formName: 'problem', values: { ...p, category: p.category, priority: p.priority, assetIds: p.assetIds || [], ownerId: p.ownerId || '', supportGroupId: p.supportGroupId || '' }, submitLabel: t('pages.problemDetail.saveProblem'), onSubmit: (v) => dataSource.updateProblem(id, v) });
-        if (updated) { toast(t('pages.problemDetail.updatedToast'), { type: 'success' }); location.reload(); }
+        if (updated) { toast(t('pages.problemDetail.updatedToast'), { type: 'success' }); await reloadPage(); }
         return;
       }
       if (action === 'known-error') {
         const updated = await openFormModal({ title: t('pages.problemDetail.actionKnownError'), formName: 'problem', values: { ...p, assetIds: p.assetIds || [], ownerId: p.ownerId || '', supportGroupId: p.supportGroupId || '' }, submitLabel: t('pages.problemDetail.saveWorkaround'), onSubmit: async (v) => { await dataSource.updateProblem(id, v); return dataSource.transitionProblem(id, { action: 'known_error', workaround: v.workaround }); } });
-        if (updated) location.reload(); return;
+        if (updated) await reloadPage(); return;
       }
       if (action === 'resolve') {
         const updated = await openFormModal({ title: t('pages.problemDetail.resolveTitle'), formName: 'problem', values: { ...p, assetIds: p.assetIds || [], ownerId: p.ownerId || '', supportGroupId: p.supportGroupId || '' }, submitLabel: t('pages.problemDetail.saveAndResolve'), onSubmit: async (v) => { await dataSource.updateProblem(id, v); return dataSource.transitionProblem(id, { action: 'resolve', rootCause: v.rootCause, resolutionNotes: v.resolutionNotes }); } });
-        if (updated) location.reload(); return;
+        if (updated) await reloadPage(); return;
       }
       if (action === 'cancel') {
         const reason = window.prompt(t('pages.problemDetail.cancellationPrompt')); if (!reason) return;
-        await dataSource.transitionProblem(id, { action: 'cancel', reason }); location.reload(); return;
+        await dataSource.transitionProblem(id, { action: 'cancel', reason }); await reloadPage(); return;
       }
       if (action === 'close' || action === 'investigate' || action === 'reopen') {
         const ok = await confirmDialog({ title: action === 'close' ? t('pages.problemDetail.closeConfirmTitle') : action === 'reopen' ? t('pages.problemDetail.reopenConfirmTitle') : t('pages.problemDetail.investigateConfirmTitle'), message: t('pages.problemDetail.confirmMessage') });
         if (!ok) return;
-        await dataSource.transitionProblem(id, { action }); location.reload();
+        await dataSource.transitionProblem(id, { action }); await reloadPage();
       }
     } catch (err) { toast(err.message || t('pages.problems.createFailedMessage'), { type: 'danger', title: t('pages.problemDetail.actionFailedTitle') }); }
   });

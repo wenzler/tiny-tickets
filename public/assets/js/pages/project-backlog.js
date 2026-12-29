@@ -33,6 +33,7 @@ const WORK_ITEM_STATUS_KEYS = {
 };
 
 export async function renderProjectBacklogPage(navCtx) {
+  const reloadPage = () => renderProjectBacklogPage(navCtx);
   const id = navCtx.params.id;
   let data;
   try {
@@ -134,7 +135,7 @@ export async function renderProjectBacklogPage(navCtx) {
           submitLabel: t('pages.projectBacklog.createSubmit'),
           onSubmit: (values) => dataSource.createWorkItem(project.id, values),
         });
-        if (created) { toast(t('pages.projectBacklog.createdToast', { reference: created.reference }), { type: 'success', title: t('pages.projectBacklog.createdTitle') }); location.reload(); }
+        if (created) { toast(t('pages.projectBacklog.createdToast', { reference: created.reference }), { type: 'success', title: t('pages.projectBacklog.createdTitle') }); await reloadPage(); }
       } catch (error) { toast(error.message || t('pages.projectBacklog.createFailedMessage'), { type: 'danger', title: t('pages.routing.createFailedTitle') }); }
       return;
     }
@@ -150,7 +151,7 @@ export async function renderProjectBacklogPage(navCtx) {
         submitLabel: t('pages.projectBacklog.saveSubmit'),
         onSubmit: (values) => dataSource.updateWorkItem(item.id, values),
       });
-      if (updated) { toast(t('pages.projectBacklog.updatedToast', { reference: item.reference }), { type: 'success', title: t('pages.projectBacklog.savedTitle') }); location.reload(); }
+      if (updated) { toast(t('pages.projectBacklog.updatedToast', { reference: item.reference }), { type: 'success', title: t('pages.projectBacklog.savedTitle') }); await reloadPage(); }
     } catch (error) { toast(error.message || t('pages.projectBacklog.updateFailedMessage'), { type: 'danger', title: t('pages.projectBacklog.updateFailedTitle') }); }
   });
 }

@@ -38,6 +38,7 @@ function boardCard(item, canWork, allStatuses, currentColumnId) {
 }
 
 export async function renderProjectBoardPage(navCtx) {
+  const reloadPage = () => renderProjectBoardPage(navCtx);
   const id = navCtx.params.id;
   let data;
   try {
@@ -107,7 +108,7 @@ export async function renderProjectBoardPage(navCtx) {
         submitLabel: t('pages.projectBoard.saveSubmit'),
         onSubmit: (values) => dataSource.updateWorkItem(item.id, values),
       });
-      if (updated) { toast(t('pages.projectBoard.updatedToast', { reference: item.reference }), { type: 'success', title: t('pages.projectBoard.savedTitle') }); location.reload(); }
+      if (updated) { toast(t('pages.projectBoard.updatedToast', { reference: item.reference }), { type: 'success', title: t('pages.projectBoard.savedTitle') }); await reloadPage(); }
     } catch (error) { toast(error.message || t('pages.projectBoard.updateFailedMessage'), { type: 'danger', title: t('pages.projectBoard.updateFailedTitle') }); }
   };
 
@@ -121,7 +122,7 @@ export async function renderProjectBoardPage(navCtx) {
         reference: updated.reference || t('pages.projectBoard.itemFallback'),
         status: metaLabel('workItemStatuses', updated.status || select.value, updated.status || select.value),
       }), { type: 'success', title: t('pages.projectBoard.statusUpdatedTitle') });
-      location.reload();
+      await reloadPage();
     } catch (error) {
       toast(error.message || t('pages.projectBoard.moveFailedMessage'), { type: 'danger', title: t('pages.projectBoard.moveFailedTitle') });
     }
@@ -157,7 +158,7 @@ export async function renderProjectBoardPage(navCtx) {
     try {
       await dataSource.moveWorkItem(itemId, { status });
       toast(t('pages.projectBoard.movedSimple'), { type: 'success', title: t('pages.projectBoard.statusUpdatedTitle') });
-      location.reload();
+      await reloadPage();
     } catch (error) { toast(error.message || t('pages.projectBoard.moveFailedMessage'), { type: 'danger', title: t('pages.projectBoard.moveFailedTitle') }); }
   });
 
@@ -173,7 +174,7 @@ export async function renderProjectBoardPage(navCtx) {
         submitLabel: t('pages.projectBoard.createSubmit'),
         onSubmit: (values) => dataSource.createWorkItem(project.id, values),
       });
-      if (created) { toast(t('pages.projectBoard.createdToast', { reference: created.reference }), { type: 'success', title: t('pages.projectBoard.createdTitle') }); location.reload(); }
+      if (created) { toast(t('pages.projectBoard.createdToast', { reference: created.reference }), { type: 'success', title: t('pages.projectBoard.createdTitle') }); await reloadPage(); }
     } catch (error) { toast(error.message || t('pages.projectBoard.createFailedMessage'), { type: 'danger', title: t('pages.routing.createFailedTitle') }); }
   });
 }
