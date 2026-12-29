@@ -16,13 +16,31 @@ final class Router
     public function add(string $method, string $pattern, callable $handler): void
     {
         $method = strtoupper($method);
-        $quoted = preg_quote($pattern, '#');
-        $regex = preg_replace('#\\\\\{([a-zA-Z_][a-zA-Z0-9_]*)\\\\\}#', '(?P<$1>[^/]+)', $quoted);
+        $regex = $this->compilePattern($pattern);
         $this->routes[] = [
             'method' => $method,
-            'regex' => '#^' . $regex . '$#',
+            'regex' => $regex,
             'handler' => $handler,
         ];
+    }
+
+    public function has(string $method, string $pattern): bool
+    {
+        $method = strtoupper($method);
+        $regex = $this->compilePattern($pattern);
+        foreach ($this->routes as $route) {
+            if ($route['method'] === $method && $route['regex'] === $regex) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function compilePattern(string $pattern): string
+    {
+        $quoted = preg_quote($pattern, '#');
+        $regex = preg_replace('#\\\\\{([a-zA-Z_][a-zA-Z0-9_]*)\\\\\}#', '(?P<$1>[^/]+)', $quoted);
+        return '#^' . $regex . '$#';
     }
 
     public function get(string $pattern, callable $handler): void

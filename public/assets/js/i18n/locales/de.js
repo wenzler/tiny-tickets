@@ -10846,4 +10846,6 @@ export default {
   "pages.skywriter.guestImages.updatedToast": "Gast-Image aktualisiert.",
   "pages.skywriter.guestImages.actionFailed": "Skywriter-Aktion für Gast-Images fehlgeschlagen.",
   "pages.skywriter.guestImages.loadFailed": "Der Skywriter-Katalog für Gast-Images konnte nicht geladen werden.",
+  "errors.code.appmodel_record_not_found": "Datensatz nicht gefunden.",
+  "errors.code.approval_parent_required": "Genehmigungspflichtige Vorgänge erfordern einen vorhandenen Objektdatensatz.",
 };

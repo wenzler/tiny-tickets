@@ -164,6 +164,8 @@ final class CapabilityRbacService
             unset($metadata['obligations']);
             $metadata['capabilityId'] = $capability->id;
             $metadata['roleId'] = $role->id;
+            $metadata['assignmentScopeType'] = $assignment->scopeType;
+            $metadata['assignmentScopeId'] = $assignment->scopeId;
             return new PolicyDecisionResult(
                 allowed: true,
                 reason: self::ALLOWED,

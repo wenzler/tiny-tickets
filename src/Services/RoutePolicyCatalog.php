@@ -63,8 +63,10 @@ final class RoutePolicyCatalog
         'DELETE /api/auth/sessions/{id}',
     ];
 
-    public function __construct(private readonly AuthorizationPolicyRegistry $registry)
-    {
+    public function __construct(
+        private readonly AuthorizationPolicyRegistry $registry,
+        private readonly ?AppModelRouteCompiler $appModels = null,
+    ) {
     }
 
     /**
@@ -1129,6 +1131,12 @@ final class RoutePolicyCatalog
     public function metadata(string $method, string $path): array
     {
         $method = strtoupper($method);
+        if ($this->appModels !== null) {
+            $generated = $this->appModels->metadata($method, $path);
+            if ($generated !== null) {
+                return $generated;
+            }
+        }
         $auth = $this->auth($method, $path);
         $objectType = $this->objectType($method, $path);
         if ($objectType === 'data_admin_resource' && str_starts_with($path, '/api/vulnerabilities')) {
@@ -1247,7 +1255,7 @@ final class RoutePolicyCatalog
                 if ($meta['operations'] === [] && $coverage === 'policy') {
                     $missingOperations[] = $method . ' ' . $path . ' (' . $meta['objectType'] . ')';
                 }
-            } elseif (!in_array($coverage, ['public', 'auth', 'dynamic'], true)) {
+            } elseif (!in_array($coverage, ['public', 'auth', 'dynamic', 'appmodel', 'provider'], true)) {
                 $uncovered[] = $method . ' ' . $path;
             }
             if ($coverage === 'policy' && !in_array($meta['authMode'], ['public', 'auth'], true) && $meta['objectType'] === null) {
@@ -1259,7 +1267,7 @@ final class RoutePolicyCatalog
         return [
             'totalRoutes' => count($routes),
             'byCoverage' => $byCoverage,
-            'policyMappedRoutes' => array_sum(array_diff_key($byCoverage, ['public' => true, 'auth' => true, 'dynamic' => true])),
+            'policyMappedRoutes' => array_sum(array_diff_key($byCoverage, ['public' => true, 'auth' => true, 'dynamic' => true, 'provider' => true])),
             'mappedObjectTypes' => array_keys($mappedObjectTypes),
             'uncoveredRoutes' => array_values(array_unique($uncovered)),
             'routesMissingOperations' => array_values(array_unique($missingOperations)),

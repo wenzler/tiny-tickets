@@ -205,9 +205,25 @@ final class AppModelRegistry
         $objects = [];
         $routes = [];
         $routeIds = [];
-        $capabilities = $this->capabilityRegistry?->definitions() ?? [];
-        $capabilityAliases = $this->capabilityRegistry?->aliases() ?? [];
-        $attributes = $this->attributeRegistry?->definitions() ?? [];
+        // Registries commit app-model contributions at registration time; remove
+        // those entries here so full validation checks base-vs-model and
+        // model-vs-model collisions without treating a model as duplicating itself.
+        $contributedCapabilityIds = [];
+        $contributedAttributeIds = [];
+        foreach ($allModels as $model) {
+            foreach ($model->capabilities as $capability) {
+                $contributedCapabilityIds[$capability->id] = true;
+            }
+            foreach ($model->attributes as $attribute) {
+                $contributedAttributeIds[$attribute->id] = true;
+            }
+        }
+        $capabilities = array_diff_key($this->capabilityRegistry?->definitions() ?? [], $contributedCapabilityIds);
+        $capabilityAliases = array_filter(
+            $this->capabilityRegistry?->aliases() ?? [],
+            static fn (string $target): bool => !isset($contributedCapabilityIds[$target])
+        );
+        $attributes = array_diff_key($this->attributeRegistry?->definitions() ?? [], $contributedAttributeIds);
         $relations = [];
         $resolvers = [];
         $roleIds = [];
@@ -258,6 +274,9 @@ final class AppModelRegistry
                     if (!isset($object->fields[$field])) {
                         $this->fail($where, 'object ' . $object->id . ' declares undeclared ownership field ' . $field);
                     }
+                }
+                if ($object->storage !== null && preg_match('/^[a-z0-9][a-z0-9_.-]{0,80}\.json$/', $object->storage) !== 1) {
+                    $this->fail($where, 'object ' . $object->id . ' declares invalid storage document ' . $object->storage);
                 }
                 foreach ($object->fields as $field) {
                     if ($field->source === 'relation' && $field->relation !== null && !isset($model->relations[$field->relation])) {

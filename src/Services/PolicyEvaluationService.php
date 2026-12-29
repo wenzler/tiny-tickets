@@ -279,7 +279,9 @@ final class PolicyEvaluationService
             if ($obligation->type === 'four_eyes') {
                 $requester = is_string($context->workflow['requester_id'] ?? null) ? trim((string) $context->workflow['requester_id']) : '';
                 $approvalAction = preg_match('/(approve|approval|decide|decision|stage_gate|sign_off)/i', $operation . ' ' . (string) $context->capability()) === 1;
-                if ($requester !== '' && $requester === $context->actorId() && $approvalAction && (bool) ($context->workflow['four_eyes_required'] ?? false)) {
+                $approvalState = strtolower(trim((string) ($context->workflow['state'] ?? '')));
+                $approvalSatisfied = in_array($approvalState, ['approved', 'completed', 'complete'], true);
+                if (!$approvalSatisfied && $requester !== '' && $requester === $context->actorId() && $approvalAction && (bool) ($context->workflow['four_eyes_required'] ?? false)) {
                     $explanation['deniedObligation'] = 'four_eyes';
                     return self::DENIED_FOUR_EYES;
                 }

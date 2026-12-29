@@ -15,8 +15,15 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 require $root . '/src/Autoload.php';
 
+use TinyTickets\Contracts\AppModelContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
+use TinyTickets\Forms\FormRegistry;
+use TinyTickets\Services\AppModelRegistry;
+use TinyTickets\Services\AppModelRouteCompiler;
+use TinyTickets\Services\AttributeRegistry;
 use TinyTickets\Services\AuthorizationPolicyRegistry;
+use TinyTickets\Services\CapabilityRegistry;
+use TinyTickets\Services\RolePackRegistry;
 use TinyTickets\Services\RoutePolicyCatalog;
 use TinyTickets\Support\ItsmConfig;
 
@@ -76,6 +83,51 @@ function routeExpression(string $expr, array $vars, string $file): string
     return $out;
 }
 
+function appModelRouteCompilerForRoot(string $root): ?AppModelRouteCompiler
+{
+    static $cache = [];
+    if (array_key_exists($root, $cache)) {
+        return $cache[$root];
+    }
+    $appsDoc = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    $contributors = [];
+    foreach (($appsDoc['apps'] ?? []) as $appDef) {
+        if (!is_array($appDef)) {
+            continue;
+        }
+        $providerClass = trim((string) ($appDef['runtimeProvider'] ?? ''));
+        if ($providerClass === '' || !class_exists($providerClass) || !is_subclass_of($providerClass, \TinyTickets\Contracts\AppRuntimeProviderInterface::class)) {
+            continue;
+        }
+        try {
+            $provider = new $providerClass();
+        } catch (Throwable) {
+            continue;
+        }
+        if ($provider instanceof AppModelContributorInterface) {
+            $contributors[] = [$provider, (string) ($appDef['id'] ?? $provider->appId())];
+        }
+    }
+    if ($contributors === []) {
+        $cache[$root] = null;
+        return null;
+    }
+    $config = ItsmConfig::fromPath($root . '/config/itsm');
+    $forms = FormRegistry::fromDirectory($root . '/config/forms');
+    $policies = new AuthorizationPolicyRegistry($config);
+    $capabilities = new CapabilityRegistry($config);
+    $rolePacks = new RolePackRegistry($capabilities);
+    $attributes = new AttributeRegistry($config);
+    $models = new AppModelRegistry($forms, $policies, null, $capabilities, $rolePacks, $attributes);
+    foreach ($contributors as [$provider, $appId]) {
+        $models->registerContributor($provider, $appId);
+    }
+    $models->validate();
+    $compiler = new AppModelRouteCompiler($models);
+    $cache[$root] = $compiler;
+    return $compiler;
+}
+
 function extractRoutes(string $root): array
 {
     [$moduleApp, $apps] = moduleCatalog($root);
@@ -110,6 +162,16 @@ function extractRoutes(string $root): array
                     'source' => basename($file),
                 ];
             }
+        }
+    }
+    $appModelCompiler = appModelRouteCompilerForRoot($root);
+    if ($appModelCompiler !== null) {
+        foreach ($appModelCompiler->routes() as $modelRoute) {
+            $key = $modelRoute['method'] . ' ' . $modelRoute['path'];
+            if (isset($routes[$key])) {
+                throw new RuntimeException('Duplicate route ' . $key . ' between AppModel app ' . $modelRoute['appId'] . ' and module routes.');
+            }
+            $routes[$key] = $modelRoute;
         }
     }
     uasort($routes, static function (array $a, array $b): int {
@@ -227,7 +289,7 @@ function buildSpec(string $root): array
     $routes = extractRoutes($root);
     $registry = policyRegistry($root);
     $catalog = $registry->catalogMetadata();
-    $routePolicy = new RoutePolicyCatalog($registry);
+    $routePolicy = new RoutePolicyCatalog($registry, appModelRouteCompilerForRoot($root));
     $itsm = ItsmConfig::fromPath($root . '/config/itsm');
     $configIds = static function (array $items): array {
         $ids = [];
@@ -900,7 +962,7 @@ function validateSpec(array $spec, string $root): array
             $errors[] = 'authorization reason codes drift';
         }
     }
-    $coverage = (new RoutePolicyCatalog(policyRegistry($root)))->coverageReport($routes);
+    $coverage = (new RoutePolicyCatalog(policyRegistry($root), appModelRouteCompilerForRoot($root)))->coverageReport($routes);
     if (($coverage['uncoveredRoutes'] ?? []) !== []) {
         $errors[] = 'uncovered registered routes: ' . implode(', ', $coverage['uncoveredRoutes']);
     }

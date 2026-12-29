@@ -18,6 +18,8 @@ final class WorkflowParentService
     private ?GovernanceComplianceService $governance = null;
     private ?SkywriterService $skywriter = null;
     private ?SkywriterBillingService $billing = null;
+    /** @var array<string,callable(AuthContextDTO,string):array{type:string,id:string,reference:string,title:string,createdById:?string}> */
+    private array $genericResolvers = [];
 
     public function __construct(
         private readonly TicketRepositoryInterface $tickets,
@@ -31,6 +33,21 @@ final class WorkflowParentService
         private readonly ServiceRequestService $serviceRequestService,
         private readonly PirService $pirService,
     ) {
+    }
+
+    /** @param callable(AuthContextDTO,string):array<string,mixed> $resolver */
+    public function registerTypeResolver(string $parentType, callable $resolver): void
+    {
+        $parentType = strtolower(trim($parentType));
+        if ($parentType === '' || isset($this->genericResolvers[$parentType])) {
+            throw new \RuntimeException('Invalid or duplicate generic workflow parent type: ' . $parentType);
+        }
+        $this->genericResolvers[$parentType] = $resolver;
+    }
+
+    public function hasTypeResolver(string $parentType): bool
+    {
+        return isset($this->genericResolvers[strtolower(trim($parentType))]);
     }
 
     public function setGovernanceCompliance(GovernanceComplianceService $governance): void
@@ -53,11 +70,32 @@ final class WorkflowParentService
     {
         $parentType = strtolower(trim($parentType));
         $parentId = trim($parentId);
-        if (!in_array($parentType, self::TYPES, true)) {
+        $generic = $this->genericResolvers[$parentType] ?? null;
+        if ($generic === null && !in_array($parentType, self::TYPES, true)) {
             throw HttpException::validation(['parentType' => 'Select a supported parent type (ticket, change, problem, service_request, pir, governance_finding or governance_assessment).']);
         }
         if ($parentId === '') {
             throw HttpException::validation(['parentId' => 'Select a parent record.']);
+        }
+        if ($generic !== null) {
+            try {
+                $parent = $generic($ctx, $parentId);
+            } catch (HttpException $e) {
+                if ($e->status === 422) {
+                    throw $e;
+                }
+                throw HttpException::forbidden('Parent record not found or not accessible.');
+            }
+            if (!is_array($parent)) {
+                throw HttpException::forbidden('Parent record not found or not accessible.');
+            }
+            return [
+                'type' => $parentType,
+                'id' => $parentId,
+                'reference' => (string) ($parent['reference'] ?? $parentId),
+                'title' => (string) ($parent['title'] ?? $parentId),
+                'createdById' => isset($parent['createdById']) && is_string($parent['createdById']) ? $parent['createdById'] : null,
+            ];
         }
         try {
             match ($parentType) {

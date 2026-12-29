@@ -10846,4 +10846,6 @@ export default {
   "pages.skywriter.guestImages.updatedToast": "Guest image updated.",
   "pages.skywriter.guestImages.actionFailed": "Skywriter guest image action failed.",
   "pages.skywriter.guestImages.loadFailed": "Unable to load the Skywriter guest image catalog.",
+  "errors.code.appmodel_record_not_found": "Record not found.",
+  "errors.code.approval_parent_required": "Approval-gated operations require an existing object record.",
 };

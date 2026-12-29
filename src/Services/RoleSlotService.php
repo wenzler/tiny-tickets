@@ -385,6 +385,10 @@ final class RoleSlotService
     private function fourEyesBlocks(RoleSlotDefinition $slot, EvaluationContext $context, string $decisionRight): bool
     {
         $requesterId = is_string($context->workflow['requester_id'] ?? null) ? trim((string) $context->workflow['requester_id']) : '';
+        $approvalState = strtolower(trim((string) ($context->workflow['state'] ?? '')));
+        if (in_array($approvalState, ['approved', 'completed', 'complete'], true)) {
+            return false;
+        }
         if ($requesterId === '' || $requesterId !== $context->actorId()) {
             return false;
         }

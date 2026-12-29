@@ -9293,6 +9293,443 @@ test('Role slots and bounded policy evaluation enforce contextual decisions, con
     same('allowed', $res->explanation['stages']['role_slot'] ?? null);
 });
 
+test('Generic AppModel method runtime enforces query pushdown, input/fields, obligations, hooks, generated routes and OpenAPI parity (#137)', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Runtime Tenant ' . $tag,
+        'slug' => 'runtime-tenant-' . $tag,
+        'supportEmail' => 'runtime.' . $tag . '@example.test',
+        'timezone' => 'UTC',
+    ]);
+    $adminTenantCtx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $teamA = $app->groupService->create($adminTenantCtx, ['name' => 'Runtime Team A ' . $tag, 'code' => 'RTA-' . strtoupper($tag), 'kind' => 'team']);
+    $teamB = $app->groupService->create($adminTenantCtx, ['name' => 'Runtime Team B ' . $tag, 'code' => 'RTB-' . strtoupper($tag), 'kind' => 'team']);
+    $makeUser = static function (string $name, string $email, string $teamId) use ($app, $adminTenantCtx): \TinyTickets\Dto\UserDTO {
+        return $app->userService->create($adminTenantCtx, [
+            'name' => $name, 'email' => $email, 'password' => 'Str0ngPassword!123', 'active' => true,
+            'groupIds' => [$teamId],
+            'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $teamId]],
+        ]);
+    };
+    $userA = $makeUser('Runtime User A ' . $tag, 'runtime.a.' . $tag . '@example.test', $teamA->id);
+    $userB = $makeUser('Runtime User B ' . $tag, 'runtime.b.' . $tag . '@example.test', $teamB->id);
+    $userC = $makeUser('Runtime User C ' . $tag, 'runtime.c.' . $tag . '@example.test', $teamA->id);
+    $tokenA = $app->userService->createApiToken($adminTenantCtx, $userA->id, ['name' => 'Runtime A ' . $tag, 'type' => 'full'])['token'];
+    $tokenB = $app->userService->createApiToken($adminTenantCtx, $userB->id, ['name' => 'Runtime B ' . $tag, 'type' => 'full'])['token'];
+
+    $appId = 'runtime_fixture_' . $tag;
+    $prefix = 'app:' . $appId . ':';
+    $itemId = $prefix . 'item';
+    $capRead = $prefix . 'item.read';
+    $capManage = $prefix . 'item.manage';
+    $capDelete = $prefix . 'item.delete';
+    $roleId = $prefix . 'item_operator';
+    $attrState = $prefix . 'attr.item.state';
+    $storageFile = 'appmodel_' . $appId . '_items.json';
+    $formName = 'runtime_item_' . strtolower($tag);
+    $basePath = '/api/' . $appId;
+    $listPath = $basePath . '/items';
+    $countPath = $basePath . '/items/count';
+    $exportPath = $basePath . '/items/export';
+    $bulkPath = $basePath . '/items/bulk';
+    $detailPath = $basePath . '/items/{id}';
+    $gatedPath = $basePath . '/items/{id}/gated';
+    $touchPath = $basePath . '/items/{id}/touch';
+    $publicPath = $basePath . '/public/status';
+    $authPath = $basePath . '/whoami';
+    $providerPath = $basePath . '/provider/callback';
+
+    $app->forms->register($formName, [
+        'id' => $formName, 'title' => ['en' => 'Runtime fixture item'],
+        'fields' => [
+            ['name' => 'name', 'type' => 'text', 'required' => true, 'label' => ['en' => 'Name']],
+            ['name' => 'state', 'type' => 'select', 'required' => true, 'options' => ['open', 'closed', 'archived'], 'label' => ['en' => 'State']],
+            ['name' => 'priority', 'type' => 'number', 'required' => false, 'label' => ['en' => 'Priority']],
+            ['name' => 'ownerTeamId', 'type' => 'text', 'required' => false, 'label' => ['en' => 'Owner team']],
+            ['name' => 'sharedWith', 'type' => 'text', 'required' => false, 'label' => ['en' => 'Shared teams']],
+            ['name' => 'secretNote', 'type' => 'text', 'required' => false, 'label' => ['en' => 'Secret note']],
+            ['name' => 'apiTokens', 'type' => 'text', 'required' => false, 'label' => ['en' => 'API tokens']],
+        ],
+    ]);
+    $touchCalls = 0;
+    $app->methodHandlers->register('fixture.touch.' . $tag, function (array $params, \TinyTickets\Core\Request $request, \TinyTickets\Model\EvaluationContext $context, \TinyTickets\Model\PolicyDecisionResult $decision) use (&$touchCalls): array {
+        $touchCalls++;
+        return ['touched' => true, 'id' => $params['id'] ?? null, 'actor' => $context->actorId(), 'obligations' => array_map(static fn ($o): string => $o->type, $decision->obligations)];
+    });
+    $app->methodHandlers->register('fixture.public.status.' . $tag, static fn (array $params, \TinyTickets\Core\Request $request, ?\TinyTickets\Dto\AuthContextDTO $ctx): array => ['status' => 'public', 'actor' => $ctx?->actorId()]);
+    $app->methodHandlers->register('fixture.auth.whoami.' . $tag, static fn (array $params, \TinyTickets\Core\Request $request, ?\TinyTickets\Dto\AuthContextDTO $ctx): array => ['actor' => $ctx?->actorId(), 'tenant' => $ctx?->tenant->id]);
+    $app->methodHandlers->register('fixture.provider.callback.' . $tag, static fn (): array => ['ok' => true]);
+
+    $queryContract = [
+        'filters' => [
+            'state' => ['field' => 'state', 'operators' => ['eq', 'in']],
+            'priority' => ['field' => 'priority', 'operators' => ['eq', 'gte', 'lte']],
+        ],
+        'search' => ['name'],
+        'sorts' => ['name', 'priority'],
+        'defaultSort' => 'name',
+        'defaultOrder' => 'asc',
+        'defaultLimit' => 10,
+        'maxLimit' => 50,
+        'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+    ];
+    $stateCondition = ['attribute' => $attrState, 'op' => 'neq', 'value' => 'archived'];
+    $teamRelationCondition = ['relation' => 'core.rel.object_owner_team', 'op' => 'related', 'value' => '$teams.member_team_ids'];
+    $model = [
+        'appId' => $appId, 'schemaVersion' => 1, 'modelVersion' => '1',
+        'objects' => [[
+            'id' => $itemId, 'label' => 'Runtime item', 'storage' => $storageFile,
+            'fields' => [
+                ['name' => 'id', 'type' => 'string'],
+                ['name' => 'name', 'type' => 'string', 'metadata' => ['required' => true]],
+                ['name' => 'state', 'type' => 'enum', 'metadata' => ['enum' => ['open', 'closed', 'archived']]],
+                ['name' => 'priority', 'type' => 'integer'],
+                ['name' => 'ownerId', 'type' => 'reference'],
+                ['name' => 'ownerTeamId', 'type' => 'reference'],
+                ['name' => 'sharedWith', 'type' => 'string_list'],
+                ['name' => 'secretNote', 'type' => 'string'],
+                ['name' => 'apiTokens', 'type' => 'string_list'],
+                ['name' => 'version', 'type' => 'integer'],
+            ],
+            'ownershipFields' => ['ownerId', 'ownerTeamId', 'sharedWith'],
+            'methods' => [
+                ['operation' => 'list', 'httpMethod' => 'GET', 'path' => $listPath, 'handler' => 'generic:list',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'], 'query' => $queryContract,
+                    'conditions' => [$stateCondition, $teamRelationCondition],
+                    'obligations' => [['type' => 'audit', 'config' => ['action' => 'item.list']], ['type' => 'redact_fields', 'fields' => ['priority']]],
+                    'output' => ['fields' => ['id', 'name', 'state', 'priority', 'ownerId', 'ownerTeamId', 'sharedWith', 'secretNote', 'apiTokens', 'version'], 'redact' => ['secretNote']],
+                    'audit' => 'appmodel.item.listed', 'action' => ['placement' => 'global', 'label' => 'List runtime items']],
+                ['operation' => 'count', 'httpMethod' => 'GET', 'path' => $countPath, 'handler' => 'generic:count',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'query' => $queryContract, 'conditions' => [$stateCondition, $teamRelationCondition],
+                    'obligations' => [['type' => 'audit']]],
+                ['operation' => 'export', 'httpMethod' => 'GET', 'path' => $exportPath, 'handler' => 'generic:export',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'query' => $queryContract, 'conditions' => [$stateCondition, $teamRelationCondition],
+                    'output' => ['fields' => ['id', 'name', 'state', 'priority', 'ownerTeamId', 'secretNote', 'apiTokens', 'version'], 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'audit']]],
+                ['operation' => 'read', 'httpMethod' => 'GET', 'path' => $detailPath, 'handler' => 'generic:read',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'], 'conditions' => [$stateCondition, $teamRelationCondition],
+                    'output' => ['fields' => ['id', 'name', 'state', 'priority', 'ownerId', 'ownerTeamId', 'sharedWith', 'secretNote', 'apiTokens', 'version'], 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'redact_fields', 'fields' => ['priority']], ['type' => 'audit']]],
+                ['operation' => 'create', 'httpMethod' => 'POST', 'path' => $listPath, 'handler' => 'generic:create',
+                    'capability' => $capManage, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'input' => ['form' => $formName, 'fields' => ['name', 'state', 'priority', 'ownerTeamId', 'sharedWith', 'secretNote', 'apiTokens']],
+                    'conditions' => [$stateCondition],
+                    'output' => ['fields' => ['id', 'name', 'state', 'priority', 'ownerTeamId', 'secretNote', 'apiTokens', 'version'], 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'audit']], 'audit' => 'appmodel.item.created', 'domainEvent' => 'appmodel.item.created',
+                    'metadata' => ['notifications' => [['type' => 'appmodel.item.created', 'userIds' => [$userB->id], 'params' => ['entity' => 'item']]]]],
+                ['operation' => 'update', 'httpMethod' => 'PATCH', 'path' => $detailPath, 'handler' => 'generic:update',
+                    'capability' => $capManage, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'],
+                    'input' => ['form' => $formName, 'fields' => ['name', 'state', 'priority', 'ownerTeamId', 'sharedWith', 'secretNote', 'apiTokens']],
+                    'conditions' => [$stateCondition],
+                    'output' => ['fields' => ['id', 'name', 'state', 'priority', 'ownerTeamId', 'secretNote', 'apiTokens', 'version'], 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'deny_write_fields', 'fields' => ['secretNote']], ['type' => 'audit']],
+                    'dependencies' => [['type' => 'workflow', 'key' => 'item_workflow']],
+                    'audit' => 'appmodel.item.updated', 'domainEvent' => 'appmodel.item.updated'],
+                ['operation' => 'delete', 'httpMethod' => 'DELETE', 'path' => $detailPath, 'handler' => 'generic:delete',
+                    'capability' => $capDelete, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'], 'conditions' => [$stateCondition],
+                    'obligations' => [['type' => 'require_approval'], ['type' => 'audit']], 'audit' => 'appmodel.item.deleted'],
+                ['operation' => 'bulk', 'httpMethod' => 'POST', 'path' => $bulkPath, 'handler' => 'generic:bulk',
+                    'capability' => $capManage, 'scopeKinds' => ['tenant', 'team', 'owner'], 'conditions' => [$stateCondition],
+                    'obligations' => [['type' => 'audit']]],
+                ['operation' => 'touch', 'httpMethod' => 'POST', 'path' => $touchPath, 'handler' => 'fixture.touch.' . $tag,
+                    'capability' => $capManage, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'], 'conditions' => [$stateCondition],
+                    'obligations' => [['type' => 'audit']], 'dependencies' => [['type' => 'workflow', 'key' => 'item_workflow']],
+                    'audit' => 'appmodel.item.touched', 'domainEvent' => 'appmodel.item.touched'],
+                ['operation' => 'gated_update', 'httpMethod' => 'PATCH', 'path' => $gatedPath, 'handler' => 'generic:update',
+                    'capability' => $capManage, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'],
+                    'input' => ['fields' => ['name', 'state', 'priority', 'ownerTeamId', 'sharedWith', 'secretNote', 'apiTokens']],
+                    'conditions' => [$stateCondition],
+                    'output' => ['fields' => ['id', 'name', 'state', 'priority', 'ownerTeamId', 'secretNote', 'apiTokens', 'version'], 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'four_eyes'], ['type' => 'audit']],
+                    'approval' => [
+                        'required' => true, 'mode' => 'single', 'chainName' => 'Runtime update approval',
+                        'steps' => [['approverType' => 'user', 'approverId' => $userB->id, 'name' => 'Runtime manager approval']],
+                    ],
+                    'audit' => 'appmodel.item.gated_updated'],
+            ],
+        ]],
+        'routes' => [
+            ['id' => $prefix . 'route.public_status', 'httpMethod' => 'GET', 'path' => $publicPath, 'classification' => 'public', 'handler' => 'fixture.public.status.' . $tag, 'description' => 'Public runtime status route.'],
+            ['id' => $prefix . 'route.whoami', 'httpMethod' => 'GET', 'path' => $authPath, 'classification' => 'auth', 'handler' => 'fixture.auth.whoami.' . $tag, 'description' => 'Authenticated runtime whoami route.'],
+            ['id' => $prefix . 'route.provider_callback', 'httpMethod' => 'POST', 'path' => $providerPath, 'classification' => 'provider', 'handler' => 'fixture.provider.callback.' . $tag, 'description' => 'Actorless provider callback route.', 'metadata' => ['actorless' => true]],
+        ],
+        'capabilities' => [
+            ['id' => $capRead, 'label' => 'Read runtime items', 'actorKinds' => ['user'], 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team']],
+            ['id' => $capManage, 'label' => 'Manage runtime items', 'actorKinds' => ['user'], 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team']],
+            ['id' => $capDelete, 'label' => 'Delete runtime items', 'actorKinds' => ['user'], 'scopeKinds' => ['tenant', 'team', 'owner']],
+        ],
+        'rolePacks' => [[
+            'id' => $prefix . 'role_pack.core', 'label' => 'Runtime fixture roles', 'version' => '1',
+            'roles' => [[
+                'id' => $roleId, 'label' => 'Runtime item operator',
+                'capabilities' => [$capRead, $capManage, $capDelete],
+                'allowedScopes' => ['tenant', 'team', 'owner', 'consuming_team'],
+                'allowedActorKinds' => ['user'],
+            ]],
+        ]],
+        'attributes' => [
+            ['id' => $attrState, 'label' => 'Runtime item state', 'namespace' => 'resource', 'type' => 'enum', 'source' => 'stored', 'object' => $itemId, 'enum' => ['open', 'closed', 'archived'], 'metadata' => ['field' => 'state']],
+        ],
+    ];
+    $app->registerAppModel($model, 'runtime fixture');
+    $app->capabilityAssignments->assign([
+        'principalId' => $userA->id, 'principalKind' => 'user', 'roleId' => $roleId,
+        'scopeType' => 'team', 'scopeId' => $teamA->id, 'tenantId' => $tenant->id,
+    ]);
+    $registered = $app->appModels->get($appId);
+    $itemObject = $registered->objects[$itemId];
+    $seed = static function (array $row) use ($app, $tenant, $registered, $itemObject): void {
+        $app->appModelRecordStore->save($tenant->id, $registered, $itemObject, array_merge([
+            'tenantId' => $tenant->id, 'version' => 1,
+            'createdAt' => \TinyTickets\Support\Dates::now(), 'updatedAt' => \TinyTickets\Support\Dates::now(),
+        ], $row));
+    };
+    $seed(['id' => 'item_1', 'name' => 'Alpha', 'state' => 'open', 'priority' => 2, 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [$teamB->id], 'secretNote' => 'SECRET_NOTE_ONE_137', 'apiTokens' => ['TOKEN_SECRET_A_137']]);
+    $seed(['id' => 'item_2', 'name' => 'Beta', 'state' => 'closed', 'priority' => 1, 'ownerId' => $userC->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [], 'secretNote' => 'SECRET_NOTE_TWO_137', 'apiTokens' => []]);
+    $seed(['id' => 'item_3', 'name' => 'Gamma', 'state' => 'open', 'priority' => 3, 'ownerId' => $userB->id, 'ownerTeamId' => $teamB->id, 'sharedWith' => [$teamA->id], 'secretNote' => 'SECRET_NOTE_THREE_137', 'apiTokens' => []]);
+    $seed(['id' => 'item_4', 'name' => 'Archived', 'state' => 'archived', 'priority' => 9, 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [], 'secretNote' => 'SECRET_NOTE_FOUR_137', 'apiTokens' => []]);
+    $seed(['id' => 'item_5', 'name' => 'Delta', 'state' => 'open', 'priority' => 5, 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [], 'secretNote' => 'SECRET_NOTE_FIVE_137', 'apiTokens' => []]);
+
+    // Generated route/policy/OpenAPI/coverage parity from one AppModel compiler.
+    $compiler = $app->appModelRouteCompiler;
+    $compiledRoutes = $compiler->routes();
+    $compiledKeys = array_map(static fn (array $r): string => $r['method'] . ' ' . $r['path'], $compiledRoutes);
+    foreach (['GET ' . $listPath, 'GET ' . $countPath, 'GET ' . $exportPath, 'POST ' . $listPath, 'GET ' . $detailPath, 'PATCH ' . $detailPath, 'DELETE ' . $detailPath, 'POST ' . $bulkPath, 'POST ' . $touchPath, 'PATCH ' . $gatedPath, 'GET ' . $publicPath, 'GET ' . $authPath, 'POST ' . $providerPath] as $expectedRoute) {
+        ok(in_array($expectedRoute, $compiledKeys, true), 'AppModel compiler route present: ' . $expectedRoute);
+    }
+    $routePolicy = new \TinyTickets\Services\RoutePolicyCatalog($app->authorizationPolicies, $compiler);
+    $listMeta = $routePolicy->metadata('GET', $listPath);
+    same('appmodel', $listMeta['coverage'], 'method route metadata coverage generated from AppModel');
+    same('method', $listMeta['classification'], 'method route classification generated');
+    same(['list'], $listMeta['operations'], 'method route operation metadata generated');
+    same([$capRead], $listMeta['permissions'], 'method route capability metadata generated');
+    same(['tenant', 'team', 'owner', 'consuming_team'], $listMeta['scopeTypes'], 'method route scope metadata generated');
+    ok(($listMeta['queryContract']['maxLimit'] ?? null) === 50 && ($listMeta['conditionCount'] ?? null) === 2, 'method route metadata includes query contract and condition count');
+    same('public', $routePolicy->metadata('GET', $publicPath)['coverage'], 'public explicit route classified');
+    same('auth', $routePolicy->metadata('GET', $authPath)['coverage'], 'auth explicit route classified');
+    $providerMeta = $routePolicy->metadata('POST', $providerPath);
+    same('provider', $providerMeta['coverage'], 'provider explicit route classified');
+    same(true, $providerMeta['actorless'], 'actorless provider route explicitly classified');
+    $coverage = $routePolicy->coverageReport($compiledRoutes);
+    same([], $coverage['uncoveredRoutes'], 'all generated routes covered without manual table');
+    same([], $coverage['routesMissingOperations'], 'generated policy routes expose operations');
+    $catalogMetadata = $compiler->catalogMetadata();
+    same(count($compiledRoutes), $catalogMetadata['coverage']['total'], 'compiler catalog route count matches generated routes');
+    foreach ($catalogMetadata['metadata'] as $routeKey => $metadata) {
+        [$m, $routePath] = explode(' ', $routeKey, 2);
+        same($routePolicy->metadata($m, $routePath), $metadata, 'route policy metadata matches compiler metadata for ' . $routeKey);
+    }
+
+    $call = static function (string $method, string $path, ?string $token = null, ?array $body = null, array $query = [], array $extraHeaders = []) use ($app): \TinyTickets\Core\Response {
+        $headers = $extraHeaders;
+        if ($token !== null) {
+            $headers['authorization'] = 'Bearer ' . $token;
+        }
+        $headers['content-type'] = 'application/json';
+        $raw = $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return $app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, (string) $raw, [], '127.0.0.1'));
+    };
+    $signals = [];
+    $app->invalidations->setSink(static function (array $signal) use (&$signals): void { $signals[] = $signal; });
+
+    $response = $call('GET', $listPath, $tokenA);
+    same(200, $response->status, 'list method route succeeds');
+    same(3, $response->data['total'] ?? null, 'list hides archived and other-team rows before count');
+    same(3, count($response->data['rows'] ?? []), 'list returns filtered rows');
+    same(['Alpha', 'Beta', 'Delta'], array_column($response->data['rows'] ?? [], 'name'), 'list default sort and visibility');
+    $listJson = (string) json_encode($response->data);
+    ok(!str_contains($listJson, 'SECRET_NOTE_ONE_137') && !str_contains($listJson, 'TOKEN_SECRET_A_137'), 'list redacts method/obligation/facet protected fields');
+    $alphaRow = $response->data['rows'][0] ?? [];
+    ok(isset($alphaRow['redactedFields']) && in_array('secretNote', $alphaRow['redactedFields'], true) && in_array('apiTokens', $alphaRow['redactedFields'], true) && in_array('priority', $alphaRow['redactedFields'], true), 'list redactedFields records method/obligation/facet redactions');
+    ok(!array_key_exists('secretNote', $alphaRow) && !array_key_exists('apiTokens', $alphaRow) && !array_key_exists('priority', $alphaRow), 'redacted fields absent from row payload');
+    same(['audit', 'redact_fields'], $response->data['meta']['obligations'] ?? [], 'list meta carries decision obligations');
+    $response = $call('GET', $listPath, $tokenA, null, ['state' => 'closed']);
+    same(1, $response->data['total'] ?? null, 'state equality filter query pushdown');
+    same(['Beta'], array_column($response->data['rows'] ?? [], 'name'));
+    $response = $call('GET', $listPath, $tokenA, null, ['priority__gte' => '2']);
+    same(2, $response->data['total'] ?? null, 'operator filter gte query pushdown');
+    same(['Alpha', 'Delta'], array_column($response->data['rows'] ?? [], 'name'));
+    $response = $call('GET', $listPath, $tokenA, null, ['search' => 'alp']);
+    same(1, $response->data['total'] ?? null, 'search filter uses declared search fields');
+    same(['Alpha'], array_column($response->data['rows'] ?? [], 'name'));
+    $response = $call('GET', $listPath, $tokenA, null, ['name' => 'Gamma']);
+    same(422, $response->status, 'unknown query parameter rejected');
+    ok(isset($response->data['error']['details']['fields']['name']), 'unknown query parameter field error');
+    $response = $call('GET', $listPath, $tokenA, null, ['state__neq' => 'open']);
+    same(422, $response->status, 'disallowed query operator rejected');
+    $response = $call('GET', $listPath, $tokenA, null, ['limit' => '500']);
+    same(422, $response->status, 'query limit above contract max rejected');
+    $response = $call('GET', $listPath, $tokenA, null, ['sort' => 'secretNote']);
+    same(422, $response->status, 'query sort outside contract rejected');
+    $response = $call('GET', $listPath, $tokenA, null, ['search' => str_repeat('x', 201)]);
+    same(422, $response->status, 'query search length bound enforced');
+    $response = $call('GET', $listPath, $tokenA, null, ['scopeType' => 'team', 'scopeId' => $teamB->id]);
+    same(200, $response->status, 'scope selector accepted by query contract');
+    same(0, $response->data['total'] ?? null, 'query scope cannot widen assignment scope to other team');
+    same([], $response->data['rows'] ?? null, 'scope intersection returns no rows or counts');
+    $response = $call('GET', $listPath, $tokenA, null, ['scopeType' => 'team']);
+    same(422, $response->status, 'missing scopeId rejected for team scope selector');
+    $response = $call('GET', $listPath, $tokenB);
+    same(403, $response->status, 'actor without capability assignment denied');
+    same('forbidden', $response->data['error']['code'] ?? null);
+
+    $response = $call('GET', $countPath, $tokenA, null, ['state' => 'open']);
+    same(200, $response->status, 'count method route succeeds');
+    same(2, $response->data['total'] ?? null, 'count uses same pushed-down visibility/filter plan with hidden rows excluded');
+    $response = $call('GET', $countPath, $tokenB);
+    same(403, $response->status, 'count denied without capability assignment');
+
+    $response = $call('GET', $exportPath, $tokenA);
+    same(200, $response->status, 'export method route succeeds');
+    same(3, $response->data['total'] ?? null, 'export includes all filtered visible rows');
+    $exportJson = (string) json_encode($response->data);
+    ok(!str_contains($exportJson, 'SECRET_NOTE_ONE_137') && !str_contains($exportJson, 'TOKEN_SECRET_A_137'), 'export applies field redaction and hides filtered rows');
+    ok(!str_contains($exportJson, 'SECRET_NOTE_TWO_137') && !str_contains($exportJson, 'SECRET_NOTE_FIVE_137'), 'export never leaks redacted secrets');
+
+    $response = $call('GET', $basePath . '/items/item_1', $tokenA);
+    same(200, $response->status, 'detail method route succeeds');
+    same('Alpha', $response->data['data']['name'] ?? null);
+    ok(!array_key_exists('secretNote', $response->data['data']) && !array_key_exists('apiTokens', $response->data['data']) && !array_key_exists('priority', $response->data['data']), 'detail redacts method/obligation/facet fields');
+    ok(in_array('priority', $response->data['data']['redactedFields'] ?? [], true) && in_array('apiTokens', $response->data['data']['redactedFields'] ?? [], true), 'detail redactedFields includes obligation and facet fields');
+    $response = $call('GET', $basePath . '/items/item_4', $tokenA);
+    same(403, $response->status, 'detail condition denies archived row');
+    same('denied_condition', $response->data['error']['details']['reason'] ?? null, 'detail denial reason from condition');
+    $response = $call('GET', $basePath . '/items/item_3', $tokenA);
+    same(403, $response->status, 'detail denies other-team row');
+    $response = $call('GET', $basePath . '/items/missing_137', $tokenA);
+    same(404, $response->status, 'missing detail record returns 404');
+
+    $response = $call('POST', $listPath, $tokenA, ['name' => 'Created Item', 'state' => 'open', 'priority' => 4, 'ownerTeamId' => $teamA->id, 'secretNote' => 'TOP_SECRET_CREATE_137']);
+    same(201, $response->status, 'create method route succeeds');
+    $created = $response->data['data'] ?? [];
+    ok(($created['id'] ?? '') !== '' && ($created['version'] ?? null) === 1, 'create assigns id and version');
+    ok(!array_key_exists('secretNote', $created) && in_array('secretNote', $created['redactedFields'] ?? [], true), 'create response applies redaction');
+    $createdId = (string) ($created['id'] ?? '');
+    $auditRows = $app->domainAuditService->rowsForTenant($tenant->id);
+    $foundAudit = false;
+    foreach ($auditRows as $row) {
+        if (($row['type'] ?? '') === 'appmodel_audit' && ($row['event'] ?? '') === 'appmodel.item.created' && ($row['objectId'] ?? '') === $createdId) {
+            $foundAudit = true;
+            break;
+        }
+    }
+    ok($foundAudit, 'create audit hook persisted audit metadata');
+    $events = $app->appEvents->listForTenant($tenant->id, $appId);
+    ok(in_array('appmodel.item.created', array_column($events, 'type'), true), 'create domainEvent hook emitted event');
+    $userBNotifications = $app->userNotificationService->listFor($app->auth->contextForUser($app->usersRepo->findById($userB->id)));
+    ok(in_array('appmodel.item.created', array_column($userBNotifications['items'] ?? [], 'type'), true), 'create notification hook delivered inbox notification');
+
+    $idemBody = ['name' => 'Idempotent Item', 'state' => 'open', 'priority' => 2, 'ownerTeamId' => $teamA->id];
+    $first = $call('POST', $listPath, $tokenA, $idemBody, [], ['idempotency-key' => 'idem-137-' . $tag]);
+    same(201, $first->status, 'idempotent create first call succeeds');
+    $second = $call('POST', $listPath, $tokenA, $idemBody, [], ['idempotency-key' => 'idem-137-' . $tag]);
+    same(201, $second->status, 'idempotent create replay status preserved');
+    same($first->data['data']['id'] ?? null, $second->data['data']['id'] ?? null, 'idempotent replay returns same record id');
+    same('true', $second->headers['X-Idempotent-Replay'] ?? null, 'idempotent replay response marked');
+    $conflict = $call('POST', $listPath, $tokenA, ['name' => 'Different Item', 'state' => 'open'], [], ['idempotency-key' => 'idem-137-' . $tag]);
+    same(409, $conflict->status, 'idempotency key with different payload conflicts');
+    same('idempotency_conflict', $conflict->data['error']['code'] ?? null);
+
+    $response = $call('POST', $listPath, $tokenA, ['name' => 'Bad Field', 'state' => 'open', 'bogus' => 'x']);
+    same(422, $response->status, 'unknown input field rejected');
+    ok(isset($response->data['error']['details']['fields']['bogus']), 'unknown input field error reported');
+    $response = $call('POST', $listPath, $tokenA, ['state' => 'open']);
+    same(422, $response->status, 'missing required form field rejected');
+    ok(isset($response->data['error']['details']['fields']['name']), 'required field error reported');
+    $response = $call('POST', $listPath, $tokenA, ['name' => 'Bad Type', 'state' => 'open', 'priority' => 'not-a-number']);
+    same(422, $response->status, 'invalid typed input field rejected');
+    ok(isset($response->data['error']['details']['fields']['priority']), 'typed field error reported');
+    $response = $call('POST', $listPath, $tokenA, ['name' => 'Facet Write', 'state' => 'open', 'apiTokens' => ['forbidden-token']]);
+    same(403, $response->status, 'field write facet denies restricted field');
+    same('forbidden', $response->data['error']['code'] ?? null);
+    $response = $call('POST', $listPath, $tokenB, ['name' => 'No Capability', 'state' => 'open']);
+    same(403, $response->status, 'create denied without capability assignment');
+
+    $signalsBefore = count($signals);
+    $response = $call('PATCH', $basePath . '/items/item_1', $tokenA, ['name' => 'Alpha Updated', 'version' => 1]);
+    same(200, $response->status, 'update method route succeeds with matching version');
+    same('Alpha Updated', $response->data['data']['name'] ?? null);
+    same(2, $response->data['data']['version'] ?? null, 'update increments version');
+    ok(count($signals) > $signalsBefore, 'mutation emits invalidation signal');
+    $lastSignal = $signals[count($signals) - 1] ?? [];
+    same('access.invalidated', $lastSignal['event'] ?? null, 'invalidation signal shape');
+    foreach (['object:' . $itemId . ':item_1', 'query:' . $itemId, 'method:' . $itemId . ':update', 'principal:' . $userA->id, 'team:' . $teamA->id, 'workflow:item_workflow'] as $expectedKey) {
+        ok(in_array($expectedKey, $lastSignal['keys'] ?? [], true), 'mutation invalidation contains key ' . $expectedKey);
+    }
+    ok(!in_array('*', $lastSignal['keys'] ?? [], true), 'mutation invalidation avoids global flush key');
+    $response = $call('PATCH', $basePath . '/items/item_1', $tokenA, ['name' => 'Stale Update', 'version' => 1]);
+    same(409, $response->status, 'stale update version conflicts');
+    same('version_conflict', $response->data['error']['code'] ?? null);
+    $response = $call('PATCH', $basePath . '/items/item_1', $tokenA, ['name' => 'Secret Update', 'secretNote' => 'forbidden-secret']);
+    same(403, $response->status, 'policy deny_write_fields obligation blocks mutation');
+    same('denied_write_fields', $response->data['error']['details']['reason'] ?? null);
+    $response = $call('PATCH', $basePath . '/items/item_1', $tokenA, ['apiTokens' => ['blocked']]);
+    same(403, $response->status, 'update field write facet denies restricted field');
+    $response = $call('PATCH', $basePath . '/items/item_1', $tokenB, ['name' => 'Unauthorized']);
+    same(403, $response->status, 'update denied without capability assignment');
+
+    $signalsBefore = count($signals);
+    $response = $call('POST', $basePath . '/items/item_1/touch', $tokenA, ['note' => 'hello']);
+    same(200, $response->status, 'custom method handler route succeeds');
+    same(true, $response->data['data']['touched'] ?? null, 'custom handler result returned');
+    same(1, $touchCalls, 'custom handler invoked once');
+    ok(count($signals) > $signalsBefore, 'custom action mutation emits invalidation signal');
+    $response = $call('POST', $basePath . '/items/item_1/touch', $tokenB, []);
+    same(403, $response->status, 'custom action denied without capability assignment');
+
+    // Approval hook: pending approval blocks mutation until approved; four-eyes self check uses resolved approval context.
+    $response = $call('PATCH', $basePath . '/items/item_1/gated', $tokenA, ['name' => 'Gated Updated']);
+    same(202, $response->status, 'approval-gated update returns pending approval');
+    same(true, $response->data['data']['approvalRequired'] ?? null);
+    $approvalId = (string) ($response->data['data']['approvalId'] ?? '');
+    ok($approvalId !== '', 'approval hook creates approval request');
+    $responseAgain = $call('PATCH', $basePath . '/items/item_1/gated', $tokenA, ['name' => 'Gated Updated']);
+    same(202, $responseAgain->status, 'pending approval hook returns existing pending request');
+    same($approvalId, $responseAgain->data['data']['approvalId'] ?? null, 'pending approval id stable');
+    $unchanged = $call('GET', $basePath . '/items/item_1', $tokenA);
+    same('Alpha Updated', $unchanged->data['data']['name'] ?? null, 'record not mutated while approval pending');
+    $userBCtx = $app->auth->contextForUser($app->usersRepo->findById($userB->id));
+    $decision = $app->approvalService->decide($userBCtx, $approvalId, ['action' => 'approve', 'note' => 'Approved for runtime hook test']);
+    same('approved', $decision['approval']['status'] ?? null, 'approval hook request can be approved through shared approval engine');
+    $response = $call('PATCH', $basePath . '/items/item_1/gated', $tokenA, ['name' => 'Gated Updated']);
+    same(200, $response->status, 'approved operation proceeds and four-eyes context satisfied');
+    same('Gated Updated', $response->data['data']['name'] ?? null);
+
+    $response = $call('POST', $bulkPath, $tokenA, ['ids' => ['item_2'], 'action' => 'delete']);
+    same(200, $response->status, 'bulk method route succeeds');
+    same('200', (string) ($response->data['data']['results'][0]['status'] ?? ''), 'bulk per-item result reported');
+    $response = $call('GET', $basePath . '/items/item_2', $tokenA);
+    same(404, $response->status, 'bulk delete removed visible record');
+
+    $response = $call('POST', $providerPath, $tokenA, []);
+    same(403, $response->status, 'provider route rejects interactive/session or user actor tokens');
+    same('app_token_required', $response->data['error']['code'] ?? null, 'provider route requires delegated app token');
+    $response = $call('POST', $providerPath);
+    ok(in_array($response->status, [401, 403], true), 'provider route rejects unauthenticated request');
+    $response = $call('GET', $publicPath);
+    same(200, $response->status, 'explicit public route works without actor');
+    same('public', $response->data['data']['status'] ?? null);
+    $response = $call('GET', $authPath, $tokenA);
+    same(200, $response->status, 'explicit auth route requires and resolves actor');
+    same($userA->id, $response->data['data']['actor'] ?? null);
+    $response = $call('GET', $authPath);
+    same(401, $response->status, 'explicit auth route rejects unauthenticated actor');
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->groupsRepo->forTenant($tenant->id), 'runtime tenant cleanup removes groups');
+    $app->invalidations->setSink(null);
+});
+
 test('application model JSON is internally consistent and aligned with role catalogue', function () use ($app): void {
     $path = dirname(__DIR__) . '/docs/product/application-model.json';
     $raw = (string) file_get_contents($path);

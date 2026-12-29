@@ -81,6 +81,14 @@ use TinyTickets\Services\PolicyConditionEvaluator;
 use TinyTickets\Services\PolicyEvaluationService;
 use TinyTickets\Services\RoleSlotService;
 use TinyTickets\Services\ObjectContextLoaderRegistry;
+use TinyTickets\Services\AppModelRouteCompiler;
+use TinyTickets\Services\AppModelRecordStore;
+use TinyTickets\Services\AppModelQueryCompiler;
+use TinyTickets\Services\AppModelInputValidator;
+use TinyTickets\Services\AppModelIdempotencyService;
+use TinyTickets\Services\AppModelMethodHandlerRegistry;
+use TinyTickets\Services\AppModelMethodRuntime;
+use TinyTickets\Services\InvalidationSignalService;
 use TinyTickets\Services\Context\TenantContextProvider;
 use TinyTickets\Services\Context\PrincipalContextProvider;
 use TinyTickets\Services\Context\TeamContextProvider;
@@ -371,6 +379,14 @@ final class App
     public PolicyConditionEvaluator $policyConditionEvaluator;
     public RoleSlotService $roleSlots;
     public PolicyEvaluationService $policyEvaluation;
+    public InvalidationSignalService $invalidations;
+    public AppModelMethodHandlerRegistry $methodHandlers;
+    public AppModelRecordStore $appModelRecordStore;
+    public AppModelQueryCompiler $appModelQueryCompiler;
+    public AppModelInputValidator $appModelInputValidator;
+    public AppModelIdempotencyService $appModelIdempotency;
+    public AppModelRouteCompiler $appModelRouteCompiler;
+    public AppModelMethodRuntime $appModelRuntime;
     public UiGatekeepingRegistry $uiGatekeepingRegistry;
     public UiGatekeepingService $uiGatekeeping;
     public FieldAccessService $fieldAccess;
@@ -378,6 +394,8 @@ final class App
     public string $baseUrl;
     public string $basePath;
     private Router $router;
+    /** @var array<string,true> */
+    private array $registeredModelRouteKeys = [];
     private array $config;
     private AppServiceRegistry $serviceRegistry;
     /** @var array{origin:?string,cors:bool,preflight:bool}|null */
@@ -893,6 +911,42 @@ final class App
         }
         $this->evaluationContexts = new EvaluationContextService($this->contextProviders, $this->attributeRegistry, $this->domainAuditService, $this->appModels);
         $this->policyEvaluation = new PolicyEvaluationService($this->capabilityRbac, $this->attributeRegistry, $this->policyConditionEvaluator, $this->roleSlots, $this->appModels, $this->fieldAccess);
+        $this->invalidations = new InvalidationSignalService();
+        $this->methodHandlers = new AppModelMethodHandlerRegistry();
+        $this->appModelRecordStore = new AppModelRecordStore($this->store);
+        $this->appModelQueryCompiler = new AppModelQueryCompiler($this->attributeRegistry, $this->appModels, $this->teamHierarchy, $this->relations);
+        $this->appModelInputValidator = new AppModelInputValidator($this->forms, $this->fieldAccess);
+        $this->appModelIdempotency = new AppModelIdempotencyService($this->store);
+        $approvalService = $this->serviceRegistry->has('approvalService') ? $this->serviceRegistry->get('approvalService') : null;
+        $approvalRepo = $this->serviceRegistry->has('approvalsRepo') ? $this->serviceRegistry->get('approvalsRepo') : null;
+        $workflowParents = $this->serviceRegistry->has('workflowParents') ? $this->serviceRegistry->get('workflowParents') : null;
+        $userNotifications = $this->serviceRegistry->has('userNotificationService') ? $this->serviceRegistry->get('userNotificationService') : null;
+        $usersRepo = $this->serviceRegistry->has('usersRepo') ? $this->serviceRegistry->get('usersRepo') : null;
+        $domainEvents = $this->serviceRegistry->has('domainEvents') ? $this->serviceRegistry->get('domainEvents') : null;
+        $domainAudit = $this->serviceRegistry->has('domainAuditService') ? $this->serviceRegistry->get('domainAuditService') : null;
+        $this->appModelRuntime = new AppModelMethodRuntime(
+            $this->appModels,
+            $this->appModelRecordStore,
+            $this->appModelQueryCompiler,
+            $this->appModelInputValidator,
+            $this->evaluationContexts,
+            $this->policyEvaluation,
+            $this->capabilityAssignments,
+            $this->auth,
+            $this->fieldAccess,
+            $this->invalidations,
+            $this->appModelIdempotency,
+            $this->methodHandlers,
+            $domainEvents instanceof DomainEventPipeline ? $domainEvents : null,
+            $domainAudit instanceof \TinyTickets\Services\DomainAuditService ? $domainAudit : null,
+            $approvalService instanceof ApprovalService ? $approvalService : null,
+            $approvalRepo instanceof \TinyTickets\Contracts\ApprovalRepositoryInterface ? $approvalRepo : null,
+            $workflowParents instanceof WorkflowParentService ? $workflowParents : null,
+            $userNotifications instanceof UserNotificationService ? $userNotifications : null,
+            $usersRepo instanceof \TinyTickets\Contracts\UserRepositoryInterface ? $usersRepo : null,
+            $this->readOnly,
+        );
+        $this->appModelRouteCompiler = new AppModelRouteCompiler($this->appModels);
         $this->uiGatekeepingRegistry = new UiGatekeepingRegistry();
         foreach ($this->modules->all() as $module) {
             if ($module instanceof UiGatekeepingContributorInterface) {
@@ -988,8 +1042,49 @@ final class App
         $this->serviceRegistry->validate();
         $router = new Router();
         $this->modules->registerRoutes($router, $this);
-
         $this->router = $router;
+        $this->registerModelRoutes();
+    }
+
+    /** Register a schema-versioned AppModel after composition and bind its generated routes. */
+    public function registerAppModel(\TinyTickets\Model\AppModelDefinition|array $descriptor, string $source = 'descriptor', ?string $defaultAppId = null): void
+    {
+        $this->appModels->registerDescriptor($descriptor, $source, $defaultAppId);
+        $this->appModels->validate();
+        $this->relations->validateModels($this->appModels);
+        $this->registerModelRoutes();
+    }
+
+    private function registerModelRoutes(): void
+    {
+        foreach ($this->appModelRouteCompiler->methodEntries() as $entry) {
+            $method = $entry['method'];
+            $key = $method->httpMethod . ' ' . $method->path;
+            if (isset($this->registeredModelRouteKeys[$key])) {
+                continue;
+            }
+            if ($this->router->has($method->httpMethod, $method->path)) {
+                throw new \RuntimeException('Duplicate AppModel route ' . $key . ' for app ' . $entry['appId'] . '.');
+            }
+            $this->registeredModelRouteKeys[$key] = true;
+            $this->router->add($method->httpMethod, $method->path, function (Request $request, array $params = []) use ($entry): Response {
+                return $this->appModelRuntime->dispatchMethod($entry['model'], $entry['object'], $entry['method'], $request, $params);
+            });
+        }
+        foreach ($this->appModelRouteCompiler->explicitEntries() as $entry) {
+            $definition = $entry['definition'];
+            $key = $definition->httpMethod . ' ' . $definition->path;
+            if (isset($this->registeredModelRouteKeys[$key])) {
+                continue;
+            }
+            if ($this->router->has($definition->httpMethod, $definition->path)) {
+                throw new \RuntimeException('Duplicate AppModel route ' . $key . ' for app ' . $entry['appId'] . '.');
+            }
+            $this->registeredModelRouteKeys[$key] = true;
+            $this->router->add($definition->httpMethod, $definition->path, function (Request $request, array $params = []) use ($entry): Response {
+                return $this->appModelRuntime->dispatchExplicit($entry, $request, $params);
+            });
+        }
     }
 
     public function handle(Request $request): Response

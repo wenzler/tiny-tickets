@@ -227,6 +227,29 @@ final class EvaluationContextService
         if (!isset($base['actor']['id']) || !isset($base['actor']['kind'])) {
             throw new RuntimeException('EvaluationContext requires a standard actor/principal provider.');
         }
+        // Apply declared stored attributes for the current AppModel target so
+        // conditions/hooks see typed field values without per-app providers.
+        if (is_array($request->object) && $request->objectType !== null) {
+            foreach ($this->attributes->definitions() as $attributeId => $definition) {
+                if ($definition->source !== 'stored' || str_starts_with($attributeId, 'core.attr.') || isset($base['attributes'][$attributeId])) {
+                    continue;
+                }
+                if ($definition->object === null || $definition->object !== $request->objectType) {
+                    continue;
+                }
+                $field = isset($definition->metadata['field']) && is_string($definition->metadata['field']) && trim($definition->metadata['field']) !== ''
+                    ? trim($definition->metadata['field'])
+                    : (str_contains($attributeId, '.') ? substr($attributeId, strrpos($attributeId, '.') + 1) : $attributeId);
+                if ($field === '' || !array_key_exists($field, $request->object)) {
+                    continue;
+                }
+                $value = $request->object[$field];
+                if ($value === null || !$this->attributes->validateValue($attributeId, $value)) {
+                    continue;
+                }
+                $base['attributes'][$attributeId] = $value;
+            }
+        }
         $actor = $base['actor'];
         $actor['id'] = trim((string) $actor['id']);
         $actor['kind'] = strtolower(trim((string) $actor['kind']));

@@ -10846,4 +10846,6 @@ export default {
   "pages.skywriter.guestImages.updatedToast": "Образ гостевой ОС обновлён.",
   "pages.skywriter.guestImages.actionFailed": "Действие Skywriter с образом гостевой ОС не выполнено.",
   "pages.skywriter.guestImages.loadFailed": "Не удалось загрузить каталог образов гостевых ОС Skywriter.",
+  "errors.code.appmodel_record_not_found": "Запись не найдена.",
+  "errors.code.approval_parent_required": "Операции с обязательным согласованием требуют существующей записи объекта.",
 };
