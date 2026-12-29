@@ -391,7 +391,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     store.clearAuth();
     dataSource.clearFormCache();
     window.location.hash = '#/login';
-    window.dispatchEvent(new (window.HashChangeEvent || window.Event)('hashchange'));
+    window.location.reload();
   });
 
   // Personal main-app preference (applies to next sign-in / root redirect)
