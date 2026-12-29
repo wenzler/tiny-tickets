@@ -55,6 +55,43 @@ export class HttpDataSource {
     return (await this.http.get('/auth/access')).data;
   }
 
+  async getEffectiveAccess(context = {}) {
+    const query = {};
+    Object.entries(context && typeof context === 'object' ? context : {}).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === '') return;
+      if ((key === 'query' || key === 'input') && typeof value === 'object') {
+        query[key] = JSON.stringify(value);
+      } else {
+        query[key] = value;
+      }
+    });
+    return (await this.http.get('/auth/effective-access', query)).data;
+  }
+
+  async callAppMethod({ httpMethod = 'GET', path, params = {}, query = {}, body = undefined } = {}) {
+    if (typeof path !== 'string' || !path.startsWith('/api/')) {
+      throw new Error('Framework method path must be an absolute /api path.');
+    }
+    let resolved = path;
+    Object.entries(params && typeof params === 'object' ? params : {}).forEach(([key, value]) => {
+      if (value === undefined || value === null) return;
+      const encoded = encodeURIComponent(String(value));
+      resolved = resolved.replace(new RegExp(`\\{${key}\\}|:${key}(?=/|$)`, 'g'), encoded);
+    });
+    const transportQuery = {};
+    Object.entries(query && typeof query === 'object' ? query : {}).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === '') return;
+      if (Array.isArray(value)) transportQuery[key] = value.map(String).join(',');
+      else if (typeof value === 'boolean') transportQuery[key] = value ? 'true' : 'false';
+      else if (typeof value === 'object') transportQuery[key] = JSON.stringify(value);
+      else transportQuery[key] = value;
+    });
+    const upper = String(httpMethod || 'GET').toUpperCase();
+    const options = { query: transportQuery };
+    if (!['GET', 'HEAD'].includes(upper) && body !== undefined) options.body = body;
+    return this.http.request(upper, resolved.slice(4), options);
+  }
+
   async switchTenant(tenantId) {
     return (await this.http.post('/auth/switch-tenant', { tenantId })).data;
   }

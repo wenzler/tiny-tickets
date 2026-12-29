@@ -24,6 +24,7 @@ import { initContactLinks } from './ui/contacts.js';
 import { mainAppHash } from './core/main-app.js';
 import { ensureTemplates } from './ui/view.js';
 import { initI18n, t, tOptional } from './i18n/messages.js';
+import { createFrameworkRuntime } from './framework/index.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 
@@ -59,6 +60,8 @@ function renderFatal(error) {
     renderPublicLayout({ contentHtml: `<div class="tt-public-card tt-public-card-wide">${card}</div>`, showBrandLink: false });
   }
 }
+
+const frameworkRuntime = createFrameworkRuntime({ router, dataSource });
 
 const safe = (pageFn) => async (ctx) => {
   try {
@@ -211,6 +214,13 @@ async function boot() {
     return;
   }
   await Promise.all([templatesReady, i18nReady]);
+  if (store.state.authenticated) {
+    try {
+      await frameworkRuntime.bootstrap(router);
+    } catch (error) {
+      console.warn('Framework UI routes unavailable', error);
+    }
+  }
   router.start();
   window.addEventListener('tt:locale-changed', () => {
     router.resolve().catch((error) => console.error('Locale re-render failed', error));
