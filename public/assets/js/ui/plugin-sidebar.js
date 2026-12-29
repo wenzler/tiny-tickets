@@ -157,7 +157,6 @@ const PLUGIN_NOTE_KEYS = {
   tiny_tickets: 'ui.pluginSidebar.noteTinyTickets',
   scope_crepe: 'ui.pluginSidebar.noteProjects',
   doc_drawer: 'ui.pluginSidebar.noteDocDrawer',
-  sale_sail: 'ui.pluginSidebar.noteSaleSail',
   skywriter: 'ui.pluginSidebar.noteSkywriter',
   governance: 'ui.pluginSidebar.noteGovernance',
 };
@@ -455,45 +454,6 @@ export function renderWorkPlazaSidebar(shell, active = 'offerings', path = '') {
   shell.sidebarBodyEl.innerHTML = workPlazaSidebarBodyHtml({ active, path });
 }
 
-/** Sale Sail CRM app navigation tree. */
-export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '', leadLabel = '' } = {}) {
-  const canApprove = store.can('app:sale_sail:offers.approve');
-  const groups = [
-    { label: t('ui.pluginSidebar.pipeline'), icon: 'bi-briefcase', links: [
-      { key: 'overview', href: '#/sale-sail', label: t('shell.overview'), icon: 'bi-speedometer2' },
-      { key: 'campaigns', href: '#/sale-sail/campaigns', label: t('ui.pluginSidebar.campaigns'), icon: 'bi-megaphone' },
-      { key: 'cold-calling', href: '#/sale-sail/cold-calling', label: t('ui.pluginSidebar.coldCalling'), icon: 'bi-telephone-outbound-fill' },
-      { key: 'follow-ups', href: '#/sale-sail/follow-ups', label: t('ui.pluginSidebar.followUps'), icon: 'bi-calendar-week' },
-      { key: 'leads', href: '#/sale-sail/leads', label: t('ui.pluginSidebar.leads'), icon: 'bi-person-lines-fill' },
-      { key: 'pipeline', href: '#/sale-sail/pipeline', label: t('ui.pluginSidebar.opportunities'), icon: 'bi-graph-up-arrow' },
-      { key: 'companies', href: '#/sale-sail/companies', label: t('ui.pluginSidebar.companiesContacts'), icon: 'bi-buildings' },
-      { key: 'mail', href: '#/sale-sail/mail', label: t('ui.pluginSidebar.mail'), icon: 'bi-envelope-paper' },
-      ...(canApprove ? [{ key: 'approvals', href: '#/sale-sail/approvals', label: t('ui.pluginSidebar.approvals'), icon: 'bi-check2-square' }] : []),
-      { key: 'activities', href: '#/sale-sail/activities', label: t('ui.pluginSidebar.activities'), icon: 'bi-activity' },
-    ] },
-    { label: t('ui.pluginSidebar.tinyTicketsInsight'), icon: 'bi-ticket-perforated', links: [
-      { key: 'customers', href: '#/sale-sail/customers', label: t('ui.pluginSidebar.tinyTicketsCustomers'), icon: 'bi-people-fill' },
-      { key: 'reports', href: '#/sale-sail/reports', label: t('nav.reports'), icon: 'bi-clipboard-data' },
-    ] },
-  ];
-  const linksHtml = (links) => links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-sale-sail-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('');
-  const leads = Array.isArray(store.state.meta?.saleSailLeads) ? store.state.meta.saleSailLeads : [];
-  const metaLead = leadId ? leads.find((lead) => String(lead.id ?? lead.value ?? '') === String(leadId)) : null;
-  const resolvedLeadLabel = leadLabel || metaLead?.label || metaLead?.name || '';
-  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('ui.pluginSidebar.saleSailNavigation'))}" data-sale-sail-sidebar>
-    ${groups.map((group) => `<div class="tt-tree-group">
-      <div class="tt-tree-label"><i class="bi ${group.icon}" aria-hidden="true"></i>${escapeHtml(group.label)}</div>
-      <div class="tt-tree-links">${linksHtml(group.links)}</div>
-    </div>`).join('')}
-    ${leadId ? `<div class="tt-tree-group" data-sale-sail-current-lead><div class="tt-tree-label"><i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(t('ui.pluginSidebar.currentLead'))}</div><div class="tt-tree-links"><a class="tt-tree-link active" href="#/sale-sail/leads/${encodeURIComponent(leadId)}" aria-current="page"><i class="bi bi-person-vcard" aria-hidden="true"></i><span>${escapeHtml(resolvedLeadLabel || t('ui.pluginSidebar.leadDetails'))}</span></a></div></div>` : ''}
-  </nav>`;
-}
-
-export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', leadLabel = '') {
-  if (!shell?.sidebarBodyEl) return;
-  shell.sidebarBodyEl.innerHTML = saleSailSidebarBodyHtml({ active, leadId, leadLabel });
-}
-
 const SKYWRITER_FALLBACK_GROUPS = [
   { key: 'fleet', labelKey: 'pages.skywriter.nav.fleet', icon: 'bi-hdd-rack', links: [
     { key: 'overview', href: '#/skywriter', labelKey: 'pages.skywriter.nav.overview', icon: 'bi-speedometer2' },
@@ -638,24 +598,6 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     else if (path.startsWith('/skywriter/approvals')) active = 'approvals';
     else if (path.startsWith('/skywriter/audit-log')) active = 'audit-log';
     renderSkywriterSidebar(shell, active, path);
-    return true;
-  }
-  if (id === 'sale_sail') {
-    const leadMatch = /^\/sale-sail\/leads\/([^/]+)/.exec(path);
-    let active = 'overview';
-    if (leadMatch) active = 'leads';
-    else if (path.startsWith('/sale-sail/campaigns')) active = 'campaigns';
-    else if (path.startsWith('/sale-sail/cold-calling')) active = 'cold-calling';
-    else if (path.startsWith('/sale-sail/follow-ups')) active = 'follow-ups';
-    else if (path.startsWith('/sale-sail/leads')) active = 'leads';
-    else if (path.startsWith('/sale-sail/pipeline') || path.startsWith('/sale-sail/opportunities')) active = 'pipeline';
-    else if (path.startsWith('/sale-sail/companies')) active = 'companies';
-    else if (path.startsWith('/sale-sail/mail')) active = 'mail';
-    else if (path.startsWith('/sale-sail/approvals')) active = 'approvals';
-    else if (path.startsWith('/sale-sail/activities')) active = 'activities';
-    else if (path.startsWith('/sale-sail/customers')) active = 'customers';
-    else if (path.startsWith('/sale-sail/reports')) active = 'reports';
-    renderSaleSailSidebar(shell, active, leadMatch ? decodeURIComponent(leadMatch[1]) : '');
     return true;
   }
   return false;

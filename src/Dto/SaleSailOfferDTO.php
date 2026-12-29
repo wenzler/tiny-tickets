@@ -32,6 +32,7 @@ final class SaleSailOfferDTO
         public ?string $sentById = null,
         public ?string $sentMailMessageId = null,
         public ?string $sentMailThreadId = null,
+        public ?string $ownerTeamId = null,
     ) {
     }
 
@@ -62,6 +63,7 @@ final class SaleSailOfferDTO
             $n('sentById'),
             $n('sentMailMessageId'),
             $n('sentMailThreadId'),
+            $n('ownerTeamId'),
         );
     }
 
@@ -91,6 +93,7 @@ final class SaleSailOfferDTO
             'sentById' => $this->sentById,
             'sentMailMessageId' => $this->sentMailMessageId,
             'sentMailThreadId' => $this->sentMailThreadId,
+            'ownerTeamId' => $this->ownerTeamId,
         ];
     }
 }

@@ -591,7 +591,6 @@
     {
       "id": "sale_sail",
       "kind": "app",
-      "moduleId": "sale_sail",
       "label": "Sale Sail",
       "brand": "Sale Sail",
       "version": "1.0.0",
@@ -630,24 +629,15 @@
             ]
           }
         ],
-        "moduleIds": [
-          "sale_sail"
-        ],
-        "frontendModules": [
-          "sale-sail"
-        ],
+        "moduleIds": [],
         "apiPrefixes": [
           "/api/sale-sail"
         ]
       },
       "builtIn": true,
       "alwaysEnabled": false,
-      "moduleIds": [
-        "sale_sail"
-      ],
-      "frontendModules": [
-        "sale-sail"
-      ],
+      "moduleIds": [],
+      "frontendModules": [],
       "apiPrefixes": [
         "/api/sale-sail"
       ],

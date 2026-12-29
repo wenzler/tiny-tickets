@@ -51,6 +51,7 @@ use TinyTickets\Modules\DataAdminModule;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Contracts\AppModelContributorInterface;
+use TinyTickets\Contracts\AppMetaContributorInterface;
 use TinyTickets\Data\Json\JsonAccessGrantRepository;
 use TinyTickets\Services\AccessGrantService;
 use TinyTickets\Services\ProviderOperationRegistry;
@@ -64,6 +65,7 @@ use TinyTickets\Services\CapabilityRegistry;
 use TinyTickets\Services\RolePackRegistry;
 use TinyTickets\Services\CapabilityRbacService;
 use TinyTickets\Services\CapabilityAssignmentService;
+use TinyTickets\Services\FrameworkCapabilityAssignmentResolver;
 use TinyTickets\Services\TeamHierarchyService;
 use TinyTickets\Services\OwnershipService;
 use TinyTickets\Services\RelationResolverRegistry;
@@ -131,7 +133,6 @@ use TinyTickets\Services\DataChangeService;
 use TinyTickets\Services\ReportingQueryService;
 use TinyTickets\Services\ReportingReadModelService;
 use TinyTickets\Modules\NotificationSettingsModule;
-use TinyTickets\Modules\SaleSailModule;
 use TinyTickets\Modules\SupportQueueModule;
 use TinyTickets\Modules\PlatformModule;
 use TinyTickets\Modules\I18nModule;
@@ -367,6 +368,7 @@ final class App
     public RolePackRegistry $rolePackRegistry;
     public CapabilityRbacService $capabilityRbac;
     public CapabilityAssignmentService $capabilityAssignments;
+    public FrameworkCapabilityAssignmentResolver $frameworkCapabilityAssignments;
     public TeamHierarchyService $teamHierarchy;
     public OwnershipService $ownership;
     public RelationResolverRegistry $relationResolvers;
@@ -888,6 +890,17 @@ final class App
         }
         $this->appModels->validate();
         $this->relations->validateModels($this->appModels);
+        $this->frameworkCapabilityAssignments = new FrameworkCapabilityAssignmentResolver(
+            $this->capabilityAssignments,
+            $this->rolePackRegistry,
+            $this->usersRepo
+        );
+        $this->auth->setRolePackRegistry($this->rolePackRegistry);
+        $this->userService->setRolePackRegistry($this->rolePackRegistry);
+        $this->approvalPolicyService->setRolePackRegistry($this->rolePackRegistry);
+        if (isset($this->saleSailService) && method_exists($this->saleSailService, 'setRolePackRegistry')) {
+            $this->saleSailService->setRolePackRegistry($this->rolePackRegistry);
+        }
         $this->objectContextLoaders = new ObjectContextLoaderRegistry();
         $this->policyConditionEvaluator = new PolicyConditionEvaluator($this->attributeRegistry);
         $this->roleSlots = new RoleSlotService($this->appModels, $this->attributeRegistry, $this->policyConditionEvaluator, $this->capabilityRegistry);
@@ -1020,6 +1033,7 @@ final class App
             $userNotifications instanceof UserNotificationService ? $userNotifications : null,
             $usersRepo instanceof \TinyTickets\Contracts\UserRepositoryInterface ? $usersRepo : null,
             $this->readOnly,
+            assignmentProvider: fn (\TinyTickets\Model\EvaluationContext $context): array => $this->frameworkCapabilityAssignments->resolve($context),
             plugins: $this->workspacePlugins,
             cache: $this->accessCacheService,
         );
@@ -1053,9 +1067,18 @@ final class App
             new GroupTransformer($this->itsm),
             new AssetTransformer($this->itsm, $this->dataListService, $this->authorization),
             $this->directoriesRepo,
-            fn (AuthContextDTO $ctx, array $meta): array => $this->workspacePlugins->contributeMeta($ctx, $this->modules->contributeMeta($ctx, $meta, $this), $this),
+            function (AuthContextDTO $ctx, array $meta): array {
+                $meta = $this->modules->contributeMeta($ctx, $meta, $this);
+                foreach ($this->appRuntime->all() as $provider) {
+                    if ($provider instanceof AppMetaContributorInterface) {
+                        $meta = $provider->contributeMeta($ctx, $meta, $this);
+                    }
+                }
+                return $this->workspacePlugins->contributeMeta($ctx, $meta, $this);
+            },
             $this->authorization,
-            $this->fieldAccess
+            $this->fieldAccess,
+            $this->rolePackRegistry
         );
 
         $webhookConfig = $this->itsm->get('webhooks', []);
@@ -1126,6 +1149,17 @@ final class App
         $this->appModels->registerDescriptor($descriptor, $source, $defaultAppId);
         $this->appModels->validate();
         $this->relations->validateModels($this->appModels);
+        $this->frameworkCapabilityAssignments = new FrameworkCapabilityAssignmentResolver(
+            $this->capabilityAssignments,
+            $this->rolePackRegistry,
+            $this->usersRepo
+        );
+        $this->auth->setRolePackRegistry($this->rolePackRegistry);
+        $this->userService->setRolePackRegistry($this->rolePackRegistry);
+        $this->approvalPolicyService->setRolePackRegistry($this->rolePackRegistry);
+        if (isset($this->saleSailService) && method_exists($this->saleSailService, 'setRolePackRegistry')) {
+            $this->saleSailService->setRolePackRegistry($this->rolePackRegistry);
+        }
         $this->registerModelRoutes();
     }
 

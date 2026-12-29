@@ -25,6 +25,7 @@ import { mainAppHash } from './core/main-app.js';
 import { ensureTemplates } from './ui/view.js';
 import { initI18n, t, tOptional } from './i18n/messages.js';
 import { createFrameworkRuntime } from './framework/index.js';
+import './ui/sale-sail-slots.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 

@@ -43,7 +43,40 @@ final class UserService
         private readonly ?DrawerReferenceContractInterface $drawerReferences = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?TenantQuotaService $quotas = null,
-        private readonly ?RelationResolverService $relations = null) {
+        private readonly ?RelationResolverService $relations = null,
+        private ?RolePackRegistry $rolePacks = null) {
+    }
+
+    public function setRolePackRegistry(?RolePackRegistry $rolePacks): void
+    {
+        $this->rolePacks = $rolePacks;
+    }
+
+    /** @return string[] */
+    private function permissionsForRoles(array $roles): array
+    {
+        $out = [];
+        foreach ($roles as $roleId) {
+            $permissions = $this->config->permissionsForRole((string) $roleId);
+            if ($this->rolePacks !== null) {
+                foreach ($this->rolePacks->roleDefinitions() as $id => $role) {
+                    if ($id !== (string) $roleId) {
+                        continue;
+                    }
+                    foreach (array_merge($role->capabilities, is_array($role->metadata['authContextPermissions'] ?? null) ? $role->metadata['authContextPermissions'] : []) as $permission) {
+                        if (is_string($permission) && trim($permission) !== '' && !in_array(trim($permission), $permissions, true)) {
+                            $permissions[] = trim($permission);
+                        }
+                    }
+                }
+            }
+            foreach ($permissions as $permission) {
+                if (!in_array($permission, $out, true)) {
+                    $out[] = $permission;
+                }
+            }
+        }
+        return $out;
     }
 
     private function canManagePrivileged(AuthContextDTO $ctx): bool
@@ -466,7 +499,7 @@ final class UserService
         }
         $abilities = ApiTokenDTO::abilitiesForType($type);
         if ($abilities !== null) {
-            $rolePermissions = $this->config->permissionsForRoles($user->roles);
+            $rolePermissions = $this->permissionsForRoles($user->roles);
             foreach ($abilities as $ability) {
                 if (!in_array('*', $rolePermissions, true) && !in_array($ability, $rolePermissions, true)) {
                     $errors['type'] = sprintf(
@@ -575,6 +608,13 @@ final class UserService
         }
 
         $validRoles = $this->config->roleIds();
+        if ($this->rolePacks !== null) {
+            foreach ($this->rolePacks->roleDefinitions() as $roleId => $role) {
+                if (($role->metadata['assignable'] ?? true) !== false && !in_array($roleId, $validRoles, true)) {
+                    $validRoles[] = $roleId;
+                }
+            }
+        }
         $validGroups = [];
         $activeTeams = [];
         foreach ($this->groups->forTenant($ctx->tenant->id) as $group) {

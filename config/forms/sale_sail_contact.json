@@ -91,7 +91,7 @@
       "maxLength": 2000
     },
     {
-      "name": "teamId",
+      "name": "ownerTeamId",
       "label": {
         "en": "Team",
         "de": "Team",

@@ -33,7 +33,35 @@ final class MetaService
         private readonly mixed $moduleMeta = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?FieldAccessService $fields = null,
+        private readonly ?RolePackRegistry $rolePacks = null,
     ) {
+    }
+
+    /** @return string[] */
+    private function permissionsForRoles(array $roles): array
+    {
+        $out = [];
+        foreach ($roles as $roleId) {
+            $permissions = $this->config->permissionsForRole((string) $roleId);
+            if ($this->rolePacks !== null) {
+                foreach ($this->rolePacks->roleDefinitions() as $id => $role) {
+                    if ($id !== (string) $roleId) {
+                        continue;
+                    }
+                    foreach (array_merge($role->capabilities, is_array($role->metadata['authContextPermissions'] ?? null) ? $role->metadata['authContextPermissions'] : []) as $permission) {
+                        if (is_string($permission) && trim($permission) !== '' && !in_array(trim($permission), $permissions, true)) {
+                            $permissions[] = trim($permission);
+                        }
+                    }
+                }
+            }
+            foreach ($permissions as $permission) {
+                if (!in_array($permission, $out, true)) {
+                    $out[] = $permission;
+                }
+            }
+        }
+        return $out;
     }
 
     /** @return array<string, mixed> */
@@ -41,6 +69,31 @@ final class MetaService
     {
         $meta = $this->config->all();
         $tenantId = $ctx->tenant->id;
+        if ($this->rolePacks !== null) {
+            $roles = is_array($meta['roles'] ?? null) ? $meta['roles'] : [];
+            $knownRoles = [];
+            foreach ($roles as $role) {
+                if (is_array($role) && is_string($role['id'] ?? null)) {
+                    $knownRoles[$role['id']] = true;
+                }
+            }
+            $permissions = is_array($meta['permissions'] ?? null) ? $meta['permissions'] : [];
+            foreach ($this->rolePacks->roleDefinitions() as $roleId => $role) {
+                if (!isset($knownRoles[$roleId])) {
+                    $roles[] = [
+                        'id' => $roleId,
+                        'label' => $role->label,
+                        'description' => $role->description,
+                        'rank' => (int) ($role->metadata['rank'] ?? 0),
+                        'color' => (string) ($role->metadata['color'] ?? 'secondary'),
+                        'permission' => $role->capabilities[0] ?? '',
+                    ];
+                }
+                $permissions[$roleId] = $this->permissionsForRoles([$roleId]);
+            }
+            $meta['roles'] = array_values($roles);
+            $meta['permissions'] = $permissions;
+        }
         $canAny = static function (AuthContextDTO $ctx, array $permissions): bool {
             foreach ($permissions as $permission) {
                 if ($ctx->can($permission)) {
@@ -61,7 +114,7 @@ final class MetaService
                     if (!$user->active || !$user->isMemberOf($group->id)) {
                         continue;
                     }
-                    $permissions = $this->config->permissionsForRoles($user->roles);
+                    $permissions = $this->permissionsForRoles($user->roles);
                     if (in_array('*', $permissions, true) || in_array('app:tiny_tickets:tickets.update', $permissions, true)) {
                         $count++;
                     }
@@ -74,7 +127,7 @@ final class MetaService
         $assignable = [];
         if ($canAssign) {
             foreach ($tenantUsers as $user) {
-                $permissions = $this->config->permissionsForRoles($user->roles);
+                $permissions = $this->permissionsForRoles($user->roles);
                 if (!in_array('*', $permissions, true) && !in_array('app:tiny_tickets:tickets.update', $permissions, true)) {
                     continue;
                 }

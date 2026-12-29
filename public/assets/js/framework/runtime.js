@@ -380,7 +380,7 @@ export class FrameworkRuntime {
   }
 
   async renderScreen({ app, appId, object, screen, projection, client, shell, navCtx }) {
-    const slots = async () => this.mountSlots({ app, appId, object, screen, projection, client, shell });
+    const slots = async () => this.mountSlots({ app, appId, object, screen, projection, client, shell, navCtx });
     try {
       if (screen.kind === 'list') {
         await this.renderList({ app, appId, object, screen, projection, client, shell, navCtx, slots });
@@ -741,7 +741,7 @@ export class FrameworkRuntime {
     return true;
   }
 
-  async mountSlots({ app, appId, object, screen, projection, client, shell }) {
+  async mountSlots({ app, appId, object, screen, projection, client, shell, navCtx = {} }) {
     const slots = Array.isArray(screen.slots) ? screen.slots : [];
     if (!slots.length) return;
     const host = shell.contentEl;
@@ -758,8 +758,14 @@ export class FrameworkRuntime {
         continue;
       }
       const method = object.methods?.[screen.operation] || null;
+      const routeParams = Object.freeze({ ...(navCtx?.params || {}) });
+      const routeQuery = Object.freeze({ ...(navCtx?.query || {}) });
+      const objectId = routeParams.id || routeParams.objectId || this.context.objectId || null;
       const api = Object.freeze({
         slot: Object.freeze({ ...slot }),
+        objectId,
+        routeParams,
+        query: routeQuery,
         app: Object.freeze({ id: app.id, label: app.label, modelVersion: app.modelVersion }),
         object: Object.freeze({ id: object.id, label: object.label, fields: Object.freeze({ ...(object.fields || {}) }), access: Object.freeze({ ...(object.access || {}) }) }),
         screen: Object.freeze({ ...screen }),

@@ -492,7 +492,7 @@ final class AppModelMethodRuntime
         $model = $appId !== null ? $this->models->get($appId) : null;
         $object = $model !== null && $objectType !== null ? ($model->objects[$objectType] ?? null) : null;
         if ($this->cache !== null && $model !== null && $object !== null
-            && $this->assignmentProvider === null && $this->roleSlotAssignmentsProvider === null) {
+            && $this->roleSlotAssignmentsProvider === null) {
             $assignmentRows = [];
             foreach ($assignments as $assignment) {
                 $assignmentRows[] = is_object($assignment) && method_exists($assignment, 'toArray') ? $assignment->toArray() : (is_array($assignment) ? $assignment : []);

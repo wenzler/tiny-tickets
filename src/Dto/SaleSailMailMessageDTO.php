@@ -45,6 +45,7 @@ final class SaleSailMailMessageDTO
         public ?string $receivedAt,
         public string $createdAt,
         public string $updatedAt,
+        public ?string $ownerTeamId = null,
     ) {
     }
 
@@ -84,6 +85,7 @@ final class SaleSailMailMessageDTO
             $n('receivedAt'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            $n('ownerTeamId'),
         );
     }
 
@@ -118,6 +120,7 @@ final class SaleSailMailMessageDTO
             'receivedAt' => $this->receivedAt,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'ownerTeamId' => $this->ownerTeamId,
         ];
     }
 }

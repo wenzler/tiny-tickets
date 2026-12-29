@@ -478,34 +478,6 @@ final class RoutePolicyCatalog
             } else {
                 $candidates = ['skywriter'];
             }
-        } elseif (str_starts_with($path, '/api/sale-sail')) {
-            $map = [
-                '/leads' => 'sale_sail_lead', '/opportunities' => 'sale_sail_opportunity', '/offers' => 'sale_sail_offer',
-                '/companies' => 'sale_sail_company', '/contacts' => 'sale_sail_contact', '/activities' => 'sale_sail_activity',
-                '/campaigns' => 'sale_sail_campaign', '/reports' => 'sale_sail_report', '/cold-calling' => 'sale_sail_cold_calling_queue',
-                '/onboarding' => 'sale_sail_onboarding_task', '/agent' => 'sale_sail_mail_agent', '/inbound' => 'sale_sail_inbound',
-            ];
-            $matched = false;
-            foreach ($map as $needle => $type) {
-                if (str_starts_with($path, '/api/sale-sail' . $needle)) {
-                    $candidates = [$type];
-                    $matched = true;
-                    break;
-                }
-            }
-            if (!$matched && str_starts_with($path, '/api/sale-sail/mail')) {
-                if (str_contains($path, '/messages')) {
-                    $candidates = ['sale_sail_mail_message'];
-                } elseif (str_contains($path, '/attachments')) {
-                    $candidates = ['sale_sail_mail_attachment'];
-                } elseif (str_contains($path, '/settings')) {
-                    $candidates = ['sale_sail_mail_settings'];
-                } else {
-                    $candidates = ['sale_sail_mail_thread'];
-                }
-            } elseif (!$matched) {
-                $candidates = ['sale_sail'];
-            }
         } elseif (str_starts_with($path, '/api/plaza')) {
             if (str_contains($path, '/products')) {
                 $candidates = ['work_plaza_product'];

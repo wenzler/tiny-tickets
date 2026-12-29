@@ -67,7 +67,7 @@ final class SaleSailPolicies
             'id' => $lead->id,
             'tenantId' => $lead->tenantId,
             'ownerId' => $lead->ownerId,
-            'teamId' => $lead->teamId,
+            'ownerTeamId' => $lead->ownerTeamId,
             'status' => $lead->status,
             'companyName' => $lead->companyName,
             'converted' => $lead->status === 'converted',
@@ -81,7 +81,7 @@ final class SaleSailPolicies
             'id' => $opportunity->id,
             'tenantId' => $opportunity->tenantId,
             'ownerId' => $opportunity->ownerId,
-            'teamId' => $opportunity->teamId,
+            'ownerTeamId' => $opportunity->ownerTeamId,
             'stage' => $opportunity->stage,
             'converted' => $opportunity->convertedOrganisationId !== null,
         ];
@@ -104,15 +104,15 @@ final class SaleSailPolicies
     }
 
     /** @param string[] $ownerIds @return array<string, mixed> */
-    /** @param string[] $ownerIds @param string[] $teamIds */
-    public static function ownershipObject(string $id, string $tenantId, bool $linked, array $ownerIds, array $teamIds = [], array $extra = []): array
+    /** @param string[] $ownerIds @param string[] $ownerTeamIds */
+    public static function ownershipObject(string $id, string $tenantId, bool $linked, array $ownerIds, array $ownerTeamIds = [], array $extra = []): array
     {
         return $extra + [
             'id' => $id,
             'tenantId' => $tenantId,
             'linked' => $linked,
             'ownerIds' => array_values($ownerIds),
-            'teamIds' => array_values(array_filter($teamIds, static fn ($id): bool => is_string($id) && $id !== '')),
+            'ownerTeamIds' => array_values(array_filter($ownerTeamIds, static fn ($id): bool => is_string($id) && $id !== '')),
         ];
     }
 
@@ -141,7 +141,7 @@ final class SaleSailPolicies
             'id' => $thread->id,
             'tenantId' => $thread->tenantId,
             'ownerId' => $thread->ownerId,
-            'teamId' => $thread->teamId,
+            'ownerTeamId' => $thread->ownerTeamId,
             'leadId' => $thread->leadId,
             'opportunityId' => $thread->opportunityId,
             'companyId' => $thread->companyId,
@@ -203,13 +203,13 @@ final class SaleSailPolicies
         return $ctx->tenantCan('app:sale_sail:viewAll');
     }
 
-    public static function teamScopedManager($ctx, mixed $teamId, string $permission = 'app:sale_sail:manage'): bool
+    public static function teamScopedManager($ctx, mixed $ownerTeamId, string $permission = 'app:sale_sail:manage'): bool
     {
-        if (!is_string($teamId) || $teamId === '' || $ctx->user === null) {
+        if (!is_string($ownerTeamId) || $ownerTeamId === '' || $ctx->user === null) {
             return false;
         }
         foreach ($ctx->user->assignments as $assignment) {
-            if ($assignment->scopeType !== 'team' || $assignment->scopeId !== $teamId) {
+            if ($assignment->scopeType !== 'team' || $assignment->scopeId !== $ownerTeamId) {
                 continue;
             }
             if (!$ctx->roleAllows($assignment->role, 'app:sale_sail:viewAll')) {
@@ -224,26 +224,26 @@ final class SaleSailPolicies
         return false;
     }
 
-    public static function teamAllowsRead($ctx, mixed $teamId): bool
+    public static function teamAllowsRead($ctx, mixed $ownerTeamId): bool
     {
-        if (!is_string($teamId) || $teamId === '') {
+        if (!is_string($ownerTeamId) || $ownerTeamId === '') {
             return false;
         }
         if (self::canViewAllTenant($ctx)) {
             return true;
         }
-        return $ctx->isTeamMember($teamId) || self::teamScopedManager($ctx, $teamId);
+        return $ctx->isTeamMember($ownerTeamId) || self::teamScopedManager($ctx, $ownerTeamId);
     }
 
-    public static function teamAllowsManage($ctx, mixed $teamId, string $permission = 'app:sale_sail:manage'): bool
+    public static function teamAllowsManage($ctx, mixed $ownerTeamId, string $permission = 'app:sale_sail:manage'): bool
     {
-        if (!is_string($teamId) || $teamId === '') {
+        if (!is_string($ownerTeamId) || $ownerTeamId === '') {
             return false;
         }
         if (self::canViewAllTenant($ctx) && ($ctx->can($permission) || $ctx->can('app:sale_sail:manage'))) {
             return true;
         }
-        return self::teamScopedManager($ctx, $teamId, $permission);
+        return self::teamScopedManager($ctx, $ownerTeamId, $permission);
     }
 
     /** @param array<int, string|null> $ownerIds */
@@ -259,7 +259,7 @@ final class SaleSailPolicies
         if ($ownerId === null || $ownerId === $ctx->user->id) {
             return true;
         }
-        return self::teamAllowsRead($ctx, $object['teamId'] ?? null);
+        return self::teamAllowsRead($ctx, $object['ownerTeamId'] ?? null);
     }
 
     /** @param array<int, string|null> $ownerIds */
@@ -275,7 +275,7 @@ final class SaleSailPolicies
         if ($ownerId !== null && $ownerId === $ctx->user->id) {
             return true;
         }
-        return self::teamAllowsManage($ctx, $object['teamId'] ?? null);
+        return self::teamAllowsManage($ctx, $object['ownerTeamId'] ?? null);
     }
 
     public static function ownershipVisible($ctx, array $object): bool
@@ -292,8 +292,8 @@ final class SaleSailPolicies
                 return true;
             }
         }
-        foreach (($object['teamIds'] ?? []) as $teamId) {
-            if (self::teamAllowsRead($ctx, $teamId)) {
+        foreach (($object['ownerTeamIds'] ?? []) as $ownerTeamId) {
+            if (self::teamAllowsRead($ctx, $ownerTeamId)) {
                 return true;
             }
         }
@@ -313,8 +313,8 @@ final class SaleSailPolicies
                 return true;
             }
         }
-        foreach (($object['teamIds'] ?? []) as $teamId) {
-            if (self::teamAllowsRead($ctx, $teamId)) {
+        foreach (($object['ownerTeamIds'] ?? []) as $ownerTeamId) {
+            if (self::teamAllowsRead($ctx, $ownerTeamId)) {
                 return true;
             }
         }
@@ -334,8 +334,8 @@ final class SaleSailPolicies
                 return true;
             }
         }
-        foreach (($object['teamIds'] ?? []) as $teamId) {
-            if (self::teamAllowsManage($ctx, $teamId)) {
+        foreach (($object['ownerTeamIds'] ?? []) as $ownerTeamId) {
+            if (self::teamAllowsManage($ctx, $ownerTeamId)) {
                 return true;
             }
         }
@@ -350,21 +350,21 @@ final class SaleSailPolicies
         $ownerId = !empty($object['leadExists'])
             ? ($object['leadOwnerId'] ?? null)
             : (!empty($object['opportunityExists']) ? ($object['opportunityOwnerId'] ?? null) : ($object['ownerId'] ?? null));
-        $teamId = $object['teamId'] ?? $object['leadTeamId'] ?? $object['opportunityTeamId'] ?? null;
+        $ownerTeamId = $object['ownerTeamId'] ?? $object['leadTeamId'] ?? $object['opportunityTeamId'] ?? null;
         $mode = (string) ($object['sharingMode'] ?? 'owner_only');
         if ($mode === 'tenant_view_all') {
             return true;
         }
         // Managers and team-scoped managers keep explicit oversight in every mode.
-        if (self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:mail.manage')
-            || self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:manage')) {
+        if (self::teamAllowsManage($ctx, $ownerTeamId, 'app:sale_sail:mail.manage')
+            || self::teamAllowsManage($ctx, $ownerTeamId, 'app:sale_sail:manage')) {
             return true;
         }
         if ($ownerId === null || $ownerId === $ctx->user->id) {
             return true;
         }
         if ($mode === 'team_shared') {
-            return self::teamAllowsRead($ctx, $teamId);
+            return self::teamAllowsRead($ctx, $ownerTeamId);
         }
         return false;
     }
@@ -388,9 +388,9 @@ final class SaleSailPolicies
         if ($ownerId !== null && $ownerId === $ctx->user->id) {
             return true;
         }
-        $teamId = $object['teamId'] ?? $object['leadTeamId'] ?? $object['opportunityTeamId'] ?? null;
-        return self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:manage')
-            || self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:mail.manage');
+        $ownerTeamId = $object['ownerTeamId'] ?? $object['leadTeamId'] ?? $object['opportunityTeamId'] ?? null;
+        return self::teamAllowsManage($ctx, $ownerTeamId, 'app:sale_sail:manage')
+            || self::teamAllowsManage($ctx, $ownerTeamId, 'app:sale_sail:mail.manage');
     }
 
     public static function messageVisible($ctx, array $object): bool
@@ -421,9 +421,9 @@ final class SaleSailPolicies
         }
         $thread = is_array($object['thread'] ?? null) ? $object['thread'] : null;
         if ($thread !== null) {
-            $teamId = $thread['teamId'] ?? $thread['leadTeamId'] ?? $thread['opportunityTeamId'] ?? null;
-            return self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:manage')
-                || self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:mail.manage');
+            $ownerTeamId = $thread['ownerTeamId'] ?? $thread['leadTeamId'] ?? $thread['opportunityTeamId'] ?? null;
+            return self::teamAllowsManage($ctx, $ownerTeamId, 'app:sale_sail:manage')
+                || self::teamAllowsManage($ctx, $ownerTeamId, 'app:sale_sail:mail.manage');
         }
         return false;
     }
@@ -435,10 +435,10 @@ final class SaleSailPolicies
         }
         $leadId = $object['leadId'] ?? null;
         $opportunityId = $object['opportunityId'] ?? null;
-        if ($leadId !== null && !empty($object['leadExists']) && self::recordVisible($ctx, ['ownerId' => $object['leadOwnerId'] ?? null, 'teamId' => $object['leadTeamId'] ?? null])) {
+        if ($leadId !== null && !empty($object['leadExists']) && self::recordVisible($ctx, ['ownerId' => $object['leadOwnerId'] ?? null, 'ownerTeamId' => $object['leadTeamId'] ?? null])) {
             return true;
         }
-        if ($opportunityId !== null && !empty($object['opportunityExists']) && self::recordVisible($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null, 'teamId' => $object['opportunityTeamId'] ?? null])) {
+        if ($opportunityId !== null && !empty($object['opportunityExists']) && self::recordVisible($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null, 'ownerTeamId' => $object['opportunityTeamId'] ?? null])) {
             return true;
         }
         if ($leadId === null && $opportunityId === null) {
@@ -460,430 +460,286 @@ final class SaleSailPolicies
         if ($ownerId !== null && $ownerId === $ctx->user->id) {
             return true;
         }
-        if (!empty($object['leadExists']) && self::recordManageable($ctx, ['ownerId' => $object['leadOwnerId'] ?? null, 'teamId' => $object['leadTeamId'] ?? null])) {
+        if (!empty($object['leadExists']) && self::recordManageable($ctx, ['ownerId' => $object['leadOwnerId'] ?? null, 'ownerTeamId' => $object['leadTeamId'] ?? null])) {
             return true;
         }
-        if (!empty($object['opportunityExists']) && self::recordManageable($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null, 'teamId' => $object['opportunityTeamId'] ?? null])) {
+        if (!empty($object['opportunityExists']) && self::recordManageable($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null, 'ownerTeamId' => $object['opportunityTeamId'] ?? null])) {
             return true;
         }
         return false;
     }
 
-    /** @return array<string, mixed> */
-    public static function policy(): array
+    /**
+     * Direct domain access map for a Sale Sail resource. Replaces the legacy
+     * AuthorizationPolicyRegistry descriptors with the same visibility,
+     * ownership, manager/team and workflow constraints used by the services.
+     *
+     * @param array<string,mixed> $object
+     * @param string[] $operations
+     * @return array<string,bool>
+     */
+    public static function accessMap($ctx, string $type, array $object, array $operations): array
     {
-        $cap = static fn (array $permissions): array => [
-            'permissions' => array_values(array_unique($permissions)),
-            'capabilityOnly' => true,
+        $maps = [
+            'sale_sail_lead' => self::leadAccessMap($ctx, $object, $operations),
+            'sale_sail_opportunity' => self::leadAccessMap($ctx, $object, $operations),
+            'sale_sail_offer' => self::offerAccessMap($ctx, $object, $operations),
+            'sale_sail_company' => self::ownershipAccessMap($ctx, $object, $operations),
+            'sale_sail_contact' => self::ownershipAccessMap($ctx, $object, $operations),
+            'sale_sail_activity' => self::activityAccessMap($ctx, $object, $operations),
+            'sale_sail_campaign' => self::campaignAccessMap($ctx, $object, $operations),
+            'sale_sail_mail_thread' => self::mailThreadAccessMap($ctx, $object, $operations),
+            'sale_sail_mail_message' => self::mailMessageAccessMap($ctx, $object, $operations),
+            'sale_sail_mail_attachment' => self::mailAttachmentAccessMap($ctx, $object, $operations),
+            'sale_sail_mail_settings' => self::mailSettingsAccessMap($ctx, $object, $operations),
+            'sale_sail_report' => self::reportAccessMap($ctx, $object, $operations),
+            'sale_sail_cold_calling_queue' => self::queueAccessMap($ctx, $object, $operations),
+            'sale_sail_onboarding_task' => self::queueAccessMap($ctx, $object, $operations),
+            'sale_sail_mail_agent' => self::agentAccessMap($ctx, $object, $operations),
+            'sale_sail_inbound' => self::inboundAccessMap($ctx, $object, $operations),
+            'sale_sail' => self::workspaceAccessMap($ctx, $object, $operations),
         ];
-        $denyUnless = static fn (callable $check): callable => static function ($ctx, $obj) use ($check) {
-            if (!is_array($obj)) {
-                return false;
-            }
-            return $check($ctx, $obj) ? null : false;
-        };
-        $recordRead = $denyUnless(static fn ($ctx, array $obj): bool => self::recordVisible($ctx, $obj));
-        $recordManage = $denyUnless(static fn ($ctx, array $obj): bool => self::recordManageable($ctx, $obj));
-        $ownershipRead = $denyUnless(static fn ($ctx, array $obj): bool => self::ownershipVisible($ctx, $obj));
-        $ownershipManage = $denyUnless(static fn ($ctx, array $obj): bool => self::ownershipVisible($ctx, $obj));
-        $offerRead = $denyUnless(static fn ($ctx, array $obj): bool => self::offerVisible($ctx, $obj));
-        $offerManage = $denyUnless(static fn ($ctx, array $obj): bool => self::offerManageable($ctx, $obj));
-        $threadRead = $denyUnless(static fn ($ctx, array $obj): bool => self::threadVisible($ctx, $obj));
-        $threadManage = $denyUnless(static fn ($ctx, array $obj): bool => self::threadManageable($ctx, $obj));
-        $messageRead = $denyUnless(static fn ($ctx, array $obj): bool => self::messageVisible($ctx, $obj));
-        $messageManage = $denyUnless(static fn ($ctx, array $obj): bool => self::messageManageable($ctx, $obj));
-        $activityRead = $denyUnless(static fn ($ctx, array $obj): bool => self::activityVisible($ctx, $obj));
-        $activityManage = $denyUnless(static fn ($ctx, array $obj): bool => self::activityManageable($ctx, $obj));
-        $view = ['app:sale_sail:view'];
-        $manage = ['app:sale_sail:manage'];
-        $mailView = ['app:sale_sail:view', 'app:sale_sail:mail.use', 'app:sale_sail:manage', 'app:sale_sail:mail.manage'];
-        $mailUse = ['app:sale_sail:mail.use', 'app:sale_sail:manage', 'app:sale_sail:mail.manage'];
-        $mailManage = ['core:admin.tenant', 'app:sale_sail:mail.manage'];
-        $agent = ['app:sale_sail:mail.agent', 'core:mail.agent'];
-        $inbound = ['app:sale_sail:inbound.receive', 'app:sale_sail:mail.agent', 'core:mail.agent'];
-
-        $leadOps = [];
-        foreach (self::LEAD_OPERATIONS as $operation) {
-            $leadOps[$operation] = match ($operation) {
-                'read' => $cap($view),
-                'checklist' => $cap($manage),
-                'update', 'delete' => $cap($manage),
-                'claim', 'assign', 'transfer' => $cap($manage),
-                default => $cap($manage),
-            };
-        }
-        $recordOps = [];
-        foreach (self::RECORD_OPERATIONS as $operation) {
-            $recordOps[$operation] = $operation === 'read' ? $cap($view) : $cap($manage);
-        }
-        $offerOps = [];
-        foreach (self::OFFER_OPERATIONS as $operation) {
-            $offerOps[$operation] = match ($operation) {
-                'read' => $cap($view),
-                'create' => $cap($manage),
-                'approve', 'request_changes' => $cap($manage),
-                default => $cap($manage),
-            };
-        }
-        $activityOps = [];
-        foreach (self::ACTIVITY_OPERATIONS as $operation) {
-            $activityOps[$operation] = $operation === 'read' ? $cap($view) : $cap($manage);
-        }
-        $threadOps = [];
-        foreach (self::MAIL_THREAD_OPERATIONS as $operation) {
-            $threadOps[$operation] = match ($operation) {
-                'read' => $cap($mailView),
-                default => $cap($mailUse),
-            };
-        }
-        $messageOps = [];
-        foreach (self::MAIL_MESSAGE_OPERATIONS as $operation) {
-            $messageOps[$operation] = $operation === 'read' ? $cap($mailView) : $cap($mailUse);
-        }
-        $attachmentOps = [];
-        foreach (self::MAIL_ATTACHMENT_OPERATIONS as $operation) {
-            $attachmentOps[$operation] = $cap($mailView);
-        }
-        $settingsOps = [];
-        foreach (self::MAIL_SETTINGS_OPERATIONS as $operation) {
-            $settingsOps[$operation] = match ($operation) {
-                'read' => $cap($mailView),
-                'manage' => $cap($mailManage),
-                default => $cap($mailUse),
-            };
-        }
-        $agentOps = [];
-        foreach (self::AGENT_OPERATIONS as $operation) {
-            $agentOps[$operation] = in_array($operation, ['inbound'], true)
-                ? $cap(array_merge($inbound, ['app:sale_sail:mail.manage']))
-                : (in_array($operation, ['inbound_policy'], true)
-                    ? $cap(array_merge($inbound, ['app:sale_sail:mail.manage']))
-                    : $cap($agent));
-        }
-
-        $constraintsForLead = [
-            ['operations' => ['read'], 'check' => $recordRead],
-            ['operations' => ['checklist', 'update', 'manage', 'delete'], 'check' => $recordManage],
-            ['operations' => ['claim'], 'check' => static function ($ctx, $obj) {
-                return is_array($obj) && array_key_exists('ownerId', $obj) && ($obj['ownerId'] ?? null) === null ? null : false;
-            }],
-            ['operations' => ['assign'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj)) {
-                    return false;
-                }
-                if ($ctx->can('app:sale_sail:assign')) {
-                    return null;
-                }
-                return ($obj['ownerId'] ?? null) !== null && ($obj['ownerId'] ?? null) === $ctx->user->id ? null : false;
-            }],
-            ['operations' => ['transfer'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !$ctx->can('app:sale_sail:transfer')) {
-                    return false;
-                }
-                return self::recordManageable($ctx, $obj) ? null : false;
-            }],
-        ];
-        $constraintsOffer = [
-            ['operations' => ['read'], 'check' => $offerRead],
-            ['operations' => ['manage'], 'check' => $offerManage],
-            ['operations' => ['update'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !self::offerManageable($ctx, $obj)) {
-                    return false;
-                }
-                return in_array((string) ($obj['status'] ?? ''), ['draft', 'changes_requested'], true) ? null : false;
-            }],
-            ['operations' => ['delete'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !self::offerManageable($ctx, $obj)) {
-                    return false;
-                }
-                $status = (string) ($obj['status'] ?? '');
-                if ($status === 'pending_approval') {
-                    return false;
-                }
-                return (!$ctx->can('app:sale_sail:offers.approve') && !in_array($status, ['draft', 'changes_requested'], true)) ? false : null;
-            }],
-            ['operations' => ['submit'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !self::offerManageable($ctx, $obj)) {
-                    return false;
-                }
-                return in_array((string) ($obj['status'] ?? ''), ['draft', 'changes_requested'], true) ? null : false;
-            }],
-            ['operations' => ['approve', 'request_changes'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !$ctx->can('app:sale_sail:offers.approve')) {
-                    return false;
-                }
-                if (!self::offerVisible($ctx, $obj)) {
-                    return false;
-                }
-                return (string) ($obj['status'] ?? '') === 'pending_approval' ? null : false;
-            }],
-            ['operations' => ['send'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !(self::offerManageable($ctx, $obj) || $ctx->can('app:sale_sail:offers.approve'))) {
-                    return false;
-                }
-                return (string) ($obj['status'] ?? '') === 'prepared' ? null : false;
-            }],
-            ['operations' => ['mark_accepted'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !(self::offerManageable($ctx, $obj) || $ctx->can('app:sale_sail:offers.approve'))) {
-                    return false;
-                }
-                return (string) ($obj['status'] ?? '') === 'sent' ? null : false;
-            }],
-            ['operations' => ['mark_declined'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !(self::offerManageable($ctx, $obj) || $ctx->can('app:sale_sail:offers.approve'))) {
-                    return false;
-                }
-                return in_array((string) ($obj['status'] ?? ''), ['prepared', 'sent'], true) ? null : false;
-            }],
-            ['operations' => ['supersede'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj)) {
-                    return false;
-                }
-                $manageable = self::offerManageable($ctx, $obj);
-                $approver = $ctx->can('app:sale_sail:offers.approve');
-                $status = (string) ($obj['status'] ?? '');
-                if ($approver && in_array($status, ['draft', 'prepared', 'sent', 'accepted', 'declined'], true)) {
-                    return null;
-                }
-                if ($manageable && in_array($status, ['prepared', 'sent', 'accepted', 'declined'], true)) {
-                    return null;
-                }
-                return false;
-            }],
-        ];
-        $constraintsThread = [
-            ['operations' => ['read'], 'check' => $threadRead],
-            ['operations' => ['compose', 'manage'], 'check' => $threadManage],
-        ];
-        $constraintsMessage = [
-            ['operations' => ['read'], 'check' => $messageRead],
-            ['operations' => ['manage'], 'check' => $messageManage],
-            ['operations' => ['update', 'send'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !self::messageManageable($ctx, $obj)) {
-                    return false;
-                }
-                return (string) ($obj['direction'] ?? '') === 'outbound' && (string) ($obj['status'] ?? '') === 'draft' ? null : false;
-            }],
-            ['operations' => ['retry'], 'check' => static function ($ctx, $obj) {
-                if (!is_array($obj) || !self::messageManageable($ctx, $obj)) {
-                    return false;
-                }
-                return (string) ($obj['direction'] ?? '') === 'outbound' && (string) ($obj['status'] ?? '') === 'failed' ? null : false;
-            }],
-        ];
-        $constraintsActivity = [
-            ['operations' => ['read'], 'check' => $activityRead],
-            ['operations' => ['update', 'complete', 'delete', 'manage'], 'check' => $activityManage],
-        ];
-        $noOwnership = static fn ($ctx, $obj) => is_array($obj) ? null : false;
-
-        $objectTypes = [
-            'sale_sail_lead' => [
-                'label' => 'Sale Sail lead',
-                'allowMasterOverride' => true,
-                'operations' => $leadOps,
-                'constraints' => $constraintsForLead,
-            ],
-            'sale_sail_opportunity' => [
-                'label' => 'Sale Sail opportunity',
-                'allowMasterOverride' => true,
-                'operations' => $leadOps,
-                'constraints' => $constraintsForLead,
-            ],
-            'sale_sail_offer' => [
-                'label' => 'Sale Sail price offer',
-                'allowMasterOverride' => true,
-                'operations' => $offerOps,
-                'constraints' => $constraintsOffer,
-            ],
-            'sale_sail_company' => [
-                'label' => 'Sale Sail company',
-                'allowMasterOverride' => true,
-                'operations' => $recordOps,
-                'constraints' => [
-                    ['operations' => ['read', 'update', 'delete', 'manage'], 'check' => $ownershipRead],
-                ],
-            ],
-            'sale_sail_contact' => [
-                'label' => 'Sale Sail contact',
-                'allowMasterOverride' => true,
-                'operations' => $recordOps,
-                'constraints' => [
-                    ['operations' => ['read', 'update', 'delete', 'manage'], 'check' => $ownershipRead],
-                ],
-            ],
-            'sale_sail_activity' => [
-                'label' => 'Sale Sail activity',
-                'allowMasterOverride' => true,
-                'operations' => $activityOps,
-                'constraints' => $constraintsActivity,
-            ],
-            'sale_sail_campaign' => [
-                'label' => 'Sale Sail campaign',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $cap($view),
-                    'create' => $cap($manage),
-                    'manage' => $cap($manage),
-                    'update' => $cap($manage),
-                    'delete' => $cap($manage),
-                ],
-            ],
-            'sale_sail_mail_thread' => [
-                'label' => 'Sale Sail mail thread',
-                'allowMasterOverride' => true,
-                'operations' => $threadOps,
-                'constraints' => $constraintsThread,
-            ],
-            'sale_sail_mail_message' => [
-                'label' => 'Sale Sail mail message',
-                'allowMasterOverride' => true,
-                'operations' => $messageOps,
-                'constraints' => $constraintsMessage,
-            ],
-            'sale_sail_mail_attachment' => [
-                'label' => 'Sale Sail mail attachment',
-                'allowMasterOverride' => true,
-                'operations' => $attachmentOps,
-                'constraints' => [
-                    ['operations' => ['read', 'download'], 'check' => $messageRead],
-                ],
-            ],
-            'sale_sail_mail_settings' => [
-                'label' => 'Sale Sail mail settings',
-                'allowMasterOverride' => true,
-                'operations' => $settingsOps,
-            ],
-            'sale_sail_report' => [
-                'label' => 'Sale Sail report',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $cap(['app:sale_sail:reports.view']),
-                    'export' => $cap(['app:sale_sail:reports.view']),
-                ],
-                'constraints' => [
-                    ['operations' => ['read', 'export'], 'check' => static fn ($ctx, $obj) => $ctx->can('app:sale_sail:view') ? null : false],
-                ],
-            ],
-            'sale_sail_cold_calling_queue' => [
-                'label' => 'Sale Sail cold-calling queue',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $cap($view),
-                    'manage' => $cap($manage),
-                ],
-            ],
-            'sale_sail_onboarding_task' => [
-                'label' => 'Sale Sail onboarding task',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $cap($view),
-                    'manage' => $cap($manage),
-                ],
-            ],
-            'sale_sail_mail_agent' => [
-                'label' => 'Sale Sail mail agent gateway',
-                'allowMasterOverride' => true,
-                'operations' => $agentOps,
-            ],
-            'sale_sail_inbound' => [
-                'label' => 'Sale Sail inbound message',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'receive' => $cap($inbound),
-                ],
-            ],
-            'sale_sail' => [
-                'label' => 'Sale Sail workspace',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $cap($view),
-                    'create' => $cap($manage),
-                    'manage' => $cap($manage),
-                    'update' => $cap($manage),
-                    'delete' => $cap($manage),
-                    'transfer' => $cap(['app:sale_sail:transfer']),
-                    'reports_read' => $cap(['app:sale_sail:reports.view']),
-                    'view_all' => $cap(['app:sale_sail:viewAll']),
-                    'assign' => $cap(['app:sale_sail:assign']),
-                    'approve' => $cap(['app:sale_sail:offers.approve']),
-                    'mail_use' => $cap($mailUse),
-                    'mail_manage' => $cap($mailManage),
-                    'inbound' => $cap($inbound),
-                ],
-            ],
-        ];
-        // Compatibility aliases keep unprefixed domain names usable by new
-        // policy consumers and tests without overriding existing core types.
         $aliases = [
-            'lead' => 'sale_sail_lead',
-            'opportunity' => 'sale_sail_opportunity',
-            'offer' => 'sale_sail_offer',
-            'company' => 'sale_sail_company',
-            'contact' => 'sale_sail_contact',
-            'activity' => 'sale_sail_activity',
-            'campaign' => 'sale_sail_campaign',
-            'mail_thread' => 'sale_sail_mail_thread',
-            'mail_message' => 'sale_sail_mail_message',
-            'mail_attachment' => 'sale_sail_mail_attachment',
-            'cold_calling_queue' => 'sale_sail_cold_calling_queue',
-            'onboarding_task' => 'sale_sail_onboarding_task',
+            'lead' => 'sale_sail_lead', 'opportunity' => 'sale_sail_opportunity',
+            'offer' => 'sale_sail_offer', 'company' => 'sale_sail_company',
+            'contact' => 'sale_sail_contact', 'activity' => 'sale_sail_activity',
+            'campaign' => 'sale_sail_campaign', 'mail_thread' => 'sale_sail_mail_thread',
+            'mail_message' => 'sale_sail_mail_message', 'mail_attachment' => 'sale_sail_mail_attachment',
+            'cold_calling_queue' => 'sale_sail_cold_calling_queue', 'onboarding_task' => 'sale_sail_onboarding_task',
         ];
-        foreach ($aliases as $alias => $primary) {
-            $objectTypes[$alias] = $objectTypes[$primary];
-        }
-        $roleGrants = [
-            self::ROLE_REP => [
-                'read', 'create', 'manage', 'update', 'delete', 'claim', 'assign', 'checklist',
-            ],
-            self::ROLE_MANAGER => array_values(array_unique(array_merge(
-                self::LEAD_OPERATIONS,
-                self::OFFER_OPERATIONS,
-                self::RECORD_OPERATIONS,
-                self::ACTIVITY_OPERATIONS,
-                self::CAMPAIGN_OPERATIONS,
-                self::COMPANY_OPERATIONS,
-                self::CONTACT_OPERATIONS,
-                self::MAIL_THREAD_OPERATIONS,
-                self::MAIL_MESSAGE_OPERATIONS,
-                self::MAIL_ATTACHMENT_OPERATIONS,
-                self::MAIL_SETTINGS_OPERATIONS,
-                self::REPORT_OPERATIONS,
-                self::QUEUE_OPERATIONS,
-                self::ONBOARDING_OPERATIONS,
-            ))),
-            self::ROLE_INBOUND => ['receive', 'inbound'],
-            self::ROLE_MAIL_AGENT => self::AGENT_OPERATIONS,
-        ];
-        foreach ($objectTypes as $id => &$definition) {
-            $ops = array_keys($definition['operations']);
-            $grant = [];
-            foreach ($roleGrants as $role => $roleOps) {
-                if ($id === 'sale_sail_mail_agent') {
-                    $allowed = $role === self::ROLE_MAIL_AGENT ? array_values(array_intersect($roleOps, $ops)) : [];
-                } elseif ($id === 'sale_sail_inbound') {
-                    $allowed = $role === self::ROLE_INBOUND ? ['receive'] : [];
-                } elseif ($role === self::ROLE_MANAGER) {
-                    $allowed = array_values(array_intersect($roleOps, $ops));
-                } elseif ($role === self::ROLE_REP) {
-                    if (in_array($id, ['sale_sail_report'], true)) {
-                        $allowed = [];
-                    } elseif ($id === 'sale_sail_mail_settings') {
-                        $allowed = array_values(array_intersect(['read', 'send'], $ops));
-                    } else {
-                        $allowed = array_values(array_intersect($roleOps, $ops));
-                    }
-                } else {
-                    $allowed = [];
-                }
-                if ($allowed !== []) {
-                    $grant[$role] = $allowed;
-                }
-            }
-            $definition['roleGrants'] = $grant;
-        }
-        unset($definition);
+        $type = $aliases[$type] ?? $type;
+        return $maps[$type] ?? array_fill_keys($operations, false);
+    }
 
-        return ['appId' => 'sale_sail', 'objectTypes' => $objectTypes];
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function leadAccessMap($ctx, array $object, array $operations): array
+    {
+        $out = [];
+        $view = $ctx->can('app:sale_sail:view');
+        $manage = $ctx->can('app:sale_sail:manage');
+        $visible = self::recordVisible($ctx, $object);
+        $manageable = self::recordManageable($ctx, $object);
+        $ownerId = $object['ownerId'] ?? null;
+        foreach ($operations as $op) {
+            $out[$op] = match ($op) {
+                'read' => $view && $visible,
+                'create' => $manage,
+                'manage', 'update', 'delete', 'checklist' => $manage && $manageable,
+                'claim' => $manage && array_key_exists('ownerId', $object) && $ownerId === null,
+                'assign' => $manage && ($ctx->can('app:sale_sail:assign') || ($ownerId !== null && $ownerId === ($ctx->user->id ?? null))),
+                'transfer' => $manage && $ctx->can('app:sale_sail:transfer') && $manageable,
+                default => $manage && $manageable,
+            };
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function offerAccessMap($ctx, array $object, array $operations): array
+    {
+        $out = [];
+        $view = $ctx->can('app:sale_sail:view');
+        $manage = $ctx->can('app:sale_sail:manage');
+        $approver = $ctx->can('app:sale_sail:offers.approve');
+        $visible = self::offerVisible($ctx, $object);
+        $manageable = self::offerManageable($ctx, $object);
+        $status = (string) ($object['status'] ?? '');
+        $linked = !empty($object['linked']);
+        foreach ($operations as $op) {
+            $out[$op] = match ($op) {
+                'read' => $view && $visible,
+                'create' => $manage,
+                'manage' => $manage && $manageable,
+                'update' => $manage && $manageable && $linked && in_array($status, ['draft', 'changes_requested'], true),
+                'delete' => $manage && $manageable && $linked && $status !== 'pending_approval'
+                    && ($approver || in_array($status, ['draft', 'changes_requested'], true)),
+                'submit' => $manage && $manageable && $linked && in_array($status, ['draft', 'changes_requested'], true),
+                'approve', 'request_changes' => $manage && $approver && $visible && $linked && $status === 'pending_approval',
+                'send' => $manage && ($manageable || $approver) && $status === 'prepared',
+                'mark_accepted' => $manage && ($manageable || $approver) && $status === 'sent',
+                'mark_declined' => $manage && ($manageable || $approver) && in_array($status, ['prepared', 'sent'], true),
+                'supersede' => $manage && (
+                    ($approver && in_array($status, ['draft', 'prepared', 'sent', 'accepted', 'declined'], true))
+                    || ($manageable && in_array($status, ['prepared', 'sent', 'accepted', 'declined'], true))
+                ),
+                default => $manage && $manageable,
+            };
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function ownershipAccessMap($ctx, array $object, array $operations): array
+    {
+        $out = [];
+        $view = $ctx->can('app:sale_sail:view');
+        $manage = $ctx->can('app:sale_sail:manage');
+        $visible = self::ownershipVisible($ctx, $object);
+        foreach ($operations as $op) {
+            $out[$op] = $op === 'read' ? ($view && $visible) : ($op === 'create' ? $manage : ($manage && $visible));
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function activityAccessMap($ctx, array $object, array $operations): array
+    {
+        $out = [];
+        $view = $ctx->can('app:sale_sail:view');
+        $manage = $ctx->can('app:sale_sail:manage');
+        $visible = self::activityVisible($ctx, $object);
+        $manageable = self::activityManageable($ctx, $object);
+        foreach ($operations as $op) {
+            $out[$op] = match ($op) {
+                'read' => $view && $visible,
+                'create' => $manage,
+                default => $manage && $manageable,
+            };
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function campaignAccessMap($ctx, array $object, array $operations): array
+    {
+        $out = [];
+        $view = $ctx->can('app:sale_sail:view');
+        $manage = $ctx->can('app:sale_sail:manage');
+        foreach ($operations as $op) {
+            $out[$op] = $op === 'read' ? $view : $manage;
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function mailThreadAccessMap($ctx, array $object, array $operations): array
+    {
+        $out = [];
+        $mailView = $ctx->can('app:sale_sail:view') || $ctx->can('app:sale_sail:mail.use')
+            || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage');
+        $mailUse = $ctx->can('app:sale_sail:mail.use') || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage');
+        $visible = self::threadVisible($ctx, $object);
+        $manageable = self::threadManageable($ctx, $object);
+        foreach ($operations as $op) {
+            $out[$op] = $op === 'read' ? ($mailView && $visible) : ($mailUse && $manageable);
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function mailMessageAccessMap($ctx, array $object, array $operations): array
+    {
+        $out = [];
+        $mailView = $ctx->can('app:sale_sail:view') || $ctx->can('app:sale_sail:mail.use')
+            || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage');
+        $mailUse = $ctx->can('app:sale_sail:mail.use') || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage');
+        $visible = self::messageVisible($ctx, $object);
+        $manageable = self::messageManageable($ctx, $object);
+        $outbound = (string) ($object['direction'] ?? '') === 'outbound';
+        $status = (string) ($object['status'] ?? '');
+        foreach ($operations as $op) {
+            $out[$op] = match ($op) {
+                'read' => $mailView && $visible,
+                'manage' => $mailUse && $manageable,
+                'update', 'send' => $mailUse && $manageable && $outbound && $status === 'draft',
+                'retry' => $mailUse && $manageable && $outbound && $status === 'failed',
+                default => $mailUse && $manageable,
+            };
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function mailAttachmentAccessMap($ctx, array $object, array $operations): array
+    {
+        $mailView = $ctx->can('app:sale_sail:view') || $ctx->can('app:sale_sail:mail.use')
+            || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage');
+        $allowed = $mailView && self::messageVisible($ctx, $object);
+        return array_fill_keys($operations, $allowed);
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function mailSettingsAccessMap($ctx, array $object, array $operations): array
+    {
+        $mailView = $ctx->can('app:sale_sail:view') || $ctx->can('app:sale_sail:mail.use')
+            || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage');
+        $mailUse = $ctx->can('app:sale_sail:mail.use') || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage');
+        $mailManage = $ctx->can('core:admin.tenant') || $ctx->can('app:sale_sail:mail.manage');
+        $out = [];
+        foreach ($operations as $op) {
+            $out[$op] = match ($op) {
+                'read' => $mailView,
+                'manage' => $mailManage,
+                default => $mailUse,
+            };
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function reportAccessMap($ctx, array $object, array $operations): array
+    {
+        $allowed = $ctx->can('app:sale_sail:reports.view') && $ctx->can('app:sale_sail:view');
+        return array_fill_keys($operations, $allowed);
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function queueAccessMap($ctx, array $object, array $operations): array
+    {
+        $out = [];
+        foreach ($operations as $op) {
+            $out[$op] = $op === 'read' ? $ctx->can('app:sale_sail:view') : $ctx->can('app:sale_sail:manage');
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function agentAccessMap($ctx, array $object, array $operations): array
+    {
+        $agent = $ctx->can('app:sale_sail:mail.agent') || $ctx->can('core:mail.agent');
+        $inbound = self::inboundAllowed($ctx);
+        $out = [];
+        foreach ($operations as $op) {
+            $out[$op] = in_array($op, ['inbound', 'inbound_policy'], true)
+                ? ($inbound || $ctx->can('app:sale_sail:mail.manage'))
+                : $agent;
+        }
+        return $out;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function inboundAccessMap($ctx, array $object, array $operations): array
+    {
+        return array_fill_keys($operations, self::inboundAllowed($ctx));
+    }
+
+    /** @param array<string,mixed> $object @param string[] $operations @return array<string,bool> */
+    private static function workspaceAccessMap($ctx, array $object, array $operations): array
+    {
+        $view = $ctx->can('app:sale_sail:view');
+        $manage = $ctx->can('app:sale_sail:manage');
+        $mailUse = $ctx->can('app:sale_sail:mail.use') || $manage || $ctx->can('app:sale_sail:mail.manage');
+        $out = [];
+        foreach ($operations as $op) {
+            $out[$op] = match ($op) {
+                'read' => $view,
+                'create', 'manage', 'update', 'delete' => $manage,
+                'transfer' => $ctx->can('app:sale_sail:transfer'),
+                'reports_read' => $ctx->can('app:sale_sail:reports.view'),
+                'view_all' => $ctx->can('app:sale_sail:viewAll'),
+                'assign' => $ctx->can('app:sale_sail:assign'),
+                'approve' => $ctx->can('app:sale_sail:offers.approve'),
+                'mail_use' => $mailUse,
+                'mail_manage' => $ctx->can('core:admin.tenant') || $ctx->can('app:sale_sail:mail.manage'),
+                'inbound' => self::inboundAllowed($ctx),
+                default => $view,
+            };
+        }
+        return $out;
+    }
+
+    private static function inboundAllowed($ctx): bool
+    {
+        return $ctx->can('app:sale_sail:inbound.receive') || $ctx->can('app:sale_sail:mail.agent') || $ctx->can('core:mail.agent');
     }
 }

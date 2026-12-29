@@ -96,14 +96,6 @@
       "color": "info"
     },
     {
-      "id": "app:sale_sail:sales_manager",
-      "label": "Sales Manager",
-      "description": "Owns the sale pipeline team view: sees and assigns all tenant Sale Sail records, approves rep-prepared offers and requests changes, reviews conversion and forecast reports, and converts qualified leads into Tiny Tickets customers, contacts and draft contracts.",
-      "rank": 40,
-      "color": "primary",
-      "permission": "app:sale_sail:transfer"
-    },
-    {
       "id": "app:tiny_tickets:service_request_manager",
       "label": "Service Request Manager",
       "description": "Manages the service request catalogue, approves and closes service requests.",
@@ -184,14 +176,6 @@
       "permission": "app:tiny_tickets:data.approve"
     },
     {
-      "id": "app:sale_sail:sales_rep",
-      "label": "Sales Representative",
-      "description": "Works their own Sale Sail leads, opportunities and plain-text mail: records calls, emails and meetings, updates checklist steps, prepares priced offers with wording and PDF for manager approval, sends CRM mail directly, and can transfer a lead to another rep.",
-      "rank": 29,
-      "color": "success",
-      "permission": "app:sale_sail:manage"
-    },
-    {
       "id": "app:tiny_tickets:data_admin",
       "label": "Data Administrator",
       "description": "Implements and submits all data-management changes (support groups/queues, routing rules, categories, option lists, SLA levels, customers and contracts) for data manager approval.",
@@ -227,14 +211,6 @@
       "description": "Contributes knowledge articles and views the knowledge base.",
       "rank": 22,
       "color": "info"
-    },
-    {
-      "id": "app:sale_sail:inbound_agent",
-      "label": "Sales Inbound Mail Agent",
-      "description": "Application principal for the inbound mail agent: posts captured emails to Sale Sail where they become lead activities or new isolated leads.",
-      "rank": 22,
-      "color": "info",
-      "permission": "app:sale_sail:inbound.receive"
     },
     {
       "id": "app:tiny_tickets:ci_discovery",
@@ -370,14 +346,6 @@
       "rank": 46,
       "color": "success",
       "permission": "core:governance.privacy.manage"
-    },
-    {
-      "id": "app:sale_sail:mail_agent",
-      "label": "Sales Mail Gateway Agent",
-      "description": "Application principal for the Sale Sail mail agent: leases plain-text CRM messages, reports delivery results and downloads outbound attachments.",
-      "rank": 22,
-      "color": "info",
-      "permission": "app:sale_sail:mail.agent"
     },
     {
       "id": "app:skywriter:platform_admin",

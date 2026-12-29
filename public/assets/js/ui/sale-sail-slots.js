@@ -5,6 +5,7 @@
  * read-only Tiny Tickets customer views (via cross-app grants) and reports.
  */
 import { dataSource } from '../data/index.js';
+import { registerFrameworkSlot } from '../framework/slots.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { renderLinkStatCard, renderEmptyState, renderLoadingCard, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { formatMoneyCode } from '../ui/formatters.js';
@@ -16,10 +17,8 @@ import {
 } from '../ui/decorators/sales.js';
 import { store } from '../core/store.js';
 import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog, browserTimeZone, toDateTimeLocalInput as toInputDateTime, dateTimeLocalInputToIso as localInputToIso } from '../core/dom.js';
-import { renderSaleSailSidebar } from '../ui/plugin-sidebar.js';
 import { pageErrorHtml, renderErrorPage, renderPluginLoadError, errorStatus } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
 import { metaLabel } from '../ui/meta.js';
@@ -63,7 +62,7 @@ function saleSailOwnerFieldHtml({
   saveAttr = '',
   wrapAttr = '',
   ariaLabel = '',
-  teamId = '',
+  ownerTeamId = '',
   teamSelectAttr = '',
 } = {}) {
   const ownerLabelText = escapeHtml(t('pages.saleSail.ownerLabel'));
@@ -85,7 +84,7 @@ function saleSailOwnerFieldHtml({
   return `<label class="text-body-secondary d-block" for="${escapeHtml(selectAttr.replace(/^data-/, ''))}">${ownerLabelText}</label>
     <div class="d-flex flex-wrap gap-1 align-items-center mt-1" ${wrapAttr}>
       <select class="form-select form-select-sm tt-max-w-220" id="${escapeHtml(selectAttr.replace(/^data-/, ''))}" ${selectAttr} aria-label="${escapeHtml(ariaLabel)}">${options}</select>
-      ${teamSelectAttr ? `<select class="form-select form-select-sm tt-max-w-220" id="${escapeHtml(teamSelectAttr.replace(/^data-/, ''))}" ${teamSelectAttr} aria-label="${escapeHtml(t('pages.saleSail.assignTeamAria'))}"><option value=""${!teamId ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.noTeam'))}</option>${saleSailTeamOptionsHtml(teamId || '', { all: false, unassigned: false })}</select>` : ''}
+      ${teamSelectAttr ? `<select class="form-select form-select-sm tt-max-w-220" id="${escapeHtml(teamSelectAttr.replace(/^data-/, ''))}" ${teamSelectAttr} aria-label="${escapeHtml(t('pages.saleSail.assignTeamAria'))}"><option value=""${!ownerTeamId ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.noTeam'))}</option>${saleSailTeamOptionsHtml(ownerTeamId || '', { all: false, unassigned: false })}</select>` : ''}
       <button type="button" class="btn btn-outline-primary btn-sm" ${saveAttr}>${escapeHtml(t('pages.saleSail.assignAction'))}</button>
     </div>`;
 }
@@ -239,7 +238,7 @@ async function renderOverview(shell, ctx) {
 // --- Leads list & detail ----------------------------------------------------
 
 async function renderLeads(shell, ctx = {}) {
-  const state = { status: '', search: '', reminder: '', ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || ''), teamId: String(ctx?.query?.teamId || '') };
+  const state = { status: '', search: '', reminder: '', ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || ''), ownerTeamId: String(ctx?.query?.ownerTeamId || '') };
   const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const draw = async () => {
     const data = await dataSource.listSaleSailLeads(state);
@@ -273,7 +272,7 @@ async function renderLeads(shell, ctx = {}) {
               <option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.unassignedLeads'))}</option>
               ${(store.state.meta?.saleSailOwners || []).filter((o) => o.id && o.id !== 'me').map((o) => `<option value="${escapeHtml(o.id)}"${state.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}
             </select>
-            ${saleSailTeamFilterHtml({ id: 'sale-sail-leads-team', attr: 'data-sale-sail-leads-team-filter', value: state.teamId, allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
+            ${saleSailTeamFilterHtml({ id: 'sale-sail-leads-team', attr: 'data-sale-sail-leads-team-filter', value: state.ownerTeamId, allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
           </div>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center mt-2" data-sale-sail-reminder-filters>
@@ -322,7 +321,7 @@ async function renderLeads(shell, ctx = {}) {
       await draw();
     });
     shell.contentEl.querySelector('[data-sale-sail-leads-team-filter]')?.addEventListener('change', async (event) => {
-      state.teamId = event.target.value || '';
+      state.ownerTeamId = event.target.value || '';
       await draw();
     });
     shell.contentEl.querySelectorAll('[data-sale-sail-claim-lead]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -354,7 +353,6 @@ async function renderLeadDetail(shell, id) {
     const canManage = leadHasMeta ? canOperation('sale_sail_lead', 'manage', lead, { capabilityFallback: ['app:sale_sail:manage'] }) : canManageGlobal;
     const canClaim = leadHasMeta ? canOperation('sale_sail_lead', 'claim', lead, { capabilityFallback: ['app:sale_sail:manage'] }) : (canManageGlobal && lead.ownerId === null);
     const canAssignLead = leadHasMeta ? canOperation('sale_sail_lead', 'assign', lead, { capabilityFallback: ['app:sale_sail:manage'] }) : canOperation('sale_sail', 'assign', null, { capabilityFallback: ['app:sale_sail:assign'] });
-    renderSaleSailSidebar(shell, 'leads', lead.id || id, `${lead.companyName || ''} - ${lead.contactName || ''}`.replace(/^ - | - $/g, ''));
     const converted = lead.status === 'converted';
     shell.setHeader({
       title: `${lead.companyName} - ${lead.contactName}`,
@@ -406,7 +404,7 @@ async function renderLeadDetail(shell, id) {
                 saveAttr: 'data-sale-sail-assign-lead-save',
                 wrapAttr: 'data-sale-sail-assign-lead-wrap',
                 ariaLabel: t('pages.saleSail.assignLeadOwnerAria'),
-                teamId: lead.teamId || '',
+                ownerTeamId: lead.ownerTeamId || '',
                 teamSelectAttr: canAssignLead ? 'data-sale-sail-assign-lead-team' : '',
               })}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.lastContactLabel'))}</span> ${safeDate(lead.lastContactAt, true)}</div>
@@ -564,7 +562,7 @@ async function renderLeadDetail(shell, id) {
       const btn = event.currentTarget;
       const ownerId = shell.contentEl.querySelector('[data-sale-sail-assign-lead]')?.value || '';
       const teamSelect = shell.contentEl.querySelector('[data-sale-sail-assign-lead-team]');
-      const payload = teamSelect ? { ownerId, teamId: teamSelect.value || '' } : { ownerId };
+      const payload = teamSelect ? { ownerId, ownerTeamId: teamSelect.value || '' } : { ownerId };
       btn.disabled = true;
       try {
         await dataSource.assignSaleSailLead(lead.id, payload);
@@ -599,7 +597,7 @@ async function renderLeadDetail(shell, id) {
 // --- Pipeline ---------------------------------------------------------------
 
 async function renderPipelineList(shell, ctx = {}) {
-  const state = { stage: '', search: '', ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || ''), teamId: String(ctx?.query?.teamId || '') };
+  const state = { stage: '', search: '', ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || ''), ownerTeamId: String(ctx?.query?.ownerTeamId || '') };
   const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const draw = async () => {
     const data = await dataSource.listSaleSailOpportunities(state);
@@ -625,7 +623,7 @@ async function renderPipelineList(shell, ctx = {}) {
               <option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.unassignedOpportunities'))}</option>
               ${(store.state.meta?.saleSailOwners || []).filter((o) => o.id && o.id !== 'me').map((o) => `<option value="${escapeHtml(o.id)}"${state.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}
             </select>
-            ${saleSailTeamFilterHtml({ id: 'sale-sail-pipeline-team', attr: 'data-sale-sail-pipeline-team-filter', value: state.teamId, allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
+            ${saleSailTeamFilterHtml({ id: 'sale-sail-pipeline-team', attr: 'data-sale-sail-pipeline-team-filter', value: state.ownerTeamId, allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
           </div>
         </div>
       </div></div>
@@ -664,7 +662,7 @@ async function renderPipelineList(shell, ctx = {}) {
     }));
     shell.contentEl.querySelectorAll('[data-sale-sail-stage-filter]').forEach((btn) => btn.addEventListener('click', async () => { state.stage = btn.getAttribute('data-sale-sail-stage-filter') || ''; await draw(); }));
     shell.contentEl.querySelector('[data-sale-sail-pipeline-owner-filter]')?.addEventListener('change', async (event) => { state.ownerId = event.target.value || ''; await draw(); });
-    shell.contentEl.querySelector('[data-sale-sail-pipeline-team-filter]')?.addEventListener('change', async (event) => { state.teamId = event.target.value || ''; await draw(); });
+    shell.contentEl.querySelector('[data-sale-sail-pipeline-team-filter]')?.addEventListener('change', async (event) => { state.ownerTeamId = event.target.value || ''; await draw(); });
   };
   await draw();
 }
@@ -753,7 +751,7 @@ async function renderOpportunityDetail(shell, id) {
                 saveAttr: 'data-sale-sail-assign-opportunity-save',
                 wrapAttr: 'data-sale-sail-assign-opportunity-wrap',
                 ariaLabel: t('pages.saleSail.assignOpportunityOwnerAria'),
-                teamId: opp.teamId || '',
+                ownerTeamId: opp.ownerTeamId || '',
                 teamSelectAttr: canAssignOpp ? 'data-sale-sail-assign-opportunity-team' : '',
               })}</div>
               ${opp.closedAt ? `<div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.closedLabel'))}</span> ${safeDate(opp.closedAt, true)}</div>` : ''}
@@ -863,7 +861,7 @@ async function renderOpportunityDetail(shell, id) {
       const btn = event.currentTarget;
       const ownerId = shell.contentEl.querySelector('[data-sale-sail-assign-opportunity]')?.value || '';
       const teamSelect = shell.contentEl.querySelector('[data-sale-sail-assign-opportunity-team]');
-      const payload = teamSelect ? { ownerId, teamId: teamSelect.value || '' } : { ownerId };
+      const payload = teamSelect ? { ownerId, ownerTeamId: teamSelect.value || '' } : { ownerId };
       btn.disabled = true;
       try {
         await dataSource.assignSaleSailOpportunity(opp.id, payload);
@@ -886,11 +884,11 @@ async function renderOpportunityDetail(shell, id) {
 
 async function renderCompanies(shell, ctx = {}) {
   const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
-  const state = { teamId: String(ctx?.query?.teamId || '') };
+  const state = { ownerTeamId: String(ctx?.query?.ownerTeamId || '') };
   const draw = async () => {
     const [companyData, contactData] = await Promise.all([
-      dataSource.listSaleSailCompanies({ teamId: state.teamId }),
-      dataSource.listSaleSailContacts({ teamId: state.teamId }),
+      dataSource.listSaleSailCompanies({ ownerTeamId: state.ownerTeamId }),
+      dataSource.listSaleSailContacts({ ownerTeamId: state.ownerTeamId }),
     ]);
     const companyRows = Array.isArray(companyData.items) ? companyData.items : [];
     const contactRows = Array.isArray(contactData.items) ? contactData.items : [];
@@ -901,7 +899,7 @@ async function renderCompanies(shell, ctx = {}) {
     });
     shell.contentEl.innerHTML = `<div data-sale-sail-companies>
       ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: escapeHtml(t('pages.saleSail.companiesIntro')) })}
-      ${(Array.isArray(store.state.meta?.saleSailTeams) && store.state.meta.saleSailTeams.length) ? `<div class="tt-card mb-3"><div class="tt-card-body py-2"><div class="d-flex flex-wrap gap-2 align-items-center">${saleSailTeamFilterHtml({ id: 'sale-sail-companies-team', attr: 'data-sale-sail-companies-team-filter', value: state.teamId, allLabel: t('pages.saleSail.allTeams'), unassigned: true })}</div></div></div>` : ''}
+      ${(Array.isArray(store.state.meta?.saleSailTeams) && store.state.meta.saleSailTeams.length) ? `<div class="tt-card mb-3"><div class="tt-card-body py-2"><div class="d-flex flex-wrap gap-2 align-items-center">${saleSailTeamFilterHtml({ id: 'sale-sail-companies-team', attr: 'data-sale-sail-companies-team-filter', value: state.ownerTeamId, allLabel: t('pages.saleSail.allTeams'), unassigned: true })}</div></div></div>` : ''}
       <section class="tt-card tt-table-card mb-3">
         ${renderCardHead({ titleHtml: `<i class="bi bi-buildings me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.companiesHeading'))} <span class="badge text-bg-light">${escapeHtml(String(companyData.total ?? companyRows.length))}</span>` })}
         ${companyRows.length ? `<div class="tt-card-body tt-card-body-flush"><table id="sale-sail-companies-table" aria-label="${escapeHtml(t('pages.saleSail.prospectCompaniesAria'))}"></table></div>` : `<div class="tt-card-body">${renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noProspectCompaniesYet')) })}</div>`}
@@ -947,7 +945,7 @@ async function renderCompanies(shell, ctx = {}) {
     }
     const companyById = new Map(companyRows.map((c) => [c.id, c]));
     const contactById = new Map(contactRows.map((c) => [c.id, c]));
-    shell.contentEl.querySelector('[data-sale-sail-companies-team-filter]')?.addEventListener('change', async (event) => { state.teamId = event.target.value || ''; await draw(); });
+    shell.contentEl.querySelector('[data-sale-sail-companies-team-filter]')?.addEventListener('change', async (event) => { state.ownerTeamId = event.target.value || ''; await draw(); });
     shell.actionsEl.querySelector('[data-sale-sail-new-company]')?.addEventListener('click', () => openCompanyModal(null, draw));
     shell.actionsEl.querySelector('[data-sale-sail-new-contact]')?.addEventListener('click', () => openContactModal(null, draw));
     shell.actionsEl.querySelector('[data-sale-sail-import-vcard]')?.addEventListener('click', () => openSaleSailImportModal(draw, { vcardOnly: true }));
@@ -961,7 +959,7 @@ async function renderCompanies(shell, ctx = {}) {
       openLeadFromDirectory({
         companyName: company.name || '', industry: company.industry || '', website: company.website || '',
         city: company.city || '', country: company.country || '', companyDescription: company.description || '',
-        source: company.source || 'outbound_call', teamId: company.teamId || '',
+        source: company.source || 'outbound_call', ownerTeamId: company.ownerTeamId || '',
       });
     }));
     shell.contentEl.querySelectorAll('[data-sale-sail-contact-lead]').forEach((btn) => btn.addEventListener('click', () => {
@@ -974,7 +972,7 @@ async function renderCompanies(shell, ctx = {}) {
         contactNotes: contact.notes || '',
         industry: company?.industry || '', website: company?.website || '', city: company?.city || '',
         country: company?.country || '', companyDescription: company?.description || '',
-        source: company?.source || contact.source || 'outbound_call', teamId: company?.teamId || contact.teamId || '',
+        source: company?.source || contact.source || 'outbound_call', ownerTeamId: company?.ownerTeamId || contact.ownerTeamId || '',
       });
     }));
     shell.contentEl.querySelectorAll('[data-sale-sail-edit-company]').forEach((btn) => btn.addEventListener('click', () => openCompanyModal(companyById.get(btn.getAttribute('data-sale-sail-edit-company')), draw)));
@@ -1272,13 +1270,13 @@ async function renderFollowUps(shell) {
 }
 
 async function renderReports(shell, ctx = {}) {
-  const state = { ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || ''), teamId: String(ctx?.query?.teamId || '') };
+  const state = { ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || ''), ownerTeamId: String(ctx?.query?.ownerTeamId || '') };
   const owners = Array.isArray(store.state.meta?.saleSailOwners) ? store.state.meta.saleSailOwners : [];
   const draw = async () => {
     shell.setHeader({ title: t('pages.saleSail.reportsTitle'), subtitle: t('pages.saleSail.reportsSubtitle'), actionsHtml: '' });
     let reports;
     try {
-      reports = await dataSource.getSaleSailReports({ ownerId: state.ownerId, teamId: state.teamId });
+      reports = await dataSource.getSaleSailReports({ ownerId: state.ownerId, ownerTeamId: state.ownerTeamId });
     } catch (error) {
       shell.contentEl.innerHTML = renderAlert({ tone: "warning", icon: null, role: "alert", dataAttrs: { "data-sale-sail-reports-error": "" }, contentHtml: `<strong>${escapeHtml(t('pages.saleSail.reportsUnavailableHeading'))}</strong> ${escapeHtml(errorMessage(error))}` });
       return;
@@ -1323,7 +1321,7 @@ async function renderReports(shell, ctx = {}) {
             <option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.unassigned'))}</option>
             ${owners.filter((o) => o.id && o.id !== 'me').map((o) => `<option value="${escapeHtml(o.id)}"${state.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}
           </select>
-          ${saleSailTeamFilterHtml({ id: 'sale-sail-report-team', attr: 'data-sale-sail-report-team-filter', value: state.teamId, allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
+          ${saleSailTeamFilterHtml({ id: 'sale-sail-report-team', attr: 'data-sale-sail-report-team-filter', value: state.ownerTeamId, allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
           <span class="small text-body-secondary">${escapeHtml(t('pages.saleSail.ownerFilterHint'))}</span>
         </div>
       </div></div>
@@ -1365,7 +1363,7 @@ async function renderReports(shell, ctx = {}) {
       await draw();
     });
     shell.contentEl.querySelector('[data-sale-sail-report-team-filter]')?.addEventListener('change', async (event) => {
-      state.teamId = event.target.value || '';
+      state.ownerTeamId = event.target.value || '';
       await draw();
     });
   };
@@ -1399,46 +1397,249 @@ async function renderApprovals(shell) {
   bindOfferControls(shell, offers, { redraw, canManage: false });
 }
 
-/** Single page entry used by every Sale Sail route. */
-export async function renderSaleSailPage(ctx = {}) {
-  const route = resolveRoute(ctx);
-  if (!canOperation('sale_sail', 'read', null, { capabilityFallback: ['app:sale_sail:view'] })) {
-    renderErrorPage({
-      path: ctx.path || '/sale-sail',
-      kind: 'forbidden',
-      pluginId: 'sale_sail',
-      message: t('pages.saleSail.noViewPermission'),
-    });
-    return;
-  }
-  const shell = renderShell({
-    path: ctx.path || '/sale-sail',
-    title: t('pages.saleSail.title'),
-    subtitle: t('pages.saleSail.subtitle'),
-    contentHtml: renderLoadingCard({ title: t('pages.saleSail.loadingSaleSail'), lines: [65, 100] }),
-  });
-  renderSaleSailSidebar(shell, route.section, route.id || '');
-  try {
-    if (route.leadDetail) await renderLeadDetail(shell, route.id);
-    else if (route.opportunityDetail) await renderOpportunityDetail(shell, route.id);
-    else if (route.section === 'campaigns') await renderCampaigns(shell);
-    else if (route.section === 'cold-calling') await renderColdCalling(shell);
-    else if (route.section === 'follow-ups') await renderFollowUps(shell);
-    else if (route.section === 'leads') await renderLeads(shell, ctx);
-    else if (route.section === 'pipeline') await renderPipelineList(shell, ctx);
-    else if (route.section === 'companies') await renderCompanies(shell, ctx);
-    else if (route.section === 'activities') await renderActivities(shell);
-    else if (route.section === 'mail') await renderMailbox(shell, { status: String(ctx?.query?.status || ''), ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || ''), teamId: String(ctx?.query?.teamId || '') });
-    else if (route.section === 'approvals') await renderApprovals(shell);
-    else if (route.section === 'customers') await renderCustomers(shell);
-    else if (route.section === 'reports') await renderReports(shell, ctx);
-    else await renderOverview(shell, ctx);
-  } catch (error) {
-    if (ctx?.isCurrent && !ctx.isCurrent()) return;
-    if (errorStatus(error) === 403) {
-      renderPluginLoadError(ctx, error, { path: ctx.path || '/sale-sail', pluginId: 'sale_sail' });
-      return;
-    }
-    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.saleSail.unableLoadSaleSail'));
-  }
+
+function createSlotShell() {
+  const root = document.createElement('div');
+  root.className = 'tt-sale-sail-widget';
+  const actionsEl = document.createElement('div');
+  actionsEl.className = 'tt-widget-actions d-flex flex-wrap gap-2 mb-2';
+  const contentEl = document.createElement('div');
+  root.append(actionsEl, contentEl);
+  return {
+    root,
+    contentEl,
+    actionsEl,
+    setHeader(meta = {}) {
+      actionsEl.innerHTML = meta.actionsHtml || '';
+    },
+  };
 }
+
+function slotId(api) {
+  return String(api?.objectId || api?.routeParams?.id || api?.routeParams?.objectId || '').trim();
+}
+
+function slotNotice(message) {
+  return renderAlert({ tone: 'warning', icon: null, role: 'alert', contentHtml: escapeHtml(message) });
+}
+
+export async function saleSailOverviewSlot(api) {
+  const shell = createSlotShell();
+  await renderOverview(shell, { query: api?.query || {} });
+  return shell.root;
+}
+
+export async function saleSailLeadWorkspaceSlot(api) {
+  const id = slotId(api);
+  if (!id) return slotNotice(t('pages.saleSail.unableLoadSaleSail'));
+  const shell = createSlotShell();
+  await renderLeadDetail(shell, id);
+  return shell.root;
+}
+
+export async function saleSailOpportunityWorkspaceSlot(api) {
+  const id = slotId(api);
+  if (!id) return slotNotice(t('pages.saleSail.unableLoadSaleSail'));
+  const shell = createSlotShell();
+  await renderOpportunityDetail(shell, id);
+  return shell.root;
+}
+
+export async function saleSailApprovalsSlot() {
+  const shell = createSlotShell();
+  await renderApprovals(shell);
+  return shell.root;
+}
+
+export async function saleSailMailboxSlot(api) {
+  const shell = createSlotShell();
+  await renderMailbox(shell, {
+    status: String(api?.query?.status || ''),
+    ownerId: String(api?.query?.ownerId || api?.query?.owner || ''),
+    ownerTeamId: String(api?.query?.ownerTeamId || api?.query?.ownerTeamId || ''),
+  });
+  return shell.root;
+}
+
+export async function saleSailColdCallingSlot() {
+  const shell = createSlotShell();
+  await renderColdCalling(shell);
+  return shell.root;
+}
+
+export async function saleSailFollowUpsSlot() {
+  const shell = createSlotShell();
+  await renderFollowUps(shell);
+  return shell.root;
+}
+
+export async function saleSailCustomersSlot() {
+  const shell = createSlotShell();
+  await renderCustomers(shell);
+  return shell.root;
+}
+
+export async function saleSailReportsSlot(api) {
+  const shell = createSlotShell();
+  await renderReports(shell, { query: api?.query || {} });
+  return shell.root;
+}
+
+
+function renderPolicyOptions(selected) {
+  const options = [
+    ['create_lead', 'pages.saleSailMailSettings.policyCreateLead'],
+    ['ignore', 'pages.saleSailMailSettings.policyIgnore'],
+  ];
+  return options.map(([value, labelKey]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${escapeHtml(t(labelKey))}</option>`).join('');
+}
+
+function renderSharingOptions(selected) {
+  const options = [
+    ['owner_only', 'pages.saleSailMailSettings.sharingModeOwnerOnly'],
+    ['team_shared', 'pages.saleSailMailSettings.sharingModeTeamShared'],
+    ['tenant_view_all', 'pages.saleSailMailSettings.sharingModeTenantViewAll'],
+  ];
+  return options.map(([value, labelKey]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${escapeHtml(t(labelKey))}</option>`).join('');
+}
+
+export async function saleSailMailSettingsSlot(api) {
+  void api;
+
+    const shell = createSlotShell();
+    let settings;
+    try {
+      settings = await dataSource.getSaleSailMailSettings();
+    } catch (error) {
+      shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.saleSailMailSettings.unavailable'));
+      return shell.root;
+    }
+
+    const canManage = canOperation('sale_sail_mail_settings', 'manage', settings, { capabilityFallback: ['core:admin.tenant', 'app:sale_sail:mail.manage'] });
+    const accounts = Array.isArray(settings.accounts) ? settings.accounts : [];
+    const outbound = Array.isArray(settings.outboundAccounts) ? settings.outboundAccounts : [];
+    const known = Array.isArray(settings.knownDomains) ? settings.knownDomains : [];
+    const allowed = Array.isArray(settings.allowedDomains) ? settings.allowedDomains : [];
+    const agents = Array.isArray(settings.agents?.items) ? settings.agents.items : [];
+    const accountById = new Map(accounts.map((account) => [account.id, account]));
+    const defaultAccount = accountById.get(settings.defaultAccountId || '');
+    const mailProfileCode = '<code>"mailProfile": "sale_sail"</code>';
+    const mailAgentCode = '<code>bin/mail-agent</code>';
+    const usersRolesLink = `<a href="#/admin/users">${escapeHtml(t('pages.saleSailMailSettings.usersRolesApiTokens'))}</a>`;
+    const addMailAccountLink = `<a href="#/admin/mail">${escapeHtml(t('pages.saleSailMailSettings.addMailAccount'))}</a>`;
+    const plainTextIntro = t('pages.saleSailMailSettings.plainTextIntro', {
+      plainTextLead: `<strong>${escapeHtml(t('pages.saleSailMailSettings.plainTextLead'))}</strong>`,
+      mailAgentCode,
+      mailProfileCode,
+      mailGateway: `<strong>${escapeHtml(t('pages.saleSailMailSettings.mailGateway'))}</strong>`,
+      usersRolesLink,
+    });
+
+    shell.contentEl.innerHTML = `<div data-sale-sail-mail-settings>
+      ${renderAlert({ tone: "info", icon: "bi-envelope-paper", contentHtml: `<div>${plainTextIntro}</div>` })}
+      <section class="tt-card mb-3" data-sale-sail-mail-settings-form-card>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.senderPolicyTitle'))}`, subtitleHtml: escapeHtml(t('pages.saleSailMailSettings.senderPolicySubtitle')) })}
+        <div class="tt-card-body">
+          <form data-sale-sail-mail-settings-form novalidate>
+            <div class="row g-3">
+              <div class="col-12 col-lg-6">
+                <label class="form-label" for="sale-sail-mail-default-account">${escapeHtml(t('pages.saleSailMailSettings.defaultAccountLabel'))}</label>
+                <select class="form-select" id="sale-sail-mail-default-account" name="defaultAccountId" data-sale-sail-mail-default-account ${canManage ? '' : 'disabled'}>
+                  <option value="">${escapeHtml(t('pages.saleSailMailSettings.firstEnabledOutbound'))}</option>
+                  ${outbound.map((account) => `<option value="${escapeHtml(account.id)}"${account.id === (settings.defaultAccountId || '') ? ' selected' : ''}>${escapeHtml(account.name || account.email)} - ${escapeHtml(account.email)}${account.isDefault ? ` (${escapeHtml(t('pages.saleSailMailSettings.frameworkDefault'))})` : ''}</option>`).join('')}
+                </select>
+                <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.accountsManagedPrefix'))} <a href="#/admin/mail">${escapeHtml(t('pages.saleSailMailSettings.mailAccountsLink'))}</a>.</div>
+              </div>
+              <div class="col-12 col-lg-6">
+                <label class="form-label" for="sale-sail-mail-unknown-policy">${escapeHtml(t('pages.saleSailMailSettings.unknownSenderPolicyLabel'))}</label>
+                <select class="form-select" id="sale-sail-mail-unknown-policy" name="unknownSenderPolicy" data-sale-sail-mail-unknown-policy ${canManage ? '' : 'disabled'}>
+                  ${renderPolicyOptions(settings.unknownSenderPolicy || 'create_lead')}
+                </select>
+                <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.unknownPolicyHelp'))}</div>
+              </div>
+              <div class="col-12 col-lg-6">
+                <label class="form-label" for="sale-sail-mail-sharing-mode">${escapeHtml(t('pages.saleSailMailSettings.sharingModeLabel'))}</label>
+                <select class="form-select" id="sale-sail-mail-sharing-mode" name="sharingMode" data-sale-sail-mail-sharing-mode ${canManage ? '' : 'disabled'}>
+                  ${renderSharingOptions(settings.sharingMode || 'owner_only')}
+                </select>
+                <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.sharingModeHelp'))}</div>
+              </div>
+              <div class="col-12">
+                <label class="form-label" for="sale-sail-mail-allowed-domains">${escapeHtml(t('pages.saleSailMailSettings.allowedDomainsLabel'))} <span class="text-body-secondary fw-normal">${escapeHtml(t('pages.saleSailMailSettings.allowedDomainsHint'))}</span></label>
+                <textarea class="form-textarea form-control font-monospace" id="sale-sail-mail-allowed-domains" name="allowedDomains" rows="3" data-sale-sail-mail-allowed-domains ${canManage ? '' : 'disabled'} placeholder="partner.example">${escapeHtml(allowed.join('\n'))}</textarea>
+                <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.freeMailNote'))}</div>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+              ${canManage ? `<button type="submit" class="btn btn-primary" data-sale-sail-mail-settings-save><i class="bi bi-save me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.saveButton'))}</button>` : ''}
+              <span class="small text-body-secondary">${badge(defaultAccount ? t('pages.saleSailMailSettings.defaultAccountBadge', { name: defaultAccount.name || defaultAccount.email || '' }) : t('pages.saleSailMailSettings.usesFirstOutboundBadge'), 'secondary', 'bi-envelope')}</span>
+            </div>
+          </form>
+        </div>
+      </section>
+      <div class="row g-3">
+        <div class="col-lg-7"><section class="tt-card tt-table-card h-100" data-sale-sail-known-domains>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-globe2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.knownDomainsTitle', { count: known.length }))}`, subtitleHtml: escapeHtml(t('pages.saleSailMailSettings.knownDomainsSubtitle')) })}
+          <div class="tt-card-body">
+            ${known.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0">
+              <thead><tr><th scope="col">${escapeHtml(t('pages.saleSailMailSettings.colDomain'))}</th><th scope="col">${escapeHtml(t('pages.saleSailMailSettings.colMatchedCompanies'))}</th></tr></thead>
+              <tbody>${known.map((row) => `<tr data-sale-sail-known-domain="${escapeHtml(row.domain || '')}"><td><span class="tt-mono">${escapeHtml(row.domain || '')}</span></td><td>${(Array.isArray(row.companies) ? row.companies : []).map((company) => `<a class="me-2" href="#/sale-sail/companies">${escapeHtml(company.name || company.id || '')}</a>`).join('')}</td></tr>`).join('')}</tbody>
+            </table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSailMailSettings.noKnownDomains')) })}
+          </div>
+        </section></div>
+        <div class="col-lg-5">
+          <section class="tt-card mb-3" data-sale-sail-mail-accounts>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.sharedAccountsTitle', { count: accounts.length }))}`, subtitleHtml: escapeHtml(t('pages.saleSailMailSettings.sharedAccountsSubtitle')) })}
+            <div class="tt-card-body">
+              ${accounts.length ? `<div class="list-group list-group-flush">${accounts.map((account) => `<div class="list-group-item px-0 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2"><div class="min-w-0"><strong>${escapeHtml(account.name || account.email)}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(account.email || '')}</div></div><div class="d-flex flex-wrap align-items-center gap-1">${account.enabled ? badge(t('pages.saleSailMailSettings.enabledBadge'), 'success', 'bi-check-circle') : badge(t('pages.saleSailMailSettings.disabledBadge'), 'secondary', 'bi-pause-circle')}${account.outboundEnabled ? badge(t('pages.saleSailMailSettings.outboundBadge'), 'primary', 'bi-send') : ''}${account.inboundEnabled ? badge(t('pages.saleSailMailSettings.inboundBadge'), 'info', 'bi-inbox') : ''}</div></div>`).join('')}</div>` : `<div class="tt-small text-body-secondary">${t('pages.saleSailMailSettings.noSharedAccounts', { link: addMailAccountLink })}</div>`}
+            </div>
+          </section>
+          <section class="tt-card" data-sale-sail-mail-agents>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-network me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.mailAgentsTitle', { count: agents.length }))}`, subtitleHtml: t('pages.saleSailMailSettings.agentsSubtitle', { profile: mailProfileCode }) })}
+            <div class="tt-card-body">
+              ${agents.length ? `<div class="list-group list-group-flush">${agents.map((agent) => `<div class="list-group-item px-0 py-2 small"><strong>${escapeHtml(agent.agentName || t('pages.saleSailMailSettings.agentFallback'))}</strong>${agent.version ? ` ${renderChip({ label: agent.version })}` : ''}<div class="text-body-secondary">${escapeHtml((Array.isArray(agent.accounts) ? agent.accounts : []).join(', ') || t('pages.saleSailMailSettings.noAccountsReported'))} - ${escapeHtml(formatDateTime(agent.lastSeenAt || '', 'UTC'))}</div></div>`).join('')}</div>` : `<div class="small text-body-secondary">${t('pages.saleSailMailSettings.noAgents', { command: mailAgentCode, profile: mailProfileCode })}</div>`}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>`;
+
+    const form = shell.contentEl.querySelector('[data-sale-sail-mail-settings-form]');
+    form?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!canManage) return;
+      const button = form.querySelector('[data-sale-sail-mail-settings-save]');
+      if (button) button.disabled = true;
+      try {
+        await dataSource.saveSaleSailMailSettings({
+          defaultAccountId: form.querySelector('[data-sale-sail-mail-default-account]')?.value || '',
+          unknownSenderPolicy: form.querySelector('[data-sale-sail-mail-unknown-policy]')?.value || 'create_lead',
+          sharingMode: form.querySelector('[data-sale-sail-mail-sharing-mode]')?.value || 'owner_only',
+          allowedDomains: form.querySelector('[data-sale-sail-mail-allowed-domains]')?.value || '',
+        });
+        toast(t('pages.saleSailMailSettings.savedToast'), { type: 'success', title: t('pages.saleSailMailSettings.title') });
+        const refreshed = await saleSailMailSettingsSlot();
+        shell.contentEl.replaceChildren(...refreshed.childNodes);
+      } catch (error) {
+        if (button) button.disabled = false;
+        const fields = error?.fields && typeof error.fields === 'object' ? Object.values(error.fields).filter(Boolean) : [];
+        toast(fields[0] || error?.message || t('pages.saleSailMailSettings.saveFailedMessage'), { type: 'danger', title: t('pages.saleSailMailSettings.saveFailedTitle') });
+      }
+    });
+  return shell.root;
+}
+
+export function registerSaleSailSlots() {
+  registerFrameworkSlot('sale-sail-overview', saleSailOverviewSlot);
+  registerFrameworkSlot('sale-sail-lead-workspace', saleSailLeadWorkspaceSlot);
+  registerFrameworkSlot('sale-sail-opportunity-workspace', saleSailOpportunityWorkspaceSlot);
+  registerFrameworkSlot('sale-sail-approvals', saleSailApprovalsSlot);
+  registerFrameworkSlot('sale-sail-mailbox', saleSailMailboxSlot);
+  registerFrameworkSlot('sale-sail-mail-settings', saleSailMailSettingsSlot);
+  registerFrameworkSlot('sale-sail-cold-calling', saleSailColdCallingSlot);
+  registerFrameworkSlot('sale-sail-follow-ups', saleSailFollowUpsSlot);
+  registerFrameworkSlot('sale-sail-customers', saleSailCustomersSlot);
+  registerFrameworkSlot('sale-sail-reports', saleSailReportsSlot);
+}
+
+registerSaleSailSlots();

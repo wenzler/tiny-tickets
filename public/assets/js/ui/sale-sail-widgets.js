@@ -16,7 +16,6 @@ import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog, browserTimeZone, toDateTimeLocalInput as toInputDateTime, dateTimeLocalInputToIso as localInputToIso } from '../core/dom.js';
-import { renderSaleSailSidebar } from '../ui/plugin-sidebar.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
 import { metaLabel } from '../ui/meta.js';
@@ -88,9 +87,9 @@ export function saleSailTeamOptionsHtml(selected = '', { all = false, unassigned
 }
 
 export function saleSailTeamBadge(row) {
-  const teamId = String(row?.teamId || '');
-  if (!teamId) return '';
-  const label = row?.teamName || (Array.isArray(store.state.meta?.saleSailTeams) ? (store.state.meta.saleSailTeams.find((team) => String(team.id) === teamId)?.label || '') : '') || teamId;
+  const ownerTeamId = String(row?.ownerTeamId || '');
+  if (!ownerTeamId) return '';
+  const label = row?.teamName || (Array.isArray(store.state.meta?.saleSailTeams) ? (store.state.meta.saleSailTeams.find((team) => String(team.id) === ownerTeamId)?.label || '') : '') || ownerTeamId;
   return badge(label, 'info', 'bi-people');
 }
 
@@ -225,8 +224,8 @@ export async function openLeadModal(lead, onSaved, presets = {}) {
     industry: lead.industry || lead.company?.industry || '', website: lead.website || lead.company?.website || '',
     city: lead.city || lead.company?.city || '', country: lead.country || lead.company?.country || '',
     companyDescription: lead.companyDescription || lead.company?.description || '',
-    teamId: lead.teamId || '',
-  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0, campaignId: '', industry: '', website: '', city: '', country: '', companyDescription: '', teamId: defaultSaleSailTeamId(), ...presets };
+    ownerTeamId: lead.ownerTeamId || '',
+  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0, campaignId: '', industry: '', website: '', city: '', country: '', companyDescription: '', ownerTeamId: defaultSaleSailTeamId(), ...presets };
   try {
     const saved = await openFormModal({
       title: lead ? t('ui.saleSailWidgets.editLeadTitle', { company: lead.companyName }) : t('ui.saleSailWidgets.newLeadTitle'),
@@ -265,8 +264,8 @@ export async function openOpportunityModal(opportunity, onSaved, presets = {}) {
     amount: opportunity.amount, currency: opportunity.currency, probability: opportunity.probability,
     expectedCloseDate: opportunity.expectedCloseDate || '', ownerId: opportunity.ownerId || '',
     nextStep: opportunity.nextStep, lostReason: opportunity.lostReason, winReason: opportunity.winReason || '', notes: opportunity.notes,
-    teamId: opportunity.teamId || '',
-  } : { stage: 'prospecting', currency: 'EUR', teamId: defaultSaleSailTeamId(), ...presets };
+    ownerTeamId: opportunity.ownerTeamId || '',
+  } : { stage: 'prospecting', currency: 'EUR', ownerTeamId: defaultSaleSailTeamId(), ...presets };
   try {
     const saved = await openFormModal({
       title: opportunity ? t('ui.saleSailWidgets.editOpportunityTitle', { name: opportunity.name }) : t('ui.saleSailWidgets.newOpportunityTitle'),
@@ -298,7 +297,7 @@ export function opportunityPresetsFromLead(lead) {
     ownerId: lead.ownerId || '',
     nextStep: lead.nextStep || '',
     notes: lead.notes || '',
-    teamId: lead.teamId || defaultSaleSailTeamId(),
+    ownerTeamId: lead.ownerTeamId || defaultSaleSailTeamId(),
     stage: 'qualification',
   };
 }
@@ -557,8 +556,8 @@ export async function openCompanyModal(company, onSaved) {
       values: company ? {
         name: company.name, status: company.status, website: company.website, industry: company.industry,
         phone: company.phone, city: company.city, country: company.country, description: company.description,
-        teamId: company.teamId || '',
-      } : { status: 'prospect', teamId: defaultSaleSailTeamId() },
+        ownerTeamId: company.ownerTeamId || '',
+      } : { status: 'prospect', ownerTeamId: defaultSaleSailTeamId() },
       onSubmit: async (payload) => (company ? dataSource.updateSaleSailCompany(company.id, payload) : dataSource.createSaleSailCompany(payload)),
     });
     if (saved) {
@@ -578,8 +577,8 @@ export async function openContactModal(contact, onSaved) {
       values: contact ? {
         companyId: contact.companyId || '', name: contact.name, email: contact.email,
         phone: contact.phone, jobTitle: contact.jobTitle, notes: contact.notes,
-        teamId: contact.teamId || '',
-      } : { teamId: defaultSaleSailTeamId() },
+        ownerTeamId: contact.ownerTeamId || '',
+      } : { ownerTeamId: defaultSaleSailTeamId() },
       onSubmit: async (payload) => (contact ? dataSource.updateSaleSailContact(contact.id, payload) : dataSource.createSaleSailContact(payload)),
     });
     if (saved) {
@@ -1263,7 +1262,7 @@ export async function hydrateLeadMailCard(shell, lead, canSend) {
   }
 }
 
-export async function renderMailbox(shell, state = { status: '', ownerId: '', teamId: '' }) {
+export async function renderMailbox(shell, state = { status: '', ownerId: '', ownerTeamId: '' }) {
   const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const canApproveOffers = canOperation('sale_sail', 'approve', null, { capabilityFallback: ['app:sale_sail:offers.approve'] });
   const canUse = canOperation('sale_sail', 'mail_use', null, { capabilityFallback: ['app:sale_sail:mail.use'] }) || canManage || canOperation('sale_sail', 'mail_manage', null, { capabilityFallback: ['app:sale_sail:mail.manage'] });
@@ -1276,7 +1275,7 @@ export async function renderMailbox(shell, state = { status: '', ownerId: '', te
     });
     let data;
     try {
-      data = await dataSource.listSaleSailMailThreads({ status: state.status || '', ownerId: state.ownerId || '', teamId: state.teamId || '' });
+      data = await dataSource.listSaleSailMailThreads({ status: state.status || '', ownerId: state.ownerId || '', ownerTeamId: state.ownerTeamId || '' });
     } catch (error) {
       shell.contentEl.innerHTML = pageErrorHtml(error, t('ui.saleSailWidgets.mailUnavailableTitle'));
       return;
@@ -1299,7 +1298,7 @@ export async function renderMailbox(shell, state = { status: '', ownerId: '', te
         <select class="form-select form-select-sm" id="sale-sail-mail-status-filter" data-sale-sail-mail-status-filter class="form-select form-select-sm tt-max-w-200">${statusOptions.map(([value, label]) => `<option value="${value}"${state.status === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
         <label class="small text-body-secondary" for="sale-sail-mail-owner-filter">${escapeHtml(t('pages.problemDetail.owner'))}</label>
         <select class="form-select form-select-sm" id="sale-sail-mail-owner-filter" data-sale-sail-mail-owner-filter class="tt-max-w-220"><option value="">${escapeHtml(t('ui.saleSailWidgets.allVisibleMailOption'))}</option><option value="me"${state.ownerId === 'me' ? ' selected' : ''}>${escapeHtml(t('ui.saleSailWidgets.myMailOption'))}</option><option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.problemDetail.unassigned'))}</option>${owners.map((owner) => `<option value="${escapeHtml(owner.id)}"${state.ownerId === owner.id ? ' selected' : ''}>${escapeHtml(owner.label || owner.name || owner.id)}</option>`).join('')}</select>
-        ${saleSailTeamFilterHtml({ id: 'sale-sail-mail-team-filter', attr: 'data-sale-sail-mail-team-filter', value: state.teamId || '', allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
+        ${saleSailTeamFilterHtml({ id: 'sale-sail-mail-team-filter', attr: 'data-sale-sail-mail-team-filter', value: state.ownerTeamId || '', allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
         <span class="ms-auto small text-body-secondary" data-sale-sail-mail-sharing-mode>${badge(t('ui.saleSailWidgets.mailSharingModeBadge', { mode: saleSailMailSharingModeLabel(settings.sharingMode || 'owner_only') }), 'secondary', 'bi-shield-lock')}</span>
       </div></div></div>
       <div class="tt-card"><div class="tt-card-body">
@@ -1310,7 +1309,7 @@ export async function renderMailbox(shell, state = { status: '', ownerId: '', te
     bindMailThreadControls(shell.contentEl, { threads, settings, lead: null, onChanged });
     shell.contentEl.querySelector('[data-sale-sail-mail-status-filter]')?.addEventListener('change', (event) => { state.status = event.target.value || ''; void draw(); });
     shell.contentEl.querySelector('[data-sale-sail-mail-owner-filter]')?.addEventListener('change', (event) => { state.ownerId = event.target.value || ''; void draw(); });
-    shell.contentEl.querySelector('[data-sale-sail-mail-team-filter]')?.addEventListener('change', (event) => { state.teamId = event.target.value || ''; void draw(); });
+    shell.contentEl.querySelector('[data-sale-sail-mail-team-filter]')?.addEventListener('change', (event) => { state.ownerTeamId = event.target.value || ''; void draw(); });
     shell.actionsEl.querySelector('[data-sale-sail-mail-compose-global]')?.addEventListener('click', () => {
       openMailComposeModal({ lead: null, settings, mode: 'new', onSent: onChanged });
     });

@@ -22,10 +22,17 @@ use TinyTickets\Support\Roles;
  */
 final class ApprovalPolicyService
 {
+    private ?RolePackRegistry $rolePacks = null;
+
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly ItsmConfig $config,
     ) {
+    }
+
+    public function setRolePackRegistry(?RolePackRegistry $rolePacks): void
+    {
+        $this->rolePacks = $rolePacks;
     }
 
     /**
@@ -121,6 +128,16 @@ final class ApprovalPolicyService
     private function roleAllows(string $role, string $permission): bool
     {
         $permissions = $this->config->permissionsForRole($role);
+        if ($this->rolePacks !== null) {
+            $definition = $this->rolePacks->role($role);
+            if ($definition !== null) {
+                foreach (array_merge($definition->capabilities, is_array($definition->metadata['authContextPermissions'] ?? null) ? $definition->metadata['authContextPermissions'] : []) as $capability) {
+                    if (is_string($capability) && trim($capability) !== '' && !in_array(trim($capability), $permissions, true)) {
+                        $permissions[] = trim($capability);
+                    }
+                }
+            }
+        }
         return in_array('*', $permissions, true) || in_array($permission, $permissions, true);
     }
 }

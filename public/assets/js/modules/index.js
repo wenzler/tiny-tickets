@@ -20,7 +20,6 @@ import privacy from './privacy.js';
 import projects from './projects.js';
 import docDrawer from './doc-drawer.js';
 import workPlaza from './work-plaza.js';
-import saleSail from './sale-sail.js';
 import skywriter from './skywriter.js';
 import platform from './platform.js';
 import routing from './routing.js';
@@ -47,7 +46,6 @@ export const MODULES = [
   projects,
   docDrawer,
   workPlaza,
-  saleSail,
   skywriter,
   platform,
   routing,

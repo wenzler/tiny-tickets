@@ -134,14 +134,14 @@ final class SaleSailAttachmentEntityContract implements AttachmentEntityContract
         if ($offer->leadId !== null) {
             $linked = true;
             $lead = $this->saleSail->findLead($ctx->tenant->id, $offer->leadId);
-            if ($lead !== null && ($lead->ownerId === null || $lead->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsRead($ctx, $lead->teamId))) {
+            if ($lead !== null && ($lead->ownerId === null || $lead->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsRead($ctx, $lead->ownerTeamId))) {
                 $visible = true;
             }
         }
         if ($offer->opportunityId !== null) {
             $linked = true;
             $opportunity = $this->saleSail->findOpportunity($ctx->tenant->id, $offer->opportunityId);
-            if ($opportunity !== null && ($opportunity->ownerId === null || $opportunity->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsRead($ctx, $opportunity->teamId))) {
+            if ($opportunity !== null && ($opportunity->ownerId === null || $opportunity->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsRead($ctx, $opportunity->ownerTeamId))) {
                 $visible = true;
             }
         }
@@ -160,13 +160,13 @@ final class SaleSailAttachmentEntityContract implements AttachmentEntityContract
         }
         if ($offer->leadId !== null) {
             $lead = $this->saleSail->findLead($ctx->tenant->id, $offer->leadId);
-            if ($lead !== null && ($lead->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsManage($ctx, $lead->teamId))) {
+            if ($lead !== null && ($lead->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsManage($ctx, $lead->ownerTeamId))) {
                 return true;
             }
         }
         if ($offer->opportunityId !== null) {
             $opportunity = $this->saleSail->findOpportunity($ctx->tenant->id, $offer->opportunityId);
-            if ($opportunity !== null && ($opportunity->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsManage($ctx, $opportunity->teamId))) {
+            if ($opportunity !== null && ($opportunity->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsManage($ctx, $opportunity->ownerTeamId))) {
                 return true;
             }
         }
@@ -183,14 +183,14 @@ final class SaleSailAttachmentEntityContract implements AttachmentEntityContract
             $mode = 'owner_only';
         }
         return SaleSailPolicies::mailThreadObject($thread, [
-            'teamId' => $thread->teamId ?? $lead?->teamId ?? $opportunity?->teamId,
+            'ownerTeamId' => $thread->ownerTeamId ?? $lead?->ownerTeamId ?? $opportunity?->ownerTeamId,
             'sharingMode' => $mode,
             'leadExists' => $lead !== null,
             'leadOwnerId' => $lead?->ownerId,
-            'leadTeamId' => $lead?->teamId,
+            'leadTeamId' => $lead?->ownerTeamId,
             'opportunityExists' => $opportunity !== null,
             'opportunityOwnerId' => $opportunity?->ownerId,
-            'opportunityTeamId' => $opportunity?->teamId,
+            'opportunityTeamId' => $opportunity?->ownerTeamId,
         ]);
     }
 

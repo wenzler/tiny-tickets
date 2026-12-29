@@ -20,13 +20,15 @@ final class SaleSailMailThreadDTO
         public int $messageCount = 0,
         public string $createdAt = '',
         public string $updatedAt = '',
-        public ?string $teamId = null,
+        public ?string $ownerTeamId = null,
+        public array $sharedWith = [],
     ) {
     }
 
     public static function fromArray(array $data): self
     {
         $n = static fn (string $k): ?string => isset($data[$k]) && $data[$k] !== '' ? (string) $data[$k] : null;
+        $sharedWith = is_array($data['sharedWith'] ?? null) ? array_values($data['sharedWith']) : [];
         return new self(
             (string) ($data['id'] ?? ''),
             (string) ($data['tenantId'] ?? ''),
@@ -40,7 +42,8 @@ final class SaleSailMailThreadDTO
             max(0, (int) ($data['messageCount'] ?? 0)),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
-            $n('teamId'),
+            $n('ownerTeamId'),
+            $sharedWith,
         );
     }
 
@@ -60,7 +63,8 @@ final class SaleSailMailThreadDTO
             'messageCount' => $this->messageCount,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
-            'teamId' => $this->teamId,
+            'ownerTeamId' => $this->ownerTeamId,
+            'sharedWith' => $this->sharedWith,
         ];
     }
 }

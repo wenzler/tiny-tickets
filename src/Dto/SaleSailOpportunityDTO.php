@@ -37,13 +37,15 @@ final class SaleSailOpportunityDTO
         public ?string $convertedContractId = null,
         public ?string $convertedAt = null,
         public string $winReason = '',
-        public ?string $teamId = null,
+        public ?string $ownerTeamId = null,
+        public array $sharedWith = [],
     ) {
     }
 
     public static function fromArray(array $data): self
     {
         $n = static fn (string $k): ?string => isset($data[$k]) && $data[$k] !== '' ? (string) $data[$k] : null;
+        $sharedWith = is_array($data['sharedWith'] ?? null) ? array_values($data['sharedWith']) : [];
         $checklist = [];
         if (is_array($data['checklist'] ?? null)) {
             foreach ($data['checklist'] as $key => $value) {
@@ -79,7 +81,8 @@ final class SaleSailOpportunityDTO
             $n('convertedContractId'),
             $n('convertedAt'),
             (string) ($data['winReason'] ?? ''),
-            $n('teamId'),
+            $n('ownerTeamId'),
+            $sharedWith,
         );
     }
 
@@ -112,7 +115,8 @@ final class SaleSailOpportunityDTO
             'convertedContractId' => $this->convertedContractId,
             'convertedAt' => $this->convertedAt,
             'winReason' => $this->winReason,
-            'teamId' => $this->teamId,
+            'ownerTeamId' => $this->ownerTeamId,
+            'sharedWith' => $this->sharedWith,
         ];
     }
 }

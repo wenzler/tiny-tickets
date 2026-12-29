@@ -37,7 +37,7 @@ Rows assume the actor has the normal Sale Sail capabilities for their role. `R` 
 | Other tenant | None | – (`404`; never leaks counts) | – (`404`) | – (`404`) | – | Isolated by tenant store and tenant checks |
 | Other team rep | Another team | – (`404`) | – (`404`) | R only if `tenant_view_all` (tenant viewer), else `–`; W still – | – | Team filter/options do not expose other-team records before the mode permits read |
 
-Company/contact records are shared prospect data where visible, but lists and detail expose primary owner (`primaryOwnerId`/`primaryOwnerName`/`ownerCount`), `teamId`/`teamName`, `ownership.state` (`yours`, `unassigned`, `colleague_owned`, `other_team`) and a `collision.message` warning so reps know whose record they are touching before editing or creating a lead from it.
+Company/contact records are shared prospect data where visible, but lists and detail expose primary owner (`primaryOwnerId`/`primaryOwnerName`/`ownerCount`), `ownerTeamId`/`teamName`, `ownership.state` (`yours`, `unassigned`, `colleague_owned`, `other_team`) and a `collision.message` warning so reps know whose record they are touching before editing or creating a lead from it.
 
 ## Example 1 — inbound unknown prospect to claimed team mail
 
@@ -68,7 +68,7 @@ Company/contact records are shared prospect data where visible, but lists and de
      "accountId": "mq_sales"
    }
    ```
-   The new thread inherits the linked lead/opportunity team (`teamId`) and owner; plain-text only (`bodyText`, no HTML).
+   The new thread inherits the linked lead/opportunity owning team (`ownerTeamId`) and owner; plain-text only (`bodyText`, no HTML).
 2. The owner uploads a protected attachment with `POST /api/attachments` (`entityType=sale_sail_mail_message`, draft message only; `409 mail_not_draft` after sending). Colleagues can see attachment metadata only when the read mode permits and can download it; they cannot upload/delete on someone else's draft.
 3. Owner clicks **Send** (`POST /api/sale-sail/mail/messages/{id}/send`): status moves `draft -> queued`; message gets RFC `Message-ID`, reply headers, outbound email activity and lead `lastContactAt`/status update. The mailbox shows `Queued`, then the external `bin/mail-agent` leases it (`POST /api/sale-sail/agent/mail/lease`, `"mailProfile":"sale_sail"`), acknowledges (`.../ack` -> `sent`) or reports failure (`.../fail` -> `failed`). The owner/manager sees **Retry delivery** for failed outbound messages (`POST /api/sale-sail/mail/messages/{id}/retry`).
 4. A colleague in the same team under `team_shared` sees the sent/received thread and attachment download button but no **Edit draft**, **Send** or **Retry** controls for Rep A's messages; the API returns `403 sale_sail_record_forbidden` instead of silently allowing work. A lead/opportunity card shows only the threads visible under the current mode, so hidden colleague mail is not leaked through linked cards or metadata options.
@@ -79,9 +79,9 @@ Company/contact records are shared prospect data where visible, but lists and de
 2. A tenant sales manager with `viewAll` opens the same thread, audits the team/owner badges and collision cue, then reassigns:
    ```json
    PATCH /api/sale-sail/leads/{leadId}/assign
-   {"ownerId":"usr_rep_c","teamId":"<teamBId>"}
+   {"ownerId":"usr_rep_c","ownerTeamId":"<teamBId>"}
    ```
-   Validation rejects inactive or cross-tenant team ids (`422 validation_failed`, `fields.teamId`). The linked mail thread team moves to Team B; the new team sees the record, and the old team loses read access unless a broader mode permits it. Every reassignment writes an `assignment` activity.
+   Validation rejects inactive or cross-tenant team ids (`422 validation_failed`, `fields.ownerTeamId`). The linked mail thread owning team moves to Team B; the new team sees the record, and the old team loses read access unless a broader mode permits it. Every reassignment writes an `assignment` activity.
 3. A colleague trying to open Rep A's owned thread in `owner_only` receives `404 sale_sail_mail_thread_not_found`; if the same colleague can read it in `team_shared`/`tenant_view_all`, attempting to edit/send returns `403 sale_sail_record_forbidden`; attempting to open a thread in another tenant returns `404`.
 
 ## Example 4 — mail settings and external agent flow
@@ -109,4 +109,4 @@ Company/contact records are shared prospect data where visible, but lists and de
 
 - **Mailbox (`#/sale-sail/mail`)**: choose status, owner and team filters; each thread shows ownership state, team badge and sharing-mode badge; reply/forward buttons appear only when `canCompose` for that thread is true. Threads hidden by mode do not appear in the list.
 - **Lead/opportunity detail**: **Email threads** card lists only visible threads for that record, with **Compose email** gated by ownership/manager authority; colleague-owned records show a warning alert and team/owner badges before edit/claim/convert/reassign actions.
-- **Settings (`#/admin/sale-sail/mail`)**: select `owner_only`, `team_shared` or `tenant_view_all`, save with default account/allowed domains/unknown-sender policy, and review known prospect domains and agent heartbeats. Non-managers see read-only settings.
+- **Settings (`#/admin/sale-sail/mail`)**: select `owner_only`, `team_shared` or `tenant_view_all`, save with default account/allowed domains/unknown-sender policy, and review known prospect domains and agent heartbeats. Non-managers see read-only settings. Both mailbox and settings screens are framework-projected Sale Sail screens rendered through restricted custom slots; team ownership uses canonical `ownerTeamId`/`sharedWith`.

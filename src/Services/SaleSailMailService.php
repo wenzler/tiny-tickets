@@ -55,26 +55,23 @@ final class SaleSailMailService
 
     private function authAccessMap(AuthContextDTO $ctx, string $type, array $object, array $operations): array
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->accessMap($ctx, $type, $object, $operations);
-        }
-        return array_fill_keys($operations, false);
+        return SaleSailPolicies::accessMap($ctx, $type, $object, $operations);
     }
 
     private function threadPolicyObject(SaleSailMailThreadDTO $thread): array
     {
         $lead = $thread->leadId !== null ? $this->repo->findLead($thread->tenantId, $thread->leadId) : null;
         $opportunity = $thread->opportunityId !== null ? $this->repo->findOpportunity($thread->tenantId, $thread->opportunityId) : null;
-        $teamId = $thread->teamId ?? $lead?->teamId ?? $opportunity?->teamId;
+        $ownerTeamId = $thread->ownerTeamId ?? $lead?->ownerTeamId ?? $opportunity?->ownerTeamId;
         return SaleSailPolicies::mailThreadObject($thread, [
-            'teamId' => $teamId,
+            'ownerTeamId' => $ownerTeamId,
             'sharingMode' => $this->effectiveSettings($thread->tenantId)['sharingMode'],
             'leadExists' => $lead !== null,
             'leadOwnerId' => $lead?->ownerId,
-            'leadTeamId' => $lead?->teamId,
+            'leadTeamId' => $lead?->ownerTeamId,
             'opportunityExists' => $opportunity !== null,
             'opportunityOwnerId' => $opportunity?->ownerId,
-            'opportunityTeamId' => $opportunity?->teamId,
+            'opportunityTeamId' => $opportunity?->ownerTeamId,
         ]);
     }
 
@@ -210,7 +207,7 @@ final class SaleSailMailService
             if (isset($params['contactId']) && $params['contactId'] !== '' && $thread->contactId !== $params['contactId']) {
                 continue;
             }
-            $teamFilter = trim((string) ($params['teamId'] ?? ''));
+            $teamFilter = trim((string) ($params['ownerTeamId'] ?? ''));
             if ($teamFilter !== '' && strtolower($teamFilter) !== 'all') {
                 $threadTeam = $this->threadTeamId($thread);
                 if (strtolower($teamFilter) === 'unassigned' || strtolower($teamFilter) === 'none') {
@@ -233,7 +230,7 @@ final class SaleSailMailService
             $threads[] = $view;
         }
         usort($threads, static fn (array $a, array $b): int => strcmp((string) ($b['lastMessageAt'] ?? ''), (string) ($a['lastMessageAt'] ?? '')));
-        return ['items' => $threads, 'total' => count($threads), 'settings' => $this->composeOptions($ctx), 'teamFilter' => trim((string) ($params['teamId'] ?? ''))];
+        return ['items' => $threads, 'total' => count($threads), 'settings' => $this->composeOptions($ctx), 'teamFilter' => trim((string) ($params['ownerTeamId'] ?? ''))];
     }
 
     /** @return array<string, mixed> */
@@ -283,9 +280,9 @@ final class SaleSailMailService
         if ($thread === null) {
             if ($leadId !== null) {
                 $lead = $this->repo->findLead($tenantId, $leadId);
-                if ($lead === null || !$this->recordVisibleTo($ctx, $lead->ownerId, $lead->teamId)) {
+                if ($lead === null || !$this->recordVisibleTo($ctx, $lead->ownerId, $lead->ownerTeamId)) {
                     $errors['leadId'] = 'Select a valid lead.';
-                } elseif (!$this->recordManageableBy($ctx, $lead->ownerId, $lead->teamId)) {
+                } elseif (!$this->recordManageableBy($ctx, $lead->ownerId, $lead->ownerTeamId)) {
                     throw $lead->ownerId === null
                         ? new HttpException(403, 'sale_sail_claim_required', 'Claim this lead before composing a new email thread.')
                         : new HttpException(403, 'sale_sail_record_forbidden', 'This lead belongs to another sales owner.');
@@ -302,9 +299,9 @@ final class SaleSailMailService
             }
             if ($opportunityId !== null) {
                 $opportunity = $this->repo->findOpportunity($tenantId, $opportunityId);
-                if ($opportunity === null || !$this->recordVisibleTo($ctx, $opportunity->ownerId, $opportunity->teamId)) {
+                if ($opportunity === null || !$this->recordVisibleTo($ctx, $opportunity->ownerId, $opportunity->ownerTeamId)) {
                     $errors['opportunityId'] = 'Select a valid opportunity.';
-                } elseif (!$this->recordManageableBy($ctx, $opportunity->ownerId, $opportunity->teamId)) {
+                } elseif (!$this->recordManageableBy($ctx, $opportunity->ownerId, $opportunity->ownerTeamId)) {
                     throw $opportunity->ownerId === null
                         ? new HttpException(403, 'sale_sail_claim_required', 'Claim this opportunity before composing a new email thread.')
                         : new HttpException(403, 'sale_sail_record_forbidden', 'This opportunity belongs to another sales owner.');
@@ -330,13 +327,13 @@ final class SaleSailMailService
                 messageCount: 0,
                 createdAt: $now,
                 updatedAt: $now,
-                teamId: $this->teamIdFor($lead, $opportunity, $ctx->user->id, $tenantId),
+                ownerTeamId: $this->ownerTeamIdFor($lead, $opportunity, $ctx->user->id, $tenantId),
             );
             $this->repo->saveMailThread($thread);
-        } elseif ($thread->teamId === null) {
-            $threadTeam = $this->teamIdFor($lead, $opportunity, $thread->ownerId, $tenantId);
+        } elseif ($thread->ownerTeamId === null) {
+            $threadTeam = $this->ownerTeamIdFor($lead, $opportunity, $thread->ownerId, $tenantId);
             if ($threadTeam !== null) {
-                $thread->teamId = $threadTeam;
+                $thread->ownerTeamId = $threadTeam;
                 $thread->updatedAt = $now;
                 $this->repo->saveMailThread($thread);
             }
@@ -369,6 +366,7 @@ final class SaleSailMailService
             receivedAt: null,
             createdAt: $now,
             updatedAt: $now,
+            ownerTeamId: $thread->ownerTeamId,
         );
         $this->repo->saveMailMessage($message);
         $this->refreshThread($thread, null);
@@ -837,7 +835,7 @@ final class SaleSailMailService
                 messageCount: 0,
                 createdAt: $now,
                 updatedAt: $now,
-                teamId: $this->teamIdFor($lead, null, $lead->ownerId, $tenantId),
+                ownerTeamId: $this->ownerTeamIdFor($lead, null, $lead->ownerId, $tenantId),
             );
             $this->repo->saveMailThread($thread);
         }
@@ -876,6 +874,7 @@ final class SaleSailMailService
             receivedAt: $now,
             createdAt: $now,
             updatedAt: $now,
+            ownerTeamId: $thread->ownerTeamId,
         );
         $this->repo->saveMailMessage($message);
         $attachmentErrors = $this->storeInboundAttachments($ctx, $message->id, $input['attachments'] ?? []);
@@ -1103,7 +1102,7 @@ final class SaleSailMailService
         $effectiveTeam = $this->threadTeamId($thread);
         $effectiveOwner = $this->threadOwnerId($thread);
         $view['sharingMode'] = $mode;
-        $view['teamId'] = $effectiveTeam;
+        $view['ownerTeamId'] = $effectiveTeam;
         $view['teamName'] = $this->teamNameFor($effectiveTeam, $thread->tenantId);
         $view['ownerId'] = $effectiveOwner;
         $view['ownerName'] = $effectiveOwner !== null ? ($this->userName($effectiveOwner, $thread->tenantId) ?? '') : '';
@@ -1330,7 +1329,7 @@ final class SaleSailMailService
             checklist: [],
             createdAt: $now,
             updatedAt: $now,
-            teamId: $company->teamId,
+            ownerTeamId: $company->ownerTeamId,
         );
         $this->repo->saveLead($lead);
         return $lead;
@@ -1565,18 +1564,12 @@ final class SaleSailMailService
         return $ctx->isMasterAdmin() || $ctx->tenantCan('core:admin.tenant') || $ctx->tenantCan('app:sale_sail:mail.manage');
     }
 
-    private function recordVisibleTo(AuthContextDTO $ctx, ?string $ownerId, ?string $teamId = null): bool
+    private function recordVisibleTo(AuthContextDTO $ctx, ?string $ownerId, ?string $ownerTeamId = null): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'sale_sail_mail_thread', 'read', [
-                'id' => 'record', 'tenantId' => $ctx->tenant->id, 'ownerId' => $ownerId, 'teamId' => $teamId,
-                'sharingMode' => 'team_shared', 'leadExists' => false, 'opportunityExists' => false,
-            ]);
-        }
-        return SaleSailPolicies::recordVisible($ctx, ['ownerId' => $ownerId, 'teamId' => $teamId]);
+        return SaleSailPolicies::recordVisible($ctx, ['ownerId' => $ownerId, 'ownerTeamId' => $ownerTeamId]);
     }
 
-    private function recordManageableBy(AuthContextDTO $ctx, ?string $ownerId, ?string $teamId = null): bool
+    private function recordManageableBy(AuthContextDTO $ctx, ?string $ownerId, ?string $ownerTeamId = null): bool
     {
         if (!$this->allows($ctx, 'app:sale_sail:mail.use') && !$this->allows($ctx, 'app:sale_sail:manage') && !$this->allows($ctx, 'app:sale_sail:mail.manage')) {
             return false;
@@ -1587,39 +1580,27 @@ final class SaleSailMailService
         if ($ownerId !== null && $ownerId === $ctx->user?->id) {
             return true;
         }
-        return SaleSailPolicies::teamAllowsManage($ctx, $teamId, 'app:sale_sail:manage')
-            || SaleSailPolicies::teamAllowsManage($ctx, $teamId, 'app:sale_sail:mail.manage');
+        return SaleSailPolicies::teamAllowsManage($ctx, $ownerTeamId, 'app:sale_sail:manage')
+            || SaleSailPolicies::teamAllowsManage($ctx, $ownerTeamId, 'app:sale_sail:mail.manage');
     }
 
     private function threadVisibleTo(AuthContextDTO $ctx, SaleSailMailThreadDTO $thread): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'sale_sail_mail_thread', 'read', $this->threadPolicyObject($thread));
-        }
         return SaleSailPolicies::threadVisible($ctx, $this->threadPolicyObject($thread));
     }
 
     private function threadManageableBy(AuthContextDTO $ctx, SaleSailMailThreadDTO $thread): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'sale_sail_mail_thread', 'manage', $this->threadPolicyObject($thread));
-        }
         return SaleSailPolicies::threadManageable($ctx, $this->threadPolicyObject($thread));
     }
 
     private function messageVisibleTo(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'sale_sail_mail_message', 'read', $this->messagePolicyObject($message));
-        }
         return SaleSailPolicies::messageVisible($ctx, $this->messagePolicyObject($message));
     }
 
     private function messageManageableBy(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'sale_sail_mail_message', 'manage', $this->messagePolicyObject($message));
-        }
         return SaleSailPolicies::messageManageable($ctx, $this->messagePolicyObject($message));
     }
 
@@ -1635,13 +1616,13 @@ final class SaleSailMailService
         return $message;
     }
 
-    private function teamIdFor(?SaleSailLeadDTO $lead, ?SaleSailOpportunityDTO $opportunity, ?string $ownerId, string $tenantId): ?string
+    private function ownerTeamIdFor(?SaleSailLeadDTO $lead, ?SaleSailOpportunityDTO $opportunity, ?string $ownerId, string $tenantId): ?string
     {
-        if ($lead !== null && $lead->teamId !== null && $lead->teamId !== '') {
-            return $lead->teamId;
+        if ($lead !== null && $lead->ownerTeamId !== null && $lead->ownerTeamId !== '') {
+            return $lead->ownerTeamId;
         }
-        if ($opportunity !== null && $opportunity->teamId !== null && $opportunity->teamId !== '') {
-            return $opportunity->teamId;
+        if ($opportunity !== null && $opportunity->ownerTeamId !== null && $opportunity->ownerTeamId !== '') {
+            return $opportunity->ownerTeamId;
         }
         if ($ownerId !== null && $ownerId !== '' && $this->users !== null) {
             $owner = $this->users->findById($ownerId);
@@ -1666,18 +1647,18 @@ final class SaleSailMailService
 
     private function threadTeamId(SaleSailMailThreadDTO $thread): ?string
     {
-        if ($thread->teamId !== null && $thread->teamId !== '') {
-            return $thread->teamId;
+        if ($thread->ownerTeamId !== null && $thread->ownerTeamId !== '') {
+            return $thread->ownerTeamId;
         }
         $lead = $thread->leadId !== null ? $this->repo->findLead($thread->tenantId, $thread->leadId) : null;
-        if ($lead !== null && $lead->teamId !== null && $lead->teamId !== '') {
-            return $lead->teamId;
+        if ($lead !== null && $lead->ownerTeamId !== null && $lead->ownerTeamId !== '') {
+            return $lead->ownerTeamId;
         }
         $opportunity = $thread->opportunityId !== null ? $this->repo->findOpportunity($thread->tenantId, $thread->opportunityId) : null;
-        if ($opportunity !== null && $opportunity->teamId !== null && $opportunity->teamId !== '') {
-            return $opportunity->teamId;
+        if ($opportunity !== null && $opportunity->ownerTeamId !== null && $opportunity->ownerTeamId !== '') {
+            return $opportunity->ownerTeamId;
         }
-        return $this->teamIdFor($lead, $opportunity, $thread->ownerId, $thread->tenantId);
+        return $this->ownerTeamIdFor($lead, $opportunity, $thread->ownerId, $thread->tenantId);
     }
 
     private function threadOwnerId(SaleSailMailThreadDTO $thread): ?string
@@ -1697,12 +1678,12 @@ final class SaleSailMailService
         return $thread->ownerId;
     }
 
-    private function teamNameFor(?string $teamId, string $tenantId): string
+    private function teamNameFor(?string $ownerTeamId, string $tenantId): string
     {
-        if ($teamId === null || $teamId === '' || $this->groups === null) {
+        if ($ownerTeamId === null || $ownerTeamId === '' || $this->groups === null) {
             return '';
         }
-        return $this->groups->find($tenantId, $teamId)?->name ?? '';
+        return $this->groups->find($tenantId, $ownerTeamId)?->name ?? '';
     }
 
     private function userName(?string $userId, string $tenantId): ?string

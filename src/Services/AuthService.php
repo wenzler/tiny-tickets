@@ -35,6 +35,7 @@ use TinyTickets\Support\Roles;
 final class AuthService
 {
     private ?Request $request = null;
+    private ?RolePackRegistry $rolePacks = null;
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
@@ -49,6 +50,44 @@ final class AuthService
         private readonly ?TenantResolver $tenantResolver = null,
         private readonly ?AuthSecurityService $security = null,
     ) {
+    }
+
+    public function setRolePackRegistry(?RolePackRegistry $rolePacks): void
+    {
+        $this->rolePacks = $rolePacks;
+    }
+
+    /** @return string[] */
+    public function permissionsForRole(string $roleId): array
+    {
+        $permissions = $this->config->permissionsForRole($roleId);
+        if ($this->rolePacks !== null) {
+            foreach ($this->rolePacks->roleDefinitions() as $id => $role) {
+                if ($id !== $roleId) {
+                    continue;
+                }
+                foreach (array_merge($role->capabilities, is_array($role->metadata['authContextPermissions'] ?? null) ? $role->metadata['authContextPermissions'] : []) as $permission) {
+                    if (is_string($permission) && trim($permission) !== '' && !in_array(trim($permission), $permissions, true)) {
+                        $permissions[] = trim($permission);
+                    }
+                }
+            }
+        }
+        return $permissions;
+    }
+
+    /** @param string[] $roles @return string[] */
+    public function permissionsForRoles(array $roles): array
+    {
+        $out = [];
+        foreach ($roles as $role) {
+            foreach ($this->permissionsForRole((string) $role) as $permission) {
+                if (!in_array($permission, $out, true)) {
+                    $out[] = $permission;
+                }
+            }
+        }
+        return $out;
     }
 
     /** Set by App::handle() so request-based auth providers can inspect headers / REMOTE_USER. */
@@ -369,12 +408,17 @@ final class AuthService
         }
         $rolePermissionsByRole = [];
         foreach ($this->config->roleIds() as $roleId) {
-            $rolePermissionsByRole[$roleId] = $this->config->permissionsForRole($roleId);
+            $rolePermissionsByRole[$roleId] = $this->permissionsForRole($roleId);
+        }
+        if ($this->rolePacks !== null) {
+            foreach (array_keys($this->rolePacks->roleDefinitions()) as $roleId) {
+                $rolePermissionsByRole[$roleId] = $this->permissionsForRole($roleId);
+            }
         }
         foreach ($user->roles as $role) {
-            $rolePermissionsByRole[$role] = $this->config->permissionsForRole($role);
+            $rolePermissionsByRole[$role] = $this->permissionsForRole($role);
         }
-        $rolePermissions = $this->config->permissionsForRoles($user->roles);
+        $rolePermissions = $this->permissionsForRoles($user->roles);
         if ($tokenAbilities !== null) {
             $permissions = [];
             foreach ($tokenAbilities as $ability) {
