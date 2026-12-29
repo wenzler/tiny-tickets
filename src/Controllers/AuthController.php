@@ -21,7 +21,7 @@ use TinyTickets\Services\MetaService;
 use TinyTickets\Services\PluginCatalog;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\StandaloneAuthService;
-use TinyTickets\Services\UiGatekeepingService;
+use TinyTickets\Services\EffectiveAccessService;
 use TinyTickets\Services\TenantService;
 use TinyTickets\Services\WorkspacePluginService;
 use TinyTickets\Support\Dates;
@@ -48,7 +48,7 @@ final class AuthController
         private readonly ?AuthSecurityService $security = null,
         private readonly ?OidcService $oidc = null,
         private readonly ?StandaloneAuthService $standaloneAuth = null,
-        private readonly ?UiGatekeepingService $uiGatekeeping = null,
+        private readonly ?EffectiveAccessService $effectiveAccess = null,
     ) {
     }
 
@@ -343,7 +343,50 @@ final class AuthController
         if ($this->authorization === null) {
             throw new HttpException(500, 'server_error', 'Authorization catalog is not available.');
         }
-        return Response::json(['data' => $this->accessCatalog($ctx)]);
+        return Response::json(['data' => $this->authorization->catalog($ctx)]);
+    }
+
+    public function effectiveAccess(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->effectiveAccess === null) {
+            throw new HttpException(500, 'server_error', 'Effective access projection is not available.');
+        }
+        $input = [];
+        foreach ([
+            'app' => ['app', 'appId'],
+            'workspaceId' => ['workspace', 'workspaceId'],
+            'workspaceType' => ['workspaceType', 'workspace_type'],
+            'objectType' => ['object', 'objectType'],
+            'objectId' => ['objectId', 'object_id'],
+            'screen' => ['screen', 'screenId'],
+            'operation' => ['operation'],
+            'activeTeamId' => ['activeTeamId', 'active_team_id'],
+            'scopeType' => ['scopeType', 'scope_type'],
+            'scopeId' => ['scopeId', 'scope_id'],
+            'query' => ['query'],
+            'input' => ['input'],
+        ] as $target => $keys) {
+            foreach ($keys as $key) {
+                if (array_key_exists($key, $request->query)) {
+                    $input[$target] = $request->query[$key];
+                    break;
+                }
+            }
+        }
+        $projection = $this->effectiveAccess->project($ctx, $input);
+        $etag = '"' . (string) ($projection['etag'] ?? '') . '"';
+        $headers = [
+            'ETag' => $etag,
+            'Cache-Control' => 'private, no-cache',
+            'Vary' => 'Authorization, Cookie',
+            'X-Effective-Access-Fingerprint' => (string) ($projection['contextFingerprint'] ?? ''),
+        ];
+        $ifNone = trim((string) ($request->header('if-none-match') ?? ''));
+        if ($ifNone !== '' && ($ifNone === $etag || trim($ifNone, '"') === (string) ($projection['etag'] ?? ''))) {
+            return new Response(304, $headers, null);
+        }
+        return Response::json(['data' => $projection], 200, $headers);
     }
 
     public function switchTenant(Request $request): Response
@@ -392,10 +435,6 @@ final class AuthController
     /** @return array<string, mixed> */
     private function accessCatalog(AuthContextDTO $ctx): array
     {
-        $catalog = $this->authorization->catalog($ctx);
-        if ($this->uiGatekeeping !== null) {
-            $catalog['ui'] = $this->uiGatekeeping->project($ctx);
-        }
-        return $catalog;
+        return $this->authorization->catalog($ctx);
     }
 }

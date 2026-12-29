@@ -349,7 +349,105 @@ final class AppModelQueryCompiler
 
     private function isBaseQueryKey(string $key): bool
     {
-        return in_array($key, ['limit', 'offset', 'sort', 'order', 'search', 'scopeType', 'scopeId', 'scope_type', 'scope_id'], true);
+        return in_array($key, [
+            'limit', 'offset', 'sort', 'order', 'search',
+            'scopeType', 'scopeId', 'scope_type', 'scope_id',
+            'workspaceId', 'workspaceType', 'activeTeamId',
+        ], true);
+    }
+
+    /**
+     * Describe the query contract for effective-access projection using the
+     * same validation/pushdown rules as list/count/export execution.
+     *
+     * @param array<string,mixed> $requestedQuery
+     * @return array<string,mixed>|null
+     */
+    public function describeContract(
+        ObjectDefinition $object,
+        MethodDefinition $method,
+        EvaluationContext $context,
+        PolicyDecisionResult $decision,
+        array $requestedQuery = [],
+    ): ?array {
+        $contract = $method->query;
+        if ($contract === null) {
+            return null;
+        }
+        $allowedSorts = $contract->sorts;
+        if ($allowedSorts === []) {
+            if ($contract->defaultSort !== null) {
+                $allowedSorts[] = $contract->defaultSort;
+            }
+            $allowedSorts[] = 'id';
+        }
+        $allowedSorts = array_values(array_unique($allowedSorts));
+        $allowedScopes = $this->allowedScopes($method);
+        $assignmentType = isset($decision->metadata['assignmentScopeType']) && is_string($decision->metadata['assignmentScopeType'])
+            ? $decision->metadata['assignmentScopeType'] : '';
+        $assignmentId = isset($decision->metadata['assignmentScopeId']) && is_string($decision->metadata['assignmentScopeId'])
+            ? $decision->metadata['assignmentScopeId'] : null;
+        $teamIds = is_array($context->teams['team_ids'] ?? null) ? array_values(array_map('strval', $context->teams['team_ids'])) : [];
+        $teamSubtree = is_array($context->teams['team_subtree_ids'] ?? null) ? array_values(array_map('strval', $context->teams['team_subtree_ids'])) : [];
+        $consuming = is_array($context->teams['consuming_team_ids'] ?? null) ? array_values(array_map('strval', $context->teams['consuming_team_ids'])) : [];
+        $scopeValues = [];
+        foreach ($allowedScopes as $scope) {
+            if (in_array($scope, ['tenant', 'all_tenants'], true)) {
+                $scopeValues[$scope] = [$context->tenantId];
+            } elseif (in_array($scope, ['platform', 'global'], true)) {
+                $scopeValues[$scope] = [];
+            } elseif ($scope === 'owner') {
+                $scopeValues[$scope] = $context->actorId() !== '' ? [$context->actorId()] : [];
+            } elseif ($scope === 'team') {
+                $scopeValues[$scope] = $assignmentType === 'team' && $assignmentId !== null && $assignmentId !== '' ? [$assignmentId] : $teamIds;
+            } elseif ($scope === 'team_subtree') {
+                $scopeValues[$scope] = $assignmentType === 'team_subtree' && $assignmentId !== null && $assignmentId !== '' ? [$assignmentId] : $teamSubtree;
+            } elseif ($scope === 'consuming_team') {
+                $scopeValues[$scope] = $assignmentType === 'consuming_team' && $assignmentId !== null && $assignmentId !== '' ? [$assignmentId] : $consuming;
+            } else {
+                $scopeValues[$scope] = $assignmentType === $scope && $assignmentId !== null && $assignmentId !== '' ? [$assignmentId] : [];
+            }
+            $scopeValues[$scope] = array_values(array_unique(array_filter($scopeValues[$scope], static fn (string $v): bool => $v !== '')));
+        }
+        $validation = null;
+        if ($requestedQuery !== []) {
+            try {
+                $plan = $this->compileQuery($object, $method, $context, $requestedQuery);
+                $validation = [
+                    'valid' => true,
+                    'errors' => [],
+                    'plan' => [
+                        'limit' => $plan['limit'],
+                        'offset' => $plan['offset'],
+                        'sort' => $plan['sort'],
+                        'order' => $plan['order'],
+                        'search' => $plan['search'] !== '',
+                        'filters' => array_values(array_map(static fn (array $f): string => (string) $f['name'], $plan['filters'])),
+                        'scope' => $plan['scope'],
+                    ],
+                ];
+            } catch (HttpException $e) {
+                $validation = [
+                    'valid' => false,
+                    'reason' => $e->errorCode,
+                    'errors' => is_array($e->details['fields'] ?? null) ? $e->details['fields'] : [],
+                ];
+            }
+        }
+        return [
+            'filters' => $contract->filters,
+            'search' => $contract->search,
+            'sorts' => $allowedSorts,
+            'defaultSort' => $contract->defaultSort,
+            'defaultOrder' => $contract->defaultOrder,
+            'defaultLimit' => $contract->defaultLimit,
+            'maxLimit' => $contract->maxLimit,
+            'scopeKinds' => $allowedScopes,
+            'scopeValues' => $scopeValues,
+            'expands' => $contract->expands,
+            'metadata' => $contract->metadata,
+            'requestedQuery' => $validation,
+        ];
     }
 
     /** @param array<string,mixed> $params @return array<string,mixed>|null */

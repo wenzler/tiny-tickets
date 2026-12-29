@@ -9,7 +9,6 @@
  */
 import { store } from './store.js';
 import { appEnabled } from '../modules/index.js';
-import { gateRouteDecision } from './gatekeeping.js';
 
 const OPERATION_ALIASES = {
   read: ['view'],
@@ -188,15 +187,6 @@ export function routeDecision(route = {}, options = {}) {
   const appId = options.app || route.app || options.plugin || route.plugin || null;
   if (appId && !isAppEnabled(appId)) {
     return { allowed: false, reason: 'disabled', pluginId: appId };
-  }
-  const gateDecision = gateRouteDecision(route, options.path || route.path || '');
-  if (gateDecision !== null) {
-    return {
-      allowed: gateDecision.allowed,
-      reason: gateDecision.allowed ? null : (gateDecision.reason || 'forbidden'),
-      pluginId: gateDecision.pluginId || appId || '',
-      viewId: gateDecision.viewId || null,
-    };
   }
   const anyPermissions = [
     ...permissionList(options.permissions),

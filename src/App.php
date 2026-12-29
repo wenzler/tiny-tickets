@@ -51,7 +51,6 @@ use TinyTickets\Modules\DataAdminModule;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Contracts\AppModelContributorInterface;
-use TinyTickets\Contracts\UiGatekeepingContributorInterface;
 use TinyTickets\Data\Json\JsonAccessGrantRepository;
 use TinyTickets\Services\AccessGrantService;
 use TinyTickets\Services\ProviderOperationRegistry;
@@ -97,8 +96,7 @@ use TinyTickets\Services\Context\ObjectContextProvider;
 use TinyTickets\Services\Context\OperationContextProvider;
 use TinyTickets\Services\Context\WorkflowContextProvider;
 use TinyTickets\Services\Context\EnvironmentContextProvider;
-use TinyTickets\Services\UiGatekeepingRegistry;
-use TinyTickets\Services\UiGatekeepingService;
+use TinyTickets\Services\EffectiveAccessService;
 use TinyTickets\Services\DataAdminRegistry;
 use TinyTickets\Services\DataAuditService;
 use TinyTickets\Services\DataLifecycleService;
@@ -387,8 +385,7 @@ final class App
     public AppModelIdempotencyService $appModelIdempotency;
     public AppModelRouteCompiler $appModelRouteCompiler;
     public AppModelMethodRuntime $appModelRuntime;
-    public UiGatekeepingRegistry $uiGatekeepingRegistry;
-    public UiGatekeepingService $uiGatekeeping;
+    public EffectiveAccessService $effectiveAccess;
     public FieldAccessService $fieldAccess;
     public bool $readOnly;
     public string $baseUrl;
@@ -945,22 +942,19 @@ final class App
             $userNotifications instanceof UserNotificationService ? $userNotifications : null,
             $usersRepo instanceof \TinyTickets\Contracts\UserRepositoryInterface ? $usersRepo : null,
             $this->readOnly,
+            plugins: $this->workspacePlugins,
         );
         $this->appModelRouteCompiler = new AppModelRouteCompiler($this->appModels);
-        $this->uiGatekeepingRegistry = new UiGatekeepingRegistry();
-        foreach ($this->modules->all() as $module) {
-            if ($module instanceof UiGatekeepingContributorInterface) {
-                $this->uiGatekeepingRegistry->registerContributor(
-                    $module,
-                    $this->pluginCatalog->appForModule($module->id()) ?? 'core',
-                    $this->authorizationPolicies
-                );
-            }
-        }
-        $this->uiGatekeeping = new UiGatekeepingService(
-            $this->authorization,
-            $this->uiGatekeepingRegistry,
-            $this->workspacePlugins
+        $this->effectiveAccess = new EffectiveAccessService(
+            $this->appModels,
+            $this->appModelRecordStore,
+            $this->appModelRuntime,
+            $this->appModelQueryCompiler,
+            $this->evaluationContexts,
+            $this->workspacePlugins,
+            $this->invalidations,
+            $this->fieldAccess,
+            $this->domainAuditService,
         );
         foreach ($this->modules->all() as $module) {
             if ($module instanceof DataAdminContributorInterface) {
@@ -1427,7 +1421,9 @@ final class App
         $response->withHeader('Referrer-Policy', 'no-referrer');
         $response->withHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         $response->withHeader('Cross-Origin-Opener-Policy', 'same-origin');
-        $response->withHeader('Cache-Control', 'no-store');
+        if (!isset($response->headers['Cache-Control']) && !isset($response->headers['cache-control'])) {
+            $response->withHeader('Cache-Control', 'no-store');
+        }
         if (!isset($response->headers['Content-Security-Policy'])) {
             $response->withHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
         }

@@ -64,6 +64,7 @@ final class AppModelMethodRuntime
         private readonly bool $readOnly = false,
         ?callable $assignmentProvider = null,
         ?callable $roleSlotAssignmentsProvider = null,
+        private readonly ?WorkspacePluginService $plugins = null,
     ) {
         $this->assignmentProvider = $assignmentProvider;
         $this->roleSlotAssignmentsProvider = $roleSlotAssignmentsProvider;
@@ -72,6 +73,7 @@ final class AppModelMethodRuntime
     public function dispatchMethod(AppModelDefinition $model, ObjectDefinition $object, MethodDefinition $method, Request $request, array $routeParams = []): Response
     {
         $ctx = $this->auth->requireContext();
+        $this->assertAppEnabled($ctx, $model->appId);
         $objectId = isset($routeParams['id']) && is_scalar($routeParams['id']) ? trim((string) $routeParams['id']) : null;
         $operation = strtolower(trim($method->operation));
         $handler = $method->handler;
@@ -119,6 +121,7 @@ final class AppModelMethodRuntime
         $ctx = null;
         if ($definition->classification !== 'public') {
             $ctx = $this->auth->requireContext();
+            $this->assertAppEnabled($ctx, $model->appId);
         }
         if ($definition->classification === 'provider') {
             if (!$ctx->isAppToken()) {
@@ -145,8 +148,8 @@ final class AppModelMethodRuntime
     private function handleList(AppModelDefinition $model, ObjectDefinition $object, MethodDefinition $method, AuthContextDTO $ctx, Request $request, bool $export): Response
     {
         $query = $request->query;
-        $scopeContext = $this->queryCompiler->scopeContext($object, $method, $query);
-        $context = $this->resolveContext($model, $object, $method, $ctx, $request, null, null, array_keys($query), $query, [], $scopeContext);
+        $scopeContext = array_merge($this->requestContext($request), $this->queryCompiler->scopeContext($object, $method, $query));
+        $context = $this->resolveContext($model, $object, $method, $ctx, null, null, array_keys($query), $query, [], $scopeContext);
         $decision = $this->authorize($context, $method);
         $rows = $this->records->rows($ctx->tenant->id, $model, $object);
         $result = $this->queryCompiler->apply($object, $method, $context, $decision, $query, $rows, $export);
@@ -172,8 +175,8 @@ final class AppModelMethodRuntime
     private function handleCount(AppModelDefinition $model, ObjectDefinition $object, MethodDefinition $method, AuthContextDTO $ctx, Request $request): Response
     {
         $query = $request->query;
-        $scopeContext = $this->queryCompiler->scopeContext($object, $method, $query);
-        $context = $this->resolveContext($model, $object, $method, $ctx, $request, null, null, array_keys($query), $query, [], $scopeContext);
+        $scopeContext = array_merge($this->requestContext($request), $this->queryCompiler->scopeContext($object, $method, $query));
+        $context = $this->resolveContext($model, $object, $method, $ctx, null, null, array_keys($query), $query, [], $scopeContext);
         $decision = $this->authorize($context, $method);
         $rows = $this->records->rows($ctx->tenant->id, $model, $object);
         $result = $this->queryCompiler->apply($object, $method, $context, $decision, $query, $rows, false);
@@ -184,7 +187,7 @@ final class AppModelMethodRuntime
     private function handleRead(AppModelDefinition $model, ObjectDefinition $object, MethodDefinition $method, AuthContextDTO $ctx, Request $request, ?string $objectId): Response
     {
         $row = $this->requireRow($ctx, $model, $object, $objectId);
-        $context = $this->resolveContext($model, $object, $method, $ctx, $request, $row, $row, [], [], [], []);
+        $context = $this->resolveContext($model, $object, $method, $ctx, $row, $row, [], [], [], $this->requestContext($request));
         $decision = $this->authorize($context, $method);
         $data = $this->redactRow($row, $ctx, $method, $decision, $object);
         $this->emitHooks($model, $object, $method, $ctx, $context, $decision, 'read', (string) $row['id'], isset($row['version']) ? (int) $row['version'] : null, []);
@@ -197,7 +200,7 @@ final class AppModelMethodRuntime
         $raw = $request->json();
         $newId = Ids::new('rec');
         $draft = array_merge($this->defaultOwnership($object, $ctx), $raw, ['id' => $newId, 'tenantId' => $ctx->tenant->id, 'version' => 1]);
-        $context = $this->resolveContext($model, $object, $method, $ctx, $request, null, $draft, array_keys($raw), $raw, [], []);
+        $context = $this->resolveContext($model, $object, $method, $ctx, null, $draft, array_keys($raw), $raw, [], $this->requestContext($request));
         $decision = $this->authorize($context, $method);
         $approvalResponse = $this->approvalHook($model, $object, $method, $ctx, $context, $decision, null);
         if ($approvalResponse !== null) {
@@ -229,7 +232,7 @@ final class AppModelMethodRuntime
         $raw = $request->json();
         $existingApproval = $this->latestApproval($ctx->tenant->id, $object, (string) $row['id']);
         $workflow = $this->workflowForApproval($existingApproval);
-        $context = $this->resolveContext($model, $object, $method, $ctx, $request, $row, $row, array_keys($raw), $raw, [], [], $workflow);
+        $context = $this->resolveContext($model, $object, $method, $ctx, $row, $row, array_keys($raw), $raw, [], $this->requestContext($request), $workflow);
         $decision = $this->authorize($context, $method);
         $approvalResponse = $this->approvalHook($model, $object, $method, $ctx, $context, $decision, $row);
         if ($approvalResponse !== null) {
@@ -262,7 +265,7 @@ final class AppModelMethodRuntime
         $raw = $request->json();
         $existingApproval = $this->latestApproval($ctx->tenant->id, $object, (string) $row['id']);
         $workflow = $this->workflowForApproval($existingApproval);
-        $context = $this->resolveContext($model, $object, $method, $ctx, $request, $row, $row, array_keys($raw), $raw, [], [], $workflow);
+        $context = $this->resolveContext($model, $object, $method, $ctx, $row, $row, array_keys($raw), $raw, [], $this->requestContext($request), $workflow);
         $decision = $this->authorize($context, $method);
         $approvalResponse = $this->approvalHook($model, $object, $method, $ctx, $context, $decision, $row);
         if ($approvalResponse !== null) {
@@ -310,7 +313,7 @@ final class AppModelMethodRuntime
                 continue;
             }
             $payload = $action === 'update' ? (array) $input['data'] : [];
-            $context = $this->resolveContext($model, $object, $method, $ctx, $request, $row, $row, array_keys($payload), $payload, [], []);
+            $context = $this->resolveContext($model, $object, $method, $ctx, $row, $row, array_keys($payload), $payload, [], $this->requestContext($request));
             try {
                 $decision = $this->authorize($context, $method);
             } catch (HttpException $e) {
@@ -336,7 +339,7 @@ final class AppModelMethodRuntime
 
     private function handleCustom(AppModelDefinition $model, ObjectDefinition $object, MethodDefinition $method, AuthContextDTO $ctx, Request $request, array $routeParams, ?string $objectId, callable $handler): Response
     {
-        $isMutation = !in_array(strtolower($method->operation), ['read', 'detail', 'get', 'list', 'count', 'export'], true);
+        $isMutation = $this->isMethodMutating($method);
         if ($isMutation) {
             $this->assertWritable();
         }
@@ -347,7 +350,7 @@ final class AppModelMethodRuntime
         $input = in_array($method->httpMethod, ['GET', 'DELETE'], true) && $request->rawBody === '' ? [] : $request->json();
         $approval = $row !== null ? $this->latestApproval($ctx->tenant->id, $object, (string) $row['id']) : null;
         $workflow = $this->workflowForApproval($approval);
-        $context = $this->resolveContext($model, $object, $method, $ctx, $request, $row, $row ?? $input, array_keys($input), $input, $routeParams, [], $workflow);
+        $context = $this->resolveContext($model, $object, $method, $ctx, $row, $row ?? $input, array_keys($input), $input, [], $this->requestContext($request), $workflow);
         $decision = $this->authorize($context, $method);
         $approvalResponse = $this->approvalHook($model, $object, $method, $ctx, $context, $decision, $row);
         if ($approvalResponse !== null) {
@@ -379,7 +382,6 @@ final class AppModelMethodRuntime
         ObjectDefinition $object,
         MethodDefinition $method,
         AuthContextDTO $ctx,
-        Request $request,
         ?array $row,
         ?array $target,
         array $fields,
@@ -388,14 +390,23 @@ final class AppModelMethodRuntime
         array $scopeContext,
         ?array $workflow = null,
     ): EvaluationContext {
+        $workspaceId = isset($scopeContext['workspaceId']) && is_scalar($scopeContext['workspaceId']) && trim((string) $scopeContext['workspaceId']) !== ''
+            ? trim((string) $scopeContext['workspaceId'])
+            : (is_array($row) && isset($row['workspaceId']) && is_scalar($row['workspaceId']) ? (string) $row['workspaceId'] : null);
+        $workspaceType = isset($scopeContext['workspaceType']) && is_scalar($scopeContext['workspaceType']) && trim((string) $scopeContext['workspaceType']) !== ''
+            ? trim((string) $scopeContext['workspaceType'])
+            : (is_string($method->metadata['workspaceType'] ?? null) ? (string) $method->metadata['workspaceType'] : (is_string($model->metadata['workspaceType'] ?? null) ? (string) $model->metadata['workspaceType'] : null));
+        $activeTeamId = isset($scopeContext['activeTeamId']) && is_scalar($scopeContext['activeTeamId']) && trim((string) $scopeContext['activeTeamId']) !== ''
+            ? trim((string) $scopeContext['activeTeamId'])
+            : null;
         $requestDto = new EvaluationContextRequestDTO(
             auth: $ctx,
             operation: $method->operation,
             capability: $method->capability,
             appId: $model->appId,
-            workspaceId: is_array($row) && isset($row['workspaceId']) && is_scalar($row['workspaceId']) ? (string) $row['workspaceId'] : null,
-            workspaceType: is_string($method->metadata['workspaceType'] ?? null) ? (string) $method->metadata['workspaceType'] : (is_string($model->metadata['workspaceType'] ?? null) ? (string) $model->metadata['workspaceType'] : null),
-            activeTeamId: null,
+            workspaceId: $workspaceId,
+            workspaceType: $workspaceType,
+            activeTeamId: $activeTeamId,
             objectType: $object->id,
             objectId: is_array($target) && isset($target['id']) && is_scalar($target['id']) ? (string) $target['id'] : null,
             object: $target,
@@ -411,7 +422,56 @@ final class AppModelMethodRuntime
         return $this->contexts->resolve($requestDto);
     }
 
-    private function authorize(EvaluationContext $context, MethodDefinition $method): PolicyDecisionResult
+    /**
+     * Shared decision path used by endpoint dispatch and effective-access projection.
+     *
+     * @param array<string,mixed> $scopeContext
+     * @return array{context:EvaluationContext,decision:PolicyDecisionResult}
+     */
+    public function evaluateMethodDecision(
+        AppModelDefinition $model,
+        ObjectDefinition $object,
+        MethodDefinition $method,
+        AuthContextDTO $ctx,
+        ?array $row = null,
+        ?array $target = null,
+        array $fields = [],
+        array $input = [],
+        array $query = [],
+        array $scopeContext = [],
+        ?array $workflow = null,
+    ): array {
+        $context = $this->resolveContext($model, $object, $method, $ctx, $row, $target, $fields, $input, $query, $scopeContext, $workflow);
+        $decision = $this->decisionFor($context, $method);
+        if (!$this->appEnabled($ctx, $model->appId)) {
+            $decision = new PolicyDecisionResult(
+                false,
+                'plugin_disabled',
+                $decision->obligations,
+                $decision->dependencies,
+                $decision->policyVersion,
+                $decision->rolePackVersion,
+                $decision->contextFingerprint,
+                $decision->metadata,
+                $decision->explanation,
+            );
+        } elseif ($this->readOnly && $this->isMethodMutating($method) && $decision->allowed) {
+            $decision = new PolicyDecisionResult(
+                false,
+                'read_only',
+                $decision->obligations,
+                $decision->dependencies,
+                $decision->policyVersion,
+                $decision->rolePackVersion,
+                $decision->contextFingerprint,
+                $decision->metadata,
+                $decision->explanation,
+            );
+        }
+        return ['context' => $context, 'decision' => $decision];
+    }
+
+    private function decisionFor(EvaluationContext $context, MethodDefinition $method): PolicyDecisionResult
     {
         $assignments = $this->assignmentsFor($context);
         $options = [
@@ -426,7 +486,12 @@ final class AppModelMethodRuntime
             }
             $options['role_slot_assignments'] = $this->roleSlotAssignmentsFor($context, $method);
         }
-        $decision = $this->policy->evaluate($context, $method->capability, $assignments, $options);
+        return $this->policy->evaluate($context, $method->capability, $assignments, $options);
+    }
+
+    private function authorize(EvaluationContext $context, MethodDefinition $method): PolicyDecisionResult
+    {
+        $decision = $this->decisionFor($context, $method);
         if (!$decision->allowed) {
             throw new HttpException(403, 'forbidden', 'You do not have permission to perform this action.', [
                 'reason' => $decision->reason,
@@ -434,6 +499,175 @@ final class AppModelMethodRuntime
             ]);
         }
         return $decision;
+    }
+
+    /** @return array<int,\TinyTickets\Dto\CapabilityAssignmentDTO|array<string,mixed>> */
+    public function assignmentsForContext(EvaluationContext $context): array
+    {
+        return $this->assignmentsFor($context);
+    }
+
+    public function isMethodMutating(MethodDefinition $method): bool
+    {
+        $handler = is_string($method->handler) ? strtolower(trim($method->handler)) : '';
+        if (str_starts_with($handler, 'generic:')) {
+            return !in_array(substr($handler, 8), ['list', 'count', 'read', 'detail', 'get', 'export'], true);
+        }
+        return !in_array(strtolower(trim($method->operation)), ['list', 'count', 'read', 'detail', 'get', 'export'], true);
+    }
+
+    public function isReadOnly(): bool
+    {
+        return $this->readOnly;
+    }
+
+    public function appEnabled(AuthContextDTO $ctx, string $appId): bool
+    {
+        if ($this->plugins === null) {
+            return true;
+        }
+        $catalog = $this->plugins->catalog();
+        if (!isset($catalog[$appId])) {
+            return true;
+        }
+        return $this->plugins->isEnabled($ctx->tenant->id, $appId);
+    }
+
+    private function assertAppEnabled(AuthContextDTO $ctx, string $appId): void
+    {
+        if (!$this->appEnabled($ctx, $appId)) {
+            throw new HttpException(403, 'plugin_disabled', 'This app is disabled for the current tenant.', ['appId' => $appId]);
+        }
+    }
+
+    /** @return array<string,mixed> */
+    private function requestContext(Request $request): array
+    {
+        $out = [];
+        foreach (['scopeType', 'scopeId', 'workspaceId', 'workspaceType', 'activeTeamId'] as $key) {
+            if (isset($request->query[$key]) && is_scalar($request->query[$key]) && trim((string) $request->query[$key]) !== '') {
+                $out[$key] = trim((string) $request->query[$key]);
+            }
+        }
+        foreach (['x-active-team-id' => 'activeTeamId', 'x-workspace-id' => 'workspaceId', 'x-workspace-type' => 'workspaceType'] as $header => $key) {
+            if (!isset($out[$key])) {
+                $value = $request->header($header);
+                if (is_string($value) && trim($value) !== '') {
+                    $out[$key] = trim($value);
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Shared field read/write/redaction contract for runtime responses and projection.
+     *
+     * @return array<string,mixed>
+     */
+    public function methodFieldContract(ObjectDefinition $object, MethodDefinition $method, AuthContextDTO $ctx, PolicyDecisionResult $decision): array
+    {
+        $redact = [];
+        if (is_array($method->output['redact'] ?? null)) {
+            foreach ($method->output['redact'] as $field) {
+                if (is_string($field) && $field !== '') {
+                    $redact[] = $field;
+                }
+            }
+        }
+        $deniedWrite = [];
+        foreach ($decision->obligations as $obligation) {
+            if (!$obligation instanceof PolicyObligation) {
+                continue;
+            }
+            if ($obligation->type === 'redact_fields') {
+                foreach ($obligation->fields as $field) {
+                    $redact[] = $field;
+                }
+            } elseif ($obligation->type === 'deny_write_fields') {
+                foreach ($obligation->fields as $field) {
+                    $deniedWrite[] = $field;
+                }
+            }
+        }
+        foreach ($this->fieldAccess->facets() as $facetId => $definition) {
+            $fields = is_array($definition['fields'] ?? null) ? $definition['fields'] : [];
+            if (!$this->fieldAccess->canRead($ctx, (string) $facetId)) {
+                foreach ($fields as $field) {
+                    if (is_string($field)) {
+                        $redact[] = $field;
+                    }
+                }
+            }
+            if (!$this->fieldAccess->canWrite($ctx, (string) $facetId)) {
+                foreach ($fields as $field) {
+                    if (is_string($field)) {
+                        $deniedWrite[] = $field;
+                    }
+                }
+            }
+        }
+        $redact = array_values(array_unique(array_filter($redact, static fn (string $f): bool => isset($object->fields[$f]))));
+        $deniedWrite = array_values(array_unique(array_filter($deniedWrite, static fn (string $f): bool => isset($object->fields[$f]))));
+        $projected = is_array($method->output['fields'] ?? null)
+            ? array_values(array_unique(array_filter(array_map('strval', $method->output['fields']), static fn (string $f): bool => isset($object->fields[$f]))))
+            : [];
+        $writableAllowed = [];
+        if ($this->isMethodMutating($method) && !$this->readOnly) {
+            $declaredInput = is_array($method->input['fields'] ?? null)
+                ? array_values(array_filter(array_map('strval', $method->input['fields']), static fn (string $f): bool => $f !== ''))
+                : [];
+            if ($declaredInput !== []) {
+                foreach ($declaredInput as $field) {
+                    if (isset($object->fields[$field])) {
+                        $writableAllowed[] = $field;
+                    }
+                }
+            } else {
+                foreach (array_keys($object->fields) as $field) {
+                    if (!in_array($field, ['id', 'tenantId', 'version', 'createdAt', 'updatedAt'], true)) {
+                        $writableAllowed[] = $field;
+                    }
+                }
+            }
+        }
+        $fields = [];
+        $readableFields = [];
+        $writableFields = [];
+        foreach ($object->fields as $name => $fieldDef) {
+            $redacted = in_array($name, $redact, true);
+            $isProjected = $projected === [] || in_array($name, $projected, true);
+            $readable = !$redacted && $isProjected;
+            $writable = in_array($name, $writableAllowed, true) && !in_array($name, $deniedWrite, true);
+            $fields[$name] = [
+                'name' => $name,
+                'type' => $fieldDef->type,
+                'source' => $fieldDef->source,
+                'readable' => $readable,
+                'writable' => $writable,
+                'redacted' => $redacted,
+                'projected' => $isProjected,
+                'deniedWrite' => in_array($name, $deniedWrite, true),
+            ];
+            if ($readable) {
+                $readableFields[] = $name;
+            }
+            if ($writable) {
+                $writableFields[] = $name;
+            }
+        }
+        sort($redact, SORT_STRING);
+        sort($deniedWrite, SORT_STRING);
+        return [
+            'fields' => $fields,
+            'readableFields' => $readableFields,
+            'writableFields' => $writableFields,
+            'redactedFields' => $redact,
+            'deniedWriteFields' => $deniedWrite,
+            'projectedFields' => $projected,
+            'approvalRequired' => !empty($method->approval['required']),
+            'readOnly' => $this->readOnly,
+        ];
     }
 
     private function isQueryOperation(MethodDefinition $method): bool

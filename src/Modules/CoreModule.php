@@ -39,7 +39,7 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $userTransformer = new UserTransformer($app->itsm);
         $tenantTransformer = new TenantTransformer();
         $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
-        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization, $app->tenantResolver, $app->store, $app->authSecurity, $app->oidc, $app->standaloneAuth, $app->uiGatekeeping);
+        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization, $app->tenantResolver, $app->store, $app->authSecurity, $app->oidc, $app->standaloneAuth, $app->effectiveAccess);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
         $providerOperations = $app->providerOperationController;
@@ -92,6 +92,7 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $router->get('/api/auth/oidc/callback', fn (Request $r, array $p = []) => $authController->oidcCallback($r));
         $router->get('/api/auth/context', fn (Request $r, array $p = []) => $authController->context($r));
         $router->get('/api/auth/access', fn (Request $r, array $p = []) => $authController->access($r));
+        $router->get('/api/auth/effective-access', fn (Request $r, array $p = []) => $authController->effectiveAccess($r));
         $grantController = new AccessGrantController($app->accessGrants, $app->auth);
         $router->get('/api/access-grants', fn (Request $r, array $p = []) => $grantController->index($r));
         $router->post('/api/access-grants', fn (Request $r, array $p = []) => $grantController->create($r));

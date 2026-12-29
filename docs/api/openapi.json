@@ -4835,6 +4835,112 @@
                 }
             }
         },
+        "/api/auth/effective-access": {
+            "get": {
+                "operationId": "getApiAuthEffectiveAccess",
+                "tags": [
+                    "core"
+                ],
+                "summary": "GET /api/auth/effective-access",
+                "description": "GET endpoint owned by module core (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": null,
+                        "operations": [],
+                        "permissions": [],
+                        "operationPolicies": [],
+                        "scopeTypes": [],
+                        "capabilityOnly": false,
+                        "overrideRoles": []
+                    },
+                    "appScopes": [],
+                    "authNote": "Authentication bootstrap/context endpoint for interactive or bearer actors.",
+                    "coverage": "auth",
+                    "coverageNote": "Authenticated actor context; no object-level operation."
+                }
+            }
+        },
         "/api/auth/events": {
             "get": {
                 "operationId": "getApiAuthEvents",
@@ -149429,9 +149535,9 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 926,
+            "totalRoutes": 927,
             "byCoverage": {
-                "auth": 10,
+                "auth": 11,
                 "dynamic": 5,
                 "policy": 878,
                 "public": 33
@@ -149660,7 +149766,7 @@
                 "categories": 4,
                 "changes": 19,
                 "control": 13,
-                "core": 45,
+                "core": 46,
                 "customers": 12,
                 "data_admin": 9,
                 "drawer": 53,

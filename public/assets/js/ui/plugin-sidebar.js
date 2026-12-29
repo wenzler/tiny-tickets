@@ -10,7 +10,6 @@ import { activePluginForPath, appEnabled } from '../modules/index.js';
 import { WORK_PLAZA_TAB_ROUTES, workPlazaPath } from '../modules/work-plaza.js';
 import { applyResolvedNavActive } from '../config/navigation.js';
 import { hasCapability, canOperation } from '../core/authorization.js';
-import { appNavigation, getAppGate } from '../core/gatekeeping.js';
 import { t, tOptional } from '../i18n/messages.js';
 
 const PRIMARY_ACTION_LABEL_KEYS = {
@@ -529,38 +528,14 @@ function gateLabel(labelKey, fallback) {
   return translated ?? fallback;
 }
 
-/** Skywriter infrastructure control-plane navigation tree. */
+/** Skywriter infrastructure control-plane navigation tree (legacy module until #143 port). */
 export function skywriterSidebarBodyHtml({ active = 'overview', path = '' } = {}) {
-  let groups = null;
-  if (getAppGate('skywriter')) {
-    const projected = appNavigation('skywriter') || [];
-    groups = projected.map((group) => {
-      let links = (group.links || []).map((link) => ({
-        key: link.key,
-        href: link.href || `#${link.match || link.route || ''}`,
-        match: link.match || link.route || '',
-        labelKey: link.labelKey || '',
-        label: link.label || link.key,
-        icon: link.icon || 'bi-square',
-        view: link.view || null,
-      }));
-      links = path
-        ? applyResolvedNavActive(links, path)
-        : links.map((link) => ({ ...link, active: link.key === active }));
-      return {
-        key: group.id || group.key,
-        labelKey: group.labelKey || '',
-        label: group.label || group.id || '',
-        icon: group.icon || 'bi-folder2',
-        links,
-      };
-    }).filter((group) => group.links.length);
-  } else {
-    groups = SKYWRITER_FALLBACK_GROUPS.map((group) => ({
-      ...group,
-      links: group.links.map((link) => ({ ...link, active: link.key === active })),
-    }));
-  }
+  const groups = SKYWRITER_FALLBACK_GROUPS.map((group) => ({
+    ...group,
+    links: path
+      ? applyResolvedNavActive(group.links.map((link) => ({ ...link, match: link.href.replace(/^#/, '') })), path)
+      : group.links.map((link) => ({ ...link, active: link.key === active })),
+  }));
   const linksHtml = (links) => links.map((link) => `<a class="tt-tree-link${link.active ? ' active' : ''}" href="${escapeHtml(link.href)}"${link.active ? ' aria-current="page"' : ''} data-skywriter-nav="${escapeHtml(link.key)}"><i class="bi ${escapeHtml(link.icon)}" aria-hidden="true"></i><span>${escapeHtml(gateLabel(link.labelKey, link.label || link.key))}</span></a>`).join('');
   return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.skywriter.nav.navigation'))}" data-skywriter-sidebar>
     ${groups.map((group) => `<div class="tt-tree-group" data-skywriter-nav-group="${escapeHtml(group.key)}">

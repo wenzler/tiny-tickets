@@ -7,7 +7,6 @@ import { dataSource } from '../data/index.js';
 import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
 import { store } from '../core/store.js';
 import { canOperation, hasAnyCapability } from '../core/authorization.js';
-import { gateForPath } from '../core/gatekeeping.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
@@ -5064,16 +5063,6 @@ function renderPlaceholder(shell, sectionKey) {
 export async function renderSkywriterPage(ctx = {}) {
   const path = cleanPath(ctx);
   if (!hasAnyCapability(['app:skywriter:view'])) {
-    renderErrorPage({
-      path,
-      kind: 'forbidden',
-      pluginId: 'skywriter',
-      message: t('pages.skywriter.noViewPermission'),
-    });
-    return;
-  }
-  const gate = gateForPath(path, 'skywriter');
-  if (gate && gate.allowed !== true) {
     renderErrorPage({
       path,
       kind: 'forbidden',

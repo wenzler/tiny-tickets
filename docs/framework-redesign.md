@@ -16,7 +16,7 @@ Tiny Tickets has strong individual pieces, but they are not one framework model:
 | Forms/screens | `config/forms/*.json`, `public/assets/pages/*.json`, `ui/list-screen.js`, `ui/detail-screen.js`, templates | Data-driven pieces exist, but apps still hand-write fetch calls, actions and shells. |
 | Frontend routes/navigation | `public/assets/js/modules/*.js`, custom sidebar functions, bespoke page modules | Each app owns its own route list, rail/sidebar branch and page chrome. The framework does not run the app UI. |
 | Roles/teams | Flat capability/permission bundles plus narrow `team` scope | No hierarchical teams, manager/member/consumer relations, universal resource ownership or context-aware evaluation. |
-| UI projection | Provisional `UiGatekeeping*` / `access.ui` / `core/gatekeeping.js` | Hand-listed Skywriter views, synthetic authorization decisions, duplicate metadata and leaked policy/role internals. It is removed in #138, not extended. |
+| UI projection | `EffectiveAccessService` (`tiny-tickets-effective-access-v1`) | The provisional `UiGatekeeping*`/`access.ui`/`core/gatekeeping.js` layer was removed in #138; effective access now derives from the shared EvaluationContext, policy decisions, method field contracts and query compiler with no role/policy internals. |
 
 The redesign replaces these separate declarations with one **application model**, one **capability/RBAC + context engine** and one **effective-access/query projection**.
 
@@ -331,6 +331,12 @@ Request context selects the app/workspace/object/screen/operation/active team an
 
 It does not expose role permission matrices, raw policy hook definitions or synthetic decisions. Endpoints recompute/validate every request; projection and enforcement cannot disagree. UI/API clients use only projected decisions/query/field contracts; UI never checks role IDs, permission bundles or reinterprets policy reasons.
 
+### 7.1 Implemented effective-access/query projection (#138)
+
+`EffectiveAccessService` (`GET /api/auth/effective-access`) resolves explicit selectors (`app`, `workspaceId`/`workspaceType`, `objectType`/`objectId`, `screen`, `operation`, `activeTeamId`, scope and optional JSON query/input context) over the shared `EvaluationContext` and `AppModelMethodRuntime::evaluateMethodDecision`, `methodFieldContract` and `AppModelQueryCompiler::describeContract`. It emits `tiny-tickets-effective-access-v1` with actor kind/tenant/teams/active workspace, app/object tree, method and action allow/deny decisions with stable reasons, per-method query filters/search/sorts/scope kinds/scope values/expands plus requested-query validation, field read/write/redact contracts, obligation/approval/four-eyes metadata, screen descriptors/navigation/landing, explicit route decisions and cache/context metadata. It never emits role permission matrices, policy hook definitions, capability/role internals, ACL rows, target values or secrets.
+
+Projection decisions share the exact AppModel authorizer/field/query paths used by HTTP dispatch; tests compare projection results with actual list/count/detail/create/update/deny/query-validation responses across role/team/ownership, archived/other-team conditions, field redaction/write obligations, context switches and human/service-account/delegated-app/actorless principals. A bounded in-process projection cache keyed by stable context fingerprint + actor/assignment/model/enablement state records dependency versions (`principal`, team, object/type/id, method, query, workflow, relation/attribute/policy keys); cache hits return the same ETag, `If-None-Match` returns 304, context switches miss, and AppModel mutations/version bumps invalidate only affected entries. Resolutions write redacted `effective_access` audit snapshots with hashes/fingerprints only. The provisional `UiGatekeepingContributorInterface`, `UiGatekeepingRegistry`, `UiGatekeepingService`, `SkywriterModule::uiGatekeeping()`, `access.ui`, `core/gatekeeping.js` and their tests/docs are deleted with no fallback; #152 will extend this dependency-tracked contract into the shared resolved-access/query cache.
+
 ### 7.1 Resolved-access and query caching with dependency invalidation
 
 Computing full relationship traversal/policy decisions on every request would make effective access, lists and screens too expensive. The kernel must expose a versioned cache contract (not a second source of authority); server enforcement always remains authoritative.
@@ -375,7 +381,7 @@ The browser runtime is generic and context-aware:
 - **Generic screens:** list/detail/create/edit/action screens compiled from object/method metadata + forms + templates/page descriptors + projection. Lists build only projected columns/filters/sorts/actions and call generic method endpoints; detail screens render projected sections/actions.
 - **Context switches:** team/project/drawer/object/screen context lives in URL/state and triggers effective-access re-evaluation; UI does not locally derive context decisions.
 - **Custom components:** declared screen/region slots for complex interactions (diagrams, editors, boards, special dashboards). They receive screen/context/action/query helpers and projected access; they do not own shell/nav/route metadata or role rules.
-- **Provisional removal:** `UiGatekeepingContributorInterface`, `UiGatekeepingRegistry`, `UiGatekeepingService`, `access.ui`, `core/gatekeeping.js`, `SkywriterModule::uiGatekeeping()` and the Skywriter-specific sidebar branch are deleted in #138/#139 as the new projection/runtime land. No fallback path remains.
+- **Provisional removal:** #138 deleted `UiGatekeepingContributorInterface`, `UiGatekeepingRegistry`, `UiGatekeepingService`, `access.ui`, `core/gatekeeping.js`, `SkywriterModule::uiGatekeeping()` and their tests. The generic UI runtime consumes the new effective-access projection in #139; unported legacy app pages/sidebars remain legacy module code until their in-place ports (#141–#150) replace them, with no provisional gatekeeping fallback.
 
 ## 10. Isolation and extensibility invariants
 

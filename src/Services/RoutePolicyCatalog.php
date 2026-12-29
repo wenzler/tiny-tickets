@@ -53,6 +53,7 @@ final class RoutePolicyCatalog
     private const AUTH_ROUTES = [
         'GET /api/auth/context',
         'GET /api/auth/access',
+        'GET /api/auth/effective-access',
         'POST /api/auth/logout',
         'GET /api/auth/mfa/status',
         'POST /api/auth/mfa/begin',

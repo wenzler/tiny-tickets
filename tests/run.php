@@ -28346,89 +28346,383 @@ test('Skywriter enablement, platform-scoped role assignment and API gating enfor
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
 });
 
-test('UI gatekeeping projection derives Skywriter navigation, settings and route decisions from object policies and shared role definitions', function () use ($app, &$adminCtx): void {
-    $tag = strtolower(bin2hex(random_bytes(3)));
+test('Effective-access projection is context-aware, endpoint-parity enforced, cached with scoped invalidation and replaces provisional gatekeeping (#138)', function () use ($app, &$adminCtx, $root): void {
+    $tag = bin2hex(random_bytes(4));
     $tenant = $app->tenantService->create($adminCtx, [
-        'name' => 'Skywriter Gate Tenant ' . $tag, 'slug' => 'skywriter-gate-' . $tag,
-        'supportEmail' => 'sky.gate.' . $tag . '@example.test', 'timezone' => 'UTC',
+        'name' => 'Effective Tenant ' . $tag,
+        'slug' => 'effective-tenant-' . $tag,
+        'supportEmail' => 'effective.' . $tag . '@example.test',
+        'timezone' => 'UTC',
     ]);
-    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
-    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $adminTenantCtx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $teamA = $app->groupService->create($adminTenantCtx, ['name' => 'Effective Team A ' . $tag, 'code' => 'EFFA-' . strtoupper($tag), 'kind' => 'team']);
+    $teamB = $app->groupService->create($adminTenantCtx, ['name' => 'Effective Team B ' . $tag, 'code' => 'EFFB-' . strtoupper($tag), 'kind' => 'team']);
     $password = 'Str0ngPassword!123';
-    $make = static function (string $label, array $input) use ($app, $ctx, $password): \TinyTickets\Dto\AuthContextDTO {
-        $input += ['name' => $label, 'email' => strtolower(str_replace(' ', '.', $label)) . '@example.test', 'password' => $password, 'active' => true, 'groupIds' => []];
-        $user = $app->userService->create($ctx, $input);
-        return $app->auth->contextForUser($user, $ctx->tenant->id);
+    $userA = $app->userService->create($adminTenantCtx, [
+        'name' => 'Effective User A ' . $tag, 'email' => 'effective.a.' . $tag . '@example.test', 'password' => $password, 'active' => true,
+        'groupIds' => [$teamA->id],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $teamA->id]],
+    ]);
+    $userB = $app->userService->create($adminTenantCtx, [
+        'name' => 'Effective User B ' . $tag, 'email' => 'effective.b.' . $tag . '@example.test', 'password' => $password, 'active' => true,
+        'groupIds' => [$teamB->id],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $teamB->id]],
+    ]);
+    $userD = $app->userService->create($adminTenantCtx, [
+        'name' => 'Effective Delegated ' . $tag, 'email' => 'effective.d.' . $tag . '@example.test', 'password' => $password, 'active' => true,
+        'groupIds' => [$teamA->id],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $teamA->id]],
+    ]);
+    $bot = $app->userService->create($adminTenantCtx, [
+        'name' => 'Effective Bot ' . $tag, 'email' => 'effective.bot.' . $tag . '@example.test', 'accountType' => 'service',
+        'roles' => ['app:tiny_tickets:service_requester'], 'groupIds' => [$teamA->id], 'active' => true,
+    ]);
+    $tokenA = $app->userService->createApiToken($adminTenantCtx, $userA->id, ['name' => 'Effective A ' . $tag, 'type' => 'full'])['token'];
+    $tokenB = $app->userService->createApiToken($adminTenantCtx, $userB->id, ['name' => 'Effective B ' . $tag, 'type' => 'full'])['token'];
+    $tokenBot = $app->userService->createApiToken($adminTenantCtx, $bot->id, ['name' => 'Effective Bot ' . $tag, 'type' => 'full'])['token'];
+
+    $appId = 'eff_fixture_' . $tag;
+    $prefix = 'app:' . $appId . ':';
+    $itemId = $prefix . 'item';
+    $capRead = $prefix . 'item.read';
+    $capManage = $prefix . 'item.manage';
+    $capDelete = $prefix . 'item.delete';
+    $roleOperator = $prefix . 'item_operator';
+    $roleProvider = $prefix . 'provider_bot';
+    $attrState = $prefix . 'attr.item.state';
+    $storageFile = 'appmodel_' . $appId . '_items.json';
+    $formName = 'eff_item_' . strtolower($tag);
+    $listPath = '/api/' . $appId . '/items';
+    $detailPath = $listPath . '/{id}';
+    $providerPath = '/api/' . $appId . '/provider/callback';
+    $publicPath = '/api/' . $appId . '/public/status';
+    $providerHandler = 'eff.provider.' . $tag;
+    $app->methodHandlers->register($providerHandler, static fn (): array => ['ok' => true]);
+    $app->methodHandlers->register('eff.public.' . $tag, static fn (): array => ['ok' => true]);
+
+    $app->forms->register($formName, [
+        'id' => $formName, 'title' => ['en' => 'Effective fixture item'],
+        'fields' => [
+            ['name' => 'name', 'type' => 'text', 'required' => true, 'label' => ['en' => 'Name']],
+            ['name' => 'state', 'type' => 'select', 'required' => true, 'options' => ['open', 'closed', 'archived'], 'label' => ['en' => 'State']],
+            ['name' => 'priority', 'type' => 'number', 'required' => false, 'label' => ['en' => 'Priority']],
+            ['name' => 'ownerTeamId', 'type' => 'text', 'required' => false, 'label' => ['en' => 'Owner team']],
+            ['name' => 'sharedWith', 'type' => 'text', 'required' => false, 'label' => ['en' => 'Shared teams']],
+            ['name' => 'secretNote', 'type' => 'text', 'required' => false, 'label' => ['en' => 'Secret note']],
+            ['name' => 'apiTokens', 'type' => 'text', 'required' => false, 'label' => ['en' => 'API tokens']],
+        ],
+    ]);
+    $queryContract = [
+        'filters' => [
+            'state' => ['field' => 'state', 'operators' => ['eq', 'in']],
+            'priority' => ['field' => 'priority', 'operators' => ['eq', 'gte', 'lte']],
+        ],
+        'search' => ['name'],
+        'sorts' => ['name', 'priority'],
+        'defaultSort' => 'name', 'defaultOrder' => 'asc', 'defaultLimit' => 10, 'maxLimit' => 50,
+        'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+    ];
+    $stateCondition = ['attribute' => $attrState, 'op' => 'neq', 'value' => 'archived'];
+    $teamCondition = ['relation' => 'core.rel.object_owner_team', 'op' => 'related', 'value' => '$teams.member_team_ids'];
+    $outputFields = ['id', 'name', 'state', 'priority', 'ownerId', 'ownerTeamId', 'sharedWith', 'secretNote', 'apiTokens', 'version'];
+    $screenListId = $prefix . 'screen.items';
+    $screenDetailId = $prefix . 'screen.item_detail';
+    $model = [
+        'appId' => $appId, 'schemaVersion' => 1, 'modelVersion' => '1.0',
+        'metadata' => [
+            'navigationGroups' => [['id' => 'main', 'label' => 'Workspace', 'icon' => 'bi-grid', 'order' => 10]],
+            'landing' => $screenListId,
+        ],
+        'objects' => [[
+            'id' => $itemId, 'label' => 'Effective item', 'storage' => $storageFile,
+            'navigation' => ['group' => 'main', 'order' => 10],
+            'fields' => [
+                ['name' => 'id', 'type' => 'string'],
+                ['name' => 'name', 'type' => 'string', 'metadata' => ['required' => true]],
+                ['name' => 'state', 'type' => 'enum', 'metadata' => ['enum' => ['open', 'closed', 'archived']]],
+                ['name' => 'priority', 'type' => 'integer'],
+                ['name' => 'ownerId', 'type' => 'reference'],
+                ['name' => 'ownerTeamId', 'type' => 'reference'],
+                ['name' => 'sharedWith', 'type' => 'string_list'],
+                ['name' => 'secretNote', 'type' => 'string'],
+                ['name' => 'apiTokens', 'type' => 'string_list'],
+                ['name' => 'version', 'type' => 'integer'],
+            ],
+            'ownershipFields' => ['ownerId', 'ownerTeamId', 'sharedWith'],
+            'methods' => [
+                ['operation' => 'list', 'httpMethod' => 'GET', 'path' => $listPath, 'handler' => 'generic:list',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'], 'query' => $queryContract,
+                    'conditions' => [$stateCondition, $teamCondition],
+                    'obligations' => [['type' => 'audit'], ['type' => 'redact_fields', 'fields' => ['priority']]],
+                    'output' => ['fields' => $outputFields, 'redact' => ['secretNote']],
+                    'audit' => 'eff.item.listed', 'action' => ['placement' => 'global', 'label' => 'List items']],
+                ['operation' => 'count', 'httpMethod' => 'GET', 'path' => $listPath . '/count', 'handler' => 'generic:count',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'query' => $queryContract, 'conditions' => [$stateCondition, $teamCondition],
+                    'obligations' => [['type' => 'audit']]],
+                ['operation' => 'export', 'httpMethod' => 'GET', 'path' => $listPath . '/export', 'handler' => 'generic:export',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'query' => $queryContract, 'conditions' => [$stateCondition, $teamCondition],
+                    'output' => ['fields' => $outputFields, 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'audit']]],
+                ['operation' => 'read', 'httpMethod' => 'GET', 'path' => $detailPath, 'handler' => 'generic:read',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'], 'conditions' => [$stateCondition, $teamCondition],
+                    'output' => ['fields' => $outputFields, 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'redact_fields', 'fields' => ['priority']], ['type' => 'audit']]],
+                ['operation' => 'create', 'httpMethod' => 'POST', 'path' => $listPath, 'handler' => 'generic:create',
+                    'capability' => $capManage, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'input' => ['form' => $formName, 'fields' => ['name', 'state', 'priority', 'ownerTeamId', 'sharedWith', 'secretNote', 'apiTokens']],
+                    'conditions' => [$stateCondition],
+                    'output' => ['fields' => $outputFields, 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'audit']], 'audit' => 'eff.item.created',
+                    'action' => ['placement' => 'global', 'label' => 'Create item', 'labelKey' => 'pages.eff.create']],
+                ['operation' => 'update', 'httpMethod' => 'PATCH', 'path' => $detailPath, 'handler' => 'generic:update',
+                    'capability' => $capManage, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'],
+                    'input' => ['form' => $formName, 'fields' => ['name', 'state', 'priority', 'ownerTeamId', 'sharedWith', 'secretNote', 'apiTokens']],
+                    'conditions' => [$stateCondition],
+                    'output' => ['fields' => $outputFields, 'redact' => ['secretNote']],
+                    'obligations' => [['type' => 'deny_write_fields', 'fields' => ['secretNote']], ['type' => 'audit']],
+                    'audit' => 'eff.item.updated',
+                    'action' => ['placement' => 'detail', 'label' => 'Edit item']],
+                ['operation' => 'delete', 'httpMethod' => 'DELETE', 'path' => $detailPath, 'handler' => 'generic:delete',
+                    'capability' => $capDelete, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'ownershipFields' => ['ownerId', 'ownerTeamId'], 'conditions' => [$stateCondition],
+                    'obligations' => [['type' => 'four_eyes'], ['type' => 'audit']]],
+            ],
+        ]],
+        'routes' => [
+            ['id' => $prefix . 'route.provider', 'httpMethod' => 'POST', 'path' => $providerPath, 'classification' => 'provider', 'handler' => $providerHandler, 'description' => 'Effective fixture provider route.', 'metadata' => ['actorless' => true]],
+            ['id' => $prefix . 'route.public', 'httpMethod' => 'GET', 'path' => $publicPath, 'classification' => 'public', 'handler' => 'eff.public.' . $tag, 'description' => 'Effective fixture public route.'],
+        ],
+        'capabilities' => [
+            ['id' => $capRead, 'label' => 'Read items', 'actorKinds' => ['user', 'service_account', 'delegated_app', 'actorless_provider'], 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team']],
+            ['id' => $capManage, 'label' => 'Manage items', 'actorKinds' => ['user', 'service_account', 'delegated_app'], 'scopeKinds' => ['tenant', 'team', 'owner']],
+            ['id' => $capDelete, 'label' => 'Delete items', 'actorKinds' => ['user'], 'scopeKinds' => ['tenant', 'team', 'owner']],
+        ],
+        'rolePacks' => [[
+            'id' => $prefix . 'role_pack.core', 'label' => 'Effective fixture roles', 'version' => '1',
+            'roles' => [
+                ['id' => $roleOperator, 'label' => 'Effective item operator', 'capabilities' => [$capRead, $capManage, $capDelete], 'allowedScopes' => ['tenant', 'team', 'owner', 'consuming_team'], 'allowedActorKinds' => ['user', 'service_account', 'delegated_app']],
+                ['id' => $roleProvider, 'label' => 'Effective provider bot', 'capabilities' => [$capRead], 'allowedScopes' => ['tenant'], 'allowedActorKinds' => ['actorless_provider']],
+            ],
+        ]],
+        'attributes' => [
+            ['id' => $attrState, 'label' => 'Effective item state', 'namespace' => 'resource', 'type' => 'enum', 'source' => 'stored', 'object' => $itemId, 'enum' => ['open', 'closed', 'archived'], 'metadata' => ['field' => 'state']],
+        ],
+        'screens' => [
+            ['id' => $screenListId, 'object' => $itemId, 'kind' => 'list', 'title' => 'Items', 'form' => $formName,
+                'metadata' => ['route' => '/effective/items', 'nav' => ['group' => 'main', 'key' => 'items', 'label' => 'Items', 'labelKey' => 'pages.eff.items', 'icon' => 'bi-list-ul', 'order' => 10]]],
+            ['id' => $screenDetailId, 'object' => $itemId, 'kind' => 'detail', 'title' => 'Item detail', 'form' => $formName,
+                'metadata' => ['route' => '/effective/items/:id', 'nav' => ['group' => 'main', 'key' => 'item-detail', 'label' => 'Item detail', 'labelKey' => 'pages.eff.itemDetail', 'icon' => 'bi-card-text', 'order' => 20]]],
+        ],
+    ];
+    $app->registerAppModel($model, 'effective access fixture');
+    $registered = $app->appModels->get($appId);
+    $itemObject = $registered->objects[$itemId];
+    $app->capabilityAssignments->assign(['principalId' => $userA->id, 'principalKind' => 'user', 'roleId' => $roleOperator, 'scopeType' => 'team', 'scopeId' => $teamA->id, 'tenantId' => $tenant->id]);
+    $app->capabilityAssignments->assign(['principalId' => $bot->id, 'principalKind' => 'service_account', 'roleId' => $roleOperator, 'scopeType' => 'team', 'scopeId' => $teamA->id, 'tenantId' => $tenant->id]);
+    $app->capabilityAssignments->assign(['principalId' => $userD->id, 'principalKind' => 'delegated_app', 'roleId' => $roleOperator, 'scopeType' => 'team', 'scopeId' => $teamA->id, 'tenantId' => $tenant->id]);
+    $providerCredentialId = 'cred_eff_' . $tag;
+    $app->capabilityAssignments->assign(['principalId' => $providerCredentialId, 'principalKind' => 'actorless_provider', 'roleId' => $roleProvider, 'scopeType' => 'tenant', 'scopeId' => null, 'tenantId' => $tenant->id]);
+    $seed = static function (array $row) use ($app, $tenant, $registered, $itemObject): void {
+        $app->appModelRecordStore->save($tenant->id, $registered, $itemObject, array_merge([
+            'tenantId' => $tenant->id, 'version' => 1,
+            'createdAt' => \TinyTickets\Support\Dates::now(), 'updatedAt' => \TinyTickets\Support\Dates::now(),
+        ], $row));
     };
-    $viewerCtx = $make('Sky Gate Viewer ' . $tag, ['role' => 'app:skywriter:viewer']);
-    $operatorCtx = $make('Sky Gate Operator ' . $tag, ['role' => 'app:skywriter:tenant_operator']);
-    $approverCtx = $make('Sky Gate Approver ' . $tag, ['role' => 'app:skywriter:approver']);
-    $billingCtx = $make('Sky Gate Billing ' . $tag, ['role' => 'app:skywriter:billing_admin']);
-    $platformCtx = $make('Sky Gate Platform ' . $tag, ['assignments' => [['role' => 'app:skywriter:platform_operator', 'scopeType' => 'platform', 'scopeId' => null]]]);
+    $seed(['id' => 'item_1', 'name' => 'Alpha', 'state' => 'open', 'priority' => 2, 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [$teamB->id], 'secretNote' => 'EFF_SECRET_NOTE_ONE_138', 'apiTokens' => ['EFF_TOKEN_SECRET_138']]);
+    $seed(['id' => 'item_2', 'name' => 'Beta', 'state' => 'closed', 'priority' => 1, 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [], 'secretNote' => 'EFF_SECRET_NOTE_TWO_138', 'apiTokens' => []]);
+    $seed(['id' => 'item_3', 'name' => 'Gamma', 'state' => 'open', 'priority' => 3, 'ownerId' => $userB->id, 'ownerTeamId' => $teamB->id, 'sharedWith' => [$teamA->id], 'secretNote' => 'EFF_SECRET_NOTE_THREE_138', 'apiTokens' => []]);
+    $seed(['id' => 'item_4', 'name' => 'Archived', 'state' => 'archived', 'priority' => 9, 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [], 'secretNote' => 'EFF_SECRET_NOTE_FOUR_138', 'apiTokens' => []]);
 
-    $catalog = $app->authorization->catalog($approverCtx);
-    $approverDefinition = $catalog['roles']['app:skywriter:approver'] ?? null;
-    ok(is_array($approverDefinition), 'security catalog exposes shared role definitions');
-    same('Skywriter approver', $approverDefinition['label'] ?? null);
-    same('/skywriter/approvals', $approverDefinition['landingRoutes']['skywriter'] ?? null, 'shared role definition carries role landing route');
-    ok(in_array('app:skywriter:approve', $approverDefinition['permissions'] ?? [], true), 'shared role definition carries permissions');
-
-    $project = static function (\TinyTickets\Dto\AuthContextDTO $actor) use ($app): array {
-        $projection = $app->uiGatekeeping->project($actor);
-        same('tiny-tickets-ui-gate-v1', $projection['schema'] ?? null);
-        return $projection['apps']['skywriter'];
+    $call = static function (string $method, string $path, ?string $token = null, ?array $body = null, array $query = [], array $extraHeaders = []) use ($app): \TinyTickets\Core\Response {
+        $headers = $extraHeaders;
+        if ($token !== null) {
+            $headers['authorization'] = 'Bearer ' . $token;
+        }
+        $headers['content-type'] = 'application/json';
+        $raw = $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return $app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, (string) $raw, [], '127.0.0.1'));
     };
-    $allowed = static function (array $app, string $view): bool {
-        return (bool) ($app['views'][$view]['allowed'] ?? false);
+    $accessCall = static function (string $token, array $query = [], array $headers = []) use ($call): \TinyTickets\Core\Response {
+        return $call('GET', '/api/auth/effective-access', $token, null, $query, $headers);
     };
 
-    $viewer = $project($viewerCtx);
-    ok($viewer['enabled'], 'enabled Skywriter app is projected');
-    ok($allowed($viewer, 'skywriter.overview') && $allowed($viewer, 'skywriter.sites') && $allowed($viewer, 'skywriter.virtual-machines') && $allowed($viewer, 'skywriter.audit-log') && $allowed($viewer, 'skywriter.settings'), 'viewer gets read views and settings');
-    ok(!$allowed($viewer, 'skywriter.hosts') && !$allowed($viewer, 'skywriter.site-cells') && !$allowed($viewer, 'skywriter.billing') && !$allowed($viewer, 'skywriter.upgrades') && !$allowed($viewer, 'skywriter.approvals'), 'viewer does not get platform fleet, billing, upgrade or approval views');
-    same('denied_domain_constraint', $viewer['views']['skywriter.hosts']['reason'] ?? null, 'denied view exposes a stable policy reason');
-    same('/skywriter', $viewer['defaultRoute'] ?? null, 'viewer landing route comes from role definition');
-    $viewerNavKeys = array_merge(...array_map(static fn (array $group): array => array_column($group['links'], 'key'), $viewer['navigation']));
-    ok(in_array('settings', $viewerNavKeys, true), 'settings link is in projected navigation');
-    ok(!in_array('hosts', $viewerNavKeys, true), 'denied Hosts link is absent from projected navigation');
+    $contextQuery = [
+        'app' => $appId,
+        'objectType' => $itemId,
+        'objectId' => 'item_1',
+        'activeTeamId' => $teamA->id,
+        'workspaceId' => 'ws_eff_1',
+        'workspaceType' => 'team',
+        'query' => json_encode(['state' => 'open']),
+        'input' => json_encode(['name' => 'Created', 'state' => 'open']),
+    ];
+    $response = $accessCall($tokenA, $contextQuery);
+    same(200, $response->status, 'effective-access endpoint succeeds for team member');
+    $projection = $response->data['data'] ?? [];
+    same('tiny-tickets-effective-access-v1', $projection['schema'] ?? null);
+    same(1, $projection['schemaVersion'] ?? null);
+    ok(($projection['contextFingerprint'] ?? '') !== '' && ($projection['etag'] ?? '') !== '', 'projection exposes context fingerprint and etag');
+    ok(isset($response->headers['ETag']) && str_contains((string) $response->headers['ETag'], (string) ($projection['etag'] ?? '')), 'email HTTP response exposes stable ETag');
+    ok(($response->headers['Cache-Control'] ?? '') === 'private, no-cache' && str_contains((string) ($response->headers['Vary'] ?? ''), 'Authorization'), 'effective access HTTP caching headers set');
+    same('user', $projection['actor']['kind'] ?? null, 'human actor kind projected');
+    same($teamA->id, $projection['actor']['activeTeamId'] ?? null, 'active team context switch applied');
+    same('ws_eff_1', $projection['actor']['workspaceId'] ?? null, 'workspace context switch applied');
+    same('team', $projection['actor']['workspaceType'] ?? null, 'workspace type context switch applied');
+    same($teamA->id, $projection['context']['activeTeamId'] ?? null, 'requested context echoes normalized active team');
+    $encoded = (string) json_encode($projection);
+    ok(!str_contains($encoded, 'EFF_SECRET_NOTE_ONE_138'), 'projection contains no row secret values');
+    foreach (['"permissions"', '"roleDefinitions"', '"operationPolicies"', '"roleGrants"', '"overrideRoles"', '"constraintHooks"', '"capability"'] as $internal) {
+        ok(!str_contains($encoded, $internal), 'projection omits policy internals: ' . $internal);
+    }
+    $item = $projection['apps'][$appId]['objects'][$itemId] ?? [];
+    ok($item !== [], 'projected app includes object tree entry');
+    same(true, $item['methods']['list']['allowed'] ?? null, 'projected list allowed');
+    same(true, $item['methods']['read']['allowed'] ?? null, 'projected detail read allowed');
+    same(true, $item['methods']['create']['allowed'] ?? null, 'projected create allowed with matching input context');
+    same(true, $item['methods']['count']['allowed'] ?? null, 'projected count allowed with same query contract');
+    same(true, $item['methods']['update']['allowed'] ?? null, 'projected update allowed for valid context');
+    same(true, $item['methods']['delete']['allowed'] ?? null, 'projected delete allowed with obligation metadata');
+    same(true, in_array('four_eyes', $item['methods']['delete']['obligations'] ?? [], true) && ($item['methods']['delete']['fourEyes'] ?? false) === true, 'projection exposes obligation contract');
+    $listQuery = $item['methods']['list']['query'] ?? [];
+    ok(isset($listQuery['filters']['state']) && isset($listQuery['filters']['priority']), 'projected query exposes allowed filters');
+    same(['name', 'priority'], $listQuery['sorts'] ?? null, 'projected query exposes allowed sorts');
+    same([$teamA->id], $listQuery['scopeValues']['team'] ?? null, 'projected query scope values are narrowed to assignment team');
+    same(true, $listQuery['requestedQuery']['valid'] ?? null, 'valid requested query accepted by projection validation');
+    same([], $listQuery['requestedQuery']['errors'] ?? null, 'valid requested query carries no errors');
+    $readContract = $item['methods']['read']['fields'] ?? [];
+    $projectedRedacted = $readContract['redactedFields'] ?? [];
+    sort($projectedRedacted);
+    same(['apiTokens', 'priority', 'secretNote'], $projectedRedacted, 'projected field read contract includes method/obligation/facet redactions');
+    $updateFields = $item['methods']['update']['fields']['fields'] ?? [];
+    same(false, $updateFields['secretNote']['writable'] ?? null, 'projected field write contract marks obligation-denied field unwritable');
+    same(true, $updateFields['secretNote']['deniedWrite'] ?? null, 'projected field write contract includes deniedWrite flag');
+    same(false, $updateFields['apiTokens']['writable'] ?? null, 'projected field write contract includes facet denial');
+    same(['Workspace'], array_column($projection['apps'][$appId]['navigation'] ?? [], 'label'), 'projected navigation group compiled from screens');
+    same(['items', 'item-detail'], array_column($projection['apps'][$appId]['navigation'][0]['links'] ?? [], 'key'), 'projected navigation links compiled from allowed screens');
+    same($screenListId, $projection['apps'][$appId]['landing']['screen'] ?? null, 'projected landing screen derived from model metadata');
+    same('/effective/items', $projection['apps'][$appId]['landing']['route'] ?? null, 'projected landing route derived from screen metadata');
+    $routeMap = $projection['routes'] ?? [];
+    same(true, $routeMap['GET ' . $listPath]['allowed'] ?? null, 'projected method route allowed parity');
+    same(false, $routeMap['POST ' . $providerPath]['allowed'] ?? null, 'projected provider route denied for human actor');
+    same('app_token_required', $routeMap['POST ' . $providerPath]['reason'] ?? null, 'projected provider route exposes stable denial code');
+    same(true, $routeMap['GET ' . $publicPath]['allowed'] ?? null, 'projected public route allowed');
+    $encodedObject = (string) json_encode($projection['apps'][$appId]['tree'] ?? []);
+    ok(str_contains($encodedObject, $itemId), 'projected app includes object tree');
 
-    $operator = $project($operatorCtx);
-    ok($allowed($operator, 'skywriter.approvals') && $allowed($operator, 'skywriter.virtual-machines'), 'tenant operator gets operations/approval workflow views');
-    ok(!$allowed($operator, 'skywriter.hosts') && !$allowed($operator, 'skywriter.billing'), 'tenant operator does not get platform fleet or billing views');
-    same('/skywriter/virtual-machines', $operator['defaultRoute'] ?? null, 'tenant operator lands on its role-relevant view');
+    // Endpoint parity: list/filter/count/detail/redaction/denial/query validation.
+    $listResponse = $call('GET', $listPath, $tokenA, null, ['state' => 'open']);
+    same(200, $listResponse->status, 'actual list endpoint succeeds');
+    same(1, $listResponse->data['total'] ?? null, 'actual list counts only visible pushed-down rows');
+    same(['Alpha'], array_column($listResponse->data['rows'] ?? [], 'name'), 'actual list returns visible filtered row');
+    $countResponse = $call('GET', $listPath . '/count', $tokenA, null, ['state' => 'open']);
+    same(200, $countResponse->status, 'actual count endpoint succeeds');
+    same(1, $countResponse->data['total'] ?? null, 'actual count endpoint shares hidden-row-safe filter/count behavior');
+    $detailResponse = $call('GET', $listPath . '/item_1', $tokenA);
+    same(200, $detailResponse->status, 'actual detail endpoint succeeds');
+    $actualRedacted = $detailResponse->data['data']['redactedFields'] ?? [];
+    sort($actualRedacted);
+    same($projectedRedacted, $actualRedacted, 'actual detail redactedFields match projection field contract');
+    $forbiddenUpdate = $call('PATCH', $listPath . '/item_1', $tokenA, ['secretNote' => 'EFF_TOPSECRET_138']);
+    same(403, $forbiddenUpdate->status, 'actual update rejects obligation-denied field write');
+    same('denied_write_fields', $forbiddenUpdate->data['error']['details']['reason'] ?? null, 'actual denial reason matches obligation contract');
+    $deniedInputProjection = $accessCall($tokenA, ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_1', 'input' => json_encode(['secretNote' => 'EFF_TOPSECRET_138'])]);
+    same(false, $deniedInputProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['update']['allowed'] ?? null, 'projection denies same denied field write input');
+    same('denied_write_fields', $deniedInputProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['update']['reason'] ?? null, 'projection denial reason matches endpoint');
+    ok(!str_contains((string) json_encode($deniedInputProjection->data), 'EFF_TOPSECRET_138'), 'projection never echoes raw denied input values');
+    $archivedProjection = $accessCall($tokenA, ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_4']);
+    same(false, $archivedProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'projection denies archived row via condition');
+    same('denied_condition', $archivedProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['reason'] ?? null, 'projection condition denial reason exposed');
+    $archivedDetail = $call('GET', $listPath . '/item_4', $tokenA);
+    same(403, $archivedDetail->status, 'actual detail denies archived row');
+    same('denied_condition', $archivedDetail->data['error']['details']['reason'] ?? null, 'actual detail condition denial reason matches projection');
+    $otherTeamProjection = $accessCall($tokenA, ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_3']);
+    same(false, $otherTeamProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'projection denies other-team row condition');
+    $otherTeamDetail = $call('GET', $listPath . '/item_3', $tokenA);
+    same(403, $otherTeamDetail->status, 'actual detail denies other-team row condition');
+    $invalidQueryProjection = $accessCall($tokenA, ['app' => $appId, 'objectType' => $itemId, 'query' => json_encode(['name' => 'Alpha'])]);
+    $queryValidation = $invalidQueryProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['list']['query']['requestedQuery'] ?? [];
+    same(false, $queryValidation['valid'] ?? null, 'projection validates requested query using same query contract');
+    ok(isset($queryValidation['errors']['name']), 'projection reports same unknown query parameter field error');
+    $invalidQueryEndpoint = $call('GET', $listPath, $tokenA, null, ['name' => 'Alpha']);
+    same(422, $invalidQueryEndpoint->status, 'actual list endpoint rejects unknown query parameter');
+    ok(isset($invalidQueryEndpoint->data['error']['details']['fields']['name']), 'actual endpoint field error matches projection query validation');
+    $noAssignmentProjection = $accessCall($tokenB, ['app' => $appId, 'objectType' => $itemId]);
+    $noAssignmentAllowed = $noAssignmentProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['list']['allowed'] ?? null;
+    $noAssignmentReason = $noAssignmentProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['list']['reason'] ?? null;
+    same(false, $noAssignmentAllowed, 'projection denies actor without capability assignment');
+    $noAssignmentList = $call('GET', $listPath, $tokenB);
+    same(403, $noAssignmentList->status, 'actual list denies actor without capability assignment');
+    same($noAssignmentReason, $noAssignmentList->data['error']['details']['reason'] ?? null, 'assignment denial reason parity');
 
-    $approver = $project($approverCtx);
-    ok($allowed($approver, 'skywriter.approvals') && $allowed($approver, 'skywriter.upgrades'), 'approver gets approvals and upgrade rollout views');
-    ok(!$allowed($approver, 'skywriter.billing') && !$allowed($approver, 'skywriter.settings') && !$allowed($approver, 'skywriter.hosts'), 'approver does not get billing, settings or fleet mutation views');
-    same('/skywriter/approvals', $approver['defaultRoute'] ?? null, 'approver landing route comes from shared role definition');
-    same('Skywriter approver', $app->uiGatekeeping->project($approverCtx)['actor']['roleDefinitions']['app:skywriter:approver']['label'] ?? null, 'projection actor carries shared role metadata');
+    // Context cache hit/conditional HTTP/context switch/scoped invalidation.
+    $replay = $accessCall($tokenA, $contextQuery);
+    same(true, $replay->data['data']['cache']['hit'] ?? null, 'same context hits projection cache');
+    same($projection['etag'] ?? null, $replay->data['data']['etag'] ?? null, 'cache hit preserves projection etag');
+    $conditional = $accessCall($tokenA, $contextQuery, ['if-none-match' => (string) $response->headers['ETag']]);
+    same(304, $conditional->status, 'conditional HTTP request with matching ETag returns 304');
+    $switched = $accessCall($tokenA, array_merge($contextQuery, ['workspaceId' => 'ws_eff_2']));
+    same(false, $switched->data['data']['cache']['hit'] ?? null, 'workspace context switch misses cache');
+    ok(($switched->data['data']['contextFingerprint'] ?? '') !== ($projection['contextFingerprint'] ?? ''), 'context switch changes context fingerprint');
+    same('ws_eff_2', $switched->data['data']['actor']['workspaceId'] ?? null, 'context switch re-evaluates workspace context');
+    $updateResponse = $call('PATCH', $listPath . '/item_1', $tokenA, ['state' => 'archived']);
+    same(200, $updateResponse->status, 'actual update succeeds before cache invalidation check');
+    $afterMutation = $accessCall($tokenA, $contextQuery);
+    same(false, $afterMutation->data['data']['cache']['hit'] ?? null, 'AppModel mutation invalidates projection cache entry');
+    same(false, $afterMutation->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'post-mutation projection re-evaluates updated row condition');
+    same('denied_condition', $afterMutation->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['reason'] ?? null, 'post-mutation projection reason updated');
+    $afterDetail = $call('GET', $listPath . '/item_1', $tokenA);
+    same(403, $afterDetail->status, 'post-mutation actual detail now denied');
+    same('denied_condition', $afterDetail->data['error']['details']['reason'] ?? null, 'post-mutation endpoint parity preserved');
+    $manualSignal = $app->invalidations->bump($tenant->id, ['object:' . $itemId . ':item_2'], 'effective_access.test');
+    same('access.invalidated', $manualSignal['event'] ?? null, 'scoped invalidation signal shape');
+    ok(!in_array('*', $manualSignal['keys'] ?? [], true), 'invalidation signal avoids global flush');
+    $createResponse = $call('POST', $listPath, $tokenA, ['name' => 'Created', 'state' => 'open', 'secretNote' => 'EFF_CREATED_SECRET_138']);
+    same(201, $createResponse->status, 'actual create endpoint succeeds with same input context projection allows');
+    ok(!str_contains((string) json_encode($createResponse->data), 'EFF_CREATED_SECRET_138'), 'actual create response applies projected redaction');
 
-    $billing = $project($billingCtx);
-    ok($allowed($billing, 'skywriter.billing') && $allowed($billing, 'skywriter.settings'), 'billing administrator gets billing view and settings');
-    ok(!$allowed($billing, 'skywriter.approvals') && !$allowed($billing, 'skywriter.hosts'), 'billing administrator does not get approvals or fleet views');
-    same('/skywriter/billing', $billing['defaultRoute'] ?? null, 'billing administrator landing route comes from role definition');
+    // Actor kinds: service bot via HTTP token, delegated app and actorless provider via service context.
+    $botResponse = $accessCall($tokenBot, ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_2']);
+    same(200, $botResponse->status, 'service bot projection endpoint succeeds');
+    same('service_account', $botResponse->data['data']['actor']['kind'] ?? null, 'bot actor kind projected');
+    same(true, $botResponse->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'bot projection read allowed for visible row');
+    $botDetail = $call('GET', $listPath . '/item_2', $tokenBot);
+    same(200, $botDetail->status, 'bot detail endpoint parity');
 
-    $platform = $project($platformCtx);
-    ok($allowed($platform, 'skywriter.overview') && $allowed($platform, 'skywriter.sites') && $allowed($platform, 'skywriter.site-cells') && $allowed($platform, 'skywriter.hosts') && $allowed($platform, 'skywriter.upgrades') && $allowed($platform, 'skywriter.settings'), 'platform operator gets fleet, site-cell, upgrades and settings views');
-    ok(!$allowed($platform, 'skywriter.billing') && !$allowed($platform, 'skywriter.approvals') && !$allowed($platform, 'skywriter.virtual-machines'), 'platform operator projection is scoped away from tenant billing/approval/workload views');
+    $delegatedCtx = $app->auth->contextForUser($userD, $tenant->id, null, null, $appId, ['eff:read'], $appId, 'apptok_eff_' . $tag, time() + 3600);
+    $delegatedProjection = $app->effectiveAccess->project($delegatedCtx, ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_2']);
+    same('delegated_app', $delegatedProjection['actor']['kind'] ?? null, 'delegated app actor kind projected');
+    same(true, $delegatedProjection['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'delegated app projection allowed for assigned visible row');
+    same(false, $delegatedProjection['apps'][$appId]['objects'][$itemId]['methods']['delete']['allowed'] ?? null, 'delegated app denied capability outside role pack?');
+    $actorlessCtx = new \TinyTickets\Dto\AuthContextDTO(
+        user: null, tenant: $tenant, permissions: [], tokenAbilities: null, callingApp: $appId,
+        appScopes: ['eff:provider'], appProvider: $appId, appTokenId: 'apptok_eff_actorless_' . $tag,
+        actorType: 'app', credentialId: $providerCredentialId, actorLabel: 'Effective provider', actorless: true
+    );
+    $actorlessProjection = $app->effectiveAccess->project($actorlessCtx, ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_2']);
+    same('actorless_provider', $actorlessProjection['actor']['kind'] ?? null, 'actorless provider actor kind projected');
+    same(true, $actorlessProjection['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'actorless provider allowed read via provider role');
+    same(false, $actorlessProjection['apps'][$appId]['objects'][$itemId]['methods']['update']['allowed'] ?? null, 'actorless provider denied human/manage capability');
+    same(true, $actorlessProjection['routes']['POST ' . $providerPath]['allowed'] ?? null, 'actorless provider route allowed for matching app token');
 
-    $app->workspacePlugins->setEnabled($ctx, 'skywriter', false);
-    $disabledViewer = $project($viewerCtx);
-    ok(!$disabledViewer['enabled'] && !$allowed($disabledViewer, 'skywriter.overview'), 'disabling the app denies all projected views');
-    same('app_disabled', $disabledViewer['views']['skywriter.overview']['reason'] ?? null);
-    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    // Audit context snapshots are resolved and contain no raw object/input secrets.
+    $auditRows = array_values(array_filter($app->domainAuditService->rowsForTenant($tenant->id), static fn (array $row): bool => ($row['type'] ?? '') === 'effective_access'));
+    ok($auditRows !== [], 'effective-access resolution writes audit projection');
+    $auditJson = (string) json_encode($auditRows);
+    ok(str_contains($auditJson, 'effective_access.resolved') && !str_contains($auditJson, 'EFF_TOPSECRET_138') && !str_contains($auditJson, 'EFF_SECRET_NOTE_ONE_138'), 'audit snapshot has fingerprint/context identifiers without raw values or secrets');
 
-    $token = $app->userService->createApiToken($ctx, $approverCtx->user->id, ['name' => 'UI gate API ' . $tag, 'type' => 'full'])['token'];
-    $_SESSION = [];
-    $app->auth->setRequest(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer ' . $token]));
-    $response = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1'));
-    same(200, $response->status);
-    $payload = json_decode(json_encode($response->data), true);
-    same('tiny-tickets-ui-gate-v1', $payload['data']['access']['ui']['schema'] ?? null, 'auth context includes UI gatekeeping projection');
-    same(true, $payload['data']['access']['ui']['apps']['skywriter']['views']['skywriter.approvals']['allowed'] ?? null, 'HTTP context projects approvals view for approver');
-    same(false, $payload['data']['access']['ui']['apps']['skywriter']['views']['skywriter.hosts']['allowed'] ?? null, 'HTTP context denies fleet host view for approver');
-    $app->auth->setRequest(null);
-    $_SESSION = [];
+    // Provisional gatekeeping layer is gone, no access.ui fallback.
+    ok(!class_exists('TinyTickets\\Services\\UiGatekeepingService') && !class_exists('TinyTickets\\Services\\UiGatekeepingRegistry') && !interface_exists('TinyTickets\\Contracts\\UiGatekeepingContributorInterface'), 'provisional UI gatekeeping classes deleted');
+    ok(!is_file($root . '/public/assets/js/core/gatekeeping.js'), 'provisional browser gatekeeping module deleted');
+    $contextResponse = $call('GET', '/api/auth/context', $tokenA);
+    same(200, $contextResponse->status, 'auth context still loads');
+    ok(!array_key_exists('ui', $contextResponse->data['data']['access'] ?? []), 'auth context access catalog no longer exposes provisional access.ui projection');
 
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
 });
