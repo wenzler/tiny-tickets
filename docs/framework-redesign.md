@@ -123,6 +123,12 @@ Top-level `AppModelDefinition` keys: `appId`, `schemaVersion`, `modelVersion`, `
 
 Startup validation is atomic and fails deterministically on schema/version/namespace/duplicate object/route/capability/role/attribute/relation/provider/screen IDs, unknown forms/templates, undeclared ownership/query/input/output/obligation fields, invalid/missing object parents/children/cycles, unknown capabilities/policy object-ops/attributes/relations/resolvers/context refs, invalid route classifications and unknown scope/actor kinds. Tests include a Skywriter-shaped synthetic fixture (platform+tenant site→cluster→host→VM tree, team owner/consumer relations, role pack/slot, attributes/conditions/obligations/dependencies, query contract, screens/custom slots, method/public/provider routes) plus an invalid-descriptor/atomicity matrix.
 
+### 3.6 Implemented capability registry, role packs and scoped RBAC (#134)
+
+The core capability catalogue lives in `config/itsm/capabilities.json` with eight framework families (object/query, ownership/sharing, approval/workflow, team/organisation, access administration, settings/configuration, audit/reporting and automation/API/provider gates) and small core descriptors (`core.object.read/list/create/update/delete/export/import`, `core.ownership.share/transfer/consume/grant`, `core.workflow.request/approve/reject/delegate`, `core.team.manage/members.manage/manager.assign`, `core.role.assign/delegate`, `core.access_grant.manage`, `core.settings.read/manage`, `core.audit.view`, `core.report.view`, `core.automation.run`, `core.token.issue`, `core.provider.call`). `CapabilityRegistry` validates capability ids, families, scope kinds, actor kinds, attribute/relation predicates, aliases/composites (`implies`) and implication cycles, and expands effective capabilities deterministically. `AppModelRegistry` atomically contributes app capabilities and role packs; app capabilities must be namespaced under `app:<appId>:`, may alias/compose only declared capabilities and cannot grant undeclared ids. `RolePackRegistry` validates versioned app-owned role packs/roles (capabilities, allowed scopes, allowed actor kinds, object hints) and optional app role-resolver hooks (`CapabilityRoleResolverInterface`) whose output is rejected on undeclared capabilities or any capability outside the role's declared ceiling.
+
+`CapabilityAssignmentDTO` models `principal + role + scope + validity` (optional pinned role-pack version) for `user`, `service_account`, `delegated_app` and `actorless_provider` principals. `CapabilityRbacService` exposes fail-closed `evaluate`, `allows` and `effectiveCapabilities` over one engine: capability existence, token-ability ceilings, capability actor/scope kinds, tenant match, validity window, role existence and pack version, role actor-kind/allowed-scope ceilings, assignment/capability/context scope matching (no tenant/platform/team widening), resolver ceiling validation, composite expansion, standard obligations and versioned dependency metadata (`principal`, `role`, `role_pack`, `context`, `time`, `policy`). `PolicyDecisionResult` carries allowed/reason/obligations/dependencies/policyVersion/rolePackVersion/contextFingerprint/metadata for later caching. `CapabilityAssignmentService` validates and pins assignment writes and emits invalidation signals with dependency versions for #152. The new capability runtime never falls back to legacy flat `roles.json`/`permissions.json` permission arrays. Tests cover users, service accounts/bots, delegated apps, actorless provider credentials, composite aliases, scope isolation/no widening, validity expiry, token ceilings, stale role packs, resolver-ceiling rejection and assignment write/revoke signals.
+
 ## 4. Capability RBAC, app-owned roles and principals
 
 ### 4.1 Split of ownership
@@ -148,7 +154,7 @@ The kernel contains no ITIL/PRINCE2/sales role ontology and no universal world o
 
 ### 4.2 Core capability families
 
-Object capabilities are generated from AppModel methods (`<app>.<object>.<operation>`). Core defines only a small common vocabulary for framework concerns:
+Object capabilities are generated from AppModel methods under the app namespace (`app:<appId>:<object>.<operation>`). Core defines only a small common vocabulary for framework concerns:
 
 | Family | Examples | Notes |
 | --- | --- | --- |
@@ -169,31 +175,40 @@ Role definition (app-owned pack):
 
 ```json
 {
-  "id": "app:skywriter:vm_operator",
-  "app": "skywriter",
-  "label": "Virtual machine operator",
-  "capabilities": [
-    "app:skywriter:virtual_machine.read",
-    "app:skywriter:virtual_machine.start",
-    "app:skywriter:virtual_machine.stop",
-    "app:skywriter:virtual_machine.console"
-  ],
-  "allowedScopes": ["team", "owner", "consuming_team"],
-  "allowedActorKinds": ["user", "service_account"],
-  "objectHints": { "primary": "app:skywriter:virtual_machine" }
+  "id": "app:skywriter:role_pack.operations",
+  "label": "Skywriter operations",
+  "version": "2026.12",
+  "roles": [
+    {
+      "id": "app:skywriter:vm_operator",
+      "label": "Virtual machine operator",
+      "capabilities": [
+        "app:skywriter:virtual_machine.read",
+        "app:skywriter:virtual_machine.start",
+        "app:skywriter:virtual_machine.stop",
+        "app:skywriter:virtual_machine.console"
+      ],
+      "allowedScopes": ["team", "owner", "consuming_team"],
+      "allowedActorKinds": ["user", "service_account"],
+      "objectHints": { "primary": "app:skywriter:virtual_machine" }
+    }
+  ]
 }
 ```
 
-Assignment:
+Assignment (also accepts a `scope` object with `type`/`id` on input):
 
 ```json
 {
   "principalId": "usr_123",
   "principalKind": "user",
   "roleId": "app:skywriter:vm_operator",
-  "scope": { "type": "team", "id": "grp_netops" },
+  "scopeType": "team",
+  "scopeId": "grp_netops",
+  "tenantId": "ten_demo",
   "validFrom": "2026-12-28T00:00:00Z",
-  "validUntil": null
+  "validUntil": null,
+  "rolePackVersion": "2026.12"
 }
 ```
 

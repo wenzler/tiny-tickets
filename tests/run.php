@@ -8051,6 +8051,292 @@ test('AppModel registry validates object/method/tree/capability/role/context/rel
     same(['skywriter_fixture'], array_keys($atomic->apps()), 'failed registration does not partially register a model');
 });
 
+test('Scoped capability RBAC, core capability catalogue and app-owned role packs evaluate users, bots, delegated and actorless principals', function () use ($app, $adminCtx): void {
+    $capabilities = new \TinyTickets\Services\CapabilityRegistry($app->itsm);
+    $rolePacks = new \TinyTickets\Services\RolePackRegistry($capabilities);
+    $appModels = new \TinyTickets\Services\AppModelRegistry(null, null, null, $capabilities, $rolePacks);
+    $rbac = new \TinyTickets\Services\CapabilityRbacService($capabilities, $rolePacks);
+    $tenantId = $adminCtx->tenant->id;
+    $humanId = $adminCtx->user->id;
+
+    ok($app->capabilityRegistry instanceof \TinyTickets\Services\CapabilityRegistry, 'App composes capability registry');
+    ok($app->rolePackRegistry instanceof \TinyTickets\Services\RolePackRegistry, 'App composes role-pack registry');
+    ok($app->capabilityRbac instanceof \TinyTickets\Services\CapabilityRbacService, 'App composes scoped capability RBAC service');
+    ok(count($capabilities->families()) >= 8, 'core capability families loaded from config');
+    foreach (['core.object.read', 'core.object.list', 'core.object.create', 'core.ownership.share', 'core.workflow.approve', 'core.team.manager.assign', 'core.role.assign', 'core.settings.manage', 'core.audit.view', 'core.automation.run', 'core.provider.call'] as $coreCap) {
+        ok($capabilities->has($coreCap), 'core capability present: ' . $coreCap);
+    }
+
+    $model = [
+        'appId' => 'capfixture', 'schemaVersion' => 1, 'modelVersion' => '1',
+        'objects' => [[
+            'id' => 'app:capfixture:widget', 'label' => 'Widget', 'fields' => ['id', 'name', 'state', 'ownerTeamId'], 'ownershipFields' => ['ownerTeamId'],
+            'methods' => [
+                ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/capfixture/widgets', 'handler' => 'generic:list',
+                    'capability' => 'app:capfixture:widget.read', 'scopeKinds' => ['tenant', 'team'],
+                    'query' => ['filters' => ['state' => 'state'], 'search' => ['name'], 'sorts' => ['name'], 'scopeKinds' => ['tenant', 'team']]],
+                ['operation' => 'update', 'httpMethod' => 'PATCH', 'path' => '/api/capfixture/widgets/{id}', 'handler' => 'generic:update',
+                    'capability' => 'app:capfixture:widget.update', 'scopeKinds' => ['tenant', 'team']],
+                ['operation' => 'delete', 'httpMethod' => 'DELETE', 'path' => '/api/capfixture/widgets/{id}', 'handler' => 'generic:delete',
+                    'capability' => 'app:capfixture:widget.delete', 'scopeKinds' => ['tenant', 'team']],
+            ],
+        ]],
+        'attributes' => [
+            ['id' => 'app:capfixture:attr.state', 'label' => 'State', 'namespace' => 'resource', 'type' => 'enum', 'source' => 'stored', 'object' => 'app:capfixture:widget', 'enum' => ['active', 'deleted']],
+            ['id' => 'app:capfixture:attr.actor.teams', 'label' => 'Actor teams', 'namespace' => 'subject', 'type' => 'string_list', 'source' => 'context'],
+        ],
+        'relations' => [
+            ['id' => 'app:capfixture:rel.owner_team', 'label' => 'Owner team', 'fromType' => 'app:capfixture:widget', 'toType' => 'team', 'scopeKind' => 'owner', 'traversal' => 'direct', 'resolver' => 'app:capfixture:ownership'],
+        ],
+        'relationResolvers' => [['id' => 'app:capfixture:ownership', 'kind' => 'ownership']],
+        'capabilities' => [
+            ['id' => 'app:capfixture:widget.read', 'label' => 'Read widgets', 'family' => 'object', 'source' => 'generated', 'object' => 'app:capfixture:widget', 'operation' => 'list',
+                'scopeKinds' => ['tenant', 'team', 'owner'], 'actorKinds' => ['user', 'service_account', 'delegated_app'],
+                'attributes' => ['app:capfixture:attr.state'], 'relations' => ['app:capfixture:rel.owner_team'], 'metadata' => ['version' => 'cap-v1']],
+            ['id' => 'app:capfixture:widget.update', 'label' => 'Update widgets', 'family' => 'object', 'source' => 'generated', 'object' => 'app:capfixture:widget', 'operation' => 'update',
+                'scopeKinds' => ['tenant', 'team'], 'actorKinds' => ['user'], 'metadata' => ['version' => 'cap-v1']],
+            ['id' => 'app:capfixture:widget.delete', 'label' => 'Delete widgets', 'family' => 'object', 'source' => 'generated', 'object' => 'app:capfixture:widget', 'operation' => 'delete',
+                'scopeKinds' => ['tenant', 'team'], 'actorKinds' => ['user'], 'metadata' => ['version' => 'cap-v1']],
+            ['id' => 'app:capfixture:widget.manage', 'label' => 'Manage widgets', 'family' => 'object', 'source' => 'declared',
+                'aliases' => ['capfixture.widget.manage'], 'implies' => ['app:capfixture:widget.read', 'app:capfixture:widget.update'],
+                'scopeKinds' => ['tenant', 'team', 'owner'], 'actorKinds' => ['user']],
+            ['id' => 'app:capfixture:widget.team_only', 'label' => 'Team-only widget action', 'family' => 'object', 'source' => 'declared',
+                'scopeKinds' => ['team'], 'actorKinds' => ['user']],
+            ['id' => 'app:capfixture:widget.tenant_only', 'label' => 'Tenant-only widget action', 'family' => 'object', 'source' => 'declared',
+                'scopeKinds' => ['tenant'], 'actorKinds' => ['user']],
+        ],
+        'rolePacks' => [[
+            'id' => 'app:capfixture:role_pack.core', 'label' => 'Capability fixture roles', 'version' => '2026.12',
+            'roles' => [
+                ['id' => 'app:capfixture:team_manager', 'label' => 'Team manager',
+                    'capabilities' => ['app:capfixture:widget.manage'], 'allowedScopes' => ['tenant', 'team', 'team_subtree', 'owner', 'consuming_team'], 'allowedActorKinds' => ['user'],
+                    'metadata' => ['obligations' => [['type' => 'require_approval', 'roles' => ['app:capfixture:team_manager']], ['type' => 'audit', 'config' => ['action' => 'widget.access']]]]],
+                ['id' => 'app:capfixture:viewer', 'label' => 'Viewer',
+                    'capabilities' => ['app:capfixture:widget.read'], 'allowedScopes' => ['tenant', 'team'], 'allowedActorKinds' => ['user', 'service_account']],
+                ['id' => 'app:capfixture:alias_user', 'label' => 'Alias/composite user',
+                    'capabilities' => ['capfixture.widget.manage'], 'allowedScopes' => ['tenant'], 'allowedActorKinds' => ['user']],
+                ['id' => 'app:capfixture:bot', 'label' => 'Bot',
+                    'capabilities' => ['app:capfixture:widget.read', 'core.object.read'], 'allowedScopes' => ['tenant', 'team'], 'allowedActorKinds' => ['service_account', 'delegated_app']],
+                ['id' => 'app:capfixture:provider_bot', 'label' => 'Provider bot',
+                    'capabilities' => ['core.provider.call'], 'allowedScopes' => ['tenant'], 'allowedActorKinds' => ['actorless_provider']],
+                ['id' => 'app:capfixture:approver', 'label' => 'Approver',
+                    'capabilities' => ['core.workflow.approve'], 'allowedScopes' => ['tenant', 'team'], 'allowedActorKinds' => ['user']],
+                ['id' => 'app:capfixture:platform_admin', 'label' => 'Platform admin fixture',
+                    'capabilities' => ['core.settings.manage'], 'allowedScopes' => ['platform'], 'allowedActorKinds' => ['user']],
+                ['id' => 'app:capfixture:scoped_actions', 'label' => 'Scoped actions fixture',
+                    'capabilities' => ['app:capfixture:widget.team_only', 'app:capfixture:widget.tenant_only'], 'allowedScopes' => ['tenant', 'team'], 'allowedActorKinds' => ['user']],
+            ],
+        ]],
+    ];
+    $appModels->registerDescriptor($model, 'capfixture');
+    ok($capabilities->has('app:capfixture:widget.read') && $capabilities->has('capfixture.widget.manage'), 'AppModel capabilities and aliases registered');
+    ok($rolePacks->hasRole('app:capfixture:team_manager'), 'app-owned role pack registered');
+    same('2026.12', $rolePacks->versionForRole('app:capfixture:team_manager'));
+    same(['app:capfixture:widget.manage', 'app:capfixture:widget.read', 'app:capfixture:widget.update'], $capabilities->effectiveCapabilities(['capfixture.widget.manage']), 'composite alias expands capabilities');
+
+    $humanCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $serviceUser = new \TinyTickets\Dto\UserDTO(
+        id: 'usr_cap_bot', tenantId: $tenantId, name: 'Cap Bot', email: 'cap.bot.' . bin2hex(random_bytes(2)) . '@example.test', title: '', passwordHash: '',
+        roles: [], groupIds: [], active: true, createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(), accountType: 'service'
+    );
+    $serviceCtx = $app->auth->contextForUser($serviceUser, $tenantId);
+    $delegatedCtx = $app->auth->contextForUser($adminCtx->user, $tenantId, null, null, 'capfixture', ['widget:read'], 'capfixture', 'apptok_capfixture', time() + 3600);
+    $actorlessCtx = new \TinyTickets\Dto\AuthContextDTO(
+        user: null, tenant: $adminCtx->tenant, permissions: [], tokenAbilities: null, callingApp: 'capfixture',
+        appScopes: ['provider.operations'], actorType: 'app', credentialId: 'cred_cap_provider', actorLabel: 'Cap provider', actorless: true
+    );
+    $restrictedCtx = $app->auth->contextForUser($adminCtx->user, $tenantId, ['some.other']);
+    same('user', $rbac->principalKind($humanCtx), 'human principal kind');
+    same('service_account', $rbac->principalKind($serviceCtx), 'service account principal kind');
+    same('delegated_app', $rbac->principalKind($delegatedCtx), 'delegated app principal kind');
+    same('actorless_provider', $rbac->principalKind($actorlessCtx), 'actorless provider principal kind');
+
+    $teamAssignment = [
+        'id' => 'casgn_team', 'principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:team_manager',
+        'scopeType' => 'team', 'scopeId' => 'grp_netops', 'tenantId' => $tenantId, 'validUntil' => '2030-01-01T00:00:00Z',
+    ];
+    $teamContext = ['scopeType' => 'team', 'scopeId' => 'grp_netops'];
+    $allowed = $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$teamAssignment], $teamContext);
+    same(true, $allowed->allowed, 'team manager gets implied read via composite capability');
+    same(\TinyTickets\Services\CapabilityRbacService::ALLOWED, $allowed->reason);
+    same('2026.12', $allowed->rolePackVersion, 'role pack version on decision');
+    same('cap-v1', $allowed->policyVersion, 'capability policy version on decision');
+    same(2, count($allowed->obligations), 'role obligations preserved on decision');
+    same('require_approval', $allowed->obligations[0]->type ?? null);
+    $depTypes = array_column(array_map(static fn (\TinyTickets\Model\DependencyDefinition $d): array => $d->toArray(), $allowed->dependencies), 'type');
+    foreach (['principal', 'role', 'role_pack', 'context', 'time', 'policy'] as $depType) {
+        ok(in_array($depType, $depTypes, true), 'decision dependency contains ' . $depType);
+    }
+    same('app:capfixture:widget.read', $allowed->metadata['capabilityId'] ?? null, 'decision metadata includes capability');
+    same('app:capfixture:team_manager', $allowed->metadata['roleId'] ?? null, 'decision metadata includes role');
+    ok(is_string($allowed->contextFingerprint) && strlen($allowed->contextFingerprint) === 64, 'decision includes context fingerprint');
+
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_SCOPE_MISMATCH, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$teamAssignment], ['scopeType' => 'team', 'scopeId' => 'grp_other'])->reason, 'team assignment does not match another team');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_SCOPE_MISMATCH, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$teamAssignment], [])->reason, 'team assignment does not silently widen to tenant context');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_DEFAULT, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [], [])->reason, 'old master role gives no implicit capability without assignment');
+
+    $viewerAssignment = ['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:viewer', 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    same(true, $rbac->allows($humanCtx, 'app:capfixture:widget.read', [$viewerAssignment], []), 'tenant viewer assignment grants read in tenant context');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_TOKEN_ABILITY, $rbac->evaluate($restrictedCtx, 'app:capfixture:widget.read', [$viewerAssignment], [])->reason, 'restricted token ability blocks capability');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_CAPABILITY_NOT_GRANTED, $rbac->evaluate($humanCtx, 'app:capfixture:widget.delete', [$viewerAssignment], [])->reason, 'viewer cannot delete');
+    $aliasAssignment = ['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:alias_user', 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    same(true, $rbac->allows($humanCtx, 'app:capfixture:widget.read', [$aliasAssignment], []), 'role granted composite alias gets implied read');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_CAPABILITY_NOT_GRANTED, $rbac->evaluate($humanCtx, 'app:capfixture:widget.delete', [$aliasAssignment], [])->reason, 'composite alias does not grant undeclared delete');
+
+    $expired = $teamAssignment; $expired['validUntil'] = '2020-01-01T00:00:00Z';
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_ASSIGNMENT_INACTIVE, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$expired], $teamContext)->reason, 'expired assignment denied');
+    $future = $teamAssignment; $future['validFrom'] = '2030-01-01T00:00:00Z';
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_ASSIGNMENT_INACTIVE, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$future], $teamContext)->reason, 'not-yet-valid assignment denied');
+    $wrongTenant = $viewerAssignment; $wrongTenant['tenantId'] = 'ten_other';
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_TENANT_MISMATCH, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$wrongTenant], [])->reason, 'cross-tenant assignment denied');
+    $noTenant = $teamAssignment; unset($noTenant['tenantId']);
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_ASSIGNMENT_INVALID, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$noTenant], $teamContext)->reason, 'tenant-bound assignment without tenantId denied');
+    $wrongVersion = $viewerAssignment; $wrongVersion['rolePackVersion'] = 'old';
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_ROLE_PACK_VERSION_MISMATCH, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$wrongVersion], [])->reason, 'stale role-pack assignment denied');
+    $unknownRole = $viewerAssignment; $unknownRole['roleId'] = 'app:capfixture:missing';
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_UNKNOWN_ROLE, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$unknownRole], [])->reason, 'unknown role denied');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_UNKNOWN_CAPABILITY, $rbac->evaluate($humanCtx, 'app:capfixture:ghost.read', [$viewerAssignment], [])->reason, 'unknown capability denied');
+    $wrongKind = $viewerAssignment; $wrongKind['principalKind'] = 'service_account';
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_ACTOR_KIND, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$wrongKind], [])->reason, 'principal kind mismatch denied');
+
+    $botAssignment = ['principalId' => 'usr_cap_bot', 'principalKind' => 'service_account', 'roleId' => 'app:capfixture:bot', 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    same(true, $rbac->allows($serviceCtx, 'app:capfixture:widget.read', [$botAssignment], []), 'service account bot gets allowed read');
+    same(true, $rbac->allows($serviceCtx, 'core.object.read', [$botAssignment], []), 'bot gets core capability in scope');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_ACTOR_KIND, $rbac->evaluate($serviceCtx, 'core.workflow.approve', [$botAssignment], [])->reason, 'service account cannot use human-only approval capability');
+    $humanRoleForBot = ['principalId' => 'usr_cap_bot', 'principalKind' => 'service_account', 'roleId' => 'app:capfixture:team_manager', 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_ACTOR_KIND, $rbac->evaluate($serviceCtx, 'app:capfixture:widget.read', [$humanRoleForBot], [])->reason, 'service account denied a user-only role');
+
+    $delegatedAssignment = ['principalId' => $humanId, 'principalKind' => 'delegated_app', 'roleId' => 'app:capfixture:bot', 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    same(true, $rbac->allows($delegatedCtx, 'app:capfixture:widget.read', [$delegatedAssignment], []), 'delegated app principal gets scoped capability');
+    $actorlessAssignment = ['principalId' => 'cred_cap_provider', 'principalKind' => 'actorless_provider', 'roleId' => 'app:capfixture:provider_bot', 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    same(true, $rbac->allows($actorlessCtx, 'core.provider.call', [$actorlessAssignment], []), 'actorless provider principal gets declared provider capability');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_ACTOR_KIND, $rbac->evaluate($actorlessCtx, 'core.workflow.approve', [$actorlessAssignment], [])->reason, 'actorless provider cannot use human approval capability');
+
+    $platformAssignment = ['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:platform_admin', 'scopeType' => 'platform', 'tenantId' => $tenantId];
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_SCOPE_MISMATCH, $rbac->evaluate($humanCtx, 'core.settings.manage', [$platformAssignment], [])->reason, 'platform assignment denied in tenant context');
+    same(true, $rbac->allows($humanCtx, 'core.settings.manage', [$platformAssignment], ['scopeType' => 'platform']), 'platform assignment matches platform context only');
+    $tenantForPlatform = $platformAssignment; $tenantForPlatform['scopeType'] = 'tenant';
+    same(false, $rbac->allows($humanCtx, 'core.settings.manage', [$tenantForPlatform], ['scopeType' => 'platform']), 'tenant assignment cannot widen to platform context');
+
+    $scopedAssignment = ['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:scoped_actions', 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_SCOPE_MISMATCH, $rbac->evaluate($humanCtx, 'app:capfixture:widget.team_only', [$scopedAssignment], [])->reason, 'tenant assignment does not grant team-only capability');
+    $scopedTeamAssignment = ['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:scoped_actions', 'scopeType' => 'team', 'scopeId' => 'grp_netops', 'tenantId' => $tenantId];
+    same(true, $rbac->allows($humanCtx, 'app:capfixture:widget.team_only', [$scopedTeamAssignment], $teamContext), 'team assignment grants team-only capability in team context');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_SCOPE_MISMATCH, $rbac->evaluate($humanCtx, 'app:capfixture:widget.tenant_only', [$scopedTeamAssignment], $teamContext)->reason, 'team assignment does not grant tenant-only capability');
+
+    same(['app:capfixture:widget.manage', 'app:capfixture:widget.read', 'app:capfixture:widget.update'], $rbac->effectiveCapabilities($humanCtx, [$teamAssignment], $teamContext), 'effective capabilities expand composites within team scope');
+    same(['app:capfixture:widget.read'], $rbac->effectiveCapabilities($humanCtx, [$viewerAssignment], []), 'effective capabilities honor role capabilities');
+    same([], $rbac->effectiveCapabilities($humanCtx, [$expired], $teamContext), 'effective capabilities exclude expired assignments');
+    same(['app:capfixture:widget.read', 'core.object.read'], $rbac->effectiveCapabilities($serviceCtx, [$botAssignment], []), 'effective capabilities honor actor kind');
+
+    $signals = [];
+    $assignmentService = new \TinyTickets\Services\CapabilityAssignmentService($capabilities, $rolePacks, static function (array $signal) use (&$signals): void { $signals[] = $signal; });
+    ok($app->capabilityAssignments instanceof \TinyTickets\Services\CapabilityAssignmentService, 'App composes capability assignment write service');
+    $written = $assignmentService->assign(['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:team_manager', 'scopeType' => 'team', 'scopeId' => 'grp_netops', 'tenantId' => $tenantId, 'validUntil' => '2030-01-01T00:00:00Z']);
+    same('capability_assignment.assigned', $written['event']);
+    same('2026.12', $written['assignment']->rolePackVersion, 'assignment write pins current role pack version');
+    ok($written['assignment']->id !== '', 'assignment write assigns id');
+    same(1, $assignmentService->revision());
+    same(1, count($signals), 'assignment write emits invalidation signal');
+    same($written['version'], $signals[0]['version'] ?? null);
+    $writeDepTypes = array_map(static fn (\TinyTickets\Model\DependencyDefinition $d): string => $d->type, $written['dependencies']);
+    foreach (['principal', 'role', 'role_pack', 'context', 'team'] as $depType) {
+        ok(in_array($depType, $writeDepTypes, true), 'assignment write dependency contains ' . $depType);
+    }
+    same(true, $rbac->allows($humanCtx, 'app:capfixture:widget.read', $assignmentService->assignmentsForPrincipal($humanId, $tenantId), $teamContext), 'stored capability assignment evaluates through engine');
+    $revoked = $assignmentService->revoke($written['assignment']->id);
+    same('capability_assignment.revoked', $revoked['event'] ?? null);
+    same(2, $assignmentService->revision());
+    same(2, count($signals), 'revoke emits invalidation signal');
+    same([], $assignmentService->all(), 'revoked assignment removed');
+    $mustFailWrite = static function (callable $fn, string $needle, string $message): void {
+        try { $fn(); throw new \RuntimeException($message . ' did not fail'); }
+        catch (\Throwable $e) {
+            if (str_contains($e->getMessage(), $message . ' did not fail')) throw $e;
+            if (!str_contains($e->getMessage(), $needle)) throw new \RuntimeException($message . ' failed with unexpected message: ' . $e->getMessage());
+        }
+    };
+    $mustFailWrite(fn () => $assignmentService->assign(['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:platform_admin', 'scopeType' => 'tenant', 'tenantId' => $tenantId]), 'does not allow scope', 'assignment write rejects out-of-role scope');
+    $mustFailWrite(fn () => $assignmentService->assign(['principalId' => $humanId, 'principalKind' => 'service_account', 'roleId' => 'app:capfixture:team_manager', 'scopeType' => 'team', 'scopeId' => 'grp_netops', 'tenantId' => $tenantId]), 'does not allow actor kind', 'assignment write rejects actor kind');
+    $mustFailWrite(fn () => $assignmentService->assign(['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:team_manager', 'scopeType' => 'team', 'scopeId' => 'grp_netops']), 'require tenantId', 'assignment write requires tenant for tenant-scoped assignment');
+    $mustFailWrite(fn () => $assignmentService->assign(['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:viewer', 'scopeType' => 'tenant', 'tenantId' => $tenantId, 'rolePackVersion' => 'old']), 'does not match current version', 'assignment write rejects stale role pack version');
+    $mustFailWrite(fn () => $assignmentService->assign(['principalId' => $humanId, 'principalKind' => 'user', 'roleId' => 'app:capfixture:viewer', 'scopeType' => 'tenant', 'tenantId' => $tenantId, 'validFrom' => '2030-01-01T00:00:00Z', 'validUntil' => '2020-01-01T00:00:00Z']), 'validFrom must not be after validUntil', 'assignment write rejects inverted validity window');
+
+    $resolver = new class implements \TinyTickets\Contracts\CapabilityRoleResolverInterface {
+        public function appId(): string { return 'capfixture'; }
+        public function resolveCapabilities(\TinyTickets\Dto\CapabilityAssignmentDTO $assignment, \TinyTickets\Model\RoleDefinition $role, \TinyTickets\Dto\AuthContextDTO $ctx, array $context = []): array
+        {
+            $mode = (string) ($context['resolverMode'] ?? 'normal');
+            if ($mode === 'empty') return [];
+            if ($mode === 'undeclared') return ['app:capfixture:ghost.read'];
+            if ($mode === 'ceiling') return ['app:capfixture:widget.delete'];
+            return $role->capabilities;
+        }
+    };
+    $rolePacks->registerResolver($resolver);
+    same(true, $rbac->allows($humanCtx, 'app:capfixture:widget.read', [$teamAssignment], $teamContext + ['resolverMode' => 'normal']), 'app role resolver normal resolution allowed');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_CAPABILITY_NOT_GRANTED, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$teamAssignment], $teamContext + ['resolverMode' => 'empty'])->reason, 'app role resolver narrowing denied capability');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_RESOLVER_INVALID, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$teamAssignment], $teamContext + ['resolverMode' => 'undeclared'])->reason, 'resolver undeclared capability rejected');
+    same(\TinyTickets\Services\CapabilityRbacService::DENIED_RESOLVER_INVALID, $rbac->evaluate($humanCtx, 'app:capfixture:widget.read', [$viewerAssignment], ['resolverMode' => 'ceiling'])->reason, 'resolver exceeding role ceiling rejected');
+    $mustFail = static function (callable $fn, string $needle, string $message): void {
+        try { $fn(); throw new \RuntimeException($message . ' did not fail'); }
+        catch (\Throwable $e) {
+            if (str_contains($e->getMessage(), $message . ' did not fail')) throw $e;
+            if (!str_contains($e->getMessage(), $needle)) throw new \RuntimeException($message . ' failed with unexpected message: ' . $e->getMessage());
+        }
+    };
+    $mustFail(fn () => $rolePacks->registerResolver(new class implements \TinyTickets\Contracts\CapabilityRoleResolverInterface {
+        public function appId(): string { return 'capfixture'; }
+        public function resolveCapabilities(\TinyTickets\Dto\CapabilityAssignmentDTO $assignment, \TinyTickets\Model\RoleDefinition $role, \TinyTickets\Dto\AuthContextDTO $ctx, array $context = []): array { return []; }
+    }), 'already registered', 'duplicate role resolver');
+    $mustFail(fn () => $rolePacks->registerResolver(new class implements \TinyTickets\Contracts\CapabilityRoleResolverInterface {
+        public function appId(): string { return ''; }
+        public function resolveCapabilities(\TinyTickets\Dto\CapabilityAssignmentDTO $assignment, \TinyTickets\Model\RoleDefinition $role, \TinyTickets\Dto\AuthContextDTO $ctx, array $context = []): array { return []; }
+    }), 'appId is invalid', 'invalid role resolver app id');
+
+    $freshCaps = static fn (): \TinyTickets\Services\CapabilityRegistry => new \TinyTickets\Services\CapabilityRegistry($app->itsm);
+    $mustFail(fn () => $freshCaps()->registerCapability(\TinyTickets\Model\CapabilityDefinition::fromArray(['id' => 'core.object.read', 'label' => 'Dup'])), 'Duplicate capability id', 'duplicate core capability');
+    $mustFail(fn () => $freshCaps()->registerCapability(\TinyTickets\Model\CapabilityDefinition::fromArray(['id' => 'app:capfixture:widget.bad', 'label' => 'Bad family', 'family' => 'nope'])), 'unknown family', 'unknown core capability family');
+    $mustFail(fn () => $freshCaps()->registerCapability(\TinyTickets\Model\CapabilityDefinition::fromArray(['id' => 'app:capfixture:widget.badactor', 'label' => 'Bad actor', 'actorKinds' => ['alien']])), 'unknown actor kind', 'invalid capability actor kind');
+    $aliasCaps = $freshCaps();
+    $aliasCaps->registerCapability(\TinyTickets\Model\CapabilityDefinition::fromArray(['id' => 'app:capfixture:widget.one', 'label' => 'One', 'aliases' => ['alias_one']]));
+    $mustFail(fn () => $aliasCaps->registerCapability(\TinyTickets\Model\CapabilityDefinition::fromArray(['id' => 'app:capfixture:widget.two', 'label' => 'Two', 'aliases' => ['alias_one']])), 'collides', 'capability alias collision');
+    $mustFail(fn () => $freshCaps()->registerCapability(\TinyTickets\Model\CapabilityDefinition::fromArray(['id' => 'app:capfixture:widget.badimp', 'label' => 'Bad implies', 'implies' => ['app:capfixture:missing']])), 'implies unknown capability', 'unknown capability implication');
+    $cycleModel = [
+        'appId' => 'capcycle', 'schemaVersion' => 1, 'modelVersion' => '1',
+        'objects' => [['id' => 'app:capcycle:widget', 'label' => 'Widget', 'fields' => ['id']]],
+        'capabilities' => [
+            ['id' => 'app:capcycle:widget.a', 'label' => 'A', 'implies' => ['app:capcycle:widget.b']],
+            ['id' => 'app:capcycle:widget.b', 'label' => 'B', 'implies' => ['app:capcycle:widget.a']],
+        ],
+    ];
+    $mustFail(fn () => (new \TinyTickets\Services\CapabilityRegistry($app->itsm))->validateModelCapabilities(\TinyTickets\Model\AppModelDefinition::fromArray($cycleModel)), 'cycle', 'capability implication cycle');
+
+    $freshRolePacks = static function () use ($app): \TinyTickets\Services\RolePackRegistry {
+        return new \TinyTickets\Services\RolePackRegistry(new \TinyTickets\Services\CapabilityRegistry($app->itsm));
+    };
+    $mustFail(fn () => $freshRolePacks()->registerRolePack(\TinyTickets\Model\RolePackDefinition::fromArray([
+        'id' => 'app:bad:role_pack.core', 'label' => 'Bad', 'version' => '1',
+        'roles' => [['id' => 'app:bad:role_x', 'label' => 'X', 'capabilities' => ['app:bad:missing.cap'], 'allowedScopes' => ['tenant'], 'allowedActorKinds' => ['user']]],
+    ])), 'unknown capability', 'role pack unknown capability');
+    $mustFail(fn () => $freshRolePacks()->registerRolePack(\TinyTickets\Model\RolePackDefinition::fromArray([
+        'id' => 'app:bad:role_pack.core', 'label' => 'Bad', 'version' => '1',
+        'roles' => [['id' => 'app:bad:role_x', 'label' => 'X', 'capabilities' => ['core.object.read'], 'allowedScopes' => ['planet'], 'allowedActorKinds' => ['user']]],
+    ])), 'unknown scope', 'role pack unknown scope');
+    $mustFail(fn () => \TinyTickets\Model\RoleDefinition::fromArray(['id' => 'app:bad:role_x', 'label' => 'X', 'allowedActorKinds' => ['alien']]), 'Invalid role actor kind', 'role invalid actor kind');
+    $mustFail(fn () => $freshRolePacks()->registerRolePack(\TinyTickets\Model\RolePackDefinition::fromArray([
+        'id' => 'unscoped_pack', 'label' => 'Pack', 'version' => '1',
+        'roles' => [['id' => 'app:bad:role_x', 'label' => 'X', 'capabilities' => ['core.object.read'], 'allowedScopes' => ['tenant'], 'allowedActorKinds' => ['user']]],
+    ])), 'must be namespaced', 'role pack id namespace validation');
+    $pack1 = \TinyTickets\Model\RolePackDefinition::fromArray([
+        'id' => 'app:bad:role_pack.core', 'label' => 'Pack', 'version' => '1',
+        'roles' => [['id' => 'app:bad:role_x', 'label' => 'X', 'capabilities' => ['core.object.read'], 'allowedScopes' => ['tenant'], 'allowedActorKinds' => ['user']]],
+    ]);
+    $rp = $freshRolePacks();
+    $rp->registerRolePack($pack1);
+    $mustFail(fn () => $rp->registerRolePack($pack1), 'Duplicate role pack', 'duplicate role pack');
+});
+
 test('application model JSON is internally consistent and aligned with role catalogue', function () use ($app): void {
     $path = dirname(__DIR__) . '/docs/product/application-model.json';
     $raw = (string) file_get_contents($path);

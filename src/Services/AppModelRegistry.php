@@ -50,6 +50,8 @@ final class AppModelRegistry
         private readonly ?FormRegistry $forms = null,
         private readonly ?AuthorizationPolicyRegistry $policies = null,
         private readonly mixed $templateExists = null,
+        private readonly ?CapabilityRegistry $capabilityRegistry = null,
+        private readonly ?RolePackRegistry $rolePackRegistry = null,
     ) {
         if ($templateExists !== null && !is_callable($templateExists)) {
             throw new RuntimeException('AppModelRegistry templateExists validator must be callable.');
@@ -73,7 +75,11 @@ final class AppModelRegistry
         $all = $this->models;
         $all[$model->appId] = $model;
         $this->validateModels($all, $model, $source);
+        $this->capabilityRegistry?->validateModelCapabilities($model, $source);
+        $this->rolePackRegistry?->validateModelRolePacks($model, $source);
         $this->models[$model->appId] = $model;
+        $this->capabilityRegistry?->registerModelCapabilities($model, $source);
+        $this->rolePackRegistry?->registerModelRolePacks($model, $source);
     }
 
     public function validate(): void
@@ -155,7 +161,8 @@ final class AppModelRegistry
         $objects = [];
         $routes = [];
         $routeIds = [];
-        $capabilities = [];
+        $capabilities = $this->capabilityRegistry?->definitions() ?? [];
+        $capabilityAliases = $this->capabilityRegistry?->aliases() ?? [];
         $attributes = [];
         $relations = [];
         $resolvers = [];
@@ -298,6 +305,45 @@ final class AppModelRegistry
                 }
                 $slots[$slot->id] = $slot;
             }
+            foreach ($model->capabilities as $cap) {
+                if ($cap->family !== '' && !isset($this->capabilityRegistry?->families()[$cap->family])) {
+                    // App capabilities may use core families only; unknown family is invalid.
+                    if ($this->capabilityRegistry !== null) {
+                        $this->fail($where, 'capability ' . $cap->id . ' references unknown family ' . $cap->family);
+                    }
+                }
+                foreach ($cap->aliases as $alias) {
+                    $alias = trim((string) $alias);
+                    if ($alias === '' || $alias === $cap->id || isset($capabilities[$alias]) || isset($capabilityAliases[$alias])) {
+                        $this->fail($where, 'capability alias ' . $alias . ' for ' . $cap->id . ' collides with an existing id/alias');
+                    }
+                    $capabilityAliases[$alias] = $cap->id;
+                }
+            }
+            foreach ($model->capabilities as $cap) {
+                foreach ($cap->implies as $implied) {
+                    $target = $capabilityAliases[$implied] ?? $implied;
+                    if ($target === $cap->id) {
+                        $this->fail($where, 'capability ' . $cap->id . ' cannot imply itself');
+                    }
+                    if (!isset($capabilities[$target])) {
+                        $this->fail($where, 'capability ' . $cap->id . ' implies unknown capability ' . $implied);
+                    }
+                }
+                foreach ($cap->attributes as $attributeId) {
+                    if (!isset($model->attributes[$attributeId])) {
+                        $this->fail($where, 'capability ' . $cap->id . ' references unknown attribute ' . $attributeId);
+                    }
+                }
+                foreach ($cap->relations as $relationId) {
+                    if (!isset($model->relations[$relationId])) {
+                        $this->fail($where, 'capability ' . $cap->id . ' references unknown relation ' . $relationId);
+                    }
+                }
+            }
+            foreach ($model->capabilities as $cap) {
+                $this->assertCapabilityAcyclic($cap->id, $capabilities, $capabilityAliases, [], $where);
+            }
             foreach ($model->contextProviders as $provider) {
                 if (isset($providers[$provider->id])) {
                     $this->fail($where, 'duplicate context provider id ' . $provider->id);
@@ -336,7 +382,7 @@ final class AppModelRegistry
                     }
                 }
                 foreach ($object->methods as $method) {
-                    $this->validateMethod($model, $object, $method, $where, $capabilities, $attributes, $relations, $scopes, $roleIds);
+                    $this->validateMethod($model, $object, $method, $where, $capabilities, $capabilityAliases, $attributes, $relations, $scopes, $roleIds);
                 }
             }
             foreach ($model->attributes as $attribute) {
@@ -401,7 +447,7 @@ final class AppModelRegistry
             foreach ($model->rolePacks as $pack) {
                 foreach ($pack->roles as $role) {
                     foreach ($role->capabilities as $capabilityId) {
-                        if (!isset($capabilities[$capabilityId])) {
+                        if (!isset($capabilities[$capabilityId]) && !isset($capabilityAliases[$capabilityId])) {
                             $this->fail($where, 'role ' . $role->id . ' references unknown capability ' . $capabilityId);
                         }
                     }
@@ -437,7 +483,7 @@ final class AppModelRegistry
                     }
                 }
                 foreach ($slot->decisionRights as $capabilityId) {
-                    if (!isset($capabilities[$capabilityId])) {
+                    if (!isset($capabilities[$capabilityId]) && !isset($capabilityAliases[$capabilityId])) {
                         $this->fail($where, 'role slot ' . $slot->id . ' decisionRight references unknown capability ' . $capabilityId);
                     }
                 }
@@ -501,15 +547,16 @@ final class AppModelRegistry
 
     /**
      * @param array<string,CapabilityDefinition> $capabilities
+     * @param array<string,string> $capabilityAliases
      * @param array<string,AttributeDefinition> $attributes
      * @param array<string,RelationDefinition> $relations
      * @param array<string,true> $scopes
      * @param array<string,true> $roleIds
      */
-    private function validateMethod(AppModelDefinition $model, ObjectDefinition $object, MethodDefinition $method, string $where, array $capabilities, array $attributes, array $relations, array $scopes, array $roleIds): void
+    private function validateMethod(AppModelDefinition $model, ObjectDefinition $object, MethodDefinition $method, string $where, array $capabilities, array $capabilityAliases, array $attributes, array $relations, array $scopes, array $roleIds): void
     {
         $label = $object->id . '.' . $method->operation;
-        if (!isset($capabilities[$method->capability])) {
+        if (!isset($capabilities[$method->capability]) && !isset($capabilityAliases[$method->capability])) {
             $this->fail($where, 'method ' . $label . ' references unknown capability ' . $method->capability);
         }
         if ($method->scopeKinds === []) {
@@ -663,6 +710,21 @@ final class AppModelRegistry
         }
         if ($condition->operator === null || !in_array($condition->operator, self::CONDITION_OPERATORS, true)) {
             $this->fail($where, 'method ' . $label . ' condition uses invalid operator ' . (string) $condition->operator);
+        }
+    }
+
+    /** @param array<string,CapabilityDefinition> $capabilities @param array<string,string> $aliases @param array<string,true> $stack */
+    private function assertCapabilityAcyclic(string $id, array $capabilities, array $aliases, array $stack, string $where): void
+    {
+        if (isset($stack[$id])) {
+            $this->fail($where, 'capability implication cycle detected at ' . $id);
+        }
+        $stack[$id] = true;
+        foreach ($capabilities[$id]->implies ?? [] as $implied) {
+            $target = $aliases[$implied] ?? $implied;
+            if (isset($capabilities[$target])) {
+                $this->assertCapabilityAcyclic($target, $capabilities, $aliases, $stack, $where);
+            }
         }
     }
 

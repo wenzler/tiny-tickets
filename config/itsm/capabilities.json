@@ -1,0 +1,44 @@
+{
+  "capabilities": {
+    "families": [
+      { "id": "object", "label": "Object and query actions", "description": "Generic object/record read, list, create, update, delete and import/export capabilities." },
+      { "id": "ownership", "label": "Ownership and sharing", "description": "Ownership transfer, sharing, consumption and access-grant capabilities." },
+      { "id": "workflow", "label": "Approval and workflow", "description": "Request, approve, reject and delegate workflow capabilities." },
+      { "id": "team", "label": "Teams and organisation", "description": "Team administration, membership and manager assignment capabilities." },
+      { "id": "access", "label": "Role and access administration", "description": "Role assignment, delegation and access-grant administration capabilities." },
+      { "id": "settings", "label": "Settings and configuration", "description": "Read and manage framework/app settings capabilities." },
+      { "id": "audit", "label": "Audit and reporting", "description": "Audit visibility and reporting capabilities." },
+      { "id": "automation", "label": "Automation, API and provider gates", "description": "Automation execution, token issuance and provider operation capabilities." }
+    ],
+    "core": [
+      { "id": "core.object.read", "label": "Read objects", "family": "object", "source": "generated", "scopeKinds": ["platform", "all_tenants", "tenant", "team", "team_subtree", "owner", "consuming_team", "project", "drawer", "queue", "ci", "service", "resource"], "actorKinds": ["user", "service_account", "delegated_app", "actorless_provider"] },
+      { "id": "core.object.list", "label": "List objects", "family": "object", "source": "generated", "scopeKinds": ["platform", "all_tenants", "tenant", "team", "team_subtree", "owner", "consuming_team", "project", "drawer", "queue", "ci", "service", "resource"], "actorKinds": ["user", "service_account", "delegated_app", "actorless_provider"] },
+      { "id": "core.object.create", "label": "Create objects", "family": "object", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "owner", "project", "drawer", "queue"], "actorKinds": ["user", "service_account", "delegated_app"] },
+      { "id": "core.object.update", "label": "Update objects", "family": "object", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "owner", "project", "drawer", "queue"], "actorKinds": ["user", "service_account", "delegated_app"] },
+      { "id": "core.object.delete", "label": "Delete objects", "family": "object", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "owner", "project", "drawer"], "actorKinds": ["user", "service_account"] },
+      { "id": "core.object.export", "label": "Export objects", "family": "object", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "owner", "project", "drawer"], "actorKinds": ["user", "service_account", "delegated_app"] },
+      { "id": "core.object.import", "label": "Import objects", "family": "object", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "owner", "project"], "actorKinds": ["user", "service_account"] },
+      { "id": "core.ownership.share", "label": "Share resources", "family": "ownership", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "owner"], "actorKinds": ["user"] },
+      { "id": "core.ownership.transfer", "label": "Transfer ownership", "family": "ownership", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "owner"], "actorKinds": ["user"] },
+      { "id": "core.ownership.consume", "label": "Consume shared resources", "family": "ownership", "source": "generated", "scopeKinds": ["tenant", "team", "consuming_team", "resource"], "actorKinds": ["user", "service_account", "delegated_app"] },
+      { "id": "core.ownership.grant", "label": "Grant access", "family": "ownership", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "owner"], "actorKinds": ["user"] },
+      { "id": "core.workflow.request", "label": "Request approval", "family": "workflow", "source": "generated", "scopeKinds": ["tenant", "team", "owner", "project", "service"], "actorKinds": ["user", "service_account", "delegated_app"] },
+      { "id": "core.workflow.approve", "label": "Approve workflow", "family": "workflow", "source": "generated", "scopeKinds": ["tenant", "team", "team_subtree", "owner", "project", "service"], "actorKinds": ["user"] },
+      { "id": "core.workflow.reject", "label": "Reject workflow", "family": "workflow", "source": "generated", "scopeKinds": ["tenant", "team", "team_subtree", "owner", "project", "service"], "actorKinds": ["user"] },
+      { "id": "core.workflow.delegate", "label": "Delegate approval", "family": "workflow", "source": "generated", "scopeKinds": ["tenant", "team", "project", "service"], "actorKinds": ["user"] },
+      { "id": "core.team.manage", "label": "Manage teams", "family": "team", "source": "generated", "scopeKinds": ["platform", "tenant", "team"], "actorKinds": ["user"] },
+      { "id": "core.team.members.manage", "label": "Manage team members", "family": "team", "source": "generated", "scopeKinds": ["tenant", "team"], "actorKinds": ["user"] },
+      { "id": "core.team.manager.assign", "label": "Assign team managers", "family": "team", "source": "generated", "scopeKinds": ["platform", "tenant", "team"], "actorKinds": ["user"] },
+      { "id": "core.role.assign", "label": "Assign roles", "family": "access", "source": "generated", "scopeKinds": ["platform", "tenant", "team"], "actorKinds": ["user"] },
+      { "id": "core.role.delegate", "label": "Delegate roles", "family": "access", "source": "generated", "scopeKinds": ["tenant", "team"], "actorKinds": ["user"] },
+      { "id": "core.access_grant.manage", "label": "Manage access grants", "family": "access", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "resource"], "actorKinds": ["user"] },
+      { "id": "core.settings.read", "label": "Read settings", "family": "settings", "source": "generated", "scopeKinds": ["platform", "tenant"], "actorKinds": ["user", "service_account"] },
+      { "id": "core.settings.manage", "label": "Manage settings", "family": "settings", "source": "generated", "scopeKinds": ["platform", "tenant"], "actorKinds": ["user"] },
+      { "id": "core.audit.view", "label": "View audit", "family": "audit", "source": "generated", "scopeKinds": ["platform", "tenant", "team"], "actorKinds": ["user", "service_account"] },
+      { "id": "core.report.view", "label": "View reports", "family": "audit", "source": "generated", "scopeKinds": ["platform", "tenant", "team"], "actorKinds": ["user", "service_account", "delegated_app"] },
+      { "id": "core.automation.run", "label": "Run automation", "family": "automation", "source": "generated", "scopeKinds": ["platform", "tenant", "team", "queue"], "actorKinds": ["user", "service_account", "delegated_app"] },
+      { "id": "core.token.issue", "label": "Issue tokens", "family": "automation", "source": "generated", "scopeKinds": ["platform", "tenant", "team"], "actorKinds": ["user"] },
+      { "id": "core.provider.call", "label": "Call provider operations", "family": "automation", "source": "generated", "scopeKinds": ["platform", "tenant"], "actorKinds": ["service_account", "delegated_app", "actorless_provider"] }
+    ]
+  }
+}

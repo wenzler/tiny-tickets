@@ -61,6 +61,10 @@ use TinyTickets\Services\AppContractRegistry;
 use TinyTickets\Services\AuthorizationPolicyRegistry;
 use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\AppModelRegistry;
+use TinyTickets\Services\CapabilityRegistry;
+use TinyTickets\Services\RolePackRegistry;
+use TinyTickets\Services\CapabilityRbacService;
+use TinyTickets\Services\CapabilityAssignmentService;
 use TinyTickets\Services\UiGatekeepingRegistry;
 use TinyTickets\Services\UiGatekeepingService;
 use TinyTickets\Services\DataAdminRegistry;
@@ -327,6 +331,10 @@ final class App
     public AuthorizationPolicyRegistry $authorizationPolicies;
     public AuthorizationService $authorization;
     public AppModelRegistry $appModels;
+    public CapabilityRegistry $capabilityRegistry;
+    public RolePackRegistry $rolePackRegistry;
+    public CapabilityRbacService $capabilityRbac;
+    public CapabilityAssignmentService $capabilityAssignments;
     public UiGatekeepingRegistry $uiGatekeepingRegistry;
     public UiGatekeepingService $uiGatekeeping;
     public FieldAccessService $fieldAccess;
@@ -789,7 +797,11 @@ final class App
                 );
             }
         }
-        $this->appModels = new AppModelRegistry($this->forms, $this->authorizationPolicies);
+        $this->capabilityRegistry = new CapabilityRegistry($this->itsm);
+        $this->rolePackRegistry = new RolePackRegistry($this->capabilityRegistry);
+        $this->capabilityRbac = new CapabilityRbacService($this->capabilityRegistry, $this->rolePackRegistry);
+        $this->capabilityAssignments = new CapabilityAssignmentService($this->capabilityRegistry, $this->rolePackRegistry);
+        $this->appModels = new AppModelRegistry($this->forms, $this->authorizationPolicies, null, $this->capabilityRegistry, $this->rolePackRegistry);
         foreach ($this->appRuntime->all() as $provider) {
             if ($provider instanceof AppModelContributorInterface) {
                 $this->appModels->registerContributor($provider, $provider->appId());

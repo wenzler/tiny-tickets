@@ -18,6 +18,7 @@ final class PolicyDecisionResult
         public readonly ?string $policyVersion = null,
         public readonly ?string $rolePackVersion = null,
         public readonly ?string $contextFingerprint = null,
+        public readonly array $metadata = [],
     ) {
         foreach ($obligations as $obligation) {
             if (!$obligation instanceof PolicyObligation) {
@@ -49,6 +50,7 @@ final class PolicyDecisionResult
             policyVersion: isset($data['policyVersion']) && is_scalar($data['policyVersion']) ? (string) $data['policyVersion'] : null,
             rolePackVersion: isset($data['rolePackVersion']) && is_scalar($data['rolePackVersion']) ? (string) $data['rolePackVersion'] : null,
             contextFingerprint: isset($data['contextFingerprint']) && is_string($data['contextFingerprint']) ? $data['contextFingerprint'] : null,
+            metadata: is_array($data['metadata'] ?? null) ? $data['metadata'] : [],
         );
     }
 
@@ -63,6 +65,7 @@ final class PolicyDecisionResult
             'policyVersion' => $this->policyVersion,
             'rolePackVersion' => $this->rolePackVersion,
             'contextFingerprint' => $this->contextFingerprint,
+            'metadata' => $this->metadata,
         ];
     }
 }
