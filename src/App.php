@@ -97,6 +97,8 @@ use TinyTickets\Services\Context\OperationContextProvider;
 use TinyTickets\Services\Context\WorkflowContextProvider;
 use TinyTickets\Services\Context\EnvironmentContextProvider;
 use TinyTickets\Services\EffectiveAccessService;
+use TinyTickets\Services\AccessCacheService;
+use TinyTickets\Services\InMemoryAccessCache;
 use TinyTickets\Services\DataAdminRegistry;
 use TinyTickets\Services\DataAuditService;
 use TinyTickets\Services\DataLifecycleService;
@@ -378,6 +380,8 @@ final class App
     public RoleSlotService $roleSlots;
     public PolicyEvaluationService $policyEvaluation;
     public InvalidationSignalService $invalidations;
+    public InMemoryAccessCache $accessCache;
+    public AccessCacheService $accessCacheService;
     public AppModelMethodHandlerRegistry $methodHandlers;
     public AppModelRecordStore $appModelRecordStore;
     public AppModelQueryCompiler $appModelQueryCompiler;
@@ -909,9 +913,83 @@ final class App
         $this->evaluationContexts = new EvaluationContextService($this->contextProviders, $this->attributeRegistry, $this->domainAuditService, $this->appModels);
         $this->policyEvaluation = new PolicyEvaluationService($this->capabilityRbac, $this->attributeRegistry, $this->policyConditionEvaluator, $this->roleSlots, $this->appModels, $this->fieldAccess);
         $this->invalidations = new InvalidationSignalService();
+        $this->accessCache = new InMemoryAccessCache();
+        $this->accessCacheService = new AccessCacheService(
+            $this->accessCache,
+            $this->invalidations,
+            $this->capabilityRegistry,
+            $this->rolePackRegistry,
+            $this->attributeRegistry,
+            $this->appModels,
+            $this->authorizationPolicies,
+        );
+        $this->relations->addInvalidationListener(function (array $signal): void {
+            $tenantId = trim((string) ($signal['tenantId'] ?? ''));
+            if ($tenantId === '') {
+                return;
+            }
+            $keys = [];
+            foreach (is_array($signal['dependencies'] ?? null) ? $signal['dependencies'] : [] as $dependency) {
+                if (!is_string($dependency) || trim($dependency) === '') {
+                    continue;
+                }
+                $dependency = trim($dependency);
+                $keys[] = $dependency;
+                if (str_starts_with($dependency, 'acl:')) {
+                    $parts = explode(':', $dependency);
+                    if (isset($parts[1]) && $parts[1] !== '') {
+                        $keys[] = 'query:' . $parts[1];
+                    }
+                }
+            }
+            foreach (is_array($signal['relations'] ?? null) ? $signal['relations'] : [] as $relation) {
+                if (is_string($relation) && trim($relation) !== '' && trim($relation) !== '*') {
+                    $keys[] = 'relation:' . trim($relation);
+                }
+            }
+            if ($keys !== []) {
+                $this->invalidations->bump($tenantId, array_values(array_unique($keys)), 'relation.' . (string) ($signal['reason'] ?? 'invalidated'), [
+                    'relations' => is_array($signal['relations'] ?? null) ? $signal['relations'] : [],
+                ]);
+            }
+        });
+        $this->capabilityAssignments->addInvalidationListener(function (array $result): void {
+            $assignment = $result['assignment'] ?? null;
+            if (!$assignment instanceof \TinyTickets\Dto\CapabilityAssignmentDTO) {
+                return;
+            }
+            $tenantId = trim((string) ($assignment->tenantId ?? ''));
+            if ($tenantId === '') {
+                return;
+            }
+            $keys = [
+                'principal:' . $assignment->principalId,
+                'role:' . $assignment->roleId,
+                'role_pack:' . $assignment->roleId,
+                'policy:' . $assignment->roleId,
+            ];
+            if ($assignment->scopeId !== null && trim($assignment->scopeId) !== '') {
+                $keys[] = match ($assignment->scopeType) {
+                    'team', 'team_subtree' => 'team:' . $assignment->scopeId,
+                    'owner', 'consuming_team' => 'ownership:' . $assignment->scopeId,
+                    default => $assignment->scopeType . ':' . $assignment->scopeId,
+                };
+            }
+            $this->invalidations->bump($tenantId, array_values(array_unique($keys)), 'capability_assignment.' . (string) ($result['event'] ?? 'updated'), [
+                'assignmentId' => $assignment->id,
+                'revision' => $result['version'] ?? null,
+            ]);
+        });
+        $this->workspacePlugins->addInvalidationListener(function (array $signal): void {
+            $tenantId = trim((string) ($signal['tenantId'] ?? ''));
+            $keys = is_array($signal['keys'] ?? null) ? array_values(array_map('strval', $signal['keys'])) : [];
+            if ($tenantId !== '' && $keys !== []) {
+                $this->invalidations->bump($tenantId, $keys, 'workspace_plugin.updated', ['appId' => $signal['appId'] ?? null]);
+            }
+        });
         $this->methodHandlers = new AppModelMethodHandlerRegistry();
         $this->appModelRecordStore = new AppModelRecordStore($this->store);
-        $this->appModelQueryCompiler = new AppModelQueryCompiler($this->attributeRegistry, $this->appModels, $this->teamHierarchy, $this->relations);
+        $this->appModelQueryCompiler = new AppModelQueryCompiler($this->attributeRegistry, $this->appModels, $this->teamHierarchy, $this->relations, $this->accessCacheService);
         $this->appModelInputValidator = new AppModelInputValidator($this->forms, $this->fieldAccess);
         $this->appModelIdempotency = new AppModelIdempotencyService($this->store);
         $approvalService = $this->serviceRegistry->has('approvalService') ? $this->serviceRegistry->get('approvalService') : null;
@@ -943,6 +1021,7 @@ final class App
             $usersRepo instanceof \TinyTickets\Contracts\UserRepositoryInterface ? $usersRepo : null,
             $this->readOnly,
             plugins: $this->workspacePlugins,
+            cache: $this->accessCacheService,
         );
         $this->appModelRouteCompiler = new AppModelRouteCompiler($this->appModels);
         $this->effectiveAccess = new EffectiveAccessService(
@@ -953,6 +1032,7 @@ final class App
             $this->evaluationContexts,
             $this->workspacePlugins,
             $this->invalidations,
+            $this->accessCacheService,
             $this->fieldAccess,
             $this->domainAuditService,
         );
@@ -1084,6 +1164,7 @@ final class App
     public function handle(Request $request): Response
     {
         $this->httpOriginContext = null;
+        $this->accessCacheService->beginRequest();
         try {
             $pathTenant = $this->tenantResolver->pathTenant($request);
             if ($pathTenant !== null) {
@@ -1244,6 +1325,8 @@ final class App
                     'details' => $details,
                 ],
             ], 500));
+        } finally {
+            $this->accessCacheService->endRequest();
         }
     }
 

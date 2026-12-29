@@ -31,6 +31,7 @@ final class AppModelQueryCompiler
         private readonly AppModelRegistry $models,
         private readonly ?TeamHierarchyService $teams = null,
         private readonly ?RelationResolverService $relations = null,
+        private readonly ?AccessCacheService $cache = null,
     ) {
     }
 
@@ -80,42 +81,145 @@ final class AppModelQueryCompiler
         bool $export = false,
     ): array {
         $plan = $this->compileQuery($object, $method, $context, $params);
-        $relationIndexes = $this->buildRelationIndexes($method, $context, $rows);
-        $predicates = [];
-        $predicates[] = static function (array $row) use ($context): bool {
-            return !isset($row['tenantId']) || $row['tenantId'] === '' || $row['tenantId'] === $context->tenantId;
-        };
         $assignmentScopeType = isset($decision->metadata['assignmentScopeType']) && is_string($decision->metadata['assignmentScopeType'])
             ? $decision->metadata['assignmentScopeType'] : '';
         $assignmentScopeId = isset($decision->metadata['assignmentScopeId']) && is_string($decision->metadata['assignmentScopeId'])
             ? $decision->metadata['assignmentScopeId'] : null;
         $assignmentConcrete = $assignmentScopeType !== '' && !in_array($assignmentScopeType, ['tenant', 'all_tenants', 'global'], true);
-        if ($assignmentConcrete) {
-            $predicates[] = $this->compileScopePredicate($object, $context, $assignmentScopeType, $assignmentScopeId, $method->capability);
-        }
         $requestedScopeType = strtolower(trim((string) ($plan['scope']['type'] ?? '')));
         $requestedScopeId = $plan['scope']['id'] ?? null;
-        if ($requestedScopeType !== '' && $requestedScopeType !== 'tenant') {
-            if ($assignmentConcrete
-                && $requestedScopeType === strtolower(trim($assignmentScopeType))
-                && !in_array($requestedScopeType, ['tenant', 'platform', 'global', 'all_tenants'], true)
-                && trim((string) $requestedScopeId) !== trim((string) $assignmentScopeId)
-            ) {
-                // A same-kind query scope for another assignment target would
-                // widen a shared/ownership membership match; deny instead.
-                $predicates[] = static fn (array $row): bool => false;
+        $scopePredicateBuilder = function (array $candidateRows) use ($object, $method, $context, $decision, $plan, $assignmentConcrete, $assignmentScopeType, $assignmentScopeId, $requestedScopeType, $requestedScopeId): array {
+            $relationIndexes = $this->buildRelationIndexes($method, $context, $candidateRows);
+            $predicates = [];
+            $predicates[] = static function (array $row) use ($context): bool {
+                return !isset($row['tenantId']) || $row['tenantId'] === '' || $row['tenantId'] === $context->tenantId;
+            };
+            if ($assignmentConcrete) {
+                $predicates[] = $this->compileScopePredicate($object, $context, $assignmentScopeType, $assignmentScopeId, $method->capability);
             }
-            $predicates[] = $this->compileScopePredicate(
-                $object,
-                $context,
-                $requestedScopeType,
-                $requestedScopeId,
-                $method->capability
+            if ($requestedScopeType !== '' && $requestedScopeType !== 'tenant') {
+                if ($assignmentConcrete
+                    && $requestedScopeType === strtolower(trim($assignmentScopeType))
+                    && !in_array($requestedScopeType, ['tenant', 'platform', 'global', 'all_tenants'], true)
+                    && trim((string) $requestedScopeId) !== trim((string) $assignmentScopeId)
+                ) {
+                    $predicates[] = static fn (array $row): bool => false;
+                }
+                $predicates[] = $this->compileScopePredicate(
+                    $object,
+                    $context,
+                    $requestedScopeType,
+                    $requestedScopeId,
+                    $method->capability
+                );
+            }
+            foreach ($method->conditions as $condition) {
+                $predicates[] = $this->compileCondition($condition, $object, $context, $relationIndexes);
+            }
+            $visibleIds = [];
+            foreach ($candidateRows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $ok = true;
+                foreach ($predicates as $predicate) {
+                    if (!$predicate($row)) {
+                        $ok = false;
+                        break;
+                    }
+                }
+                if ($ok) {
+                    $id = isset($row['id']) && is_scalar($row['id']) ? trim((string) $row['id']) : '';
+                    if ($id === '') {
+                        return ['__uncacheable' => true, 'ids' => []];
+                    }
+                    $visibleIds[$id] = true;
+                }
+            }
+            $ids = array_keys($visibleIds);
+            sort($ids, SORT_STRING);
+            return ['__uncacheable' => false, 'ids' => $ids];
+        };
+        $scopedRows = [];
+        if ($this->cache !== null) {
+            $dependencies = $this->cache->contextDependencyKeys($context);
+            $dependencies[] = 'query:' . $object->id;
+            $dependencies[] = 'method:' . $object->id . ':' . $method->operation;
+            $dependencies[] = 'acl:' . $object->id . ':*';
+            if ($context->objectId() !== null) {
+                $dependencies[] = 'object:' . $object->id . ':' . $context->objectId();
+                $dependencies[] = 'acl:' . $object->id . ':' . $context->objectId();
+            }
+            foreach ($method->dependencies as $dependency) {
+                $dependencies[] = $dependency->type . ':' . $dependency->key;
+            }
+            foreach ($decision->dependencies as $dependency) {
+                if ($dependency->type !== 'context') {
+                    $dependencies[] = $dependency->type . ':' . $dependency->key;
+                }
+            }
+            $dependencies = array_values(array_unique($dependencies));
+            sort($dependencies, SORT_STRING);
+            $key = hash('sha256', (string) json_encode($this->canonicalize([
+                'object' => $object->id,
+                'operation' => $method->operation,
+                'capability' => $method->capability,
+                'context' => $context->cacheFingerprint(),
+                'decision' => [
+                    'allowed' => $decision->allowed,
+                    'reason' => $decision->reason,
+                    'assignmentScopeType' => $assignmentScopeType,
+                    'assignmentScopeId' => $assignmentScopeId,
+                    'policyVersion' => $decision->policyVersion,
+                    'rolePackVersion' => $decision->rolePackVersion,
+                ],
+                'scope' => $plan['scope'],
+            ]), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+            $entry = $this->cache->remember(
+                $context->tenantId,
+                'query_scope',
+                $key,
+                $dependencies,
+                fn (): array => $scopePredicateBuilder($rows),
             );
+            $scoped = is_array($entry['value']) ? $entry['value'] : ['__uncacheable' => true, 'ids' => []];
+            if (($scoped['__uncacheable'] ?? false) === true) {
+                $scopedIds = $scopePredicateBuilder($rows)['ids'];
+            } else {
+                $scopedIds = is_array($scoped['ids'] ?? null) ? $scoped['ids'] : [];
+            }
+            $allowed = [];
+            foreach ($scopedIds as $id) {
+                if (is_scalar($id) && trim((string) $id) !== '') {
+                    $allowed[trim((string) $id)] = true;
+                }
+            }
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $id = isset($row['id']) && is_scalar($row['id']) ? trim((string) $row['id']) : '';
+                if ($id !== '' && isset($allowed[$id])) {
+                    $scopedRows[] = $row;
+                }
+            }
+        } else {
+            $scoped = $scopePredicateBuilder($rows);
+            $allowed = [];
+            foreach ($scoped['ids'] as $id) {
+                $allowed[$id] = true;
+            }
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $id = isset($row['id']) && is_scalar($row['id']) ? trim((string) $row['id']) : '';
+                if ($id !== '' && isset($allowed[$id])) {
+                    $scopedRows[] = $row;
+                }
+            }
         }
-        foreach ($method->conditions as $condition) {
-            $predicates[] = $this->compileCondition($condition, $object, $context, $relationIndexes);
-        }
+        $predicates = [];
         foreach ($plan['filters'] as $filter) {
             $predicates[] = $this->compileFilterPredicate($filter, $object);
         }
@@ -123,10 +227,7 @@ final class AppModelQueryCompiler
             $predicates[] = $this->compileSearchPredicate($plan['search'], $method->query->search);
         }
         $filtered = [];
-        foreach ($rows as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
+        foreach ($scopedRows as $row) {
             $ok = true;
             foreach ($predicates as $predicate) {
                 if (!$predicate($row)) {
@@ -173,6 +274,20 @@ final class AppModelQueryCompiler
             'filters' => $plan['filters'],
             'query' => $plan,
         ];
+    }
+
+    /** @param array<mixed> $value @return array<mixed> */
+    private function canonicalize(array $value): array
+    {
+        if (array_is_list($value)) {
+            return array_map(fn (mixed $item): mixed => is_array($item) ? $this->canonicalize($item) : $item, $value);
+        }
+        ksort($value, SORT_STRING);
+        $out = [];
+        foreach ($value as $key => $item) {
+            $out[$key] = is_array($item) ? $this->canonicalize($item) : $item;
+        }
+        return $out;
     }
 
     /**

@@ -458,7 +458,7 @@ Use Microsoft Writing Style Guide conventions for Skywriter menus, navigation, b
 
 ### Stage 1 acceptance gates
 
-- [x] `npm run test:all` remains green; no new PHP/core dependencies or external binaries are required for the default install/test/demo. (Current verification: PHP 284 passed, DOM 287 passed, OpenAPI 679 paths/927 routes/228 policy object types, i18n 10,848 keys/8,301 referenced/425 error codes, 130 forms; `php bin/skywriter-compose-check --static-only` passes 310 checks/20 services with Docker validation skipped when Docker is unavailable.)
+- [x] `npm run test:all` remains green; no new PHP/core dependencies or external binaries are required for the default install/test/demo. (Current verification: PHP 285 passed, DOM 287 passed, OpenAPI 679 paths/927 routes/228 policy object types, i18n 10,848 keys/8,301 referenced/425 error codes, 130 forms; `php bin/skywriter-compose-check --static-only` passes 310 checks/20 services with Docker validation skipped when Docker is unavailable.)
 - [x] App enablement, roles/scopes, tenant/platform isolation, approvals, read-only, transfer/clone/delete and mock-provider desired → operation/lease → observed → audit/event flow are covered by PHP/DOM/OpenAPI/i18n tests.
 - [x] HTTP provider adapter uses existing remote hardening (allowlist/TLS/mTLS, timeouts, response limits, idempotency, SSRF policy) and has fake-transport tests; external services communicate only through core API contracts, never core storage.
 - [x] Compose reference and image definitions validate without committed secrets; secrets are references/external only and documented rotation/revocation/break-glass runbook exists.

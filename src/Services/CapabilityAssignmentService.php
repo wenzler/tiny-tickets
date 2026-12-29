@@ -24,6 +24,8 @@ final class CapabilityAssignmentService
     private int $revision = 0;
     /** @var callable(array<string,mixed>):void|null */
     private $invalidationSink = null;
+    /** @var array<int,callable(array<string,mixed>):void> */
+    private array $invalidationListeners = [];
 
     public function __construct(
         private readonly CapabilityRegistry $capabilities,
@@ -42,6 +44,12 @@ final class CapabilityAssignmentService
             throw new RuntimeException('Capability assignment invalidation sink must be callable.');
         }
         $this->invalidationSink = $sink;
+    }
+
+    /** @param callable(array<string,mixed>):void $listener */
+    public function addInvalidationListener(callable $listener): void
+    {
+        $this->invalidationListeners[] = $listener;
     }
 
     /**
@@ -195,6 +203,13 @@ final class CapabilityAssignmentService
     /** @param array<string,mixed> $result */
     private function notify(array $result): void
     {
+        foreach ($this->invalidationListeners as $listener) {
+            try {
+                $listener($result);
+            } catch (Throwable $e) {
+                error_log('[tiny-tickets] Capability assignment invalidation listener failed: ' . $e->getMessage());
+            }
+        }
         if ($this->invalidationSink === null) {
             return;
         }

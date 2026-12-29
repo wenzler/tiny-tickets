@@ -23,6 +23,8 @@ final class RelationResolverService
     private array $tenantState = [];
     /** @var callable(array<string,mixed>):void|null */
     private $invalidationSink = null;
+    /** @var array<int,callable(array<string,mixed>):void> */
+    private array $invalidationListeners = [];
 
     public function __construct(private readonly RelationResolverRegistry $resolvers)
     {
@@ -40,6 +42,12 @@ final class RelationResolverService
             throw new RuntimeException('Relation invalidation sink must be callable.');
         }
         $this->invalidationSink = $sink;
+    }
+
+    /** @param callable(array<string,mixed>):void $listener */
+    public function addInvalidationListener(callable $listener): void
+    {
+        $this->invalidationListeners[] = $listener;
     }
 
     public function epoch(string $tenantId): int
@@ -201,6 +209,13 @@ final class RelationResolverService
             'relations' => $relationList,
             'dependencies' => $dependencyList,
         ];
+        foreach ($this->invalidationListeners as $listener) {
+            try {
+                $listener($signal);
+            } catch (Throwable $e) {
+                error_log('[tiny-tickets] Relation invalidation listener failed: ' . $e->getMessage());
+            }
+        }
         if ($this->invalidationSink !== null) {
             try {
                 ($this->invalidationSink)($signal);

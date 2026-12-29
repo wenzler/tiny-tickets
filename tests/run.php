@@ -28727,6 +28727,445 @@ test('Effective-access projection is context-aware, endpoint-parity enforced, ca
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
 });
 
+test('Versioned resolved-access/query cache layers invalidate targeted dependencies, coalesce misses and preserve hidden query counts (#152)', function () use ($app, &$adminCtx): void {
+    // Isolated cache contract: tenant partition, reverse-index invalidation, expiry, bypass, request memo, single-flight and bounded entries.
+    $cache = new \TinyTickets\Services\InMemoryAccessCache();
+    $invalidations = new \TinyTickets\Services\InvalidationSignalService();
+    $cacheService = new \TinyTickets\Services\AccessCacheService($cache, $invalidations);
+    $clock = 1000;
+    $cacheService->setClock(static function () use (&$clock): int { return $clock; });
+    $producerCalls = 0;
+    $first = $cacheService->remember('tenant-cache-a', 'unit', 'key-1', ['team:t1'], function () use (&$producerCalls): array { $producerCalls++; return ['value' => 1]; });
+    same(false, $first['hit'], 'cold cache miss computes');
+    $second = $cacheService->remember('tenant-cache-a', 'unit', 'key-1', ['team:t1'], function () use (&$producerCalls): array { $producerCalls++; return ['value' => 2]; });
+    same(true, $second['hit'], 'warm cache hit skips producer');
+    same(1, $producerCalls, 'producer called once on cache hit');
+    same(1, $second['value']['value'], 'cached value returned');
+    $tenantBEntry = $cacheService->remember('tenant-cache-b', 'unit', 'key-1', ['team:t1'], function () use (&$producerCalls): array { $producerCalls++; return ['value' => 3]; });
+    same(false, $tenantBEntry['hit'], 'same key in another tenant is isolated');
+    $cacheService->remember('tenant-cache-a', 'unit', 'key-2', ['team:t2'], static fn (): array => ['value' => 4]);
+    $invalidations->bump('tenant-cache-a', ['team:t1'], 'team.updated');
+    $afterInvalidation = $cacheService->remember('tenant-cache-a', 'unit', 'key-1', ['team:t1'], function () use (&$producerCalls): array { $producerCalls++; return ['value' => 5]; });
+    same(false, $afterInvalidation['hit'], 'targeted dependency invalidation removes matching entry');
+    $unrelatedHit = $cacheService->remember('tenant-cache-a', 'unit', 'key-2', ['team:t2'], static fn (): array => ['value' => 6]);
+    same(true, $unrelatedHit['hit'], 'unrelated dependency entry remains cached');
+    $otherTenantHit = $cacheService->remember('tenant-cache-b', 'unit', 'key-1', ['team:t1'], static fn (): array => ['value' => 7]);
+    same(true, $otherTenantHit['hit'], 'invalidation does not cross tenant partition');
+    $expiring = $cacheService->remember('tenant-cache-a', 'unit', 'expiry', ['team:t9'], static fn (): array => ['value' => 8], $clock + 5);
+    same(false, $expiring['hit']);
+    $clock += 10;
+    $expired = $cacheService->remember('tenant-cache-a', 'unit', 'expiry', ['team:t9'], static fn (): array => ['value' => 9], $clock + 5);
+    same(false, $expired['hit'], 'expired cache entry misses after TTL/validity expiry');
+    same(9, $expired['value']['value'], 'expired entry recomputes');
+    $cacheService->setEnabled(false);
+    $beforeBypass = $producerCalls;
+    $bypassA = $cacheService->remember('tenant-cache-a', 'unit', 'key-2', ['team:t2'], function () use (&$producerCalls): array { $producerCalls++; return ['value' => 10]; });
+    $bypassB = $cacheService->remember('tenant-cache-a', 'unit', 'key-2', ['team:t2'], function () use (&$producerCalls): array { $producerCalls++; return ['value' => 11]; });
+    same('bypass', $bypassA['source'], 'bypass computes directly');
+    same('bypass', $bypassB['source'], 'bypass never serves cached value');
+    same($beforeBypass + 2, $producerCalls, 'bypass invokes producer for every call');
+    $cacheService->setEnabled(true);
+    $cacheService->beginRequest();
+    $requestCalls = 0;
+    $requestFirst = $cacheService->remember('tenant-cache-a', 'request', 'rk', [], function () use (&$requestCalls): string { $requestCalls++; return 'request-value'; });
+    $requestSecond = $cacheService->remember('tenant-cache-a', 'request', 'rk', [], function () use (&$requestCalls): string { $requestCalls++; return 'other-value'; });
+    same('request', $requestSecond['source'], 'request-local memoization serves repeat lookup');
+    same(1, $requestCalls, 'request memoization computes once');
+    same('request-value', $requestSecond['value']);
+    $cacheService->endRequest();
+    $afterRequest = $cacheService->remember('tenant-cache-a', 'request', 'rk', [], function () use (&$requestCalls): string { $requestCalls++; return 'third-value'; });
+    same('cache', $afterRequest['source'], 'request memo clears at request end while persistent cache remains');
+    same('request-value', $afterRequest['value']);
+    $bounded = new \TinyTickets\Services\InMemoryAccessCache(2);
+    $bounded->put('t', 'a', 1);
+    $bounded->put('t', 'b', 2);
+    $bounded->put('t', 'c', 3);
+    same(2, $bounded->stats()['entries'], 'cache entries are bounded');
+    ok($bounded->stats()['evictions'] >= 1, 'bounded cache evicts old entries');
+    same(0, $bounded->invalidate('t', ['missing']), 'missing dependency invalidation removes nothing');
+
+    // Single-flight miss coalescing across concurrent fibers.
+    $singleFlight = new \TinyTickets\Services\AccessCacheService(new \TinyTickets\Services\InMemoryAccessCache(), new \TinyTickets\Services\InvalidationSignalService());
+    $flightComputes = 0;
+    $fiberA = new \Fiber(function () use ($singleFlight, &$flightComputes) {
+        return $singleFlight->remember('tenant-sf', 'sf', 'same', ['team:sf'], function () use (&$flightComputes) {
+            $flightComputes++;
+            \Fiber::suspend('resolver-paused');
+            return 'flight-value';
+        });
+    });
+    $fiberA->start();
+    $fiberB = new \Fiber(function () use ($singleFlight, &$flightComputes) {
+        return $singleFlight->remember('tenant-sf', 'sf', 'same', ['team:sf'], function () use (&$flightComputes) {
+            $flightComputes++;
+            return 'duplicate-value';
+        });
+    });
+    $fiberB->start();
+    ok($fiberA->isSuspended() && $fiberB->isSuspended(), 'both single-flight fibers suspended during miss');
+    $fiberA->resume();
+    if ($fiberA->isSuspended()) {
+        $fiberA->resume();
+    }
+    $flightResultA = $fiberA->getReturn();
+    $flightResultB = $fiberB->getReturn();
+    same('flight-value', $flightResultA['value'], 'single-flight owner receives computed value');
+    same('flight-value', $flightResultB['value'], 'single-flight waiter receives shared value');
+    same(true, $flightResultB['coalesced'], 'single-flight waiter marked coalesced');
+    same(1, $flightComputes, 'single-flight resolver runs once');
+    $sfStats = $singleFlight->stats();
+    ok(($sfStats['singleFlightWaits'] ?? 0) >= 1 && ($sfStats['coalesced'] ?? 0) >= 1, 'single-flight stats recorded');
+
+    // Optional shared cache backend and remote/shared invalidation signal convergence.
+    $sharedBackend = new \TinyTickets\Services\InMemoryAccessCache();
+    $sharedInvA = new \TinyTickets\Services\InvalidationSignalService();
+    $sharedInvB = new \TinyTickets\Services\InvalidationSignalService();
+    $sharedA = new \TinyTickets\Services\AccessCacheService($sharedBackend, $sharedInvA);
+    $sharedB = new \TinyTickets\Services\AccessCacheService($sharedBackend, $sharedInvB);
+    $sharedB->remember('tenant-shared', 'shared', 'key', ['team:shared'], static fn (): string => 'shared-value');
+    $sharedSignal = $sharedInvA->bump('tenant-shared', ['team:shared'], 'shared.update');
+    $sharedB->applyInvalidationSignal($sharedSignal);
+    $sharedAfter = $sharedB->remember('tenant-shared', 'shared', 'key', ['team:shared'], static fn (): string => 'recomputed');
+    same(false, $sharedAfter['hit'], 'shared cache backend invalidated by another node signal');
+    $remoteBackend = new \TinyTickets\Services\InMemoryAccessCache();
+    $remoteInvLocal = new \TinyTickets\Services\InvalidationSignalService();
+    $remoteService = new \TinyTickets\Services\AccessCacheService($remoteBackend, $remoteInvLocal);
+    $remoteService->remember('tenant-remote', 'shared', 'key', ['team:remote'], static fn (): string => 'remote-value');
+    $remoteInvLocal->receive($sharedInvA->bump('tenant-remote', ['team:remote'], 'remote.update'));
+    $remoteAfter = $remoteService->remember('tenant-remote', 'shared', 'key', ['team:remote'], static fn (): string => 'remote-recomputed');
+    same(false, $remoteAfter['hit'], 'received remote invalidation signal clears local cache entry');
+
+    // Integration with AppModel runtime/projection/query layers.
+    $tag = bin2hex(random_bytes(4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Cache Tenant ' . $tag,
+        'slug' => 'cache-tenant-' . $tag,
+        'supportEmail' => 'cache.' . $tag . '@example.test',
+        'timezone' => 'UTC',
+    ]);
+    $adminTenantCtx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $teamA = $app->groupService->create($adminTenantCtx, ['name' => 'Cache Team A ' . $tag, 'code' => 'CACHEA-' . strtoupper($tag), 'kind' => 'team']);
+    $teamB = $app->groupService->create($adminTenantCtx, ['name' => 'Cache Team B ' . $tag, 'code' => 'CACHEB-' . strtoupper($tag), 'kind' => 'team']);
+    $password = 'Str0ngPassword!123';
+    $userA = $app->userService->create($adminTenantCtx, [
+        'name' => 'Cache User A ' . $tag, 'email' => 'cache.a.' . $tag . '@example.test', 'password' => $password, 'active' => true,
+        'groupIds' => [$teamA->id],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $teamA->id]],
+    ]);
+    $userB = $app->userService->create($adminTenantCtx, [
+        'name' => 'Cache User B ' . $tag, 'email' => 'cache.b.' . $tag . '@example.test', 'password' => $password, 'active' => true,
+        'groupIds' => [$teamB->id],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $teamB->id]],
+    ]);
+    $tokenA = $app->userService->createApiToken($adminTenantCtx, $userA->id, ['name' => 'Cache A ' . $tag, 'type' => 'full'])['token'];
+    $tokenB = $app->userService->createApiToken($adminTenantCtx, $userB->id, ['name' => 'Cache B ' . $tag, 'type' => 'full'])['token'];
+
+    $appId = 'cache_fixture_' . $tag;
+    $prefix = 'app:' . $appId . ':';
+    $itemId = $prefix . 'item';
+    $capRead = $prefix . 'item.read';
+    $capManage = $prefix . 'item.manage';
+    $roleOperator = $prefix . 'item_operator';
+    $attrState = $prefix . 'attr.item.state';
+    $slotId = $prefix . 'slot.item';
+    $listPath = '/api/' . $appId . '/items';
+    $detailPath = $listPath . '/{id}';
+    $storageFile = 'appmodel_' . $appId . '_items.json';
+    $queryContract = [
+        'filters' => ['state' => ['field' => 'state', 'operators' => ['eq', 'in']]],
+        'search' => ['name'], 'sorts' => ['name'], 'defaultSort' => 'name', 'defaultOrder' => 'asc',
+        'defaultLimit' => 10, 'maxLimit' => 50, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+    ];
+    $stateCondition = ['attribute' => $attrState, 'op' => 'neq', 'value' => 'archived'];
+    $teamCondition = ['relation' => 'core.rel.object_owner_team', 'op' => 'related', 'value' => '$teams.member_team_ids'];
+    $model = [
+        'appId' => $appId, 'schemaVersion' => 1, 'modelVersion' => '1.0',
+        'objects' => [[
+            'id' => $itemId, 'label' => 'Cache item', 'storage' => $storageFile,
+            'fields' => [
+                ['name' => 'id', 'type' => 'string'],
+                ['name' => 'name', 'type' => 'string'],
+                ['name' => 'state', 'type' => 'enum', 'metadata' => ['enum' => ['open', 'closed', 'archived']]],
+                ['name' => 'ownerId', 'type' => 'reference'],
+                ['name' => 'ownerTeamId', 'type' => 'reference'],
+                ['name' => 'sharedWith', 'type' => 'string_list'],
+                ['name' => 'version', 'type' => 'integer'],
+            ],
+            'ownershipFields' => ['ownerId', 'ownerTeamId', 'sharedWith'],
+            'methods' => [
+                ['operation' => 'list', 'httpMethod' => 'GET', 'path' => $listPath, 'handler' => 'generic:list',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'query' => $queryContract, 'conditions' => [$stateCondition, $teamCondition],
+                    'metadata' => ['slot_id' => $slotId], 'dependencies' => [['type' => 'workflow', 'key' => 'item_workflow']]],
+                ['operation' => 'count', 'httpMethod' => 'GET', 'path' => $listPath . '/count', 'handler' => 'generic:count',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'query' => $queryContract, 'conditions' => [$stateCondition, $teamCondition]],
+                ['operation' => 'read', 'httpMethod' => 'GET', 'path' => $detailPath, 'handler' => 'generic:read',
+                    'capability' => $capRead, 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
+                    'conditions' => [$stateCondition, $teamCondition],
+                    'metadata' => ['slot_id' => $slotId], 'dependencies' => [['type' => 'workflow', 'key' => 'item_workflow']]],
+                ['operation' => 'update', 'httpMethod' => 'PATCH', 'path' => $detailPath, 'handler' => 'generic:update',
+                    'capability' => $capManage, 'scopeKinds' => ['tenant', 'team', 'owner'],
+                    'input' => ['fields' => ['name', 'state', 'ownerTeamId', 'sharedWith']],
+                    'conditions' => [$stateCondition]],
+            ],
+        ]],
+        'capabilities' => [
+            ['id' => $capRead, 'label' => 'Read cache items', 'actorKinds' => ['user'], 'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team']],
+            ['id' => $capManage, 'label' => 'Manage cache items', 'actorKinds' => ['user'], 'scopeKinds' => ['tenant', 'team', 'owner']],
+        ],
+        'rolePacks' => [[
+            'id' => $prefix . 'role_pack.core', 'label' => 'Cache fixture roles', 'version' => '1',
+            'roles' => [[
+                'id' => $roleOperator, 'label' => 'Cache item operator',
+                'capabilities' => [$capRead, $capManage],
+                'allowedScopes' => ['tenant', 'team', 'owner', 'consuming_team'],
+                'allowedActorKinds' => ['user'],
+            ]],
+        ]],
+        'attributes' => [
+            ['id' => $attrState, 'label' => 'Cache item state', 'namespace' => 'resource', 'type' => 'enum', 'source' => 'stored', 'object' => $itemId, 'enum' => ['open', 'closed', 'archived'], 'metadata' => ['field' => 'state']],
+        ],
+    ];
+    $app->registerAppModel($model, 'cache fixture');
+    $registered = $app->appModels->get($appId);
+    $itemObject = $registered->objects[$itemId];
+    $validUntil = gmdate('Y-m-d\TH:i:s\Z', time() + 45);
+    $assignmentResult = $app->capabilityAssignments->assign([
+        'principalId' => $userA->id, 'principalKind' => 'user', 'roleId' => $roleOperator,
+        'scopeType' => 'team', 'scopeId' => $teamA->id, 'tenantId' => $tenant->id,
+        'validUntil' => $validUntil,
+    ]);
+    $assignmentId = $assignmentResult['assignment']->id;
+    $seed = static function (array $row) use ($app, $tenant, $registered, $itemObject): void {
+        $app->appModelRecordStore->save($tenant->id, $registered, $itemObject, array_merge([
+            'tenantId' => $tenant->id, 'version' => 1,
+            'createdAt' => \TinyTickets\Support\Dates::now(), 'updatedAt' => \TinyTickets\Support\Dates::now(),
+        ], $row));
+    };
+    $seed(['id' => 'item_1', 'name' => 'Alpha', 'state' => 'open', 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => []]);
+    $seed(['id' => 'item_2', 'name' => 'Beta', 'state' => 'closed', 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => []]);
+    $seed(['id' => 'item_3', 'name' => 'Gamma', 'state' => 'open', 'ownerId' => $userB->id, 'ownerTeamId' => $teamB->id, 'sharedWith' => []]);
+    $seed(['id' => 'item_4', 'name' => 'Archived', 'state' => 'archived', 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => []]);
+    $seed(['id' => 'item_5', 'name' => 'Delta', 'state' => 'open', 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => []]);
+    $seed(['id' => 'item_6', 'name' => 'Epsilon', 'state' => 'closed', 'ownerId' => $userA->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => []]);
+
+    $call = static function (string $method, string $path, ?string $token = null, ?array $body = null, array $query = []) use ($app): \TinyTickets\Core\Response {
+        $headers = ['content-type' => 'application/json'];
+        if ($token !== null) {
+            $headers['authorization'] = 'Bearer ' . $token;
+        }
+        $raw = $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return $app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, (string) $raw, [], '127.0.0.1'));
+    };
+    $ctxA = $app->auth->contextForUser($userA, $tenant->id);
+    $projectionQuery = ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_1'];
+
+    // Projection/runtime/query cache layers and validUntil/TTL metadata.
+    $projection = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    same(200, $projection->status, 'first projection succeeds');
+    $firstProjection = $projection->data['data'];
+    same(false, $firstProjection['cache']['hit'] ?? null, 'first projection misses cache');
+    same('computed', $firstProjection['cache']['source'] ?? null, 'first projection computed source');
+    foreach (['principal:' . $userA->id, 'team:' . $teamA->id, 'object:' . $itemId . ':item_1', 'acl:' . $itemId . ':item_1', 'query:' . $itemId, 'method:' . $itemId . ':read', 'policy:' . $capRead, 'role:' . $roleOperator, 'role_pack:' . $roleOperator, 'role_slot:' . $slotId, 'workflow:item_workflow', 'attribute:' . $attrState, 'relation:core.rel.object_owner_team'] as $dependency) {
+        ok(in_array($dependency, $firstProjection['cache']['dependencies'] ?? [], true), 'projection records dependency ' . $dependency);
+    }
+    $entryMeta = $app->accessCache->entry($tenant->id, (string) $firstProjection['cache']['key']);
+    ok($entryMeta !== null, 'projection cached in shared AccessCache backend');
+    ok($entryMeta['expiresAt'] !== null && $entryMeta['expiresAt'] <= strtotime($validUntil), 'decision/projection expiry is capped by assignment validUntil');
+    $statsBeforeHit = $app->accessCacheService->stats();
+    $projectionHit = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    same(true, $projectionHit->data['data']['cache']['hit'] ?? null, 'second projection hits cache');
+    same('cache', $projectionHit->data['data']['cache']['source'] ?? null, 'second projection served from persistent cache');
+    same($firstProjection['etag'] ?? null, $projectionHit->data['data']['etag'] ?? null, 'cached projection keeps ETag');
+    $statsAfterHit = $app->accessCacheService->stats();
+    ok(($statsAfterHit['cacheHits'] ?? 0) > ($statsBeforeHit['cacheHits'] ?? 0), 'cache hit stats increment');
+    $layers = $statsAfterHit['backend']['layers'] ?? [];
+    ok(($layers['effective_access'] ?? 0) >= 1 && ($layers['method_decision'] ?? 0) >= 1, 'layered cache records effective access and method decisions');
+
+    // Request-local memoization shared by projection + runtime decision lookup.
+    $app->accessCacheService->beginRequest();
+    $sharedRequestProjection = $app->effectiveAccess->project($ctxA, $projectionQuery + ['workspaceId' => 'cache_req_share']);
+    $statsRequestFirst = $app->accessCacheService->stats();
+    $sharedRequestProjection2 = $app->effectiveAccess->project($ctxA, $projectionQuery + ['workspaceId' => 'cache_req_share']);
+    $statsRequestSecond = $app->accessCacheService->stats();
+    same(false, $sharedRequestProjection['cache']['hit'], 'request memo first projection computes');
+    same('request', $sharedRequestProjection2['cache']['source'], 'request memo serves repeated projection within same request');
+    ok(($statsRequestSecond['requestHits'] ?? 0) > ($statsRequestFirst['requestHits'] ?? 0), 'request memo hit stats increment');
+    $requestHitsBeforeRuntime = (int) ($statsRequestSecond['requestHits'] ?? 0);
+    $readMethod = $itemObject->methods['read'];
+    $app->appModelRuntime->evaluateMethodDecision($registered, $itemObject, $readMethod, $ctxA, $app->appModelRecordStore->find($tenant->id, $registered, $itemObject, 'item_1'), $app->appModelRecordStore->find($tenant->id, $registered, $itemObject, 'item_1'), [], [], [], ['workspaceId' => 'cache_req_share']);
+    ok(($app->accessCacheService->stats()['requestHits'] ?? 0) > $requestHitsBeforeRuntime, 'runtime decision lookup shares request memo with projection');
+    $app->accessCacheService->endRequest();
+
+    // Bypass parity remains authoritative.
+    $app->accessCacheService->setEnabled(false);
+    $bypassProjection = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    same('bypass', $bypassProjection->data['data']['cache']['source'] ?? null, 'projection cache bypass recomputes');
+    same($firstProjection['apps'][$appId]['objects'][$itemId]['methods'], $bypassProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods'], 'cache bypass decision parity matches cached projection');
+    $bypassList = $call('GET', $listPath, $tokenA, null, ['state' => 'open']);
+    same(200, $bypassList->status, 'query cache bypass endpoint succeeds');
+    same(2, $bypassList->data['total'] ?? null, 'query cache bypass returns correct filtered count');
+    $app->accessCacheService->setEnabled(true);
+
+    // Query scope cache separates visibility set from query filters/counts and never leaks hidden rows.
+    $listOpen = $call('GET', $listPath, $tokenA, null, ['state' => 'open']);
+    same(200, $listOpen->status, 'list open succeeds');
+    same(2, $listOpen->data['total'] ?? null, 'list open excludes archived and other-team rows before count');
+    $scopeStatsBefore = $app->accessCacheService->stats();
+    $listOpenAgain = $call('GET', $listPath, $tokenA, null, ['state' => 'open']);
+    same(2, $listOpenAgain->data['total'] ?? null, 'repeated list open count stable');
+    $scopeStatsAfter = $app->accessCacheService->stats();
+    ok(($scopeStatsAfter['backend']['layers']['query_scope'] ?? 0) >= 1, 'query scope set cached separately');
+    ok(($scopeStatsAfter['cacheHits'] ?? 0) > ($scopeStatsBefore['cacheHits'] ?? 0), 'repeated query/list uses cached decision/query scope');
+    $listClosed = $call('GET', $listPath, $tokenA, null, ['state' => 'closed']);
+    same(2, $listClosed->data['total'] ?? null, 'query filter applies over cached scope set without stale count');
+    same(['Beta', 'Epsilon'], array_column($listClosed->data['rows'] ?? [], 'name'), 'cached scope set respects new query filter');
+    $countOpen = $call('GET', $listPath . '/count', $tokenA, null, ['state' => 'open']);
+    same(2, $countOpen->data['total'] ?? null, 'count uses same hidden-row-safe scope cache');
+    $listForbidden = $call('GET', $listPath, $tokenB);
+    same(403, $listForbidden->status, 'other actor without assignment remains denied with/without cache');
+
+    // Assignment revoke emits targeted invalidation and revocation is visible immediately.
+    $beforeRevokeStats = $app->accessCacheService->stats();
+    $revoked = $app->capabilityAssignments->revoke($assignmentId);
+    ok($revoked !== null, 'capability assignment revoked');
+    $afterRevokeStats = $app->accessCacheService->stats();
+    ok(($afterRevokeStats['invalidatedEntries'] ?? 0) > ($beforeRevokeStats['invalidatedEntries'] ?? 0), 'assignment revoke invalidates cache entries via reverse index');
+    $revokedProjection = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    same(false, $revokedProjection->data['data']['cache']['hit'] ?? null, 'assignment revocation invalidates projection cache');
+    same(false, $revokedProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'revoked actor denied in recomputed projection');
+    $revokedList = $call('GET', $listPath, $tokenA);
+    same(403, $revokedList->status, 'revoked actor endpoint denied on next server check');
+    $reassign = $app->capabilityAssignments->assign([
+        'principalId' => $userA->id, 'principalKind' => 'user', 'roleId' => $roleOperator,
+        'scopeType' => 'team', 'scopeId' => $teamA->id, 'tenantId' => $tenant->id,
+        'validUntil' => $validUntil,
+    ]);
+    $assignmentId = $reassign['assignment']->id;
+    $restored = $call('GET', $listPath, $tokenA);
+    same(200, $restored->status, 'reassigned actor access restored immediately');
+
+    // Team/membership invalidation via relation resolver sink.
+    $warm = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    if (($warm->data['data']['cache']['hit'] ?? null) !== true) {
+        $warm = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    }
+    same(true, $warm->data['data']['cache']['hit'] ?? null, 'projection warm before team change');
+    $app->groupService->update($adminTenantCtx, $teamA->id, ['description' => 'Cache team updated ' . $tag]);
+    $afterTeamChange = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    same(false, $afterTeamChange->data['data']['cache']['hit'] ?? null, 'team hierarchy/membership update invalidates affected cache entries');
+    same(true, $afterTeamChange->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'recomputed projection still allows team member');
+
+    // Workflow, policy, role-slot, ACL and app-enablement dependency invalidations.
+    $item2Query = ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_2'];
+    $item2Projection = $call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query);
+    same(true, $call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query)->data['data']['cache']['hit'] ?? null, 'item2 projection warm');
+    foreach ([
+        ['workflow:item_workflow', 'workflow'],
+        ['policy:' . $capRead, 'policy'],
+        ['role_slot:' . $slotId, 'role slot'],
+    ] as [$dependencyKey, $label]) {
+        $warmItem = $call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query);
+        // Re-warm after previous invalidation.
+        if (($warmItem->data['data']['cache']['hit'] ?? null) !== true) {
+            $warmItem = $call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query);
+        }
+        $app->invalidations->bump($tenant->id, [$dependencyKey], $label . '.changed');
+        $coldItem = $call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query);
+        same(false, $coldItem->data['data']['cache']['hit'] ?? null, $label . ' dependency bump invalidates projection cache');
+    }
+    // ACL relation invalidation sink maps acl:<type>:<id> + query:<type> keys.
+    $call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query);
+    if (($call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query)->data['data']['cache']['hit'] ?? null) !== true) {
+        $call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query);
+    }
+    $app->relations->invalidate($tenant->id, ['acl:' . $itemId . ':item_2'], ['acl'], 'cache_test.acl_updated');
+    $afterAcl = $call('GET', '/api/auth/effective-access', $tokenA, null, $item2Query);
+    same(false, $afterAcl->data['data']['cache']['hit'] ?? null, 'ACL canonical write invalidates affected object/query cache');
+    // Role-slot direct cache dependency (same reverse-index mechanism).
+    $slotEntry = $app->accessCacheService->remember($tenant->id, 'unit', 'role-slot-entry', ['role_slot:' . $slotId . '.direct'], static fn (): string => 'slot-value');
+    $slotHit = $app->accessCacheService->remember($tenant->id, 'unit', 'role-slot-entry', ['role_slot:' . $slotId . '.direct'], static fn (): string => 'slot-value-2');
+    same(true, $slotHit['hit'], 'role-slot dependency entry warm');
+    $app->invalidations->bump($tenant->id, ['role_slot:' . $slotId . '.direct'], 'role_slot.changed');
+    $slotMiss = $app->accessCacheService->remember($tenant->id, 'unit', 'role-slot-entry', ['role_slot:' . $slotId . '.direct'], static fn (): string => 'slot-value-3');
+    same(false, $slotMiss['hit'], 'role-slot dependency invalidation removes entry');
+    // App enablement change emits invalidation signal.
+    $app->accessCacheService->remember($tenant->id, 'unit', 'app-enable', ['app:skywriter'], static fn (): string => 'enabled');
+    $app->workspacePlugins->setEnabled($adminTenantCtx, 'skywriter', true);
+    $appDisabledCache = $app->accessCacheService->remember($tenant->id, 'unit', 'app-enable', ['app:skywriter'], static fn (): string => 'after-toggle');
+    same(false, $appDisabledCache['hit'], 'app enablement change invalidates app dependency entry');
+
+    // Ownership/state update invalidates object/query/decision caches and preserves endpoint parity.
+    $beforeMutationProjection = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    if (($beforeMutationProjection->data['data']['cache']['hit'] ?? null) !== true) {
+        $beforeMutationProjection = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    }
+    same(true, $beforeMutationProjection->data['data']['cache']['hit'] ?? null, 'item1 projection warm before mutation');
+    $mutation = $call('PATCH', $listPath . '/item_1', $tokenA, ['state' => 'archived']);
+    same(200, $mutation->status, 'state mutation succeeds');
+    $afterMutation = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    same(false, $afterMutation->data['data']['cache']['hit'] ?? null, 'object state/ownership mutation invalidates cache');
+    same(false, $afterMutation->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'updated state condition re-evaluated after invalidation');
+    $afterMutationDetail = $call('GET', $listPath . '/item_1', $tokenA);
+    same(403, $afterMutationDetail->status, 'post-mutation endpoint parity denial');
+    // Hidden row/count safety after state mutation and query cache invalidation.
+    $listAfterMutation = $call('GET', $listPath, $tokenA, null, ['state' => 'open']);
+    same(1, $listAfterMutation->data['total'] ?? null, 'hidden-row/count safe after invalidation and mutation');
+    $countAfterMutation = $call('GET', $listPath . '/count', $tokenA, null, ['state' => 'open']);
+    same(1, $countAfterMutation->data['total'] ?? null, 'count cache invalidated consistently with list');
+    $updateItem2 = $call('PATCH', $listPath . '/item_2', $tokenA, ['state' => 'open']);
+    same(200, $updateItem2->status, 'second state mutation succeeds');
+    $listUpdated = $call('GET', $listPath, $tokenA, null, ['state' => 'open']);
+    same(2, $listUpdated->data['total'] ?? null, 'query filter/count reflects newly visible row without stale cache');
+
+    // Expired validity assignment denies and does not keep stale positive cache.
+    $past = gmdate('Y-m-d\TH:i:s\Z', time() - 60);
+    $expiredAssign = $app->capabilityAssignments->assign([
+        'principalId' => $userB->id, 'principalKind' => 'user', 'roleId' => $roleOperator,
+        'scopeType' => 'team', 'scopeId' => $teamB->id, 'tenantId' => $tenant->id,
+        'validUntil' => $past,
+    ]);
+    $expiredProjection = $call('GET', '/api/auth/effective-access', $tokenB, null, ['app' => $appId, 'objectType' => $itemId, 'objectId' => 'item_3']);
+    same(false, $expiredProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']['read']['allowed'] ?? null, 'past validUntil assignment denied');
+    $expiredList = $call('GET', $listPath, $tokenB);
+    same(403, $expiredList->status, 'expired assignment cannot read endpoint');
+
+    // Snapshot version in cache key changes when AppModel/policy catalogue changes.
+    $snapshotBefore = $app->accessCacheService->snapshotVersion();
+    $extraApp = 'cache_extra_' . $tag;
+    $extraCap = 'app:' . $extraApp . ':widget.read';
+    $app->registerAppModel([
+        'appId' => $extraApp, 'schemaVersion' => 1, 'modelVersion' => '1.0',
+        'objects' => [[
+            'id' => 'app:' . $extraApp . ':widget', 'label' => 'Cache extra widget', 'fields' => ['id'],
+            'methods' => [[
+                'operation' => 'read', 'httpMethod' => 'GET', 'path' => '/api/' . $extraApp . '/widget',
+                'handler' => 'generic:read', 'capability' => $extraCap, 'scopeKinds' => ['tenant'],
+            ]],
+        ]],
+        'capabilities' => [
+            ['id' => $extraCap, 'label' => 'Read cache extra widget', 'actorKinds' => ['user'], 'scopeKinds' => ['tenant']],
+        ],
+    ], 'cache snapshot fixture');
+    ok($app->accessCacheService->snapshotVersion() !== $snapshotBefore, 'AppModel/policy snapshot version changes on registration');
+    $postSnapshot = $call('GET', '/api/auth/effective-access', $tokenA, null, $projectionQuery);
+    same(false, $postSnapshot->data['data']['cache']['hit'] ?? null, 'snapshot version change produces new cache key');
+    $postSnapshotAll = $call('GET', '/api/auth/effective-access', $tokenA, null, ['objectType' => $itemId, 'objectId' => 'item_1']);
+    ok(isset($postSnapshotAll->data['data']['apps'][$extraApp]), 'projection reflects newly registered model after snapshot change');
+
+    // Verify role_slot dependency in projection dependencies too.
+    $projectionAfter = $postSnapshot->data['data'];
+    ok(in_array('role_slot:' . $slotId, $projectionAfter['cache']['dependencies'] ?? [], true), 'projection dependency list carries role-slot key');
+    $stats = $app->accessCacheService->stats();
+    ok(($stats['computes'] ?? 0) > 0 && ($stats['backend']['puts'] ?? 0) > 0, 'cache performance counters populated');
+    ok(($stats['backend']['reverseIndexKeys'] ?? 0) > 0, 'reverse dependency index populated');
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
 test('Skywriter local mock exercises desired -> operation -> observed -> audit with idempotency and tenant isolation', function () use ($app, &$adminCtx): void {
     $tag = strtolower(bin2hex(random_bytes(3)));
     $tenantA = $app->tenantService->create($adminCtx, [

@@ -20,6 +20,8 @@ final class InvalidationSignalService
     private array $tenantEpochs = [];
     /** @var callable(array<string,mixed>):void|null */
     private $sink = null;
+    /** @var array<int, callable(array<string,mixed>):void> */
+    private array $listeners = [];
 
     /** @param callable(array<string,mixed>):void|null $sink */
     public function setSink(?callable $sink): void
@@ -28,6 +30,60 @@ final class InvalidationSignalService
             throw new \RuntimeException('Invalidation sink must be callable.');
         }
         $this->sink = $sink;
+    }
+
+    /** @param callable(array<string,mixed>):void $listener */
+    public function addListener(callable $listener): void
+    {
+        $this->listeners[] = $listener;
+    }
+
+    /**
+     * Apply an invalidation signal received from a shared/HA event channel.
+     * Versions advance monotonically without re-emitting through the sink, so
+     * nodes converge on the same dependency versions and cache invalidation.
+     *
+     * @param array<string,mixed> $signal
+     */
+    public function receive(array $signal): void
+    {
+        $tenantId = trim((string) ($signal['tenantId'] ?? ''));
+        if ($tenantId === '') {
+            return;
+        }
+        $keys = [];
+        foreach (['keys', 'dependencies'] as $field) {
+            foreach (is_array($signal[$field] ?? null) ? $signal[$field] : [] as $key) {
+                if (is_string($key) && trim($key) !== '') {
+                    $keys[] = trim($key);
+                }
+            }
+        }
+        $keys = array_values(array_unique($keys));
+        $providedVersions = is_array($signal['versions'] ?? null) ? $signal['versions'] : [];
+        $this->tenantEpochs[$tenantId] = max(($this->tenantEpochs[$tenantId] ?? 0) + 1, (int) ($signal['epoch'] ?? 0));
+        $versions = [];
+        foreach ($keys as $key) {
+            $next = max(($this->versions[$tenantId][$key] ?? 0) + 1, (int) ($providedVersions[$key] ?? 0));
+            $this->versions[$tenantId][$key] = $next;
+            $versions[$key] = $next;
+        }
+        $local = [
+            'event' => (string) ($signal['event'] ?? 'access.invalidated'),
+            'tenantId' => $tenantId,
+            'epoch' => $this->tenantEpochs[$tenantId],
+            'reason' => (string) ($signal['reason'] ?? 'remote_invalidation'),
+            'keys' => $keys,
+            'versions' => $versions,
+            'metadata' => is_array($signal['metadata'] ?? null) ? $signal['metadata'] + ['remote' => true] : ['remote' => true],
+        ];
+        foreach ($this->listeners as $listener) {
+            try {
+                $listener($local);
+            } catch (Throwable $e) {
+                error_log('[tiny-tickets] Invalidation listener failed: ' . $e->getMessage());
+            }
+        }
     }
 
     public function version(string $tenantId, string $key): int
@@ -81,6 +137,13 @@ final class InvalidationSignalService
             'versions' => $versions,
             'metadata' => $metadata,
         ];
+        foreach ($this->listeners as $listener) {
+            try {
+                $listener($signal);
+            } catch (Throwable $e) {
+                error_log('[tiny-tickets] Invalidation listener failed: ' . $e->getMessage());
+            }
+        }
         if ($this->sink !== null) {
             try {
                 ($this->sink)($signal);

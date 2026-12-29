@@ -277,6 +277,35 @@ final class EvaluationContext
         return hash('sha256', (string) json_encode($canonical, JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
+    /**
+     * Stable cache/projection fingerprint excluding wall-clock values; TTL and
+     * validity-window expiry bound time-dependent decisions.
+     */
+    public function cacheFingerprint(): string
+    {
+        $environment = $this->environment;
+        unset($environment['now']);
+        $attributes = $this->attributes;
+        unset($attributes['core.attr.environment.now']);
+        $payload = [
+            'schema' => self::SCHEMA,
+            'version' => self::VERSION,
+            'tenantId' => $this->tenantId,
+            'actor' => $this->actor,
+            'teams' => $this->teams,
+            'app' => $this->app,
+            'object' => $this->object,
+            'operation' => $this->operation,
+            'workflow' => $this->workflow,
+            'environment' => $environment,
+            'scope' => $this->scope,
+            'attributes' => $attributes,
+            'relations' => $this->relations,
+            'providerIds' => $this->providerIds,
+        ];
+        return hash('sha256', (string) json_encode(self::canonicalize($payload), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+    }
+
     /** @return array<string,mixed> */
     public function auditSnapshot(): array
     {

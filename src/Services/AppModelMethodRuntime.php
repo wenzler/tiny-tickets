@@ -65,6 +65,7 @@ final class AppModelMethodRuntime
         ?callable $assignmentProvider = null,
         ?callable $roleSlotAssignmentsProvider = null,
         private readonly ?WorkspacePluginService $plugins = null,
+        private readonly ?AccessCacheService $cache = null,
     ) {
         $this->assignmentProvider = $assignmentProvider;
         $this->roleSlotAssignmentsProvider = $roleSlotAssignmentsProvider;
@@ -486,7 +487,71 @@ final class AppModelMethodRuntime
             }
             $options['role_slot_assignments'] = $this->roleSlotAssignmentsFor($context, $method);
         }
+        $appId = is_string($context->app['app_id'] ?? null) ? $context->app['app_id'] : null;
+        $objectType = $context->objectType();
+        $model = $appId !== null ? $this->models->get($appId) : null;
+        $object = $model !== null && $objectType !== null ? ($model->objects[$objectType] ?? null) : null;
+        if ($this->cache !== null && $model !== null && $object !== null
+            && $this->assignmentProvider === null && $this->roleSlotAssignmentsProvider === null) {
+            $assignmentRows = [];
+            foreach ($assignments as $assignment) {
+                $assignmentRows[] = is_object($assignment) && method_exists($assignment, 'toArray') ? $assignment->toArray() : (is_array($assignment) ? $assignment : []);
+            }
+            $key = hash('sha256', (string) json_encode($this->canonicalize([
+                'appId' => $model->appId,
+                'modelVersion' => $model->modelVersion,
+                'objectType' => $object->id,
+                'operation' => $method->operation,
+                'capability' => $method->capability,
+                'httpMethod' => $method->httpMethod,
+                'path' => $method->path,
+                'context' => $context->cacheFingerprint(),
+                'assignments' => $assignmentRows,
+                'options' => array_diff_key($options, ['role_slot_assignments' => true]),
+            ]), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+            $dependencies = $this->cache->decisionDependencies($model, $object, $method, $context, $assignments);
+            $expiresAt = $this->decisionExpiresAt($assignments);
+            $entry = $this->cache->remember(
+                $context->tenantId,
+                'method_decision',
+                $key,
+                array_values(array_unique($dependencies)),
+                fn (): array => $this->policy->evaluate($context, $method->capability, $assignments, $options)->toArray(),
+                $expiresAt,
+            );
+            $value = $entry['value'];
+            return $value instanceof PolicyDecisionResult ? $value : PolicyDecisionResult::fromArray(is_array($value) ? $value : []);
+        }
         return $this->policy->evaluate($context, $method->capability, $assignments, $options);
+    }
+
+    /** @param array<int,mixed> $assignments */
+    private function decisionExpiresAt(array $assignments): ?int
+    {
+        if ($this->cache === null) {
+            return null;
+        }
+        $earliest = null;
+        foreach ($assignments as $assignment) {
+            $validUntil = null;
+            if (is_object($assignment) && isset($assignment->validUntil) && is_string($assignment->validUntil)) {
+                $validUntil = $assignment->validUntil;
+            } elseif (is_array($assignment) && isset($assignment['validUntil']) && is_string($assignment['validUntil'])) {
+                $validUntil = $assignment['validUntil'];
+            }
+            if ($validUntil === null || trim($validUntil) === '') {
+                continue;
+            }
+            $timestamp = strtotime($validUntil);
+            if ($timestamp !== false && $timestamp > 0 && ($earliest === null || $timestamp < $earliest)) {
+                $earliest = $timestamp;
+            }
+        }
+        $defaultCap = $this->cache->now() + $this->cache->defaultTtlSeconds();
+        if ($earliest === null) {
+            return null;
+        }
+        return min($earliest, $defaultCap);
     }
 
     private function authorize(EvaluationContext $context, MethodDefinition $method): PolicyDecisionResult
@@ -932,6 +997,9 @@ final class AppModelMethodRuntime
     {
         $keys = [
             'object:' . $object->id . ':' . $objectId,
+            'object_state:' . $object->id . ':' . $objectId,
+            'ownership:' . $object->id . ':' . $objectId,
+            'acl:' . $object->id . ':' . $objectId,
             'query:' . $object->id,
             'method:' . $object->id . ':' . $method->operation,
             'principal:' . $ctx->actorId(),

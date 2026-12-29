@@ -28,10 +28,6 @@ final class EffectiveAccessService
     public const SCHEMA = 'tiny-tickets-effective-access-v1';
     public const SCHEMA_VERSION = 1;
     public const DEFAULT_CACHE_TTL = 60;
-    public const MAX_CACHE_ENTRIES = 256;
-
-    /** @var array<string, array{tenantId:string, projection:array<string,mixed>, versions:array<string,int>, expiresAt:int}> */
-    private array $cache = [];
 
     public function __construct(
         private readonly AppModelRegistry $models,
@@ -41,6 +37,7 @@ final class EffectiveAccessService
         private readonly EvaluationContextService $contexts,
         private readonly WorkspacePluginService $plugins,
         private readonly InvalidationSignalService $invalidations,
+        private readonly AccessCacheService $accessCache,
         private readonly FieldAccessService $fieldAccess,
         private readonly ?DomainAuditService $audit = null,
         private readonly int $cacheTtlSeconds = self::DEFAULT_CACHE_TTL,
@@ -52,15 +49,7 @@ final class EffectiveAccessService
 
     public function clearCache(?string $tenantId = null): void
     {
-        if ($tenantId === null) {
-            $this->cache = [];
-            return;
-        }
-        foreach ($this->cache as $key => $entry) {
-            if ($entry['tenantId'] === $tenantId) {
-                unset($this->cache[$key]);
-            }
-        }
+        $this->accessCache->clear($tenantId);
     }
 
     /**
@@ -130,21 +119,57 @@ final class EffectiveAccessService
             httpMethod: null,
         );
         $baseContext = $this->contexts->resolve($baseDto, false);
-        $baseFingerprint = $this->stableFingerprint($baseContext);
+        $baseFingerprint = $baseContext->cacheFingerprint();
         $assignments = $this->runtime->assignmentsForContext($baseContext);
-        $cacheKey = $this->cacheKey($ctx, $request, $baseContext, $baseFingerprint, $assignments);
-        $cached = $this->cacheLookup($ctx->tenant->id, $cacheKey);
-        if ($cached !== null) {
-            $projection = $cached;
-            $projection['cache']['hit'] = true;
-            $projection['cache']['epoch'] = $this->invalidations->epoch($ctx->tenant->id);
-            $this->auditResolved($ctx, $baseContext, $request, $projection, $baseFingerprint, true);
-            return $projection;
+        $rawKey = $this->cacheKey($ctx, $request, $baseContext, $baseFingerprint, $assignments);
+        $composedKey = $this->accessCache->composeKey('effective_access', $rawKey);
+        $dependencies = $this->projectionDependencies($ctx, $request, $requested, $targetRow, $baseContext, $assignments);
+        $expiresAt = $this->accessCache->now() + max(0, $this->cacheTtlSeconds);
+        $validityExpiry = $this->assignmentExpiry($assignments);
+        if ($validityExpiry !== null) {
+            $expiresAt = min($expiresAt, $validityExpiry);
         }
+        $entry = $this->accessCache->remember(
+            $ctx->tenant->id,
+            'effective_access',
+            $rawKey,
+            $dependencies,
+            function () use ($ctx, $request, $requested, $targetRow, $baseContext, $baseFingerprint, $scopeContext, $composedKey, $dependencies): array {
+                return $this->buildProjection($ctx, $request, $requested, $targetRow, $baseContext, $baseFingerprint, $scopeContext, $composedKey, $dependencies);
+            },
+            $expiresAt,
+        );
+        $projection = $entry['value'];
+        $projection['cache']['hit'] = (bool) $entry['hit'];
+        $projection['cache']['coalesced'] = (bool) $entry['coalesced'];
+        $projection['cache']['source'] = (string) $entry['source'];
+        $projection['cache']['epoch'] = $this->invalidations->epoch($ctx->tenant->id);
+        $this->auditResolved($ctx, $baseContext, $request, $projection, $baseFingerprint, (bool) ($entry['hit'] || $entry['coalesced']));
+        return $projection;
+    }
 
-        $dependencyKeys = [];
-        foreach ($this->baseDependencyKeys($baseContext, $request) as $key) {
-            $dependencyKeys[$key] = true;
+    /**
+     * @param array<string,mixed> $request
+     * @param array{model:AppModelDefinition,object:ObjectDefinition}|null $requested
+     * @param array<string,mixed>|null $targetRow
+     * @param array<string,mixed> $scopeContext
+     * @param string[] $dependencyKeys
+     * @return array<string,mixed>
+     */
+    private function buildProjection(
+        AuthContextDTO $ctx,
+        array $request,
+        ?array $requested,
+        ?array $targetRow,
+        EvaluationContext $baseContext,
+        string $baseFingerprint,
+        array $scopeContext,
+        string $cacheKey,
+        array $dependencyKeys,
+    ): array {
+        $versions = [];
+        foreach ($dependencyKeys as $key) {
+            $versions[$key] = $this->invalidations->version($ctx->tenant->id, $key);
         }
         $apps = [];
         $routes = [];
@@ -159,17 +184,8 @@ final class EffectiveAccessService
             foreach ($projected['routes'] as $key => $route) {
                 $routes[$key] = $route;
             }
-            foreach ($projected['dependencies'] as $key) {
-                $dependencyKeys[$key] = true;
-            }
         }
         ksort($routes, SORT_STRING);
-        $dependencyKeys = array_keys($dependencyKeys);
-        sort($dependencyKeys, SORT_STRING);
-        $versions = [];
-        foreach ($dependencyKeys as $key) {
-            $versions[$key] = $this->invalidations->version($ctx->tenant->id, $key);
-        }
         $contextFingerprint = $baseFingerprint;
         $projection = [
             'schema' => self::SCHEMA,
@@ -217,13 +233,13 @@ final class EffectiveAccessService
                 'epoch' => $this->invalidations->epoch($ctx->tenant->id),
                 'ttlSeconds' => $this->cacheTtlSeconds,
                 'hit' => false,
+                'coalesced' => false,
+                'source' => 'computed',
                 'dependencies' => $dependencyKeys,
                 'versions' => $versions,
             ],
         ];
         $projection['etag'] = hash('sha256', (string) json_encode($this->canonicalize($projection), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
-        $this->cacheStore($ctx->tenant->id, $cacheKey, $projection, $versions);
-        $this->auditResolved($ctx, $baseContext, $request, $projection, $baseFingerprint, false);
         return $projection;
     }
 
@@ -801,6 +817,92 @@ final class EffectiveAccessService
     }
 
     /**
+     * Collect all dependency keys for the projection before computing it so
+     * reverse-index cache invalidation can target affected entries.
+     *
+     * @param array<string,mixed> $request
+     * @param array{model:AppModelDefinition,object:ObjectDefinition}|null $requested
+     * @param array<string,mixed>|null $targetRow
+     * @param array<int,mixed> $assignments
+     * @return string[]
+     */
+    private function projectionDependencies(
+        AuthContextDTO $ctx,
+        array $request,
+        ?array $requested,
+        ?array $targetRow,
+        EvaluationContext $baseContext,
+        array $assignments,
+    ): array {
+        $keys = [];
+        foreach ($this->baseDependencyKeys($baseContext, $request) as $key) {
+            $keys[$key] = true;
+        }
+        if ($this->runtime->isReadOnly()) {
+            $keys['environment:read_only'] = true;
+        }
+        foreach ($assignments as $assignment) {
+            $roleId = is_object($assignment) && isset($assignment->roleId) ? (string) $assignment->roleId : (is_array($assignment) ? (string) ($assignment['roleId'] ?? '') : '');
+            if ($roleId !== '') {
+                $keys['role:' . $roleId] = true;
+                $keys['role_pack:' . $roleId] = true;
+            }
+        }
+        foreach ($this->models->apps() as $appId => $model) {
+            if ($request['appId'] !== null && $request['appId'] !== $appId) {
+                continue;
+            }
+            $keys['app:' . $appId] = true;
+            foreach ($model->objects as $objectId => $object) {
+                foreach ($object->methods as $operation => $method) {
+                    $keys['method:' . $objectId . ':' . $operation] = true;
+                    $keys['query:' . $objectId] = true;
+                    $keys['policy:' . $method->capability] = true;
+                    if ($request['objectType'] === $objectId && $request['objectId'] !== null) {
+                        $keys['object:' . $objectId . ':' . $request['objectId']] = true;
+                        $keys['acl:' . $objectId . ':' . $request['objectId']] = true;
+                    } else {
+                        $keys['acl:' . $objectId . ':*'] = true;
+                    }
+                    foreach ($method->dependencies as $dependency) {
+                        $keys[$dependency->type . ':' . $dependency->key] = true;
+                    }
+                    foreach ($method->conditions as $condition) {
+                        $this->collectConditionDependencyKeys($condition, $keys);
+                    }
+                    $slotId = $method->metadata['slot_id'] ?? $method->metadata['decision_right'] ?? $method->metadata['decisionRight'] ?? null;
+                    if (is_string($slotId) && trim($slotId) !== '') {
+                        $keys['role_slot:' . trim($slotId)] = true;
+                    }
+                }
+            }
+            foreach ($model->routes as $route) {
+                $keys['route:' . $route->id] = true;
+            }
+        }
+        $out = array_keys($keys);
+        sort($out, SORT_STRING);
+        return $out;
+    }
+
+    /** @param array<string,true> $keys */
+    private function collectConditionDependencyKeys(\TinyTickets\Model\PolicyCondition $condition, array &$keys): void
+    {
+        if (in_array($condition->type, ['all', 'any', 'not'], true)) {
+            foreach ($condition->conditions as $child) {
+                $this->collectConditionDependencyKeys($child, $keys);
+            }
+            return;
+        }
+        if ($condition->type === 'attribute' && $condition->attribute !== null) {
+            $keys['attribute:' . $condition->attribute] = true;
+        }
+        if ($condition->type === 'relation' && $condition->relation !== null) {
+            $keys['relation:' . $condition->relation] = true;
+        }
+    }
+
+    /**
      * @param array<string,mixed> $request
      * @param array<int,mixed> $assignments
      */
@@ -831,6 +933,28 @@ final class EffectiveAccessService
         return hash('sha256', (string) json_encode($this->canonicalize($payload), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
+    /** @param array<int,mixed> $assignments */
+    private function assignmentExpiry(array $assignments): ?int
+    {
+        $earliest = null;
+        foreach ($assignments as $assignment) {
+            $validUntil = null;
+            if (is_object($assignment) && isset($assignment->validUntil) && is_string($assignment->validUntil)) {
+                $validUntil = $assignment->validUntil;
+            } elseif (is_array($assignment) && isset($assignment['validUntil']) && is_string($assignment['validUntil'])) {
+                $validUntil = $assignment['validUntil'];
+            }
+            if ($validUntil === null || trim($validUntil) === '') {
+                continue;
+            }
+            $timestamp = strtotime($validUntil);
+            if ($timestamp !== false && $timestamp > 0 && ($earliest === null || $timestamp < $earliest)) {
+                $earliest = $timestamp;
+            }
+        }
+        return $earliest;
+    }
+
     /** @param array<string,mixed> $request @return string[] */
     private function baseDependencyKeys(EvaluationContext $baseContext, array $request): array
     {
@@ -849,43 +973,6 @@ final class EffectiveAccessService
             $out[] = 'app:' . $request['appId'];
         }
         return array_values(array_unique($out));
-    }
-
-    /** @return array<string,mixed>|null */
-    private function cacheLookup(string $tenantId, string $key): ?array
-    {
-        $entry = $this->cache[$key] ?? null;
-        if ($entry === null) {
-            return null;
-        }
-        if ($entry['tenantId'] !== $tenantId || time() > $entry['expiresAt']) {
-            unset($this->cache[$key]);
-            return null;
-        }
-        foreach ($entry['versions'] as $dependencyKey => $version) {
-            if ($this->invalidations->version($tenantId, (string) $dependencyKey) !== (int) $version) {
-                unset($this->cache[$key]);
-                return null;
-            }
-        }
-        return $entry['projection'];
-    }
-
-    /** @param array<string,mixed> $projection @param array<string,int> $versions */
-    private function cacheStore(string $tenantId, string $key, array $projection, array $versions): void
-    {
-        if ($this->cacheTtlSeconds <= 0) {
-            return;
-        }
-        if (!isset($this->cache[$key]) && count($this->cache) >= self::MAX_CACHE_ENTRIES) {
-            array_shift($this->cache);
-        }
-        $this->cache[$key] = [
-            'tenantId' => $tenantId,
-            'projection' => $projection,
-            'versions' => $versions,
-            'expiresAt' => time() + $this->cacheTtlSeconds,
-        ];
     }
 
     /** @param array<string,mixed> $request @param array<string,mixed> $projection */
@@ -923,31 +1010,6 @@ final class EffectiveAccessService
             'cacheHit' => $cacheHit,
             'snapshot' => $snapshot,
         ]);
-    }
-
-    private function stableFingerprint(EvaluationContext $context): string
-    {
-        $environment = $context->environment;
-        unset($environment['now']);
-        $attributes = $context->attributes;
-        unset($attributes['core.attr.environment.now']);
-        $payload = [
-            'schema' => EvaluationContext::SCHEMA,
-            'version' => EvaluationContext::VERSION,
-            'tenantId' => $context->tenantId,
-            'actor' => $context->actor,
-            'teams' => $context->teams,
-            'app' => $context->app,
-            'object' => $context->object,
-            'operation' => $context->operation,
-            'workflow' => $context->workflow,
-            'environment' => $environment,
-            'scope' => $context->scope,
-            'attributes' => $attributes,
-            'relations' => $context->relations,
-            'providerIds' => $context->providerIds,
-        ];
-        return hash('sha256', (string) json_encode($this->canonicalize($payload), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /** @param array<mixed> $value @return array<mixed> */

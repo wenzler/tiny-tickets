@@ -629,6 +629,11 @@ final class AuthorizationPolicyRegistry
     }
 
     /** @return array<string, mixed> */
+    public function snapshotVersion(): string
+    {
+        return hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+    }
+
     public function catalogMetadata(): array
     {
         $objectTypes = [];

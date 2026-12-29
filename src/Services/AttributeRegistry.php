@@ -125,6 +125,11 @@ final class AttributeRegistry
         }
     }
 
+    public function snapshotVersion(): string
+    {
+        return hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+    }
+
     /** @return array<string,mixed> */
     public function catalogMetadata(): array
     {

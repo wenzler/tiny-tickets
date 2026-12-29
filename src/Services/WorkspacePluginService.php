@@ -78,6 +78,10 @@ final class WorkspacePluginService
 
     /** @var array<string, array<string, mixed>> */
     private array $catalog;
+    /** @var callable(array<string,mixed>):void|null */
+    private $invalidationSink = null;
+    /** @var array<int,callable(array<string,mixed>):void> */
+    private array $invalidationListeners = [];
 
     /** @param array<string, array<string, mixed>>|null $catalog optional manifest catalogue keyed by plugin id */
     public function __construct(
@@ -92,6 +96,15 @@ final class WorkspacePluginService
 
     /** @return array<string, array<string, mixed>> */
     public function catalog(): array { return $this->catalog; }
+
+    /** @param callable(array<string,mixed>):void|null $sink */
+    public function setInvalidationSink(?callable $sink): void
+    {
+        if ($sink !== null && !is_callable($sink)) {
+            throw new \RuntimeException('Workspace plugin invalidation sink must be callable.');
+        }
+        $this->invalidationSink = $sink;
+    }
 
     /** @return string[] */
     public function alwaysEnabledIds(): array
@@ -237,11 +250,38 @@ final class WorkspacePluginService
             $doc['lifecycle'] = $lifecycle;
             $doc['updatedAt'] = $now;
         }, ['version' => 1, 'enabled' => []]);
+        $signal = [
+            'event' => 'workspace_plugin.updated',
+            'tenantId' => $tenantId,
+            'appId' => $appId,
+            'enabled' => $enabled,
+            'keys' => ['app:' . $appId, 'environment:enabled_apps'],
+        ];
+        foreach ($this->invalidationListeners as $listener) {
+            try {
+                $listener($signal);
+            } catch (Throwable $e) {
+                error_log('[tiny-tickets] Workspace plugin invalidation listener failed: ' . $e->getMessage());
+            }
+        }
+        if ($this->invalidationSink !== null) {
+            try {
+                ($this->invalidationSink)($signal);
+            } catch (Throwable $e) {
+                error_log('[tiny-tickets] Workspace plugin invalidation sink failed: ' . $e->getMessage());
+            }
+        }
         return ['plugin' => $this->catalog[$appId] + [
             'enabled' => $enabled,
             'namespace' => 'tenant:' . $tenantId . ':app:' . $appId,
             'version' => (string) ($this->catalog[$appId]['version'] ?? '1.0.0'),
         ], 'enabled' => $ids];
+    }
+
+    /** @param callable(array<string,mixed>):void $listener */
+    public function addInvalidationListener(callable $listener): void
+    {
+        $this->invalidationListeners[] = $listener;
     }
 
     /** @param array<string, mixed> $meta @return array<string, mixed> */

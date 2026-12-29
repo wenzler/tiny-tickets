@@ -357,6 +357,18 @@ Dependency/version strategy:
 - `AccessCacheInterface` supports a dependency-free default (in-process/request + tenant-shared store/table as appropriate) and shared invalidation/backing for multi-node HA via existing shared control/event plumbing, without adding a new external dependency to core. The cache is optional as an optimization adapter; bypass/disable always yields correct decisions.
 - UI may keep/revalidate a cached effective-access projection keyed by context/version; stale UI can at worst show an action the endpoint denies, while mutation/read enforcement always validates current versions and revokes on permission/context changes. Tests ensure revocation/invalidation is visible immediately on the next server check.
 
+### 7.2 Implemented versioned resolved-access/query cache (#152)
+
+`AccessCacheInterface` (`src/Contracts/AccessCacheInterface.php`) defines the tenant-partitioned cache adapter contract; the dependency-free default `InMemoryAccessCache` stores bounded entries with a reverse dependency index, mutable clock for validity/TTL checks and stats. `AccessCacheService` coordinates versioned keys (composition includes policy/capability/role-pack/attribute/AppModel snapshot versions), request-local memoization (`beginRequest`/`endRequest`, cleared by targeted invalidation), layered `remember` calls, TTL/validUntil expiry, optional cache bypass (`setEnabled(false)` always computes authoritatively), Fiber-backed single-flight miss coalescing and shared/remote invalidation through `InvalidationSignalService::addListener`/`receive`.
+
+Cache layers implemented in the runtime:
+
+- `effective_access` — full projection contract keyed by stable context fingerprint + actor/assignment/model/enablement state with principal/team/object/ACL/query/method/policy/role/role-slot/workflow/attribute/relation dependencies and ETag/304 reuse.
+- `method_decision` — `AppModelMethodRuntime` per-object/context decisions including allowed/reason/obligations/field/action metadata; negative decisions cached with the same dependencies and expiry capped by assignment `validUntil`.
+- `query_scope` — `AppModelQueryCompiler` caches only the pushed-down visible row-ID scope set (tenant/assignment/declared conditions) separately from query filters, search, sorting, count and export; hidden rows never enter the cached scope and query filters always run over the current row data.
+
+Targeted invalidation uses scoped dependency/epoch versions and reverse-index removal, never a global flush: AppModel mutations bump object/state/ownership/ACL/query/method/principal/team/dependency keys; relation resolver invalidations (team/user membership, ownership/sharing, access grants) propagate dependency keys plus `relation:<id>` (and `query:<objectType>` for ACL keys); capability assignment writes/revokes emit principal/role/role-pack/scope signals; workspace app enablement emits `app:<id>` signals; workflow/time/policy/role-slot keys are declared dependencies. `InvalidationSignalService::receive` applies shared/HA signals monotonically without re-emitting the sink, and alternative `AccessCacheInterface` backends can share invalidation. Tests cover tenant partitioning, reverse-index targeted invalidation, expiry/TTL, validUntil cache caps and expired assignments, bypass parity, request memoization shared by endpoint/projection decisions, Fiber single-flight coalescing, shared/remote signal invalidation, query-scope hidden-row/count safety, revocation visibility on the next request, and policy/AppModel snapshot version key changes.
+
 ## 8. Framework method/query runtime
 
 Kernel hosts one generic object-method dispatcher:
