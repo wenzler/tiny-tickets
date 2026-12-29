@@ -91,6 +91,24 @@ final class MetaService
         }
         $meta['assignableUsers'] = $assignable;
 
+        $teamCandidates = [];
+        if ($canSeeGroups) {
+            foreach ($tenantUsers as $user) {
+                if ($user->accountType === 'service' || $user->apiOnly) {
+                    continue;
+                }
+                $teamCandidates[] = [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'active' => $user->active,
+                    'role' => $user->primaryRole(),
+                ];
+            }
+            usort($teamCandidates, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        }
+        $meta['teamCandidates'] = $teamCandidates;
+
         // Asset form: only the non-decommissioned lifecycle statuses are selectable.
         $meta['assetEditStatuses'] = $this->config->editableAssetLifecycleStatuses();
 

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\GroupRepositoryInterface;
+use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\GroupDTO;
+use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
@@ -19,6 +21,10 @@ final class GroupService
         private readonly GroupRepositoryInterface $groups,
         private readonly ItsmConfig $config,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?UserRepositoryInterface $users = null,
+        private readonly ?DataListService $dataLists = null,
+        private readonly ?TeamHierarchyService $teamHierarchy = null,
+        private readonly ?RelationResolverService $relations = null,
     ) {
     }
 
@@ -43,6 +49,7 @@ final class GroupService
         $this->requireManage($ctx);
         $group = $this->persist($ctx, $input, null, Dates::now());
         $this->groups->save($group);
+        $this->relations?->invalidate($ctx->tenant->id, ['team:' . $group->id], ['membership', 'teams'], 'team.created');
         return $group;
     }
 
@@ -55,6 +62,7 @@ final class GroupService
         }
         $group = $this->persist($ctx, $input, $existing, Dates::now());
         $this->groups->save($group);
+        $this->relations?->invalidate($ctx->tenant->id, ['team:' . $group->id], ['membership', 'teams'], 'team.updated');
         return $group;
     }
 
@@ -69,6 +77,7 @@ final class GroupService
         $existing->active = false;
         $existing->updatedAt = Dates::now();
         $this->groups->save($existing);
+        $this->relations?->invalidate($ctx->tenant->id, ['team:' . $existing->id], ['membership', 'teams'], 'team.deactivated');
         return $existing;
     }
 
@@ -165,6 +174,64 @@ final class GroupService
             $active = Input::bool($input['active'], $active);
         }
 
+        $kind = $existing?->kind ?? 'team';
+        if (Input::has($input, 'kind') || $isCreate) {
+            $candidateKind = strtolower(trim(Input::str($input, 'kind', 'team') ?? 'team'));
+            if ($candidateKind === '') {
+                $candidateKind = 'team';
+            }
+            if (!$this->teamKindExists($tenantId, $candidateKind)) {
+                $errors['kind'] = 'Select a valid team kind.';
+            } else {
+                $kind = $candidateKind;
+            }
+        }
+
+        $groupsById = [];
+        foreach ($this->groups->forTenant($tenantId) as $group) {
+            $groupsById[$group->id] = $group;
+        }
+        $parentId = $existing?->parentId;
+        if (Input::has($input, 'parentId') || $isCreate) {
+            $rawParent = Input::str($input, 'parentId', '');
+            $parentId = $rawParent !== null && trim($rawParent) !== '' ? trim($rawParent) : null;
+            if ($parentId !== null) {
+                $parentError = $this->teamHierarchy !== null
+                    ? $this->teamHierarchy->parentError($tenantId, $existing?->id, $parentId, $groupsById)
+                    : $this->fallbackParentError($tenantId, $existing?->id, $parentId, $groupsById);
+                if ($parentError !== null) {
+                    $errors['parentId'] = $parentError;
+                }
+            }
+        }
+
+        $managerIds = $existing?->managerIds ?? [];
+        if (Input::has($input, 'managerIds') || $isCreate) {
+            $managerIds = $this->validTeamUserIds(
+                Input::stringList($input['managerIds'] ?? []),
+                $ctx->tenant->id,
+                $errors,
+                'managerIds',
+                $existing?->managerIds ?? [],
+                'team managers'
+            );
+        }
+        $deputyIds = $existing?->deputyIds ?? [];
+        if (Input::has($input, 'deputyIds') || $isCreate) {
+            $deputyIds = $this->validTeamUserIds(
+                Input::stringList($input['deputyIds'] ?? []),
+                $ctx->tenant->id,
+                $errors,
+                'deputyIds',
+                $existing?->deputyIds ?? [],
+                'team deputies'
+            );
+        }
+        $overlap = array_values(array_intersect($managerIds, $deputyIds));
+        if ($overlap !== [] && !isset($errors['deputyIds'])) {
+            $errors['deputyIds'] = 'A user cannot be both manager and deputy of the same team.';
+        }
+
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -181,7 +248,99 @@ final class GroupService
             active: $active,
             createdAt: $existing?->createdAt ?? $now,
             updatedAt: $now,
+            externalId: $existing?->externalId,
+            kind: $kind,
+            parentId: $parentId,
+            managerIds: $managerIds,
+            deputyIds: $deputyIds,
         );
+    }
+
+    private function teamKindExists(string $tenantId, string $kind): bool
+    {
+        $options = [];
+        if ($this->dataLists !== null) {
+            $options = $this->dataLists->optionsFor($tenantId, 'team_kinds');
+        }
+        if ($options === []) {
+            $base = $this->config->get('optionLists', [])['team_kinds']['base'] ?? [];
+            foreach (is_array($base) ? $base : [] as $item) {
+                if (is_array($item) && isset($item['id'])) {
+                    $options[] = ['id' => (string) $item['id']];
+                }
+            }
+        }
+        foreach ($options as $option) {
+            if (is_array($option) && (string) ($option['id'] ?? '') === $kind) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param array<string,GroupDTO> $groupsById */
+    private function fallbackParentError(string $tenantId, ?string $teamId, string $parentId, array $groupsById): ?string
+    {
+        if ($teamId !== null && $teamId === $parentId) {
+            return 'A team cannot be its own parent.';
+        }
+        $parent = $groupsById[$parentId] ?? null;
+        if ($parent === null || $parent->tenantId !== $tenantId) {
+            return 'Select an existing parent team from this tenant.';
+        }
+        if (!$parent->active) {
+            return 'Select an active parent team.';
+        }
+        $seen = $teamId !== null ? [$teamId => true] : [];
+        $cursor = $parent;
+        $guard = 0;
+        while ($cursor !== null && $guard <= count($groupsById) + 1) {
+            if (isset($seen[$cursor->id])) {
+                return 'Team hierarchy cannot contain a cycle.';
+            }
+            $seen[$cursor->id] = true;
+            if ($cursor->parentId === null) {
+                break;
+            }
+            $cursor = $groupsById[$cursor->parentId] ?? null;
+            $guard++;
+        }
+        return null;
+    }
+
+    /**
+     * @param string[] $ids
+     * @param string[] $existingIds
+     * @return string[]
+     */
+    private function validTeamUserIds(array $ids, string $tenantId, array &$errors, string $field, array $existingIds, string $label): array
+    {
+        $users = [];
+        foreach (($this->users?->forTenant($tenantId) ?? []) as $user) {
+            if ($user instanceof UserDTO) {
+                $users[$user->id] = $user;
+            }
+        }
+        $out = [];
+        foreach ($ids as $id) {
+            $user = $users[$id] ?? null;
+            if ($user === null || ($user->tenantId !== null && $user->tenantId !== $tenantId)) {
+                $errors[$field] = 'Select ' . $label . ' from this tenant.';
+                break;
+            }
+            if ($user->accountType === 'service' || $user->apiOnly) {
+                $errors[$field] = 'Service accounts cannot be ' . $label . '.';
+                break;
+            }
+            if (!$user->active && !in_array($id, $existingIds, true)) {
+                $errors[$field] = 'Select active users as ' . $label . '.';
+                break;
+            }
+            if (!in_array($id, $out, true)) {
+                $out[] = $id;
+            }
+        }
+        return $out;
     }
 
     /** @param GroupDTO[] $groups */

@@ -42,7 +42,8 @@ final class UserService
         private readonly ?ProjectReferenceContractInterface $projectReferences = null,
         private readonly ?DrawerReferenceContractInterface $drawerReferences = null,
         private readonly ?AuthorizationService $authorization = null,
-        private readonly ?TenantQuotaService $quotas = null) {
+        private readonly ?TenantQuotaService $quotas = null,
+        private readonly ?RelationResolverService $relations = null) {
     }
 
     private function canManagePrivileged(AuthContextDTO $ctx): bool
@@ -197,6 +198,9 @@ final class UserService
             location: $location !== '' ? $location : null,
         );
         $this->users->save($user);
+        if ($user->tenantId !== null) {
+            $this->invalidateTeamRelations($user->tenantId, $user);
+        }
         return $user;
     }
 
@@ -395,7 +399,19 @@ final class UserService
         $user->apiOnly = $apiOnly;
         $user->updatedAt = Dates::now();
         $this->users->save($user);
+        if ($user->tenantId !== null) {
+            $this->invalidateTeamRelations($user->tenantId, $user);
+        }
         return $user;
+    }
+
+    private function invalidateTeamRelations(string $tenantId, UserDTO $user): void
+    {
+        $dependencies = ['principal:' . $user->id];
+        foreach ($user->groupIds as $groupId) {
+            $dependencies[] = 'team:' . $groupId;
+        }
+        $this->relations?->invalidate($tenantId, $dependencies, ['membership', 'teams'], 'user.membership_updated');
     }
 
     /** Deactivate rather than delete so incident history and audit trails stay intact. */

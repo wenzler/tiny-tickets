@@ -393,6 +393,7 @@ final class TenantTransferService
             }
         }
         $groupMap = [];
+        $pendingGroupMeta = [];
         $counts['groups'] = 0;
         foreach (($sections['groups'] ?? []) as $raw) {
             if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
@@ -410,6 +411,9 @@ final class TenantTransferService
                 $existingGroups[$code] = GroupDTO::fromArray($raw);
             }
             $sameTarget = (string) ($existing?->tenantId ?? '') === $realTarget;
+            $kind = array_key_exists('kind', $raw)
+                ? (trim((string) $raw['kind']) !== '' ? trim((string) $raw['kind']) : 'team')
+                : ($existing?->kind ?? 'team');
             $group = new GroupDTO(
                 id: $newId,
                 tenantId: $realTarget,
@@ -422,7 +426,21 @@ final class TenantTransferService
                 active: (bool) ($raw['active'] ?? true),
                 createdAt: $existing !== null && $sameTarget ? $existing->createdAt : (string) ($raw['createdAt'] ?? Dates::now()),
                 updatedAt: Dates::now(),
+                externalId: isset($raw['externalId']) && $raw['externalId'] !== '' ? (string) $raw['externalId'] : ($existing?->externalId),
+                kind: $kind,
+                parentId: $existing?->parentId,
+                managerIds: $existing?->managerIds ?? [],
+                deputyIds: $existing?->deputyIds ?? [],
             );
+            $pendingGroupMeta[] = [
+                'newId' => $newId,
+                'hasParent' => array_key_exists('parentId', $raw),
+                'parentId' => isset($raw['parentId']) && is_string($raw['parentId']) ? trim($raw['parentId']) : null,
+                'hasManagers' => array_key_exists('managerIds', $raw),
+                'managerIds' => Input::stringList($raw['managerIds'] ?? []),
+                'hasDeputies' => array_key_exists('deputyIds', $raw),
+                'deputyIds' => Input::stringList($raw['deputyIds'] ?? []),
+            ];
             $counts['groups']++;
             if (!$dry) {
                 $this->app->groupsRepo->save($group);
@@ -571,6 +589,46 @@ final class TenantTransferService
         unset($userMap);
         $userMap = &$maps['user'];
         $maps['group'] = $groupMap;
+
+        // Team hierarchy and manager/deputy ids depend on both group and user maps.
+        if (!$dry && $realTarget !== '') {
+            foreach ($pendingGroupMeta as $meta) {
+                $group = $this->app->groupsRepo->find($realTarget, (string) $meta['newId']);
+                if ($group === null) {
+                    continue;
+                }
+                $changed = false;
+                if ($meta['hasParent']) {
+                    $parentOld = is_string($meta['parentId']) ? $meta['parentId'] : '';
+                    $group->parentId = $parentOld !== '' ? ($groupMap[$parentOld] ?? null) : null;
+                    $changed = true;
+                }
+                if ($meta['hasManagers']) {
+                    $mappedManagers = [];
+                    foreach ($meta['managerIds'] as $oldUserId) {
+                        if (isset($userMap[$oldUserId]) && !in_array($userMap[$oldUserId], $mappedManagers, true)) {
+                            $mappedManagers[] = $userMap[$oldUserId];
+                        }
+                    }
+                    $group->managerIds = $mappedManagers;
+                    $changed = true;
+                }
+                if ($meta['hasDeputies']) {
+                    $mappedDeputies = [];
+                    foreach ($meta['deputyIds'] as $oldUserId) {
+                        if (isset($userMap[$oldUserId]) && !in_array($userMap[$oldUserId], $mappedDeputies, true)) {
+                            $mappedDeputies[] = $userMap[$oldUserId];
+                        }
+                    }
+                    $group->deputyIds = $mappedDeputies;
+                    $changed = true;
+                }
+                if ($changed) {
+                    $group->updatedAt = Dates::now();
+                    $this->app->groupsRepo->save($group);
+                }
+            }
+        }
 
         if (is_array($sections['workspacePlugins'] ?? null)) {
             $enabledPlugins = array_values(array_unique(array_map('strval', array_filter($sections['workspacePlugins'], 'is_string'))));

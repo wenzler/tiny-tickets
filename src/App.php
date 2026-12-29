@@ -65,6 +65,15 @@ use TinyTickets\Services\CapabilityRegistry;
 use TinyTickets\Services\RolePackRegistry;
 use TinyTickets\Services\CapabilityRbacService;
 use TinyTickets\Services\CapabilityAssignmentService;
+use TinyTickets\Services\TeamHierarchyService;
+use TinyTickets\Services\OwnershipService;
+use TinyTickets\Services\RelationResolverRegistry;
+use TinyTickets\Services\RelationResolverService;
+use TinyTickets\Services\Relations\TeamRelationResolver;
+use TinyTickets\Services\Relations\OwnershipRelationResolver;
+use TinyTickets\Services\Relations\SharingRelationResolver;
+use TinyTickets\Services\Relations\AclRelationResolver;
+use TinyTickets\Services\Relations\RoleSlotRelationResolver;
 use TinyTickets\Services\UiGatekeepingRegistry;
 use TinyTickets\Services\UiGatekeepingService;
 use TinyTickets\Services\DataAdminRegistry;
@@ -335,6 +344,11 @@ final class App
     public RolePackRegistry $rolePackRegistry;
     public CapabilityRbacService $capabilityRbac;
     public CapabilityAssignmentService $capabilityAssignments;
+    public TeamHierarchyService $teamHierarchy;
+    public OwnershipService $ownership;
+    public RelationResolverRegistry $relationResolvers;
+    public RelationResolverService $relations;
+    public JsonAccessGrantRepository $accessGrantsRepo;
     public UiGatekeepingRegistry $uiGatekeepingRegistry;
     public UiGatekeepingService $uiGatekeeping;
     public FieldAccessService $fieldAccess;
@@ -485,6 +499,20 @@ final class App
             $controlProbe
         );
         $this->groupsRepo = new JsonGroupRepository($this->store);
+        $this->accessGrantsRepo = new JsonAccessGrantRepository($this->store);
+        $this->teamHierarchy = new TeamHierarchyService($this->groupsRepo, $this->usersRepo);
+        $this->ownership = new OwnershipService($this->teamHierarchy);
+        $this->relationResolvers = new RelationResolverRegistry();
+        $this->relationResolvers->register(new TeamRelationResolver($this->groupsRepo, $this->usersRepo, $this->teamHierarchy, 'membership'));
+        $this->relationResolvers->register(new TeamRelationResolver($this->groupsRepo, $this->usersRepo, $this->teamHierarchy, 'teams'));
+        $this->relationResolvers->register(new OwnershipRelationResolver());
+        $this->relationResolvers->register(new SharingRelationResolver());
+        $this->relationResolvers->register(new RoleSlotRelationResolver());
+        $this->relationResolvers->register(new AclRelationResolver($this->accessGrantsRepo));
+        $this->relations = new RelationResolverService($this->relationResolvers);
+        $this->scopedResourceService->setTeamHierarchy($this->teamHierarchy);
+        $this->scopedResourceService->setOwnership($this->ownership);
+        $this->scopedResourceService->setRelations($this->relations);
         $this->tasksRepo = new JsonTaskRepository($this->store);
         $this->approvalsRepo = new JsonApprovalRepository($this->store);
         $this->userNotificationsRepo = new JsonUserNotificationRepository($this->store);
@@ -743,15 +771,16 @@ final class App
         $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider, $this->appRuntime, $this->drawerStorage ?? null);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization, $this->usersRepo);
         $this->tenantStorageService = new TenantStorageService($this->tenantsRepo, $this->store, $this->usersRepo, $this->authorization, $this->haRuntime);
-        $this->groupService = new GroupService($this->groupsRepo, $this->itsm, $this->authorization);
-        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->appContracts->optional('scope_crepe.references'), $this->appContracts->optional('doc_drawer.references'), $this->authorization, $this->tenantQuotas);
+        $this->groupService = new GroupService($this->groupsRepo, $this->itsm, $this->authorization, $this->usersRepo, $this->dataListService, $this->teamHierarchy, $this->relations);
+        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->appContracts->optional('scope_crepe.references'), $this->appContracts->optional('doc_drawer.references'), $this->authorization, $this->tenantQuotas, $this->relations);
         $this->accessGrants = new AccessGrantService(
-            new JsonAccessGrantRepository($this->store),
+            $this->accessGrantsRepo,
             $this->usersRepo,
             $this->groupsRepo,
             $this->readOnly,
             null,
-            $this->authorization
+            $this->authorization,
+            $this->relations
         );
 
         // --- App domain services -------------------------------------------
@@ -803,11 +832,20 @@ final class App
         $this->capabilityAssignments = new CapabilityAssignmentService($this->capabilityRegistry, $this->rolePackRegistry);
         $this->appModels = new AppModelRegistry($this->forms, $this->authorizationPolicies, null, $this->capabilityRegistry, $this->rolePackRegistry);
         foreach ($this->appRuntime->all() as $provider) {
+            if ($provider instanceof \TinyTickets\Contracts\RelationResolverContributorInterface) {
+                foreach ($provider->relationResolvers() as $relationResolver) {
+                    if (!$relationResolver instanceof \TinyTickets\Contracts\RelationResolverInterface) {
+                        throw new \RuntimeException('Provider ' . $provider->appId() . ' returned an invalid relation resolver.');
+                    }
+                    $this->relationResolvers->register($relationResolver);
+                }
+            }
             if ($provider instanceof AppModelContributorInterface) {
                 $this->appModels->registerContributor($provider, $provider->appId());
             }
         }
         $this->appModels->validate();
+        $this->relations->validateModels($this->appModels);
         $this->uiGatekeepingRegistry = new UiGatekeepingRegistry();
         foreach ($this->modules->all() as $module) {
             if ($module instanceof UiGatekeepingContributorInterface) {

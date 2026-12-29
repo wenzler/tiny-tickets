@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Controllers;
 
+use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
@@ -19,6 +20,7 @@ final class GroupController
         private readonly UserRepositoryInterface $users,
         private readonly GroupTransformer $transformer,
         private readonly AuthService $auth,
+        private readonly ?GroupRepositoryInterface $groupsRepo = null,
     ) {
     }
 
@@ -26,8 +28,9 @@ final class GroupController
     {
         $ctx = $this->auth->requireContext();
         $tenantUsers = $this->users->forTenant($ctx->tenant->id);
+        $tenantGroups = $this->groupsById($ctx->tenant->id);
         $rows = array_map(
-            fn (GroupDTO $group): array => $this->transformer->toApi($group, $tenantUsers),
+            fn (GroupDTO $group): array => $this->transformer->toApi($group, $tenantUsers, $tenantGroups),
             $this->groups->list($ctx)
         );
         return Response::json(['total' => count($rows), 'rows' => $rows]);
@@ -37,20 +40,39 @@ final class GroupController
     {
         $ctx = $this->auth->requireContext();
         $group = $this->groups->create($ctx, $request->json());
-        return Response::json(['data' => $this->transformer->toApi($group, $this->users->forTenant($ctx->tenant->id))], 201);
+        return Response::json(['data' => $this->apiGroup($ctx->tenant->id, $group)], 201);
     }
 
     public function update(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $group = $this->groups->update($ctx, (string) $params['id'], $request->json());
-        return Response::json(['data' => $this->transformer->toApi($group, $this->users->forTenant($ctx->tenant->id))]);
+        return Response::json(['data' => $this->apiGroup($ctx->tenant->id, $group)]);
     }
 
     public function deactivate(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $group = $this->groups->deactivate($ctx, (string) $params['id']);
-        return Response::json(['data' => $this->transformer->toApi($group, $this->users->forTenant($ctx->tenant->id))]);
+        return Response::json(['data' => $this->apiGroup($ctx->tenant->id, $group)]);
+    }
+
+    /** @return array<string,mixed> */
+    private function apiGroup(string $tenantId, GroupDTO $group): array
+    {
+        return $this->transformer->toApi($group, $this->users->forTenant($tenantId), $this->groupsById($tenantId));
+    }
+
+    /** @return array<string,GroupDTO> */
+    private function groupsById(string $tenantId): array
+    {
+        if ($this->groupsRepo === null) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->groupsRepo->forTenant($tenantId) as $group) {
+            $out[$group->id] = $group;
+        }
+        return $out;
     }
 }

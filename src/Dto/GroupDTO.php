@@ -23,6 +23,12 @@ final class GroupDTO
         public string $createdAt,
         public string $updatedAt,
         public ?string $externalId = null,
+        public string $kind = 'team',
+        public ?string $parentId = null,
+        /** @var string[] */
+        public array $managerIds = [],
+        /** @var string[] */
+        public array $deputyIds = [],
     ) {
     }
 
@@ -41,6 +47,10 @@ final class GroupDTO
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
             isset($data['externalId']) && $data['externalId'] !== '' ? (string) $data['externalId'] : null,
+            trim((string) ($data['kind'] ?? 'team')) !== '' ? trim((string) ($data['kind'] ?? 'team')) : 'team',
+            isset($data['parentId']) && is_string($data['parentId']) && trim($data['parentId']) !== '' ? trim($data['parentId']) : null,
+            self::idList($data['managerIds'] ?? []),
+            self::idList($data['deputyIds'] ?? []),
         );
     }
 
@@ -59,6 +69,25 @@ final class GroupDTO
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'externalId' => $this->externalId,
+            'kind' => $this->kind,
+            'parentId' => $this->parentId,
+            'managerIds' => $this->managerIds,
+            'deputyIds' => $this->deputyIds,
         ];
+    }
+
+    /** @return string[] */
+    private static function idList(mixed $value): array
+    {
+        $out = [];
+        foreach (is_array($value) ? $value : [] as $item) {
+            if ((is_string($item) || is_int($item)) && trim((string) $item) !== '') {
+                $id = trim((string) $item);
+                if (!in_array($id, $out, true)) {
+                    $out[] = $id;
+                }
+            }
+        }
+        return $out;
     }
 }

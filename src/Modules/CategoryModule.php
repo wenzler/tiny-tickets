@@ -114,6 +114,7 @@ final class CategoryModule implements ModuleInterface, DataAdminContributorInter
             'environments' => 'environments',
             'service_catalog' => 'serviceCatalog',
             'service_catalog_categories' => 'serviceCatalogCategories',
+            'team_kinds' => 'teamKinds',
         ];
         foreach ($metaKeys as $listKey => $metaKey) {
             $meta[$metaKey] = $listOptions[$listKey] ?? [];

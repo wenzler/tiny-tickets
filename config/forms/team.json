@@ -65,6 +65,85 @@
       "uppercase": true
     },
     {
+      "name": "kind",
+      "label": {
+        "en": "Team kind",
+        "de": "Teamart",
+        "ru": "Тип команды"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "teamKinds",
+      "default": "team",
+      "help": {
+        "en": "Data-driven organisational kind (department, division, team, squad, practice, on-call or project team).",
+        "de": "Datengetriebene organisatorische Art (Abteilung, Bereich, Team, Squad, Practice, Rufbereitschaft oder Projektteam).",
+        "ru": "Управляемый данными организационный тип (департамент, подразделение, команда, сквад, практика, дежурство или проектная команда)."
+      },
+      "requiredMessage": {
+        "en": "Select a team kind.",
+        "de": "Teamart auswählen.",
+        "ru": "Выберите тип команды."
+      }
+    },
+    {
+      "name": "parentId",
+      "label": {
+        "en": "Parent team (optional)",
+        "de": "Übergeordnetes Team (optional)",
+        "ru": "Родительская команда (необязательно)"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "groups",
+      "emptyOption": {
+        "en": "No parent team",
+        "de": "Kein übergeordnetes Team",
+        "ru": "Без родительской команды"
+      },
+      "help": {
+        "en": "Hierarchy parent in this tenant. Cycles and cross-tenant parents are rejected; child/sibling managers never inherit parent authority.",
+        "de": "Hierarchie übergeordnetes Team in diesem Mandanten. Zyklen und mandantenübergreifende übergeordnete Teams werden abgelehnt; Manager von Unter- oder Schwesterteams erben nie die Autorität des übergeordneten Teams.",
+        "ru": "Родитель в иерархии этого арендатора. Циклы и родители из других арендаторов отклоняются; руководители дочерних или соседних команд не наследуют полномочия родителя."
+      }
+    },
+    {
+      "name": "managerIds",
+      "label": {
+        "en": "Managers",
+        "de": "Manager",
+        "ru": "Руководители"
+      },
+      "type": "multiselect-table",
+      "col": 6,
+      "required": false,
+      "optionsSource": "teamCandidates",
+      "help": {
+        "en": "Accountable human managers of this team. Managers manage owning-team resources and declared subtree oversight only.",
+        "de": "Verantwortliche menschliche Manager dieses Teams. Manager verwalten Ressourcen des eigenen Teams und nur ausdrücklich erklärte Unterbaum-Aufsicht.",
+        "ru": "Ответственные руководители команды. Руководители управляют ресурсами своей команды и только явно объявленным поддеревом."
+      }
+    },
+    {
+      "name": "deputyIds",
+      "label": {
+        "en": "Deputies",
+        "de": "Stellvertretungen",
+        "ru": "Заместители"
+      },
+      "type": "multiselect-table",
+      "col": 6,
+      "required": false,
+      "optionsSource": "teamCandidates",
+      "help": {
+        "en": "Deputies share direct manager authority for this team, without widening to parents or siblings.",
+        "de": "Stellvertretungen teilen die direkte Manager-Autorität für dieses Team, ohne auf übergeordnete oder Schwesterteams auszuweiten.",
+        "ru": "Заместители разделяют прямые полномочия руководителя этой команды без расширения на родительские или соседние команды."
+      }
+    },
+    {
       "name": "description",
       "label": {
         "en": "Description",

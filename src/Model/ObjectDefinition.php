@@ -9,6 +9,23 @@ use InvalidArgumentException;
 /** Declarative object type in an AppModel object tree. */
 final class ObjectDefinition
 {
+    public const OWNER_FIELD = 'ownerId';
+    public const OWNER_TEAM_FIELD = 'ownerTeamId';
+    public const SHARED_WITH_FIELD = 'sharedWith';
+
+    /**
+     * Universal ownership metadata convention: declared object fields may
+     * include these names and list them in ownershipFields; values follow
+     * ResourceOwnership (ownerId, ownerTeamId, sharedWith with optional
+     * capability ceilings).
+     *
+     * @return string[]
+     */
+    public static function standardOwnershipFields(): array
+    {
+        return [self::OWNER_FIELD, self::OWNER_TEAM_FIELD, self::SHARED_WITH_FIELD];
+    }
+
     /** @param array<string,FieldDefinition> $fields @param string[] $children @param string[] $ownershipFields @param array<string,string> $forms @param array<string,mixed> $navigation @param array<string,mixed> $lifecycle @param array<string,MethodDefinition> $methods @param array<string,mixed> $metadata */
     public function __construct(
         public readonly string $id,

@@ -104,7 +104,7 @@ export async function renderGroupsPage(navCtx) {
       const created = await openFormModal({
         title: t('pages.groups.addModalTitle'),
         formName: 'team',
-        values: { active: true },
+        values: { active: true, kind: 'team', parentId: '', managerIds: [], deputyIds: [] },
         context: { isCreate: true },
         submitLabel: t('pages.groups.createSubmit'),
         busyLabel: t('pages.groups.createBusy'),
@@ -131,6 +131,10 @@ export async function renderGroupsPage(navCtx) {
         values: {
           name: group.name,
           code: group.code,
+          kind: group.kind || 'team',
+          parentId: group.parentId || '',
+          managerIds: group.managerIds || [],
+          deputyIds: group.deputyIds || [],
           description: group.description || '',
           active: Boolean(group.active),
         },

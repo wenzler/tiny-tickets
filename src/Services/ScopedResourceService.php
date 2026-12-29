@@ -7,6 +7,7 @@ namespace TinyTickets\Services;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
+use TinyTickets\Dto\TeamContextDTO;
 use TinyTickets\Resources\ScopedResourceDefinition;
 use TinyTickets\Resources\ScopedResourceRegistry;
 
@@ -17,10 +18,30 @@ use TinyTickets\Resources\ScopedResourceRegistry;
  */
 final class ScopedResourceService
 {
+    private ?TeamHierarchyService $teamHierarchy = null;
+    private ?OwnershipService $ownership = null;
+    private ?RelationResolverService $relations = null;
+
     public function __construct(
         private readonly AuthorizationService $authorization,
         private readonly ScopedResourceRegistry $registry,
     ) {
+    }
+
+    public function setTeamHierarchy(TeamHierarchyService $teamHierarchy): void
+    {
+        $this->teamHierarchy = $teamHierarchy;
+    }
+
+    public function setOwnership(OwnershipService $ownership): void
+    {
+        $this->ownership = $ownership;
+        $this->teamHierarchy ??= $ownership->teams();
+    }
+
+    public function setRelations(RelationResolverService $relations): void
+    {
+        $this->relations = $relations;
     }
 
     public function authorization(): AuthorizationService
@@ -404,13 +425,32 @@ final class ScopedResourceService
             }
         }
         $userId = (string) ($ctx->user?->id ?? '');
+        $tc = $this->teamHierarchy?->contextFor($ctx);
+        $consumeOperation = $this->ownership !== null
+            ? $this->ownership->isConsumeOperation($operation)
+            : in_array(strtolower(trim($operation)), OwnershipService::CONSUME_OPERATIONS, true);
+        $capability = $permissions[0] ?? $operation;
+
         foreach ($definition->scopeKinds as $kind) {
             if ($kind === 'tenant') {
                 continue;
             }
-            $fields = $definition->fieldsForScope($kind);
+            if ($kind === 'platform') {
+                if ($ctx->isPlatformAdmin()) {
+                    return true;
+                }
+                continue;
+            }
             if ($kind === 'owner') {
-                foreach ($fields as $field) {
+                if ($this->ownership !== null && $tc !== null) {
+                    $allowed = $consumeOperation
+                        ? $this->ownership->canConsume($ctx, $object, $capability, $tc)
+                        : $this->ownership->canManage($ctx, $object, $tc, in_array('team_subtree', $definition->scopeKinds, true));
+                    if ($allowed) {
+                        return true;
+                    }
+                }
+                foreach ($definition->fieldsForScope('owner') as $field) {
                     $value = $object[$field] ?? null;
                     $values = is_array($value) ? array_map('strval', $value) : [$value];
                     if ($userId !== '' && in_array($userId, array_map('strval', $values), true)) {
@@ -419,45 +459,122 @@ final class ScopedResourceService
                 }
                 continue;
             }
-            $objectIds = [];
-            foreach ($fields as $field) {
-                $value = $object[$field] ?? null;
-                if (is_array($value)) {
-                    foreach ($value as $item) {
-                        if (is_scalar($item) && (string) $item !== '') {
-                            $objectIds[] = (string) $item;
-                        }
+            if ($kind === 'team' || $kind === 'team_subtree') {
+                $objectIds = $this->scopeIds($object, $definition->fieldsForScope($kind));
+                if ($objectIds !== [] && $tc !== null) {
+                    if ($kind === 'team') {
+                        $allowed = $consumeOperation
+                            ? array_intersect($objectIds, $tc->teamIds) !== []
+                            : array_intersect($objectIds, $tc->managedTeamIds) !== [];
+                    } else {
+                        $allowed = $consumeOperation
+                            ? array_intersect($objectIds, $tc->teamSubtreeIds) !== []
+                            : array_intersect($objectIds, $tc->managedSubtreeIds) !== [];
                     }
-                } elseif (is_scalar($value) && (string) $value !== '') {
-                    $objectIds[] = (string) $value;
-                }
-            }
-            if ($objectIds === []) {
-                continue;
-            }
-            $scopeType = match ($kind) {
-                'queue' => RoleAssignmentDTO::SCOPE_QUEUE,
-                'ci' => RoleAssignmentDTO::SCOPE_CI,
-                'project' => RoleAssignmentDTO::SCOPE_PROJECT,
-                'team' => RoleAssignmentDTO::SCOPE_TEAM,
-                default => RoleAssignmentDTO::SCOPE_DRAWER,
-            };
-            if ($permissions !== []) {
-                foreach ($permissions as $permission) {
-                    if ($ctx->allowsScoped($permission, $scopeType, $objectIds)) {
+                    if ($allowed) {
                         return true;
                     }
                 }
-            } else {
-                foreach ($objectIds as $objectId) {
-                    foreach (($ctx->user?->assignments ?? []) as $assignment) {
-                        if ($assignment->scopeType === $scopeType && $assignment->scopeId === $objectId) {
-                            return true;
-                        }
+                if ($kind === 'team_subtree') {
+                    continue;
+                }
+                $scopeType = $this->legacyScopeType($kind);
+                if ($scopeType !== null && $objectIds !== [] && $this->legacyAssignmentAllows($ctx, $permissions, $scopeType, $objectIds)) {
+                    return true;
+                }
+                continue;
+            }
+            if ($kind === 'consuming_team') {
+                if ($consumeOperation && $this->ownership !== null && $tc !== null) {
+                    if ($this->ownership->canConsume($ctx, $object, $capability, $tc)) {
+                        return true;
                     }
+                }
+                continue;
+            }
+            $relation = $definition->relationForScope($kind);
+            if ($relation !== null && $this->relations !== null) {
+                $resolved = $this->relations->resolve($ctx->tenant->id, $relation, $object);
+                if ($resolved !== []) {
+                    $actorTargets = [$userId];
+                    if ($tc !== null) {
+                        $actorTargets = array_merge($actorTargets, $tc->teamIds, $tc->teamSubtreeIds, $tc->managedSubtreeIds);
+                    }
+                    $actorTargets = array_values(array_unique(array_filter(array_map('strval', $actorTargets), static fn (string $v): bool => $v !== '')));
+                    if (array_intersect($resolved, $actorTargets) !== []) {
+                        return true;
+                    }
+                    $scopeType = $this->legacyScopeType($kind);
+                    if ($scopeType !== null && $this->legacyAssignmentAllows($ctx, $permissions, $scopeType, $resolved)) {
+                        return true;
+                    }
+                }
+                continue;
+            }
+            $scopeType = $this->legacyScopeType($kind);
+            if ($scopeType === null) {
+                continue;
+            }
+            $objectIds = $this->scopeIds($object, $definition->fieldsForScope($kind));
+            if ($objectIds !== [] && $this->legacyAssignmentAllows($ctx, $permissions, $scopeType, $objectIds)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param array<string,mixed> $object @param string[] $fields @return string[] */
+    private function scopeIds(array $object, array $fields): array
+    {
+        $ids = [];
+        foreach ($fields as $field) {
+            $value = $object[$field] ?? null;
+            if (is_array($value)) {
+                foreach ($value as $item) {
+                    if (is_scalar($item) && trim((string) $item) !== '') {
+                        $ids[] = trim((string) $item);
+                    }
+                }
+            } elseif (is_scalar($value) && trim((string) $value) !== '') {
+                $ids[] = trim((string) $value);
+            }
+        }
+        return array_values(array_unique($ids));
+    }
+
+    /** @param string[] $permissions @param string[] $objectIds */
+    private function legacyAssignmentAllows(AuthContextDTO $ctx, array $permissions, string $scopeType, array $objectIds): bool
+    {
+        if ($objectIds === []) {
+            return false;
+        }
+        if ($permissions !== []) {
+            foreach ($permissions as $permission) {
+                if ($ctx->allowsScoped($permission, $scopeType, $objectIds)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        foreach ($objectIds as $objectId) {
+            foreach (($ctx->user?->assignments ?? []) as $assignment) {
+                if ($assignment->scopeType === $scopeType && $assignment->scopeId === $objectId) {
+                    return true;
                 }
             }
         }
         return false;
+    }
+
+    private function legacyScopeType(string $kind): ?string
+    {
+        return match ($kind) {
+            'queue' => RoleAssignmentDTO::SCOPE_QUEUE,
+            'ci' => RoleAssignmentDTO::SCOPE_CI,
+            'project' => RoleAssignmentDTO::SCOPE_PROJECT,
+            'drawer' => RoleAssignmentDTO::SCOPE_DRAWER,
+            'team' => RoleAssignmentDTO::SCOPE_TEAM,
+            default => null,
+        };
     }
 }

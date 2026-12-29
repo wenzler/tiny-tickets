@@ -8337,6 +8337,374 @@ test('Scoped capability RBAC, core capability catalogue and app-owned role packs
     $mustFail(fn () => $rp->registerRolePack($pack1), 'Duplicate role pack', 'duplicate role pack');
 });
 
+test('Shared team hierarchy, manager/member/consumer ownership, bounded relation resolvers and transfer remapping (#135)', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $upper = strtoupper($tag);
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Team Hierarchy Tenant ' . $tag,
+        'slug' => 'team-hierarchy-' . $tag,
+        'supportEmail' => 'team.hierarchy.' . $tag . '@example.test',
+        'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $groupService = $app->groupService;
+
+    $dept = $groupService->create($ctx, ['name' => 'Operations ' . $tag, 'code' => 'OPS-' . $upper, 'kind' => 'department']);
+    $teamA = $groupService->create($ctx, ['name' => 'Network ' . $tag, 'code' => 'NET-' . $upper, 'kind' => 'team', 'parentId' => $dept->id]);
+    $teamB = $groupService->create($ctx, ['name' => 'Platform ' . $tag, 'code' => 'PLT-' . $upper, 'kind' => 'team', 'parentId' => $dept->id]);
+    $childA = $groupService->create($ctx, ['name' => 'Routing Squad ' . $tag, 'code' => 'RTG-' . $upper, 'kind' => 'squad', 'parentId' => $teamA->id]);
+    $grandchildA = $groupService->create($ctx, ['name' => 'On-call Practice ' . $tag, 'code' => 'ONC-' . $upper, 'kind' => 'practice', 'parentId' => $childA->id]);
+    $inactiveTeam = $groupService->create($ctx, ['name' => 'Dormant Team ' . $tag, 'code' => 'DOR-' . $upper, 'kind' => 'team']);
+    $groupService->deactivate($ctx, $inactiveTeam->id);
+
+    $makeUser = static function (string $name, string $email, array $extra = []) use ($app, $ctx, $teamA): \TinyTickets\Dto\UserDTO {
+        return $app->userService->create($ctx, array_merge([
+            'name' => $name,
+            'email' => $email,
+            'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $teamA->id]],
+            'password' => 'Str0ngPassword!123',
+            'active' => true,
+            'groupIds' => [],
+        ], $extra));
+    };
+    $parentMgr = $makeUser('Parent Manager ' . $tag, 'parent.manager.' . $tag . '@team-hierarchy.example');
+    $childMgr = $makeUser('Child Manager ' . $tag, 'child.manager.' . $tag . '@team-hierarchy.example');
+    $deputy = $makeUser('Team Deputy ' . $tag, 'team.deputy.' . $tag . '@team-hierarchy.example');
+    $teamAMember = $makeUser('Network Member ' . $tag, 'network.member.' . $tag . '@team-hierarchy.example', ['groupIds' => [$teamA->id]]);
+    $teamBMember = $makeUser('Platform Member ' . $tag, 'platform.member.' . $tag . '@team-hierarchy.example', ['groupIds' => [$teamB->id]]);
+    $teamBMgr = $makeUser('Platform Manager ' . $tag, 'platform.manager.' . $tag . '@team-hierarchy.example');
+    $serviceBot = $makeUser('Team Bot ' . $tag, 'team.bot.' . $tag . '@team-hierarchy.example', ['accountType' => 'service']);
+    $inactivePerson = $makeUser('Inactive Person ' . $tag, 'inactive.person.' . $tag . '@team-hierarchy.example', ['active' => false]);
+
+    $dept = $groupService->update($ctx, $dept->id, ['managerIds' => [$parentMgr->id]]);
+    $teamA = $groupService->update($ctx, $teamA->id, ['managerIds' => [$childMgr->id], 'deputyIds' => [$deputy->id]]);
+    $teamB = $groupService->update($ctx, $teamB->id, ['managerIds' => [$teamBMgr->id]]);
+    same('department', $dept->kind, 'team kind persisted');
+    same($dept->id, $teamA->parentId, 'team parent persisted');
+    same([$childMgr->id], $teamA->managerIds, 'team managers persisted');
+    same([$deputy->id], $teamA->deputyIds, 'team deputies persisted');
+
+    $e = expectHttp(fn () => $groupService->create($ctx, ['name' => 'Bad Kind Team ' . $tag, 'kind' => 'planet']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['kind']), 'unknown team kind rejected');
+    $e = expectHttp(fn () => $groupService->update($ctx, $dept->id, ['parentId' => $dept->id]), 422, 'validation_failed');
+    ok(str_contains((string) ($e->details['fields']['parentId'] ?? ''), 'own parent'), 'self parent rejected');
+    $e = expectHttp(fn () => $groupService->update($ctx, $dept->id, ['parentId' => $childA->id]), 422, 'validation_failed');
+    ok(str_contains((string) ($e->details['fields']['parentId'] ?? ''), 'cycle'), 'cyclic team hierarchy rejected');
+    $e = expectHttp(fn () => $groupService->create($ctx, ['name' => 'Inactive Parent Child ' . $tag, 'parentId' => $inactiveTeam->id]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['parentId']), 'inactive parent rejected');
+    $otherTenantGroup = $app->groupsRepo->forTenant($adminCtx->tenant->id)[0] ?? null;
+    if ($otherTenantGroup !== null) {
+        $e = expectHttp(fn () => $groupService->create($ctx, ['name' => 'Cross Tenant Parent ' . $tag, 'parentId' => $otherTenantGroup->id]), 422, 'validation_failed');
+        ok(isset($e->details['fields']['parentId']), 'cross-tenant parent rejected');
+    }
+    $e = expectHttp(fn () => $groupService->update($ctx, $teamA->id, ['managerIds' => [$serviceBot->id]]), 422, 'validation_failed');
+    ok(str_contains((string) ($e->details['fields']['managerIds'] ?? ''), 'Service accounts cannot'), 'service account manager rejected');
+    $e = expectHttp(fn () => $groupService->update($ctx, $teamA->id, ['deputyIds' => [$inactivePerson->id], 'managerIds' => [$childMgr->id]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['deputyIds']), 'inactive deputy rejected');
+    $e = expectHttp(fn () => $groupService->update($ctx, $teamA->id, ['managerIds' => [$childMgr->id], 'deputyIds' => [$childMgr->id]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['deputyIds']), 'manager/deputy overlap rejected');
+    $teamACheck = $app->groupsRepo->find($tenant->id, $teamA->id);
+    same([$childMgr->id], $teamACheck->managerIds, 'failed updates leave team managers intact');
+    same([$deputy->id], $teamACheck->deputyIds, 'failed updates leave team deputies intact');
+
+    $transformer = new \TinyTickets\Transformers\GroupTransformer($app->itsm);
+    $apiTeam = $transformer->toApi($teamACheck, $app->usersRepo->forTenant($tenant->id), $app->teamHierarchy->groupsById($tenant->id));
+    same('team', $apiTeam['kind'], 'group API exposes kind');
+    same($dept->name, $apiTeam['parentName'], 'group API exposes parent name');
+    ok(in_array($childMgr->id, array_column($apiTeam['managers'] ?? [], 'id'), true), 'group API exposes manager rows');
+    ok(in_array($deputy->id, array_column($apiTeam['deputies'] ?? [], 'id'), true), 'group API exposes deputy rows');
+    ok(in_array($childA->id, $apiTeam['childTeamIds'] ?? [], true), 'group API exposes child team ids');
+
+    $parentMgrCtx = $app->auth->contextForUser($app->usersRepo->findById($parentMgr->id));
+    $childMgrCtx = $app->auth->contextForUser($app->usersRepo->findById($childMgr->id));
+    $deputyCtx = $app->auth->contextForUser($app->usersRepo->findById($deputy->id));
+    $teamAMemberCtx = $app->auth->contextForUser($app->usersRepo->findById($teamAMember->id));
+    $teamBMemberCtx = $app->auth->contextForUser($app->usersRepo->findById($teamBMember->id));
+    $teamBMgrCtx = $app->auth->contextForUser($app->usersRepo->findById($teamBMgr->id));
+
+    $tcParent = $app->teamHierarchy->contextFor($parentMgrCtx);
+    ok($tcParent->isManagerOf($dept->id), 'department manager relation resolved');
+    ok(!$tcParent->isMemberOf($dept->id), 'manager is not implicitly a member');
+    ok($tcParent->managesSubtree($teamA->id) && $tcParent->managesSubtree($childA->id) && $tcParent->managesSubtree($grandchildA->id), 'parent manager oversights bounded subtree');
+    $tcChild = $app->teamHierarchy->contextFor($childMgrCtx);
+    ok($tcChild->isManagerOf($teamA->id) && $tcChild->managesSubtree($childA->id) && $tcChild->managesSubtree($grandchildA->id), 'child manager covers own team subtree');
+    ok(!$tcChild->managesSubtree($dept->id) && !$tcChild->managesSubtree($teamB->id), 'child manager never manages parent or sibling');
+    $tcDeputy = $app->teamHierarchy->contextFor($deputyCtx);
+    ok($tcDeputy->isDeputyOf($teamA->id) && $tcDeputy->canManage($teamA->id) && $tcDeputy->managesSubtree($childA->id), 'deputy shares direct manager authority');
+    $tcMember = $app->teamHierarchy->contextFor($teamAMemberCtx, $teamA->id);
+    ok($tcMember->isMemberOf($teamA->id) && !$tcMember->canManage($teamA->id), 'member consumes without manager authority');
+    same($teamA->id, $tcMember->activeTeamId, 'active team resolved when active');
+    same(null, $app->teamHierarchy->contextFor($teamAMemberCtx, $inactiveTeam->id)->activeTeamId, 'inactive team cannot become active context');
+
+    $evalParent = $app->teamHierarchy->evaluationContext($parentMgrCtx, ['ownerTeamId' => $childA->id]);
+    same([], $evalParent['teamIds'], 'direct team scope does not match child team target');
+    same([$dept->id], $evalParent['team_subtreeIds'] ?? [], 'parent subtree scope matches child target');
+    $evalChild = $app->teamHierarchy->evaluationContext($childMgrCtx, ['ownerTeamId' => $teamA->id]);
+    same([$teamA->id], $evalChild['teamIds'], 'target team scope matches direct managed team');
+    same([$teamA->id], $evalChild['team_subtreeIds'] ?? [], 'target subtree scope matches managed team root');
+    $evalSibling = $app->teamHierarchy->evaluationContext($childMgrCtx, ['ownerTeamId' => $teamB->id]);
+    same([], $evalSibling['teamIds'], 'target sibling team not in direct team scope');
+    same([], $evalSibling['team_subtreeIds'] ?? [], 'target sibling team not in subtree scope');
+    $evalMember = $app->teamHierarchy->evaluationContext($teamBMemberCtx, ['sharedWith' => [$teamB->id]], null, ['ownerId' => 'spoofed']);
+    ok(!isset($evalMember['ownerId']), 'caller base cannot spoof target owner');
+    same([$teamB->id], $evalMember['consuming_teamIds'] ?? [], 'consuming team context is target-aware');
+    $evalOwner = $app->teamHierarchy->evaluationContext($teamAMemberCtx, ['ownerId' => $teamAMember->id, 'ownerTeamId' => $teamA->id]);
+    same($teamAMember->id, $evalOwner['ownerId'] ?? null, 'owner context carries target owner');
+    same([$teamAMember->id], $evalOwner['ownerIds'] ?? [], 'owner scope id present');
+
+    $ownership = $app->ownership;
+    $resource = [
+        'id' => 'res_1', 'tenantId' => $tenant->id, 'ownerId' => $parentMgr->id, 'ownerTeamId' => $teamA->id,
+        'sharedWith' => [['teamId' => $teamB->id, 'capabilities' => ['app:tiny_tickets:tasks.view']]],
+    ];
+    ok($ownership->isResourceOwner($parentMgrCtx, $resource), 'resource owner predicate');
+    ok($ownership->canManage($parentMgrCtx, $resource), 'resource owner manages');
+    ok($ownership->canTransferOwnership($parentMgrCtx, $resource) && $ownership->canShare($parentMgrCtx, $resource), 'owner can share/transfer');
+    ok($ownership->isOwningTeamManager($childMgrCtx, $resource), 'owning team manager manages resource');
+    ok($ownership->canManage($childMgrCtx, $resource), 'owning team manager manage predicate');
+    ok($ownership->canManage($deputyCtx, $resource), 'deputy manager manages owning team resource');
+    $childOwned = ['id' => 'res_child', 'tenantId' => $tenant->id, 'ownerTeamId' => $teamA->id];
+    ok(!$ownership->canManage($parentMgrCtx, $childOwned), 'parent manager needs declared subtree scope');
+    ok($ownership->canManage($parentMgrCtx, $childOwned, null, true), 'parent manager can manage subtree when declared');
+    ok($ownership->canManage($teamAMemberCtx, ['id' => 'res_member_owned', 'tenantId' => $tenant->id, 'ownerId' => $teamAMember->id]), 'direct owner manages own resource');
+    $memberResource = ['id' => 'res_member', 'tenantId' => $tenant->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [['teamId' => $teamB->id, 'capabilities' => ['app:tiny_tickets:tasks.view']]]];
+    ok($ownership->isOwningTeamMember($teamAMemberCtx, $memberResource), 'owning team member relation');
+    ok($ownership->canConsume($teamAMemberCtx, $memberResource, 'app:tiny_tickets:tasks.view'), 'owning team member consumes');
+    ok(!$ownership->canManage($teamAMemberCtx, $memberResource), 'owning team member cannot manage');
+    ok(!$ownership->canTransferOwnership($teamAMemberCtx, $memberResource), 'owning team member cannot transfer ownership');
+    ok($ownership->isConsumingTeamMember($teamBMemberCtx, $memberResource, 'app:tiny_tickets:tasks.view'), 'consuming team member relation with capability ceiling');
+    ok($ownership->canConsume($teamBMemberCtx, $memberResource, 'app:tiny_tickets:tasks.view'), 'consuming team consumes shared capability');
+    ok(!$ownership->canConsume($teamBMemberCtx, $memberResource, 'app:tiny_tickets:tasks.manage'), 'consume share ceiling rejects unshared capability');
+    ok(!$ownership->canManage($teamBMemberCtx, $memberResource) && !$ownership->canTransferOwnership($teamBMemberCtx, $memberResource), 'consuming team cannot manage or transfer');
+    $openShare = ['id' => 'res_open', 'tenantId' => $tenant->id, 'ownerTeamId' => $teamA->id, 'sharedWith' => [$teamB->id]];
+    ok($ownership->canConsume($teamBMemberCtx, $openShare, 'app:tiny_tickets:tasks.manage'), 'plain shared team consumes unrestricted share');
+    ok(!$ownership->canManage($teamBMgrCtx, $childOwned), 'sibling team manager cannot manage sibling resource');
+    ok(!$ownership->canManage($teamAMemberCtx, ['id' => 'res_other_tenant', 'tenantId' => $adminCtx->tenant->id, 'ownerId' => $teamAMember->id]), 'cross-tenant ownership denied');
+    ok(!$ownership->canManage($parentMgrCtx, ['id' => 'res_platform', 'tenantId' => $tenant->id, 'scope' => 'platform', 'ownerId' => $parentMgr->id]), 'tenant owner cannot widen into platform scope');
+
+    // Capability RBAC consumes the same team/ownership evaluation context.
+    $caps = new \TinyTickets\Services\CapabilityRegistry($app->itsm);
+    $packs = new \TinyTickets\Services\RolePackRegistry($caps);
+    $rbac = new \TinyTickets\Services\CapabilityRbacService($caps, $packs);
+    $packs->registerRolePack(\TinyTickets\Model\RolePackDefinition::fromArray([
+        'id' => 'app:teamtest_' . $tag . ':role_pack.core', 'label' => 'Team context role pack', 'version' => '1',
+        'roles' => [[
+            'id' => 'app:teamtest_' . $tag . ':scoped_reader', 'label' => 'Scoped reader',
+            'capabilities' => ['core.object.read'],
+            'allowedScopes' => ['platform', 'tenant', 'team', 'team_subtree', 'owner', 'consuming_team', 'resource'],
+            'allowedActorKinds' => ['user'],
+        ]],
+    ]));
+    $roleId = 'app:teamtest_' . $tag . ':scoped_reader';
+    $assignment = static fn (string $principalId, string $scopeType, ?string $scopeId = null): array => [
+        'principalId' => $principalId, 'principalKind' => 'user', 'roleId' => $roleId,
+        'scopeType' => $scopeType, 'scopeId' => $scopeId, 'tenantId' => $tenant->id,
+    ];
+    $ownerCtx = $app->teamHierarchy->evaluationContext($parentMgrCtx, ['ownerId' => $parentMgr->id, 'ownerTeamId' => $dept->id]);
+    same(true, $rbac->allows($parentMgrCtx, 'core.object.read', [$assignment($parentMgr->id, 'owner', $parentMgr->id)], $ownerCtx), 'scoped capability owner relation allowed');
+    $parentTreeCtx = $app->teamHierarchy->evaluationContext($parentMgrCtx, ['ownerTeamId' => $childA->id]);
+    same(true, $rbac->allows($parentMgrCtx, 'core.object.read', [$assignment($parentMgr->id, 'team_subtree', $dept->id)], $parentTreeCtx), 'parent team_subtree capability allowed on descendant target');
+    $childTreeTarget = $app->teamHierarchy->evaluationContext($childMgrCtx, ['ownerTeamId' => $childA->id]);
+    same(false, $rbac->allows($childMgrCtx, 'core.object.read', [$assignment($childMgr->id, 'team_subtree', $dept->id)], $childTreeTarget), 'child manager cannot use parent subtree assignment');
+    same(true, $rbac->allows($childMgrCtx, 'core.object.read', [$assignment($childMgr->id, 'team_subtree', $teamA->id)], $childTreeTarget), 'child manager can use own subtree assignment');
+    $siblingTarget = $app->teamHierarchy->evaluationContext($childMgrCtx, ['ownerTeamId' => $teamB->id]);
+    same(false, $rbac->allows($childMgrCtx, 'core.object.read', [$assignment($childMgr->id, 'team_subtree', $teamA->id)], $siblingTarget), 'subtree assignment does not match sibling target');
+    $teamATarget = $app->teamHierarchy->evaluationContext($teamAMemberCtx, ['ownerTeamId' => $teamA->id]);
+    same(true, $rbac->allows($teamAMemberCtx, 'core.object.read', [$assignment($teamAMember->id, 'team', $teamA->id)], $teamATarget), 'team scope capability allowed for member target team');
+    $teamBTarget = $app->teamHierarchy->evaluationContext($teamBMemberCtx, ['ownerTeamId' => $teamA->id]);
+    same(false, $rbac->allows($teamBMemberCtx, 'core.object.read', [$assignment($teamBMember->id, 'team', $teamB->id)], $teamBTarget), 'team scope capability does not match sibling target');
+    $sharedCtx = $app->teamHierarchy->evaluationContext($teamBMemberCtx, ['sharedWith' => [$teamB->id]]);
+    same(true, $rbac->allows($teamBMemberCtx, 'core.object.read', [$assignment($teamBMember->id, 'consuming_team', $teamB->id)], $sharedCtx), 'consuming_team capability allowed for explicit share');
+    $unsharedCtx = $app->teamHierarchy->evaluationContext($teamBMemberCtx, ['sharedWith' => [$teamA->id]]);
+    same(false, $rbac->allows($teamBMemberCtx, 'core.object.read', [$assignment($teamBMember->id, 'consuming_team', $teamB->id)], $unsharedCtx), 'consuming_team capability denied when not shared with actor team');
+    same(true, $rbac->allows($parentMgrCtx, 'core.object.read', [$assignment($parentMgr->id, 'platform')], ['scopeType' => 'platform']), 'platform scope capability allowed in platform context');
+    same(false, $rbac->allows($parentMgrCtx, 'core.object.read', [$assignment($parentMgr->id, 'tenant')], ['scopeType' => 'platform']), 'tenant scope capability cannot widen to platform context');
+
+    $relations = $app->relations;
+    $signals = [];
+    $relations->setInvalidationSink(static function (array $signal) use (&$signals): void { $signals[] = $signal; });
+    $relSubtree = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.subtree', 'Team subtree', 'team', 'team', 'team_subtree', 'subtree', 'membership', 5);
+    $subtreeIds = $relations->resolve($tenant->id, $relSubtree, ['id' => $dept->id, 'type' => 'team']);
+    ok(in_array($teamA->id, $subtreeIds, true) && in_array($childA->id, $subtreeIds, true) && in_array($grandchildA->id, $subtreeIds, true) && in_array($teamB->id, $subtreeIds, true) && !in_array($dept->id, $subtreeIds, true), 'membership resolver projects bounded team subtree');
+    $ancestors = $relations->reverse($tenant->id, $relSubtree, ['id' => $childA->id, 'type' => 'team'], 5);
+    ok(in_array($teamA->id, $ancestors, true) && in_array($dept->id, $ancestors, true), 'membership resolver reverse projects ancestors');
+    $relMembers = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.members', 'Team members', 'team', 'user', 'team', 'direct', 'membership', 1, ['kind' => 'members']);
+    same([$teamAMember->id], $relations->resolve($tenant->id, $relMembers, ['id' => $teamA->id, 'type' => 'team']), 'membership resolver projects active team members');
+    $relManagers = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.managers', 'Team managers', 'team', 'user', 'team', 'direct', 'membership', 1, ['kind' => 'managers']);
+    same([$childMgr->id], $relations->resolve($tenant->id, $relManagers, ['id' => $teamA->id, 'type' => 'team']), 'membership resolver projects team managers');
+    $relDeputies = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.deputies', 'Team deputies', 'team', 'user', 'team', 'direct', 'membership', 1, ['kind' => 'deputies']);
+    same([$deputy->id], $relations->resolve($tenant->id, $relDeputies, ['id' => $teamA->id, 'type' => 'team']), 'membership resolver projects team deputies');
+    $relOwnerTeam = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.owner_team', 'Owner team', '*', 'team', 'owner', 'direct', 'ownership', 1);
+    same([$teamA->id], $relations->resolve($tenant->id, $relOwnerTeam, $resource), 'ownership resolver projects ownerTeamId');
+    $relSharing = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.sharing', 'Shared teams', '*', 'team', 'consuming_team', 'direct', 'sharing', 1);
+    same([$teamB->id], $relations->resolve($tenant->id, $relSharing, $resource), 'sharing resolver projects shared teams');
+    $relRoleSlot = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.role_slot', 'Slot holder', '*', 'user', 'role_slot', 'direct', 'role_slots', 1, ['slotId' => 'vm_owner']);
+    same([$teamAMember->id], $relations->resolve($tenant->id, $relRoleSlot, ['id' => 'res_slot', 'roleSlotAssignments' => [['slotId' => 'vm_owner', 'principalId' => $teamAMember->id]]]), 'role-slot resolver projects canonical slot assignments');
+
+    $app->accessGrants->registerGate('tiny_tickets', 'team_probe', static fn (): bool => true);
+    $grant = $app->accessGrants->createGrant($ctx, [
+        'appId' => 'tiny_tickets', 'objectType' => 'team_probe', 'objectId' => 'probe_' . $tag,
+        'principalType' => 'group', 'principalId' => $teamB->id, 'role' => 'viewer',
+    ]);
+    $relAcl = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.acl', 'ACL principals', '*', 'team', 'acl', 'direct', 'acl', 1);
+    same([$teamB->id], $relations->resolve($tenant->id, $relAcl, ['id' => $grant->objectId, 'appId' => 'tiny_tickets', 'objectType' => 'team_probe', 'objectId' => $grant->objectId]), 'ACL resolver reuses canonical access grants');
+    same([$grant->objectId], $relations->reverse($tenant->id, $relAcl, ['id' => $teamB->id, 'principalType' => 'group', 'appId' => 'tiny_tickets', 'objectType' => 'team_probe']), 'ACL resolver supports reverse lookup');
+
+    $resolverId = 'app:teamtest_' . $tag . ':service_team';
+    $serviceResolver = new class($resolverId, ['svc_a' => $teamA->id, 'svc_b' => $teamB->id]) implements \TinyTickets\Contracts\RelationResolverInterface {
+        public int $calls = 0;
+        public function __construct(private readonly string $id, private readonly array $map) {}
+        public function id(): string { return $this->id; }
+        public function resolve(string $tenantId, \TinyTickets\Model\RelationDefinition $relation, array $source, int $maxDepth): array
+        {
+            unset($tenantId, $relation, $maxDepth);
+            $this->calls++;
+            if (!empty($source['restricted'])) {
+                return [];
+            }
+            $serviceId = (string) ($source['serviceId'] ?? '');
+            return isset($this->map[$serviceId]) ? [$this->map[$serviceId]] : [];
+        }
+        public function reverse(string $tenantId, \TinyTickets\Model\RelationDefinition $relation, array $target, int $maxDepth): array
+        {
+            unset($tenantId, $relation, $target, $maxDepth);
+            return [];
+        }
+    };
+    $app->relationResolvers->register($serviceResolver);
+    $relService = new \TinyTickets\Model\RelationDefinition('app:teamtest_' . $tag . ':rel.service_team', 'Service owning team', '*', 'team', 'service', 'direct', $resolverId, 1);
+    $sourceRow = ['id' => 'row_a', 'serviceId' => 'svc_a'];
+    same([$teamA->id], $relations->resolve($tenant->id, $relService, $sourceRow), 'app relation resolver projected custom service owner');
+    same([$teamA->id], $relations->resolve($tenant->id, $relService, $sourceRow), 'relation forward projection served from cache');
+    same(1, $serviceResolver->calls, 'relation cache avoids duplicate resolver calls');
+    $relationSignal = $relations->invalidate($tenant->id, ['team:' . $teamA->id], [$relService->id], 'test_change');
+    same('relation.invalidated', $relationSignal['event'] ?? null, 'invalidation emits relation signal');
+    ok(($relationSignal['epoch'] ?? 0) >= 1, 'invalidation advances relation epoch');
+    same([$teamA->id], $relations->resolve($tenant->id, $relService, $sourceRow), 'relation recomputes after invalidation');
+    same(2, $serviceResolver->calls, 'cache invalidation forces resolver refresh');
+    $indexRows = [
+        ['id' => 'row_a', 'serviceId' => 'svc_a'],
+        ['id' => 'row_b', 'serviceId' => 'svc_b'],
+        ['id' => 'row_restricted', 'serviceId' => 'svc_a', 'restricted' => true],
+    ];
+    $index = $relations->buildIndex($tenant->id, $relService, $indexRows);
+    same(['row_a'], $index['reverse'][$teamA->id] ?? [], 'materialized reverse index stores forward relation');
+    same(['row_b'], $index['reverse'][$teamB->id] ?? [], 'materialized reverse index separates team targets');
+    same(['row_b'], $relations->reverse($tenant->id, $relService, ['id' => $teamB->id], 1), 'reverse relation uses materialized index');
+    same([], $relations->resolve($tenant->id, $relService, $indexRows[2]), 'restrict-only resolver override yields empty relation');
+
+    $signalCount = count($signals);
+    $groupService->update($ctx, $teamA->id, ['description' => 'Updated hierarchy team ' . $tag]);
+    $groupSignal = $signals[count($signals) - 1] ?? [];
+    same('relation.invalidated', $groupSignal['event'] ?? null, 'team canonical write emits relation invalidation');
+    ok(in_array('membership', $groupSignal['relations'] ?? [], true) && in_array('team:' . $teamA->id, $groupSignal['dependencies'] ?? [], true), 'team invalidation carries relation/dependency metadata');
+    $teamAAfterDescription = $app->groupsRepo->find($tenant->id, $teamA->id);
+    same($dept->id, $teamAAfterDescription->parentId, 'partial team update preserves parent');
+    same([$childMgr->id], $teamAAfterDescription->managerIds, 'partial team update preserves managers');
+    $app->userService->update($ctx, $teamAMember->id, ['title' => 'Updated Member ' . $tag]);
+    $userSignal = $signals[count($signals) - 1] ?? [];
+    same('relation.invalidated', $userSignal['event'] ?? null, 'membership canonical write emits relation invalidation');
+    ok(in_array('principal:' . $teamAMember->id, $userSignal['dependencies'] ?? [], true) && in_array('team:' . $teamA->id, $userSignal['dependencies'] ?? [], true), 'membership invalidation carries principal/team dependencies');
+    ok(count($signals) > $signalCount, 'canonical writes append invalidation signals');
+
+    // Scoped resource queries support standard ownership/team scopes and app relation scopes.
+    $serviceRelationDefinition = new \TinyTickets\Resources\ScopedResourceDefinition(
+        id: 'team_service_rows_' . $tag,
+        entityType: 'team_service_row',
+        appId: 'tiny_tickets',
+        operations: ['read', 'update'],
+        permissions: ['read' => 'app:tiny_tickets:tasks.view', 'update' => 'app:tiny_tickets:tasks.manage'],
+        scopeKinds: ['tenant', 'service'],
+        scopeFields: ['service' => ['serviceId']],
+        scopeRelations: ['service' => $relService],
+        filters: ['status' => 'status'],
+        sorts: ['title' => 'title'],
+        defaultSort: 'title',
+        defaultOrder: 'asc',
+    );
+    $serviceRows = [
+        ['id' => 'row_a', 'tenantId' => $tenant->id, 'title' => 'Service A row', 'status' => 'open', 'serviceId' => 'svc_a'],
+        ['id' => 'row_b', 'tenantId' => $tenant->id, 'title' => 'Service B row', 'status' => 'open', 'serviceId' => 'svc_b'],
+        ['id' => 'row_restricted', 'tenantId' => $tenant->id, 'title' => 'Restricted service row', 'status' => 'open', 'serviceId' => 'svc_a', 'restricted' => true],
+        ['id' => 'row_other_tenant', 'tenantId' => $adminCtx->tenant->id, 'title' => 'Other tenant row', 'status' => 'open', 'serviceId' => 'svc_a'],
+    ];
+    $scoped = $app->scopedResourceService;
+    same(['read' => true, 'update' => true], $scoped->accessMap($serviceRelationDefinition, $childMgrCtx, $serviceRows[0]), 'app relation scope grants managed team service row');
+    same(['read' => false, 'update' => false], $scoped->accessMap($serviceRelationDefinition, $childMgrCtx, $serviceRows[1]), 'app relation scope denies sibling service row');
+    same(['read' => false, 'update' => false], $scoped->accessMap($serviceRelationDefinition, $childMgrCtx, $serviceRows[2]), 'restrict-only relation override denies row');
+    same(['read' => false, 'update' => false], $scoped->accessMap($serviceRelationDefinition, $childMgrCtx, $serviceRows[3]), 'relation scoped resource denies other tenant');
+    same(['row_a'], array_column($scoped->list($serviceRelationDefinition, $childMgrCtx, [], $serviceRows)['items'], 'id'), 'relation scoped list filters rows with no hidden leaks');
+
+    $ownershipDefinition = new \TinyTickets\Resources\ScopedResourceDefinition(
+        id: 'team_ownership_rows_' . $tag,
+        entityType: 'team_owned_resource',
+        appId: 'tiny_tickets',
+        operations: ['read', 'update'],
+        permissions: ['read' => 'app:tiny_tickets:tasks.view', 'update' => 'app:tiny_tickets:tasks.manage'],
+        scopeKinds: ['tenant', 'owner', 'team_subtree', 'consuming_team'],
+        filters: ['status' => 'status'],
+        sorts: ['title' => 'title'],
+        defaultSort: 'title',
+        defaultOrder: 'asc',
+    );
+    $ownedRows = [
+        ['id' => 'owned_team_a', 'tenantId' => $tenant->id, 'title' => 'Owned A', 'status' => 'open', 'ownerTeamId' => $teamA->id, 'sharedWith' => [['teamId' => $teamB->id, 'capabilities' => ['app:tiny_tickets:tasks.view']]]],
+        ['id' => 'owned_team_b', 'tenantId' => $tenant->id, 'title' => 'Owned B', 'status' => 'open', 'ownerTeamId' => $dept->id],
+        ['id' => 'owned_other_tenant', 'tenantId' => $adminCtx->tenant->id, 'title' => 'Other tenant', 'status' => 'open', 'ownerTeamId' => $teamA->id],
+    ];
+    same(['read' => true, 'update' => true], $scoped->accessMap($ownershipDefinition, $childMgrCtx, $ownedRows[0]), 'owning-team manager query manages team resource');
+    same(['read' => false, 'update' => false], $scoped->accessMap($ownershipDefinition, $childMgrCtx, $ownedRows[1]), 'owning-team manager query denies sibling resource');
+    same(['read' => true, 'update' => false], $scoped->accessMap($ownershipDefinition, $teamAMemberCtx, $ownedRows[0]), 'owning-team member query consumes but cannot update');
+    same(['read' => true, 'update' => false], $scoped->accessMap($ownershipDefinition, $teamBMemberCtx, $ownedRows[0]), 'consuming-team member query consumes shared capability but cannot update');
+    same(['read' => false, 'update' => false], $scoped->accessMap($ownershipDefinition, $teamBMemberCtx, $ownedRows[1]), 'consuming-team member query denies unshared team resource');
+    same(['read' => true, 'update' => true], $scoped->accessMap($ownershipDefinition, $parentMgrCtx, $ownedRows[0]), 'parent manager subtree query can manage declared descendant resource');
+    same(['read' => false, 'update' => false], $scoped->accessMap($ownershipDefinition, $parentMgrCtx, $ownedRows[2]), 'ownership query denies other tenant');
+    same(['owned_team_a'], array_column($scoped->list($ownershipDefinition, $teamBMemberCtx, [], $ownedRows)['items'], 'id'), 'ownership/consuming scoped list filters rows to explicit share');
+
+    // Tenant transfer/clone remaps team hierarchy, managers and deputies through group/user maps.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'blueprint', 'includeAttachments' => false]);
+    $cloneSlug = 'team-hierarchy-clone-' . $tag;
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, [
+        'name' => 'Team Hierarchy Clone ' . $tag,
+        'slug' => $cloneSlug,
+    ]);
+    $cloneTenantId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneTenantId !== '', 'team hierarchy tenant clone created');
+    $clonedByCode = [];
+    foreach ($app->groupsRepo->forTenant($cloneTenantId) as $clonedGroup) {
+        $clonedByCode[$clonedGroup->code] = $clonedGroup;
+    }
+    $clonedDept = $clonedByCode['OPS-' . $upper] ?? null;
+    $clonedTeamA = $clonedByCode['NET-' . $upper] ?? null;
+    $clonedTeamB = $clonedByCode['PLT-' . $upper] ?? null;
+    $clonedChildA = $clonedByCode['RTG-' . $upper] ?? null;
+    $clonedGrandchild = $clonedByCode['ONC-' . $upper] ?? null;
+    ok($clonedDept !== null && $clonedTeamA !== null && $clonedTeamB !== null && $clonedChildA !== null && $clonedGrandchild !== null, 'cloned tenant contains team hierarchy');
+    same('department', $clonedDept->kind, 'clone keeps team kind');
+    same(null, $clonedDept->parentId, 'clone keeps root parent null');
+    same($clonedDept->id, $clonedTeamA->parentId, 'clone remaps team parent to cloned department');
+    same($clonedTeamA->id, $clonedChildA->parentId, 'clone remaps child team parent');
+    same($clonedChildA->id, $clonedGrandchild->parentId, 'clone remaps grandchild team parent');
+    $clonedUsersByEmail = [];
+    foreach ($app->usersRepo->forTenant($cloneTenantId) as $clonedUser) {
+        $clonedUsersByEmail[$clonedUser->email] = $clonedUser;
+    }
+    $clonedParentMgr = $clonedUsersByEmail[$parentMgr->email] ?? null;
+    $clonedChildMgr = $clonedUsersByEmail[$childMgr->email] ?? null;
+    $clonedDeputy = $clonedUsersByEmail[$deputy->email] ?? null;
+    ok($clonedParentMgr !== null && $clonedChildMgr !== null && $clonedDeputy !== null, 'cloned tenant contains manager/deputy users');
+    same([$clonedParentMgr->id], $clonedDept->managerIds, 'clone remaps department manager id');
+    same([$clonedChildMgr->id], $clonedTeamA->managerIds, 'clone remaps team manager id');
+    same([$clonedDeputy->id], $clonedTeamA->deputyIds, 'clone remaps team deputy id');
+    ok(!in_array($parentMgr->id, $clonedDept->managerIds, true) && !in_array($childMgr->id, $clonedTeamA->managerIds, true), 'clone never keeps source user ids in team roles');
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    $app->tenantService->delete($adminCtx, $cloneTenantId, ['confirmSlug' => $cloneSlug]);
+    same([], $app->groupsRepo->forTenant($tenant->id), 'tenant deletion purges source hierarchy');
+    same([], $app->groupsRepo->forTenant($cloneTenantId), 'tenant deletion purges cloned hierarchy');
+    $relations->setInvalidationSink(null);
+});
+
 test('application model JSON is internally consistent and aligned with role catalogue', function () use ($app): void {
     $path = dirname(__DIR__) . '/docs/product/application-model.json';
     $raw = (string) file_get_contents($path);

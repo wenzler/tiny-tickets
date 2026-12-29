@@ -1,5 +1,51 @@
 {
   "optionLists": {
+    "team_kinds": {
+      "label": "Team kinds",
+      "description": "Organisational team kinds shared by team hierarchy and scoped ownership. Add tenant-specific kinds through data administration.",
+      "base": [
+        {
+          "id": "department",
+          "label": "Department",
+          "description": "Top-level organisational department."
+        },
+        {
+          "id": "division",
+          "label": "Division",
+          "description": "Division or business unit under a department."
+        },
+        {
+          "id": "team",
+          "label": "Team",
+          "description": "Operational team with shared ownership and membership."
+        },
+        {
+          "id": "squad",
+          "label": "Squad",
+          "description": "Cross-functional delivery squad."
+        },
+        {
+          "id": "practice",
+          "label": "Practice",
+          "description": "ITIL/ITSM or professional practice group."
+        },
+        {
+          "id": "on_call",
+          "label": "On-call rota",
+          "description": "On-call rotation or rota team."
+        },
+        {
+          "id": "project_team",
+          "label": "Project team",
+          "description": "Temporary project or programme team."
+        },
+        {
+          "id": "platform",
+          "label": "Platform team",
+          "description": "Platform engineering or control-plane team."
+        }
+      ]
+    },
     "asset_locations": {
       "label": "CI locations",
       "description": "Default office and remote/home locations; add your own offices, data centres and cloud regions as tenant-managed entries.",

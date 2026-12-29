@@ -45,6 +45,7 @@ final class AccessGrantService
         private readonly bool $readOnly = false,
         private readonly ?AccessPrincipalMatcher $matcher = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?RelationResolverService $relations = null,
     ) {
     }
 
@@ -155,6 +156,7 @@ final class AccessGrantService
             $candidate['metadata'],
         );
         $this->repo->save($grant);
+        $this->relations?->invalidate($ctx->tenant->id, ['acl:' . $grant->objectType . ':' . $grant->objectId], ['acl'], 'access_grant.created');
         return $grant;
     }
 
@@ -195,6 +197,7 @@ final class AccessGrantService
             $candidate['metadata'],
         );
         $this->repo->save($updated);
+        $this->relations?->invalidate($ctx->tenant->id, ['acl:' . $updated->objectType . ':' . $updated->objectId], ['acl'], 'access_grant.updated');
         return $updated;
     }
 
@@ -206,7 +209,11 @@ final class AccessGrantService
             throw HttpException::notFound('Access grant not found.');
         }
         $this->assertGate($ctx, 'delete', $existing->appId, $existing->objectType, $existing->objectId, $existing);
-        return $this->repo->delete($ctx->tenant->id, $existing->id);
+        $deleted = $this->repo->delete($ctx->tenant->id, $existing->id);
+        if ($deleted) {
+            $this->relations?->invalidate($ctx->tenant->id, ['acl:' . $existing->objectType . ':' . $existing->objectId], ['acl'], 'access_grant.deleted');
+        }
+        return $deleted;
     }
 
     /**
@@ -288,6 +295,7 @@ final class AccessGrantService
             );
         }
         $this->repo->replaceForObject($ctx->tenant->id, $appId, $objectType, $objectId, $grants);
+        $this->relations?->invalidate($ctx->tenant->id, ['acl:' . $objectType . ':' . $objectId], ['acl'], 'access_grant.replaced');
         return $grants;
     }
 

@@ -130,6 +130,18 @@ final class AppModelRegistry
         return $out;
     }
 
+    /** @return array<string,RelationDefinition> */
+    public function relations(): array
+    {
+        $out = [];
+        foreach ($this->models as $model) {
+            foreach ($model->relations as $id => $relation) {
+                $out[$id] = $relation;
+            }
+        }
+        return $out;
+    }
+
     /** @return array<string,mixed> */
     public function catalogMetadata(): array
     {
