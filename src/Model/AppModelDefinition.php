@@ -123,12 +123,21 @@ final class AppModelDefinition
             }
         }
         $roleSlots = [];
-        foreach ($asMap($data['roleSlots'] ?? [], 'slotId') as $id => $raw) {
+        $rawRoleSlots = is_array($data['roleSlots'] ?? null) ? $data['roleSlots'] : [];
+        foreach ($rawRoleSlots as $key => $raw) {
             if ($raw instanceof RoleSlotDefinition) {
+                if (isset($roleSlots[$raw->id])) {
+                    throw new InvalidArgumentException('Duplicate AppModel role slot id: ' . $raw->id);
+                }
                 $roleSlots[$raw->id] = $raw;
             } elseif (is_array($raw)) {
-                $raw['id'] ??= $id;
+                if (!isset($raw['id']) && !isset($raw['slotId']) && is_string($key)) {
+                    $raw['id'] = $key;
+                }
                 $slot = RoleSlotDefinition::fromArray($raw);
+                if (isset($roleSlots[$slot->id])) {
+                    throw new InvalidArgumentException('Duplicate AppModel role slot id: ' . $slot->id);
+                }
                 $roleSlots[$slot->id] = $slot;
             }
         }

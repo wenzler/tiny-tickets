@@ -52,6 +52,7 @@ final class AppModelRegistry
         private readonly mixed $templateExists = null,
         private readonly ?CapabilityRegistry $capabilityRegistry = null,
         private readonly ?RolePackRegistry $rolePackRegistry = null,
+        private readonly ?AttributeRegistry $attributeRegistry = null,
     ) {
         if ($templateExists !== null && !is_callable($templateExists)) {
             throw new RuntimeException('AppModelRegistry templateExists validator must be callable.');
@@ -77,9 +78,11 @@ final class AppModelRegistry
         $this->validateModels($all, $model, $source);
         $this->capabilityRegistry?->validateModelCapabilities($model, $source);
         $this->rolePackRegistry?->validateModelRolePacks($model, $source);
+        $this->attributeRegistry?->validateModelAttributes($model, $source);
         $this->models[$model->appId] = $model;
         $this->capabilityRegistry?->registerModelCapabilities($model, $source);
         $this->rolePackRegistry?->registerModelRolePacks($model, $source);
+        $this->attributeRegistry?->registerModelAttributes($model, $source);
     }
 
     public function validate(): void
@@ -130,6 +133,35 @@ final class AppModelRegistry
         return $out;
     }
 
+    /** @return array<string,RoleSlotDefinition> */
+    public function roleSlots(): array
+    {
+        $out = [];
+        foreach ($this->models as $model) {
+            foreach ($model->roleSlots as $id => $slot) {
+                $out[$id] = $slot;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string,ContextProviderDefinition> */
+    public function contextProviderDefinitions(): array
+    {
+        $out = [];
+        foreach ($this->models as $model) {
+            foreach ($model->contextProviders as $id => $provider) {
+                $out[$id] = $provider;
+            }
+        }
+        return $out;
+    }
+
+    public function contextProviderDefinition(string $id): ?ContextProviderDefinition
+    {
+        return $this->contextProviderDefinitions()[trim($id)] ?? null;
+    }
+
     /** @return array<string,RelationDefinition> */
     public function relations(): array
     {
@@ -175,7 +207,7 @@ final class AppModelRegistry
         $routeIds = [];
         $capabilities = $this->capabilityRegistry?->definitions() ?? [];
         $capabilityAliases = $this->capabilityRegistry?->aliases() ?? [];
-        $attributes = [];
+        $attributes = $this->attributeRegistry?->definitions() ?? [];
         $relations = [];
         $resolvers = [];
         $roleIds = [];
@@ -499,6 +531,12 @@ final class AppModelRegistry
                         $this->fail($where, 'role slot ' . $slot->id . ' decisionRight references unknown capability ' . $capabilityId);
                     }
                 }
+                foreach ($slot->eligibility as $condition) {
+                    $this->validateCondition($condition, $slot->id, $where, $attributes, $relations, 'role slot');
+                }
+                if ($slot->workspaceScope !== null && preg_match('/^[A-Za-z0-9_.:-]{1,80}$/', $slot->workspaceScope) !== 1) {
+                    $this->fail($where, 'role slot ' . $slot->id . ' workspaceScope is invalid');
+                }
             }
             foreach ($model->screens as $screen) {
                 if (!isset($objects[$screen->object])) {
@@ -694,34 +732,34 @@ final class AppModelRegistry
     }
 
     /** @param array<string,AttributeDefinition> $attributes @param array<string,RelationDefinition> $relations */
-    private function validateCondition(PolicyCondition $condition, string $label, string $where, array $attributes, array $relations): void
+    private function validateCondition(PolicyCondition $condition, string $label, string $where, array $attributes, array $relations, string $kind = 'method'): void
     {
         if (in_array($condition->type, ['all', 'any', 'not'], true)) {
             if ($condition->conditions === []) {
-                $this->fail($where, 'method ' . $label . ' condition group ' . $condition->type . ' is empty');
+                $this->fail($where, $kind . ' ' . $label . ' condition group ' . $condition->type . ' is empty');
             }
             if ($condition->type === 'not' && count($condition->conditions) !== 1) {
-                $this->fail($where, 'method ' . $label . ' not condition requires exactly one child');
+                $this->fail($where, $kind . ' ' . $label . ' not condition requires exactly one child');
             }
             foreach ($condition->conditions as $child) {
-                $this->validateCondition($child, $label, $where, $attributes, $relations);
+                $this->validateCondition($child, $label, $where, $attributes, $relations, $kind);
             }
             return;
         }
         if ($condition->type === 'attribute') {
             if ($condition->attribute === null || !isset($attributes[$condition->attribute])) {
-                $this->fail($where, 'method ' . $label . ' condition references unknown attribute ' . (string) $condition->attribute);
+                $this->fail($where, $kind . ' ' . $label . ' condition references unknown attribute ' . (string) $condition->attribute);
             }
             if ($condition->operator === null || !in_array($condition->operator, self::CONDITION_OPERATORS, true)) {
-                $this->fail($where, 'method ' . $label . ' condition uses invalid operator ' . (string) $condition->operator);
+                $this->fail($where, $kind . ' ' . $label . ' condition uses invalid operator ' . (string) $condition->operator);
             }
             return;
         }
-        if ($condition->relation === null || !isset($relations[$condition->relation])) {
-            $this->fail($where, 'method ' . $label . ' condition references unknown relation ' . (string) $condition->relation);
+        if ($condition->relation === null || (!isset($relations[$condition->relation]) && !str_starts_with($condition->relation, 'core.rel.'))) {
+            $this->fail($where, $kind . ' ' . $label . ' condition references unknown relation ' . (string) $condition->relation);
         }
         if ($condition->operator === null || !in_array($condition->operator, self::CONDITION_OPERATORS, true)) {
-            $this->fail($where, 'method ' . $label . ' condition uses invalid operator ' . (string) $condition->operator);
+            $this->fail($where, $kind . ' ' . $label . ' condition uses invalid operator ' . (string) $condition->operator);
         }
     }
 

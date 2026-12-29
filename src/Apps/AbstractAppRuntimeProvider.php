@@ -12,7 +12,7 @@ use TinyTickets\Services\AppTransferSection;
 use TinyTickets\Services\AppTransferSectionEngine;
 
 /** Default no-op implementation for app runtime ownership hooks. */
-abstract class AbstractAppRuntimeProvider implements AppRuntimeProviderInterface, \TinyTickets\Contracts\RelationResolverContributorInterface
+abstract class AbstractAppRuntimeProvider implements AppRuntimeProviderInterface, \TinyTickets\Contracts\RelationResolverContributorInterface, \TinyTickets\Contracts\ContextProviderContributorInterface
 {
     abstract public function appId(): string;
 
@@ -143,6 +143,12 @@ abstract class AbstractAppRuntimeProvider implements AppRuntimeProviderInterface
 
     /** @return \TinyTickets\Contracts\RelationResolverInterface[] */
     public function relationResolvers(): array
+    {
+        return [];
+    }
+
+    /** @return \TinyTickets\Contracts\ContextProviderInterface[] */
+    public function contextProviders(): array
     {
         return [];
     }

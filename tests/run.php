@@ -8705,6 +8705,594 @@ test('Shared team hierarchy, manager/member/consumer ownership, bounded relation
     $relations->setInvalidationSink(null);
 });
 
+test('EvaluationContext resolves standard and app context providers with typed attributes, conditions, audit snapshots and context rejection (#136)', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Context Tenant ' . $tag,
+        'slug' => 'context-tenant-' . $tag,
+        'supportEmail' => 'context.' . $tag . '@example.test',
+        'timezone' => 'Europe/London',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $group = $app->groupService->create($ctx, ['name' => 'Context Team ' . $tag, 'code' => 'CTX-' . strtoupper($tag), 'kind' => 'team']);
+    $user = $app->userService->create($ctx, [
+        'name' => 'Context User ' . $tag,
+        'email' => 'context.user.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [$group->id],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $group->id]],
+    ]);
+    $group = $app->groupService->update($ctx, $group->id, ['managerIds' => [$user->id]]);
+    $userCtx = $app->auth->contextForUser($app->usersRepo->findById($user->id));
+
+    $request = new \TinyTickets\Dto\EvaluationContextRequestDTO(
+        auth: $userCtx,
+        operation: 'update',
+        capability: 'core.object.update',
+        httpMethod: 'PATCH',
+        appId: 'tiny_tickets',
+        workspaceId: 'proj_1',
+        workspaceType: 'project',
+        activeTeamId: $group->id,
+        objectType: 'app:fixture_136:project',
+        objectId: 'proj_1',
+        object: [
+            'id' => 'proj_1', 'type' => 'app:fixture_136:project', 'tenantId' => $tenant->id,
+            'state' => 'active', 'version' => 7, 'ownerId' => $user->id, 'ownerTeamId' => $group->id,
+            'sharedWith' => [$group->id], 'secretField' => 'TOP_SECRET_136_VALUE',
+        ],
+        workflow: [
+            'approval_id' => 'apr_' . $tag, 'step_id' => 'step_1', 'state' => 'pending',
+            'requester_id' => 'usr_requester_other', 'approver_id' => $user->id,
+            'four_eyes_required' => true, 'role_slot_id' => 'app:fixture_136:slot.project_board',
+            'role_slot_occupant_ids' => [$user->id], 'valid_until' => '2035-01-01T00:00:00Z', 'tolerance' => 'green',
+        ],
+        environment: ['features' => ['audit', 'maintenance']],
+        fields: ['state'],
+        objectPath: ['root_proj', 'proj_1'],
+    );
+    $context = $app->evaluationContexts->resolve($request);
+    ok($context instanceof \TinyTickets\Model\EvaluationContext, 'standard context resolved');
+    same(\TinyTickets\Model\EvaluationContext::VERSION, $context->toArray()['version'] ?? null);
+    same('tiny-tickets-evaluation-context-v1', $context->toArray()['schema'] ?? null);
+    same($tenant->id, $context->tenantId, 'tenant context resolved');
+    same($user->id, $context->actorId(), 'principal context resolved');
+    same('user', $context->actorKind(), 'actor kind resolved');
+    same($group->id, $context->activeTeamId(), 'active team resolved');
+    same([$group->id], $context->teams['member_team_ids'] ?? [], 'member team context resolved');
+    same([$group->id], $context->teams['manager_team_ids'] ?? [], 'manager team context resolved');
+    ok(in_array($group->id, $context->attribute('core.attr.team.ids'), true), 'team ids typed attribute populated');
+    same('active', $context->attribute('core.attr.resource.state'), 'target object state attribute');
+    same($group->id, $context->attribute('core.attr.resource.owner_team_id'), 'target owner team attribute');
+    same(7, $context->attribute('core.attr.resource.version'), 'target version attribute');
+    same($tenant->id, $context->attribute('core.attr.tenant.id'), 'tenant attribute');
+    same('Europe/London', $context->attribute('core.attr.tenant.timezone'), 'tenant timezone attribute');
+    same('user', $context->attribute('core.attr.actor.kind'), 'actor kind attribute');
+    same(false, $context->attribute('core.attr.environment.read_only'), 'read-only environment attribute');
+    same('pending', $context->attribute('core.attr.workflow.state'), 'workflow state attribute');
+    same(true, $context->attribute('core.attr.workflow.four_eyes_required'), 'four-eyes workflow attribute');
+    same('app:fixture_136:slot.project_board', $context->attribute('core.attr.workflow.role_slot_id'), 'role slot workflow attribute');
+    same([$user->id], $context->relation('core.rel.object_owner'), 'target owner relation projected');
+    same([$group->id], $context->relation('core.rel.object_owner_team'), 'target owner team relation projected');
+    ok(in_array($group->id, $context->relation('core.rel.actor_teams'), true), 'actor team relation projected');
+    ok(in_array('core:context.principal', $context->providerIds, true) && in_array('core:context.teams', $context->providerIds, true) && in_array('core:context.workflow', $context->providerIds, true), 'provider ids recorded');
+    same([$user->id], $context->scope['owner_ids'] ?? [], 'target-aware owner scope projected');
+    same([$group->id], $context->scope['team_ids'] ?? [], 'target-aware team scope projected');
+    same([$group->id], $context->scope['consuming_team_ids'] ?? [], 'target-aware consuming team scope projected');
+    same($context->fingerprint(), $context->fingerprint(), 'context fingerprint deterministic');
+    $snapshot = $context->auditSnapshot();
+    same($context->fingerprint(), $snapshot['fingerprint'], 'audit snapshot fingerprint matches context');
+    same($user->id, $snapshot['actor']['id'] ?? null, 'audit snapshot contains actor id');
+    same($tenant->id, $snapshot['tenantId'] ?? null, 'audit snapshot contains tenant id');
+    ok(isset($snapshot['attribute_ids']) && !array_key_exists('attributes', $snapshot), 'audit snapshot carries attribute ids only');
+    ok(!str_contains((string) json_encode($snapshot), 'TOP_SECRET_136_VALUE'), 'audit snapshot excludes raw object values');
+    $auditRows = $app->domainAuditService->rowsForTenant($tenant->id);
+    $auditFound = false;
+    foreach ($auditRows as $auditRow) {
+        if (($auditRow['type'] ?? '') === 'evaluation_context' && ($auditRow['fingerprint'] ?? '') === $context->fingerprint()) {
+            $auditFound = true;
+            ok(!str_contains((string) json_encode($auditRow), 'TOP_SECRET_136_VALUE'), 'persisted audit context snapshot excludes hidden values');
+            break;
+        }
+    }
+    ok($auditFound, 'audit context snapshot persisted with fingerprint');
+
+    $evaluator = $app->policyConditionEvaluator;
+    $allCondition = new \TinyTickets\Model\PolicyCondition('all', [
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.resource.owner_id', 'op' => 'eq', 'value' => '$actor.id']),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.team.ids', 'op' => 'includes_any', 'value' => '$teams.member_team_ids']),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.resource.state', 'op' => 'eq', 'value' => 'active']),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.actor.kind', 'op' => 'in', 'value' => ['user', 'service_account']]),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.environment.read_only', 'op' => 'eq', 'value' => false]),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.workflow.four_eyes_required', 'op' => 'eq', 'value' => true]),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.workflow.requester_id', 'op' => 'neq', 'value' => '$actor.id']),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.workflow.valid_until', 'op' => 'gte', 'value' => '$environment.now']),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.workflow.tolerance', 'op' => 'matches', 'value' => '/^green|amber$/']),
+        \TinyTickets\Model\PolicyCondition::fromArray(['relation' => 'core.rel.object_owner_team', 'op' => 'related', 'value' => '$teams.manager_team_ids']),
+        \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.resource.state', 'op' => 'exists']),
+    ]);
+    ok($evaluator->evaluate($allCondition, $context), 'declarative owner/team/state/actor/read-only/four-eyes/time/relation predicates pass');
+    ok($evaluator->evaluate(\TinyTickets\Model\PolicyCondition::fromArray(['any' => [
+        ['attribute' => 'core.attr.resource.state', 'op' => 'eq', 'value' => 'archived'],
+        ['attribute' => 'core.attr.resource.owner_id', 'op' => 'eq', 'value' => '$actor.id'],
+    ]]), $context), 'any condition passes');
+    ok($evaluator->evaluate(\TinyTickets\Model\PolicyCondition::fromArray(['not' => ['attribute' => 'core.attr.resource.state', 'op' => 'eq', 'value' => 'archived']]), $context), 'not condition passes');
+    ok(!$evaluator->evaluate(\TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.resource.state', 'op' => 'eq', 'value' => 'archived']), $context), 'failed condition evaluates false');
+    ok(!$evaluator->evaluate(\TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.resource.state', 'op' => 'eq', 'value' => '$missing.value']), $context), 'unknown context reference fails closed');
+    $conditionDeps = $evaluator->dependencies($allCondition);
+    $conditionDepKeys = array_map(static fn (\TinyTickets\Model\DependencyDefinition $d): string => $d->type . ':' . $d->key, $conditionDeps);
+    ok(in_array('attribute:core.attr.resource.owner_id', $conditionDepKeys, true) && in_array('relation:core.rel.object_owner_team', $conditionDepKeys, true), 'condition dependencies extract attributes and relations');
+    ok($app->attributeRegistry->validateValue('core.attr.resource.version', 7) && !$app->attributeRegistry->validateValue('core.attr.resource.version', '7'), 'typed integer attribute validation');
+    ok($app->attributeRegistry->validateValue('core.attr.actor.kind', 'delegated_app') && !$app->attributeRegistry->validateValue('core.attr.actor.kind', 'alien'), 'enum attribute validation');
+    ok(!$app->attributeRegistry->validateValue('core.attr.team.ids', ['a', 2]), 'string_list attribute validation');
+
+    $appId = 'fixture_' . $tag;
+    $attrId = 'app:' . $appId . ':attr.requester_vs_staff';
+    $app->attributeRegistry->registerAttribute(\TinyTickets\Model\AttributeDefinition::fromArray([
+        'id' => $attrId, 'label' => 'Requester vs staff', 'namespace' => 'subject', 'type' => 'enum', 'source' => 'context',
+        'enum' => ['staff', 'requester'],
+    ]), 'context test');
+    $provider = new class($appId, $attrId) implements \TinyTickets\Contracts\ContextProviderInterface {
+        public function __construct(private readonly string $appId, private readonly string $attrId) {}
+        public function id(): string { return 'app:' . $this->appId . ':context.requester_vs_staff'; }
+        public function appId(): string { return $this->appId; }
+        public function attributes(): array { return [$this->attrId]; }
+        public function relations(): array { return []; }
+        public function provide(\TinyTickets\Dto\EvaluationContextRequestDTO $request, \TinyTickets\Dto\AuthContextDTO $ctx, array $base): array
+        {
+            unset($request, $base);
+            $isStaff = $ctx->user !== null && in_array('app:tiny_tickets:support_agent', $ctx->user->roles, true);
+            return ['attributes' => [$this->attrId => $isStaff ? 'staff' : 'requester']];
+        }
+    };
+    $app->contextProviders->register($provider);
+    $contextWithApp = $app->evaluationContexts->resolve($request);
+    same('staff', $contextWithApp->attribute($attrId), 'app context provider attribute resolved');
+    ok($evaluator->evaluate(\TinyTickets\Model\PolicyCondition::fromArray(['attribute' => $attrId, 'op' => 'eq', 'value' => 'staff']), $contextWithApp), 'app supplied typed attribute usable in conditions');
+    $appSnapshot = $contextWithApp->auditSnapshot();
+    ok(in_array($attrId, $appSnapshot['attribute_ids'] ?? [], true), 'app attribute id logged in audit snapshot');
+    ok(!str_contains((string) json_encode($appSnapshot), '"staff"'), 'app attribute value not written to audit snapshot');
+
+    $standardTenant = new \TinyTickets\Services\Context\TenantContextProvider();
+    $standardPrincipal = new \TinyTickets\Services\Context\PrincipalContextProvider($app->capabilityRbac);
+    $badAttrRegistry = new \TinyTickets\Services\ContextProviderRegistry($app->attributeRegistry);
+    $badAttrRegistry->register($standardTenant);
+    $badAttrRegistry->register($standardPrincipal);
+    $badType = new class($appId, $attrId) implements \TinyTickets\Contracts\ContextProviderInterface {
+        public function __construct(private readonly string $appId, private readonly string $attrId) {}
+        public function id(): string { return 'app:' . $this->appId . ':context.bad_type'; }
+        public function appId(): string { return $this->appId; }
+        public function attributes(): array { return [$this->attrId]; }
+        public function relations(): array { return []; }
+        public function provide(\TinyTickets\Dto\EvaluationContextRequestDTO $request, \TinyTickets\Dto\AuthContextDTO $ctx, array $base): array
+        {
+            unset($request, $ctx, $base);
+            return ['attributes' => [$this->attrId => 'invalid-enum']];
+        }
+    };
+    $badAttrRegistry->register($badType);
+    $badAttrService = new \TinyTickets\Services\EvaluationContextService($badAttrRegistry, $app->attributeRegistry);
+    $caught = false;
+    try { $badAttrService->resolve($request); } catch (\RuntimeException $e) { $caught = str_contains($e->getMessage(), 'invalid typed value'); }
+    ok($caught, 'provider returning wrong typed value fails closed');
+
+    $badTenantRegistry = new \TinyTickets\Services\ContextProviderRegistry($app->attributeRegistry);
+    $badTenantRegistry->register($standardTenant);
+    $badTenantRegistry->register($standardPrincipal);
+    $badTenant = new class($appId) implements \TinyTickets\Contracts\ContextProviderInterface {
+        public function __construct(private readonly string $appId) {}
+        public function id(): string { return 'app:' . $this->appId . ':context.bad_tenant'; }
+        public function appId(): string { return $this->appId; }
+        public function attributes(): array { return []; }
+        public function relations(): array { return []; }
+        public function provide(\TinyTickets\Dto\EvaluationContextRequestDTO $request, \TinyTickets\Dto\AuthContextDTO $ctx, array $base): array
+        {
+            unset($request, $ctx, $base);
+            return ['object' => ['tenant_id' => 'ten_other']];
+        }
+    };
+    $badTenantRegistry->register($badTenant);
+    $badTenantService = new \TinyTickets\Services\EvaluationContextService($badTenantRegistry, $app->attributeRegistry);
+    $caught = false;
+    try { $badTenantService->resolve($request); } catch (\RuntimeException $e) { $caught = true; }
+    ok($caught, 'provider attempting protected cross-tenant object context fails closed');
+
+    $badActorRegistry = new \TinyTickets\Services\ContextProviderRegistry($app->attributeRegistry);
+    $badActorRegistry->register($standardTenant);
+    $badActorRegistry->register($standardPrincipal);
+    $badActor = new class($appId) implements \TinyTickets\Contracts\ContextProviderInterface {
+        public function __construct(private readonly string $appId) {}
+        public function id(): string { return 'app:' . $this->appId . ':context.bad_actor'; }
+        public function appId(): string { return $this->appId; }
+        public function attributes(): array { return []; }
+        public function relations(): array { return []; }
+        public function provide(\TinyTickets\Dto\EvaluationContextRequestDTO $request, \TinyTickets\Dto\AuthContextDTO $ctx, array $base): array
+        {
+            unset($request, $ctx, $base);
+            return ['actor' => ['id' => 'spoofed', 'kind' => 'user']];
+        }
+    };
+    $badActorRegistry->register($badActor);
+    $badActorService = new \TinyTickets\Services\EvaluationContextService($badActorRegistry, $app->attributeRegistry);
+    $caught = false;
+    try { $badActorService->resolve($request); } catch (\RuntimeException $e) { $caught = str_contains($e->getMessage(), 'protected section actor'); }
+    ok($caught, 'app provider cannot override actor context');
+
+    $caught = false;
+    try {
+        \TinyTickets\Model\EvaluationContext::fromArray([
+            'tenantId' => $tenant->id,
+            'actor' => ['id' => $user->id, 'kind' => 'user'],
+            'object' => ['type' => 'app:fixture_136:project', 'id' => 'proj_1', 'tenant_id' => 'ten_other'],
+        ]);
+    } catch (\InvalidArgumentException $e) {
+        $caught = str_contains($e->getMessage(), 'cross-tenant');
+    }
+    ok($caught, 'malformed EvaluationContext rejects cross-tenant object data');
+    $caught = false;
+    try {
+        new \TinyTickets\Model\EvaluationContext($tenant->id, ['id' => 'x', 'kind' => 'alien']);
+    } catch (\InvalidArgumentException $e) {
+        $caught = true;
+    }
+    ok($caught, 'malformed EvaluationContext rejects invalid actor kind');
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Role slots and bounded policy evaluation enforce contextual decisions, conditions, obligations and hook precedence (#136)', function () use ($app): void {
+    $tag = bin2hex(random_bytes(4));
+    $tenantId = 'ten_slot_' . $tag;
+    $appId = 'slotfixture_' . $tag;
+    $prefix = 'app:' . $appId . ':';
+    $projectId = $prefix . 'project';
+    $serviceId = $prefix . 'service';
+    $capDecide = $prefix . 'stage_gate.decide';
+    $capServiceManage = $prefix . 'service.manage';
+    $capServiceRead = $prefix . 'service.read';
+    $attrProjectState = $prefix . 'attr.project.state';
+    $attrServiceState = $prefix . 'attr.service.state';
+    $attrActorSenior = $prefix . 'attr.actor.senior';
+    $projectManagerRole = $prefix . 'project_manager';
+    $serviceManagerRole = $prefix . 'service_manager';
+    $boardSlot = $prefix . 'slot.project_board';
+    $serviceSlot = $prefix . 'slot.service_owner';
+
+    $model = [
+        'appId' => $appId, 'schemaVersion' => 1, 'modelVersion' => '1',
+        'objects' => [
+            ['id' => $projectId, 'label' => 'Project', 'fields' => ['id', 'name', 'state']],
+            ['id' => $serviceId, 'label' => 'Service', 'fields' => ['id', 'name', 'state']],
+        ],
+        'capabilities' => [
+            ['id' => $capDecide, 'label' => 'Decide stage gate', 'scopeKinds' => ['tenant', 'team', 'owner'], 'actorKinds' => ['user']],
+            ['id' => $capServiceManage, 'label' => 'Manage service', 'scopeKinds' => ['tenant', 'team', 'owner'], 'actorKinds' => ['user']],
+            ['id' => $capServiceRead, 'label' => 'Read service', 'scopeKinds' => ['tenant', 'team', 'owner'], 'actorKinds' => ['user']],
+        ],
+        'rolePacks' => [[
+            'id' => $prefix . 'role_pack.core', 'label' => 'Slot fixture roles', 'version' => '1',
+            'roles' => [
+                ['id' => $projectManagerRole, 'label' => 'Project manager', 'capabilities' => [$capDecide], 'allowedScopes' => ['tenant', 'team', 'owner'], 'allowedActorKinds' => ['user']],
+                ['id' => $serviceManagerRole, 'label' => 'Service manager', 'capabilities' => [$capServiceManage, $capServiceRead], 'allowedScopes' => ['tenant', 'team', 'owner'], 'allowedActorKinds' => ['user']],
+            ],
+        ]],
+        'attributes' => [
+            ['id' => $attrProjectState, 'label' => 'Project state', 'namespace' => 'resource', 'type' => 'enum', 'source' => 'stored', 'object' => $projectId, 'enum' => ['active', 'archived']],
+            ['id' => $attrServiceState, 'label' => 'Service state', 'namespace' => 'resource', 'type' => 'enum', 'source' => 'stored', 'object' => $serviceId, 'enum' => ['active', 'retired']],
+            ['id' => $attrActorSenior, 'label' => 'Senior occupant', 'namespace' => 'subject', 'type' => 'boolean', 'source' => 'context'],
+        ],
+        'roleSlots' => [
+            [
+                'id' => $boardSlot, 'label' => 'PRINCE2-style project board approver', 'objectType' => $projectId,
+                'allowedPrincipalKinds' => ['user'], 'minOccupants' => 2, 'maxOccupants' => 3,
+                'incompatibleWith' => [$projectManagerRole], 'decisionRights' => [$capDecide], 'delegable' => true,
+                'eligibility' => [['attribute' => $attrProjectState, 'op' => 'eq', 'value' => 'active']],
+                'workspaceScope' => 'project', 'maxDelegationDepth' => 1,
+                'metadata' => ['four_eyes' => true, 'obligations' => [['type' => 'audit', 'config' => ['action' => 'stage_gate.decide']]]],
+            ],
+            [
+                'id' => $serviceSlot, 'label' => 'ITIL-style service owner', 'objectType' => $serviceId,
+                'allowedPrincipalKinds' => ['user'], 'minOccupants' => 1, 'maxOccupants' => 1,
+                'incompatibleWith' => [], 'decisionRights' => [$capServiceManage], 'delegable' => false,
+                'eligibility' => [['attribute' => $attrServiceState, 'op' => 'eq', 'value' => 'active']],
+                'metadata' => ['obligations' => [['type' => 'audit', 'config' => ['action' => 'service.manage']]]],
+            ],
+        ],
+    ];
+
+    $attrs = new \TinyTickets\Services\AttributeRegistry($app->itsm);
+    $caps = new \TinyTickets\Services\CapabilityRegistry($app->itsm);
+    $packs = new \TinyTickets\Services\RolePackRegistry($caps);
+    $models = new \TinyTickets\Services\AppModelRegistry(null, null, null, $caps, $packs, $attrs);
+    $models->registerDescriptor($model, 'slot fixture');
+    same(2, count($models->roleSlots()), 'app-owned role slots registered from AppModel');
+    ok($models->roleSlots()[$boardSlot] instanceof \TinyTickets\Model\RoleSlotDefinition, 'PRINCE2-style board slot definition loaded');
+    ok($models->roleSlots()[$serviceSlot] instanceof \TinyTickets\Model\RoleSlotDefinition, 'ITIL-style service ownership slot definition loaded');
+    ok(count($caps->definitions()) >= 20 && count($packs->packs()) === 1, 'core contains no universal role taxonomy while app-owned fixture role pack loads');
+
+    $now = new DateTimeImmutable('2026-12-29T12:00:00Z');
+    $condEval = new \TinyTickets\Services\PolicyConditionEvaluator($attrs);
+    $slots = new \TinyTickets\Services\RoleSlotService($models, $attrs, $condEval, $caps, static fn () => $now);
+
+    $baseContext = function (array $overrides = []) use ($tenantId, $projectId, $serviceId, $capDecide, $attrProjectState, $attrServiceState, $attrActorSenior): \TinyTickets\Model\EvaluationContext {
+        $actor = array_replace(['id' => 'usr_board1', 'kind' => 'user', 'roles' => [], 'token_abilities' => null, 'actorless' => false], $overrides['actor'] ?? []);
+        $app = array_replace(['app_id' => 'scope_crepe_fixture', 'enabled' => true, 'workspace_id' => 'proj_1', 'workspace_type' => 'project'], $overrides['app'] ?? []);
+        $object = array_replace(['type' => $projectId, 'id' => 'proj_1', 'tenant_id' => $tenantId, 'state' => 'active'], $overrides['object'] ?? []);
+        $operation = array_replace(['name' => 'decide', 'capability' => $capDecide, 'fields' => [], 'input' => []], $overrides['operation'] ?? []);
+        $workflow = array_replace(['requester_id' => 'usr_requester', 'approver_id' => 'usr_board1', 'four_eyes_required' => false, 'self_approval' => false], $overrides['workflow'] ?? []);
+        $environment = array_replace(['read_only' => false], $overrides['environment'] ?? []);
+        $attributes = array_replace([
+            $attrProjectState => 'active', $attrServiceState => 'active', $attrActorSenior => true,
+            'core.attr.actor.id' => $actor['id'] ?? '', 'core.attr.actor.kind' => $actor['kind'] ?? 'user',
+            'core.attr.resource.type' => $object['type'] ?? null, 'core.attr.resource.id' => $object['id'] ?? null,
+            'core.attr.resource.state' => $object['state'] ?? null,
+            'core.attr.workflow.requester_id' => $workflow['requester_id'] ?? null,
+            'core.attr.workflow.four_eyes_required' => (bool) ($workflow['four_eyes_required'] ?? false),
+        ], $overrides['attributes'] ?? []);
+        $attributes = array_filter($attributes, static fn (mixed $v): bool => $v !== null);
+        return new \TinyTickets\Model\EvaluationContext(
+            tenantId: $tenantId, actor: $actor, teams: [], app: $app, object: $object, operation: $operation,
+            workflow: $workflow, environment: $environment, scope: $overrides['scope'] ?? ['owner_ids' => [$actor['id'] ?? '']],
+            attributes: $attributes, relations: [], providerIds: ['slot_test']
+        );
+    };
+    $mustFail = static function (callable $fn, string $needle, string $message): void {
+        try {
+            $fn();
+            throw new \RuntimeException($message . ' did not fail');
+        } catch (\Throwable $e) {
+            if (str_contains($e->getMessage(), $message . ' did not fail')) {
+                throw $e;
+            }
+            if (!str_contains($e->getMessage(), $needle)) {
+                throw new \RuntimeException($message . ' failed with unexpected message: ' . $e->getMessage());
+            }
+        }
+    };
+
+    $board1 = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_board1', 'user', null, '2035-01-01T00:00:00Z', null, 'proj_1');
+    $board2 = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_board2', 'user', null, '2035-01-01T00:00:00Z', null, 'proj_1');
+    $board3 = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_board3', 'user', null, '2035-01-01T00:00:00Z', null, 'proj_1');
+    $board4 = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_board4', 'user', null, '2035-01-01T00:00:00Z', null, 'proj_1');
+    $serviceOwnerAssignment = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $serviceSlot, $serviceId, 'svc_1', 'usr_owner', 'user', null, '2035-01-01T00:00:00Z');
+
+    $ctxBoard1 = $baseContext(['actor' => ['id' => 'usr_board1']]);
+    $ctxBoard2 = $baseContext(['actor' => ['id' => 'usr_board2']]);
+    same(\TinyTickets\Services\RoleSlotService::DENIED_UNDERSTAFFED, $slots->evaluateDecisionRight($ctxBoard1, $capDecide, [$board1])->reason, 'slot with fewer than minOccupants denies decision right');
+    $occupancy = $slots->occupancy($boardSlot, $projectId, 'proj_1', [$board1], $now);
+    same(1, $occupancy['count'], 'slot occupancy count is contextual');
+    same(false, $occupancy['withinBounds'], 'understaffed slot occupancy out of bounds');
+
+    $res = $slots->evaluateDecisionRight($ctxBoard1, $capDecide, [$board1, $board2]);
+    same(true, $res->allowed, 'staffed contextual board slot grants decision right');
+    same(\TinyTickets\Services\RoleSlotService::ALLOWED, $res->reason);
+    same($boardSlot, $res->metadata['slotId'] ?? null);
+    same('audit', $res->obligations[0]->type ?? null, 'slot metadata obligation carried in decision');
+    $resDepTypes = array_map(static fn (\TinyTickets\Model\DependencyDefinition $d): string => $d->type, $res->dependencies);
+    foreach (['principal', 'context', 'role_slot', 'object'] as $depType) {
+        ok(in_array($depType, $resDepTypes, true), 'slot decision dependency contains ' . $depType);
+    }
+    same('role_slot', $res->explanation['stage'] ?? null, 'slot decision explanation identifies stage');
+
+    $ctxBoard2Requester = $baseContext(['actor' => ['id' => 'usr_board2'], 'workflow' => ['requester_id' => 'usr_board1', 'four_eyes_required' => true]]);
+    same(true, $slots->evaluateDecisionRight($ctxBoard2Requester, $capDecide, [$board1, $board2])->allowed, 'four-eyes allows a different board approver');
+    $ctxBoard1Self = $baseContext(['actor' => ['id' => 'usr_board1'], 'workflow' => ['requester_id' => 'usr_board1', 'four_eyes_required' => true]]);
+    same(\TinyTickets\Services\RoleSlotService::DENIED_FOUR_EYES, $slots->evaluateDecisionRight($ctxBoard1Self, $capDecide, [$board1, $board2])->reason, 'four-eyes blocks requester self-approval');
+    same(\TinyTickets\Services\RoleSlotService::DENIED_OVERSTAFFED, $slots->evaluateDecisionRight($ctxBoard1, $capDecide, [$board1, $board2, $board3, $board4])->reason, 'overstaffed slot denies decision right');
+    $mustFail(fn () => $slots->validateAssignment($board4, $baseContext(['actor' => ['id' => 'usr_board4']]), [$board1, $board2, $board3]), 'maximum', 'slot assignment rejects max occupants');
+    $mustFail(fn () => $slots->validateAssignment($board1, $ctxBoard1, [$board1]), 'already occupies', 'slot assignment rejects duplicate principal');
+    $ctxBoard2WithBoard1 = $baseContext(['actor' => ['id' => 'usr_board2']]);
+    $duplicateTwo = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_board2', 'user', null, '2035-01-01T00:00:00Z', null, 'proj_1');
+    $mustFail(fn () => $slots->validateAssignment($duplicateTwo, $ctxBoard2WithBoard1, [$board2]), 'already occupies', 'duplicate principal rejected before occupancy max');
+
+    $serviceActorAssignment = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_svc', 'service_account', null, '2035-01-01T00:00:00Z', null, 'proj_1');
+    $ctxServiceBot = $baseContext(['actor' => ['id' => 'usr_svc', 'kind' => 'service_account']]);
+    $mustFail(fn () => $slots->validateAssignment($serviceActorAssignment, $ctxServiceBot, []), 'Principal kind is not allowed', 'service account rejected from user-only board slot');
+    $mustFail(fn () => $slots->validateAssignment($board1, $baseContext(['object' => ['id' => 'proj_2']]), []), 'owning object', 'assignment must match owning object context');
+    $mustFail(fn () => $slots->validateAssignment($board1, $baseContext(['app' => ['workspace_type' => 'service', 'workspace_id' => 'svc_ws']]), []), 'workspace', 'assignment must match slot workspace scope');
+    $ctxArchived = $baseContext(['actor' => ['id' => 'usr_board1'], 'object' => ['state' => 'archived'], 'attributes' => [$attrProjectState => 'archived', 'core.attr.resource.state' => 'archived']]);
+    $mustFail(fn () => $slots->validateAssignment($board1, $ctxArchived, []), 'not eligible', 'ineligible project state rejects assignment write');
+    same(\TinyTickets\Services\RoleSlotService::DENIED_INELIGIBLE, $slots->evaluateDecisionRight($ctxArchived, $capDecide, [$board1, $board2])->reason, 'ineligible context denies slot decision right');
+    $ctxRoleConflict = $baseContext(['actor' => ['id' => 'usr_board1', 'roles' => [$projectManagerRole]]]);
+    $mustFail(fn () => $slots->validateAssignment($board1, $ctxRoleConflict, [$board2]), 'incompatibility', 'incompatible role rejects assignment write');
+    same(\TinyTickets\Services\RoleSlotService::DENIED_INCOMPATIBLE, $slots->evaluateDecisionRight($ctxRoleConflict, $capDecide, [$board1, $board2])->reason, 'incompatible role denies slot decision right');
+    $expiredBoard1 = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_board1', 'user', null, '2020-01-01T00:00:00Z', null, 'proj_1');
+    same(\TinyTickets\Services\RoleSlotService::DENIED_EXPIRED, $slots->evaluateDecisionRight($ctxBoard1, $capDecide, [$expiredBoard1, $board2, $board3])->reason, 'expired contextual assignment denies slot decision right');
+
+    $delegated = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_board1', 'user', null, '2035-01-01T00:00:00Z', 'usr_board2', 'proj_1', true, ['delegationDepth' => 1]);
+    $validatedDelegated = $slots->validateAssignment($delegated, $ctxBoard1, [$board2]);
+    ok($validatedDelegated->id !== '' && $validatedDelegated->delegatedFrom === 'usr_board2', 'delegable slot accepts bounded delegated assignment');
+    $tooDeepDelegation = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $boardSlot, $projectId, 'proj_1', 'usr_board1', 'user', null, '2035-01-01T00:00:00Z', 'usr_board2', 'proj_1', true, ['delegationDepth' => 2]);
+    $mustFail(fn () => $slots->validateAssignment($tooDeepDelegation, $ctxBoard1, [$board2]), 'delegation', 'delegation depth bound enforced');
+    $nonDelegable = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $serviceSlot, $serviceId, 'svc_1', 'usr_owner', 'user', null, '2035-01-01T00:00:00Z', 'usr_board1');
+    $ctxOwner = $baseContext(['actor' => ['id' => 'usr_owner'], 'app' => ['workspace_id' => 'svc_1', 'workspace_type' => 'service'], 'object' => ['type' => $serviceId, 'id' => 'svc_1', 'state' => 'active'], 'operation' => ['name' => 'manage', 'capability' => $capServiceManage]]);
+    $mustFail(fn () => $slots->validateAssignment($nonDelegable, $ctxOwner, []), 'delegation', 'non-delegable service owner slot rejects delegation');
+
+    same(\TinyTickets\Services\RoleSlotService::DENIED_DECISION_RIGHT, $slots->evaluateDecisionRight($ctxBoard1, $capServiceManage, [$board1, $board2])->reason, 'wrong decision right denied');
+    same(\TinyTickets\Services\RoleSlotService::DENIED_UNKNOWN_SLOT, $slots->evaluateDecisionRight($ctxBoard1, $capDecide, [$board1, $board2], ['slot_id' => $prefix . 'slot.missing'])->reason, 'unknown role slot filter denied');
+
+    $resService = $slots->evaluateDecisionRight($ctxOwner, $capServiceManage, [$serviceOwnerAssignment]);
+    same(true, $resService->allowed, 'ITIL-style service owner slot grants service management right in service context');
+    same($serviceSlot, $resService->metadata['slotId'] ?? null);
+    same('audit', $resService->obligations[0]->type ?? null, 'service owner slot obligation carried');
+    $ctxOwnerRetired = $baseContext(['actor' => ['id' => 'usr_owner'], 'app' => ['workspace_id' => 'svc_1', 'workspace_type' => 'service'], 'object' => ['type' => $serviceId, 'id' => 'svc_1', 'state' => 'retired'], 'attributes' => [$attrServiceState => 'retired', 'core.attr.resource.state' => 'retired']]);
+    same(\TinyTickets\Services\RoleSlotService::DENIED_INELIGIBLE, $slots->evaluateDecisionRight($ctxOwnerRetired, $capServiceManage, [$serviceOwnerAssignment])->reason, 'service owner slot eligibility follows service state');
+    $serviceOwner2 = new \TinyTickets\Dto\RoleSlotAssignmentDTO($tenantId, $serviceSlot, $serviceId, 'svc_1', 'usr_owner2', 'user', null, '2035-01-01T00:00:00Z');
+    $mustFail(fn () => $slots->validateAssignment($serviceOwner2, $baseContext(['actor' => ['id' => 'usr_owner2'], 'app' => ['workspace_id' => 'svc_1', 'workspace_type' => 'service'], 'object' => ['type' => $serviceId, 'id' => 'svc_1', 'state' => 'active']]), [$serviceOwnerAssignment]), 'maximum', 'single-occupant service owner slot rejects second occupant');
+    $badCaps = new \TinyTickets\Services\CapabilityRegistry($app->itsm);
+    $badPacks = new \TinyTickets\Services\RolePackRegistry($badCaps);
+    $badModels = new \TinyTickets\Services\AppModelRegistry(null, null, null, $badCaps, $badPacks, new \TinyTickets\Services\AttributeRegistry($app->itsm));
+    $badSlotModel = $model;
+    $badSlotModel['roleSlots'][0]['eligibility'][0]['attribute'] = $prefix . 'attr.missing';
+    $mustFail(fn () => $badModels->registerDescriptor($badSlotModel, 'bad slot eligibility'), 'unknown attribute', 'slot eligibility condition rejects unknown attribute');
+
+    // Bounded policy evaluation with capability RBAC + conditions + slot + hook + obligations.
+    $workerPackId = 'app:policytest_' . $tag . ':role_pack.core';
+    $workerRoleId = 'app:policytest_' . $tag . ':worker';
+    $packs->registerRolePack(\TinyTickets\Model\RolePackDefinition::fromArray([
+        'id' => $workerPackId, 'label' => 'Policy test workers', 'version' => '1',
+        'roles' => [[
+            'id' => $workerRoleId, 'label' => 'Worker',
+            'capabilities' => ['core.object.read', 'core.object.update', 'core.object.delete', $capDecide, $capServiceManage],
+            'allowedScopes' => ['tenant', 'team', 'owner', 'consuming_team'],
+            'allowedActorKinds' => ['user'],
+        ]],
+    ]));
+    $rbac = new \TinyTickets\Services\CapabilityRbacService($caps, $packs, static fn () => $now);
+    $policy = new \TinyTickets\Services\PolicyEvaluationService($rbac, $attrs, $condEval, $slots, $models, $app->fieldAccess);
+    $workerAssignment = ['principalId' => 'usr_worker', 'principalKind' => 'user', 'roleId' => $workerRoleId, 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    $policyContext = function (array $overrides = []) use ($tenantId, $projectId, $capDecide, $attrProjectState, $attrServiceState): \TinyTickets\Model\EvaluationContext {
+        $actor = array_replace(['id' => 'usr_worker', 'kind' => 'user', 'roles' => [], 'token_abilities' => null, 'actorless' => false], $overrides['actor'] ?? []);
+        $object = array_replace(['type' => $projectId, 'id' => 'proj_policy', 'tenant_id' => $tenantId, 'state' => 'active', 'owner_id' => 'usr_worker'], $overrides['object'] ?? []);
+        $operation = array_replace(['name' => 'read', 'capability' => 'core.object.read', 'fields' => [], 'input' => []], $overrides['operation'] ?? []);
+        $workflow = array_replace(['requester_id' => 'usr_other', 'approver_id' => 'usr_worker', 'four_eyes_required' => false, 'self_approval' => false], $overrides['workflow'] ?? []);
+        $environment = array_replace(['read_only' => false], $overrides['environment'] ?? []);
+        $attributes = array_replace([
+            $attrProjectState => 'active', $attrServiceState => 'active',
+            'core.attr.actor.id' => $actor['id'], 'core.attr.actor.kind' => $actor['kind'],
+            'core.attr.resource.type' => $object['type'], 'core.attr.resource.id' => $object['id'],
+            'core.attr.resource.state' => $object['state'] ?? 'active',
+            'core.attr.resource.owner_id' => $object['owner_id'] ?? null,
+            'core.attr.workflow.requester_id' => $workflow['requester_id'] ?? null,
+            'core.attr.workflow.four_eyes_required' => (bool) ($workflow['four_eyes_required'] ?? false),
+        ], $overrides['attributes'] ?? []);
+        $attributes = array_filter($attributes, static fn (mixed $v): bool => $v !== null);
+        return new \TinyTickets\Model\EvaluationContext(
+            tenantId: $tenantId, actor: $actor, teams: [], app: array_replace(['app_id' => 'scope_crepe_fixture', 'enabled' => true, 'workspace_id' => 'proj_policy', 'workspace_type' => 'project'], $overrides['app'] ?? []),
+            object: $object, operation: $operation, workflow: $workflow, environment: $environment,
+            scope: array_replace(['owner_ids' => [$actor['id']]], $overrides['scope'] ?? []), attributes: $attributes, relations: [], providerIds: ['policy_test']
+        );
+    };
+
+    $ownerCondition = \TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.resource.owner_id', 'op' => 'eq', 'value' => '$actor.id']);
+    $ctxWorker = $policyContext();
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], ['conditions' => [$ownerCondition]]);
+    same(true, $res->allowed, 'policy evaluation allows capability with satisfied context condition');
+    same(\TinyTickets\Services\PolicyEvaluationService::ALLOWED, $res->reason);
+    same('satisfied', $res->explanation['stages']['conditions'] ?? null);
+    $depTypes = array_map(static fn (\TinyTickets\Model\DependencyDefinition $d): string => $d->type, $res->dependencies);
+    $depKeys = array_map(static fn (\TinyTickets\Model\DependencyDefinition $d): string => $d->type . ':' . $d->key, $res->dependencies);
+    ok(in_array('attribute:core.attr.resource.owner_id', $depKeys, true) && in_array('context', $depTypes, true), 'policy result dependencies include attribute and context fingerprint');
+    ok($res->contextFingerprint === $ctxWorker->fingerprint(), 'policy result carries context fingerprint');
+
+    $hookDeny = new class implements \TinyTickets\Contracts\PolicyHookInterface {
+        public int $calls = 0;
+        public function id(): string { return 'test_hook_deny'; }
+        public function attributes(): array { return ['core.attr.actor.kind']; }
+        public function relations(): array { return []; }
+        public function evaluate(\TinyTickets\Model\EvaluationContext $context, array $options = []): bool|array
+        {
+            unset($context, $options);
+            $this->calls++;
+            return ['allowed' => false, 'reason' => 'denied_domain_hook'];
+        }
+    };
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], [
+        'conditions' => [\TinyTickets\Model\PolicyCondition::fromArray(['attribute' => 'core.attr.resource.state', 'op' => 'eq', 'value' => 'archived'])],
+        'hook' => $hookDeny,
+    ]);
+    same(\TinyTickets\Services\PolicyEvaluationService::DENIED_CONDITION, $res->reason, 'failed declarative condition denies before hook');
+    same(0, $hookDeny->calls, 'hook is not called after condition denial');
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], ['hook' => $hookDeny]);
+    same('denied_domain_hook', $res->reason, 'typed hook can deny with specific reason');
+    same(1, $hookDeny->calls);
+    $hookAllow = new class implements \TinyTickets\Contracts\PolicyHookInterface {
+        public int $calls = 0;
+        public function id(): string { return 'test_hook_allow'; }
+        public function attributes(): array { return ['core.attr.actor.kind']; }
+        public function relations(): array { return []; }
+        public function evaluate(\TinyTickets\Model\EvaluationContext $context, array $options = []): bool|array
+        {
+            unset($context, $options);
+            $this->calls++;
+            return ['allowed' => true, 'obligations' => [['type' => 'audit', 'config' => ['action' => 'hook']]]];
+        }
+    };
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], ['hook' => $hookAllow]);
+    same(true, $res->allowed, 'typed hook can allow within capability ceiling');
+    same('test_hook_allow', $res->explanation['hook'] ?? null);
+    ok(in_array('audit', array_map(static fn (\TinyTickets\Model\PolicyObligation $o): string => $o->type, $res->obligations), true), 'hook obligation carried into decision');
+    $hookAllow->calls = 0;
+    $res = $policy->evaluate($ctxWorker, 'core.object.delete', [], ['hook' => $hookAllow]);
+    same(false, $res->allowed, 'hook cannot widen capability RBAC denial');
+    same(0, $hookAllow->calls, 'hook not invoked when capability RBAC denies');
+    $badHook = new class implements \TinyTickets\Contracts\PolicyHookInterface {
+        public function id(): string { return 'bad_hook'; }
+        public function attributes(): array { return ['core.attr.missing']; }
+        public function relations(): array { return []; }
+        public function evaluate(\TinyTickets\Model\EvaluationContext $context, array $options = []): bool|array { unset($context, $options); return true; }
+    };
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], ['hook' => $badHook]);
+    same(\TinyTickets\Services\PolicyEvaluationService::DENIED_HOOK_CONTRACT, $res->reason, 'hook with undeclared/unknown attribute fails closed');
+    $badRelationHook = new class implements \TinyTickets\Contracts\PolicyHookInterface {
+        public function id(): string { return 'bad_relation_hook'; }
+        public function attributes(): array { return []; }
+        public function relations(): array { return ['app:missing:rel']; }
+        public function evaluate(\TinyTickets\Model\EvaluationContext $context, array $options = []): bool|array { unset($context, $options); return true; }
+    };
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], ['hook' => $badRelationHook]);
+    same(\TinyTickets\Services\PolicyEvaluationService::DENIED_HOOK_CONTRACT, $res->reason, 'hook with unknown relation fails closed');
+
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], ['obligations' => [
+        ['type' => 'redact_fields', 'fields' => ['secret']],
+        ['type' => 'require_approval'],
+        ['type' => 'audit', 'config' => ['action' => 'read']],
+    ]]);
+    same(true, $res->allowed, 'non-blocking obligations preserve allowed decision');
+    $obTypes = array_map(static fn (\TinyTickets\Model\PolicyObligation $o): string => $o->type, $res->obligations);
+    ok(in_array('redact_fields', $obTypes, true) && in_array('require_approval', $obTypes, true) && in_array('audit', $obTypes, true), 'allowed decision carries obligations');
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], ['obligations' => [['type' => 'deny']]]);
+    same(\TinyTickets\Services\PolicyEvaluationService::DENIED_OBLIGATION, $res->reason, 'explicit deny obligation overrides allowed capability');
+    same(false, $res->allowed);
+    $res = $policy->evaluate($ctxWorker, 'core.object.read', [$workerAssignment], ['obligations' => [['type' => 'read_only']]]);
+    same(true, $res->allowed, 'read-only obligation allows read operation');
+    ok(in_array('read_only', array_map(static fn (\TinyTickets\Model\PolicyObligation $o): string => $o->type, $res->obligations), true), 'read-only obligation carried on read');
+    $ctxUpdate = $policyContext(['operation' => ['name' => 'update', 'capability' => 'core.object.update', 'fields' => ['status'], 'input' => []]]);
+    $res = $policy->evaluate($ctxUpdate, 'core.object.update', [$workerAssignment], ['obligations' => [['type' => 'read_only']]]);
+    same(\TinyTickets\Services\PolicyEvaluationService::DENIED_READ_ONLY, $res->reason, 'read-only obligation denies mutation');
+    $res = $policy->evaluate($ctxUpdate, 'core.object.update', [$workerAssignment], ['obligations' => [['type' => 'actor_kind_restriction', 'actorKinds' => ['service_account']]]]);
+    same(\TinyTickets\Services\PolicyEvaluationService::DENIED_ACTOR_KIND, $res->reason, 'actor-kind obligation denies disallowed principal');
+    $res = $policy->evaluate($ctxUpdate, 'core.object.update', [$workerAssignment], ['obligations' => [['type' => 'deny_write_fields', 'fields' => ['status']]]]);
+    same(\TinyTickets\Services\PolicyEvaluationService::DENIED_WRITE_FIELDS, $res->reason, 'write-field denial obligation denies requested field');
+    $ctxUpdateOtherField = $policyContext(['operation' => ['name' => 'update', 'capability' => 'core.object.update', 'fields' => ['title'], 'input' => []]]);
+    $res = $policy->evaluate($ctxUpdateOtherField, 'core.object.update', [$workerAssignment], ['obligations' => [['type' => 'deny_write_fields', 'fields' => ['status']]]]);
+    same(true, $res->allowed, 'write-field denial only blocks matching requested fields');
+
+    $ctxApproveSelf = $policyContext([
+        'operation' => ['name' => 'approve', 'capability' => $capDecide, 'fields' => [], 'input' => []],
+        'workflow' => ['requester_id' => 'usr_worker', 'approver_id' => 'usr_other', 'four_eyes_required' => true, 'self_approval' => true],
+    ]);
+    $res = $policy->evaluate($ctxApproveSelf, $capDecide, [$workerAssignment], ['obligations' => [['type' => 'four_eyes']]]);
+    same(\TinyTickets\Services\PolicyEvaluationService::DENIED_FOUR_EYES, $res->reason, 'four-eyes obligation blocks self-approval');
+    $ctxApproveOther = $policyContext([
+        'operation' => ['name' => 'approve', 'capability' => $capDecide, 'fields' => [], 'input' => []],
+        'workflow' => ['requester_id' => 'usr_other', 'approver_id' => 'usr_worker', 'four_eyes_required' => true, 'self_approval' => false],
+    ]);
+    $res = $policy->evaluate($ctxApproveOther, $capDecide, [$workerAssignment], ['obligations' => [['type' => 'four_eyes']]]);
+    same(true, $res->allowed, 'four-eyes obligation allows independent approver');
+    ok(in_array('four_eyes', array_map(static fn (\TinyTickets\Model\PolicyObligation $o): string => $o->type, $res->obligations), true), 'four-eyes obligation carried on independent approval');
+
+    $ctxServicePolicy = $policyContext([
+        'actor' => ['id' => 'usr_owner'],
+        'app' => ['workspace_id' => 'svc_1', 'workspace_type' => 'service'],
+        'object' => ['type' => $serviceId, 'id' => 'svc_1', 'state' => 'active', 'owner_id' => 'usr_owner'],
+        'operation' => ['name' => 'manage', 'capability' => $capServiceManage, 'fields' => [], 'input' => []],
+        'attributes' => ['core.attr.resource.type' => $serviceId, 'core.attr.resource.id' => 'svc_1', 'core.attr.resource.state' => 'active', $attrServiceState => 'active'],
+    ]);
+    $ownerAssignment = ['principalId' => 'usr_owner', 'principalKind' => 'user', 'roleId' => $workerRoleId, 'scopeType' => 'tenant', 'tenantId' => $tenantId];
+    $res = $policy->evaluate($ctxServicePolicy, $capServiceManage, [$ownerAssignment], [
+        'conditions' => [\TinyTickets\Model\PolicyCondition::fromArray(['attribute' => $attrServiceState, 'op' => 'eq', 'value' => 'active'])],
+        'decision_right' => $capServiceManage,
+        'slot_id' => $serviceSlot,
+        'role_slot_assignments' => [$serviceOwnerAssignment],
+    ]);
+    same(true, $res->allowed, 'policy evaluation combines capability, condition and contextual service owner slot');
+    ok(in_array('role_slot', array_map(static fn (\TinyTickets\Model\DependencyDefinition $d): string => $d->type, $res->dependencies), true), 'slot dependency preserved in combined decision');
+    ok(in_array('audit', array_map(static fn (\TinyTickets\Model\PolicyObligation $o): string => $o->type, $res->obligations), true), 'slot obligation preserved in combined decision');
+    same('allowed', $res->explanation['stages']['role_slot'] ?? null);
+});
+
 test('application model JSON is internally consistent and aligned with role catalogue', function () use ($app): void {
     $path = dirname(__DIR__) . '/docs/product/application-model.json';
     $raw = (string) file_get_contents($path);

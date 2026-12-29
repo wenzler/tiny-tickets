@@ -8,7 +8,10 @@ use DateTimeImmutable;
 use Throwable;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\CapabilityAssignmentDTO;
+use TinyTickets\Dto\TenantDTO;
+use TinyTickets\Dto\UserDTO;
 use TinyTickets\Model\DependencyDefinition;
+use TinyTickets\Model\EvaluationContext;
 use TinyTickets\Model\PolicyDecisionResult;
 use TinyTickets\Model\PolicyObligation;
 use TinyTickets\Support\Dates;
@@ -52,10 +55,10 @@ final class CapabilityRbacService
      * @param array<int, CapabilityAssignmentDTO|array<string,mixed>> $assignments
      * @param array<string,mixed> $context
      */
-    public function evaluate(AuthContextDTO $ctx, string $capabilityId, array $assignments, array $context = []): PolicyDecisionResult
+    public function evaluate(AuthContextDTO $ctx, string $capabilityId, array $assignments, array $context = [], ?string $fingerprintOverride = null): PolicyDecisionResult
     {
         $capabilityId = trim($capabilityId);
-        $fingerprint = $this->contextFingerprint($ctx, $context);
+        $fingerprint = $fingerprintOverride ?? $this->contextFingerprint($ctx, $context);
         $actorId = $this->actorIdentity($ctx);
         $actorKind = $this->principalKind($ctx);
         $baseDeps = [new DependencyDefinition('principal', $actorId !== '' ? $actorId : 'anonymous')];
@@ -177,6 +180,19 @@ final class CapabilityRbacService
         return $this->deny($reason, $baseDeps, null, $fingerprint);
     }
 
+    /**
+     * Evaluate a capability against a validated EvaluationContext. A sanitized
+     * AuthContext view is built from validated actor/tenant fields (no secrets)
+     * and the context's target-aware scope sets drive scope matching.
+     *
+     * @param array<int, CapabilityAssignmentDTO|array<string,mixed>> $assignments
+     */
+    public function evaluateInContext(EvaluationContext $context, string $capabilityId, array $assignments = []): PolicyDecisionResult
+    {
+        $ctx = $this->authContextFromEvaluationContext($context);
+        return $this->evaluate($ctx, $capabilityId, $assignments, $context->capabilityScopeContext(), $context->fingerprint());
+    }
+
     /** @param array<int, CapabilityAssignmentDTO|array<string,mixed>> $assignments @param array<string,mixed> $context */
     public function allows(AuthContextDTO $ctx, string $capabilityId, array $assignments, array $context = []): bool
     {
@@ -222,6 +238,71 @@ final class CapabilityRbacService
         }
         sort($out, SORT_STRING);
         return $out;
+    }
+
+    private function authContextFromEvaluationContext(EvaluationContext $context): AuthContextDTO
+    {
+        $actor = $context->actor;
+        $kind = $context->actorKind();
+        $id = $context->actorId();
+        $tenant = new TenantDTO(
+            id: $context->tenantId,
+            name: (string) ($context->attributes['core.attr.tenant.name'] ?? $context->tenantId),
+            slug: $context->tenantId,
+            supportEmail: null,
+            timezone: (string) ($context->environment['timezone'] ?? 'UTC'),
+            brandColor: '#4f8cff',
+            createdAt: '',
+            updatedAt: '',
+        );
+        $tokenAbilities = array_key_exists('token_abilities', $actor) && is_array($actor['token_abilities'])
+            ? array_values(array_map('strval', $actor['token_abilities']))
+            : null;
+        $roles = is_array($actor['roles'] ?? null) ? array_values(array_map('strval', $actor['roles'])) : [];
+        if ($kind === 'actorless_provider') {
+            return new AuthContextDTO(
+                user: null,
+                tenant: $tenant,
+                permissions: [],
+                tokenAbilities: $tokenAbilities,
+                callingApp: is_string($actor['calling_app'] ?? null) ? $actor['calling_app'] : null,
+                appScopes: is_array($actor['app_scopes'] ?? null) ? array_values(array_map('strval', $actor['app_scopes'])) : null,
+                actorType: 'app',
+                credentialId: is_string($actor['credential_id'] ?? null) && $actor['credential_id'] !== '' ? $actor['credential_id'] : $id,
+                actorLabel: $id,
+                actorless: true,
+            );
+        }
+        $service = $kind === 'service_account';
+        $user = new UserDTO(
+            id: $id,
+            tenantId: $context->tenantId,
+            name: $id,
+            email: $id,
+            title: '',
+            passwordHash: '',
+            roles: $roles,
+            groupIds: [],
+            active: true,
+            createdAt: '',
+            updatedAt: '',
+            accountType: $service ? 'service' : 'person',
+            apiOnly: $service,
+        );
+        $callingApp = $kind === 'delegated_app'
+            ? (is_string($actor['calling_app'] ?? null) && $actor['calling_app'] !== '' ? $actor['calling_app'] : 'delegated_app')
+            : null;
+        return new AuthContextDTO(
+            user: $user,
+            tenant: $tenant,
+            permissions: array_merge($roles, [$context->capability() ?? '']),
+            tokenAbilities: $tokenAbilities,
+            callingApp: $callingApp,
+            appScopes: is_array($actor['app_scopes'] ?? null) ? array_values(array_map('strval', $actor['app_scopes'])) : null,
+            actorType: $service ? 'service_principal' : (string) ($actor['actor_type'] ?? 'user'),
+            credentialId: is_string($actor['credential_id'] ?? null) ? $actor['credential_id'] : null,
+            actorless: false,
+        );
     }
 
     public function principalKind(AuthContextDTO $ctx): string

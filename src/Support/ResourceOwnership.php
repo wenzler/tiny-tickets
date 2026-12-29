@@ -90,7 +90,7 @@ final class ResourceOwnership
     public static function shareEntries(array $resource): array
     {
         $entries = [];
-        foreach (['sharedWith', 'sharedWithTeams', 'sharedWithTeamIds', 'consumingTeamIds', 'consumingTeams'] as $key) {
+        foreach (['sharedWith', 'sharedWithTeams', 'sharedWithTeamIds', 'shared_team_ids', 'consumingTeamIds', 'consumingTeams'] as $key) {
             if (!array_key_exists($key, $resource) || !is_array($resource[$key])) {
                 continue;
             }

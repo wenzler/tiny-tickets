@@ -1,0 +1,413 @@
+{
+  "attributes": [
+    {
+      "id": "core.attr.tenant.id",
+      "label": "Tenant id",
+      "namespace": "subject",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.tenant.timezone",
+      "label": "Tenant timezone",
+      "namespace": "environment",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.actor.id",
+      "label": "Actor id",
+      "namespace": "subject",
+      "type": "reference",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.actor.kind",
+      "label": "Actor kind",
+      "namespace": "subject",
+      "type": "enum",
+      "source": "context",
+      "enum": [
+        "user",
+        "service_account",
+        "delegated_app",
+        "actorless_provider"
+      ]
+    },
+    {
+      "id": "core.attr.actor.actorless",
+      "label": "Actor is actorless provider",
+      "namespace": "subject",
+      "type": "boolean",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.actor.token_restricted",
+      "label": "Token ability restriction active",
+      "namespace": "subject",
+      "type": "boolean",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.actor.calling_app",
+      "label": "Delegated calling app",
+      "namespace": "subject",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.actor.credential_id",
+      "label": "App credential id",
+      "namespace": "subject",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.actor.roles",
+      "label": "Actor role ids",
+      "namespace": "subject",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.actor.on_behalf_of",
+      "label": "On-behalf-of actor id",
+      "namespace": "subject",
+      "type": "reference",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.ids",
+      "label": "Actor team ids",
+      "namespace": "team",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.member_ids",
+      "label": "Member team ids",
+      "namespace": "team",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.manager_ids",
+      "label": "Managed team ids",
+      "namespace": "team",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.deputy_ids",
+      "label": "Deputy team ids",
+      "namespace": "team",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.managed_ids",
+      "label": "Directly managed team ids",
+      "namespace": "team",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.managed_subtree_ids",
+      "label": "Managed subtree team ids",
+      "namespace": "team",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.subtree_ids",
+      "label": "Actor team subtree ids",
+      "namespace": "team",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.active_id",
+      "label": "Active team id",
+      "namespace": "team",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.team.consuming_ids",
+      "label": "Consuming team ids",
+      "namespace": "team",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.type",
+      "label": "Resource type",
+      "namespace": "resource",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.id",
+      "label": "Resource id",
+      "namespace": "resource",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.state",
+      "label": "Resource state",
+      "namespace": "resource",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.version",
+      "label": "Resource version",
+      "namespace": "resource",
+      "type": "integer",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.owner_id",
+      "label": "Resource owner id",
+      "namespace": "resource",
+      "type": "reference",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.owner_team_id",
+      "label": "Resource owner team id",
+      "namespace": "resource",
+      "type": "reference",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.shared_team_ids",
+      "label": "Shared consuming team ids",
+      "namespace": "resource",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.parent_ids",
+      "label": "Parent resource ids",
+      "namespace": "resource",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.resource.scope",
+      "label": "Resource scope",
+      "namespace": "resource",
+      "type": "enum",
+      "source": "context",
+      "enum": [
+        "tenant",
+        "platform"
+      ]
+    },
+    {
+      "id": "core.attr.action.name",
+      "label": "Operation name",
+      "namespace": "action",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.action.capability",
+      "label": "Operation capability",
+      "namespace": "action",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.action.http_method",
+      "label": "Operation HTTP method",
+      "namespace": "action",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.action.fields",
+      "label": "Requested operation fields",
+      "namespace": "action",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.environment.read_only",
+      "label": "Deployment read-only",
+      "namespace": "environment",
+      "type": "boolean",
+      "source": "environment"
+    },
+    {
+      "id": "core.attr.environment.now",
+      "label": "Evaluation time",
+      "namespace": "environment",
+      "type": "datetime",
+      "source": "environment"
+    },
+    {
+      "id": "core.attr.environment.timezone",
+      "label": "Environment timezone",
+      "namespace": "environment",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.environment.app_id",
+      "label": "Active app id",
+      "namespace": "environment",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.environment.app_enabled",
+      "label": "Active app enabled",
+      "namespace": "environment",
+      "type": "boolean",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.environment.workspace_id",
+      "label": "Workspace id",
+      "namespace": "environment",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.environment.workspace_type",
+      "label": "Workspace type",
+      "namespace": "environment",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.environment.features",
+      "label": "Enabled feature ids",
+      "namespace": "environment",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.workflow.state",
+      "label": "Workflow state",
+      "namespace": "workflow",
+      "type": "string",
+      "source": "workflow"
+    },
+    {
+      "id": "core.attr.workflow.approval_id",
+      "label": "Approval id",
+      "namespace": "workflow",
+      "type": "string",
+      "source": "workflow"
+    },
+    {
+      "id": "core.attr.workflow.step_id",
+      "label": "Approval step id",
+      "namespace": "workflow",
+      "type": "string",
+      "source": "workflow"
+    },
+    {
+      "id": "core.attr.workflow.role_slot_id",
+      "label": "Role slot id",
+      "namespace": "role_slot",
+      "type": "string",
+      "source": "workflow"
+    },
+    {
+      "id": "core.attr.role_slot.id",
+      "label": "Role slot id",
+      "namespace": "role_slot",
+      "type": "string",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.role_slot.occupant_ids",
+      "label": "Role slot occupant ids",
+      "namespace": "role_slot",
+      "type": "string_list",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.workflow.requester_id",
+      "label": "Workflow requester id",
+      "namespace": "workflow",
+      "type": "reference",
+      "source": "workflow"
+    },
+    {
+      "id": "core.attr.workflow.approver_id",
+      "label": "Workflow approver id",
+      "namespace": "workflow",
+      "type": "reference",
+      "source": "workflow"
+    },
+    {
+      "id": "core.attr.workflow.four_eyes_required",
+      "label": "Four-eyes required",
+      "namespace": "workflow",
+      "type": "boolean",
+      "source": "workflow"
+    },
+    {
+      "id": "core.attr.workflow.self_approval",
+      "label": "Self approval detected",
+      "namespace": "workflow",
+      "type": "boolean",
+      "source": "computed"
+    },
+    {
+      "id": "core.attr.workflow.delegated_from",
+      "label": "Delegated from principal id",
+      "namespace": "workflow",
+      "type": "reference",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.workflow.delegated_to",
+      "label": "Delegated to principal id",
+      "namespace": "workflow",
+      "type": "reference",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.workflow.on_call",
+      "label": "On-call context active",
+      "namespace": "workflow",
+      "type": "boolean",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.workflow.valid_from",
+      "label": "Validity start",
+      "namespace": "time",
+      "type": "datetime",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.workflow.valid_until",
+      "label": "Validity end",
+      "namespace": "time",
+      "type": "datetime",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.workflow.maintenance_window",
+      "label": "Maintenance window active",
+      "namespace": "workflow",
+      "type": "boolean",
+      "source": "context"
+    },
+    {
+      "id": "core.attr.workflow.tolerance",
+      "label": "Tolerance context",
+      "namespace": "workflow",
+      "type": "string",
+      "source": "workflow"
+    }
+  ]
+}

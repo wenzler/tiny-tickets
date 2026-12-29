@@ -9,7 +9,7 @@ use InvalidArgumentException;
 /** Invalidation/cache dependency declaration used by policy/result contracts. */
 final class DependencyDefinition
 {
-    public const TYPES = ['principal', 'role', 'role_pack', 'team', 'relation', 'ownership', 'acl', 'role_slot', 'object', 'state', 'workflow', 'time', 'policy', 'app', 'context'];
+    public const TYPES = ['principal', 'role', 'role_pack', 'team', 'relation', 'attribute', 'ownership', 'acl', 'role_slot', 'object', 'state', 'workflow', 'time', 'policy', 'app', 'context'];
 
     public function __construct(
         public readonly string $type,

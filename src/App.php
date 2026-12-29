@@ -74,6 +74,21 @@ use TinyTickets\Services\Relations\OwnershipRelationResolver;
 use TinyTickets\Services\Relations\SharingRelationResolver;
 use TinyTickets\Services\Relations\AclRelationResolver;
 use TinyTickets\Services\Relations\RoleSlotRelationResolver;
+use TinyTickets\Services\AttributeRegistry;
+use TinyTickets\Services\ContextProviderRegistry;
+use TinyTickets\Services\EvaluationContextService;
+use TinyTickets\Services\PolicyConditionEvaluator;
+use TinyTickets\Services\PolicyEvaluationService;
+use TinyTickets\Services\RoleSlotService;
+use TinyTickets\Services\ObjectContextLoaderRegistry;
+use TinyTickets\Services\Context\TenantContextProvider;
+use TinyTickets\Services\Context\PrincipalContextProvider;
+use TinyTickets\Services\Context\TeamContextProvider;
+use TinyTickets\Services\Context\AppEnablementContextProvider;
+use TinyTickets\Services\Context\ObjectContextProvider;
+use TinyTickets\Services\Context\OperationContextProvider;
+use TinyTickets\Services\Context\WorkflowContextProvider;
+use TinyTickets\Services\Context\EnvironmentContextProvider;
 use TinyTickets\Services\UiGatekeepingRegistry;
 use TinyTickets\Services\UiGatekeepingService;
 use TinyTickets\Services\DataAdminRegistry;
@@ -349,6 +364,13 @@ final class App
     public RelationResolverRegistry $relationResolvers;
     public RelationResolverService $relations;
     public JsonAccessGrantRepository $accessGrantsRepo;
+    public AttributeRegistry $attributeRegistry;
+    public ObjectContextLoaderRegistry $objectContextLoaders;
+    public ContextProviderRegistry $contextProviders;
+    public EvaluationContextService $evaluationContexts;
+    public PolicyConditionEvaluator $policyConditionEvaluator;
+    public RoleSlotService $roleSlots;
+    public PolicyEvaluationService $policyEvaluation;
     public UiGatekeepingRegistry $uiGatekeepingRegistry;
     public UiGatekeepingService $uiGatekeeping;
     public FieldAccessService $fieldAccess;
@@ -830,7 +852,8 @@ final class App
         $this->rolePackRegistry = new RolePackRegistry($this->capabilityRegistry);
         $this->capabilityRbac = new CapabilityRbacService($this->capabilityRegistry, $this->rolePackRegistry);
         $this->capabilityAssignments = new CapabilityAssignmentService($this->capabilityRegistry, $this->rolePackRegistry);
-        $this->appModels = new AppModelRegistry($this->forms, $this->authorizationPolicies, null, $this->capabilityRegistry, $this->rolePackRegistry);
+        $this->attributeRegistry = new AttributeRegistry($this->itsm);
+        $this->appModels = new AppModelRegistry($this->forms, $this->authorizationPolicies, null, $this->capabilityRegistry, $this->rolePackRegistry, $this->attributeRegistry);
         foreach ($this->appRuntime->all() as $provider) {
             if ($provider instanceof \TinyTickets\Contracts\RelationResolverContributorInterface) {
                 foreach ($provider->relationResolvers() as $relationResolver) {
@@ -846,6 +869,30 @@ final class App
         }
         $this->appModels->validate();
         $this->relations->validateModels($this->appModels);
+        $this->objectContextLoaders = new ObjectContextLoaderRegistry();
+        $this->policyConditionEvaluator = new PolicyConditionEvaluator($this->attributeRegistry);
+        $this->roleSlots = new RoleSlotService($this->appModels, $this->attributeRegistry, $this->policyConditionEvaluator, $this->capabilityRegistry);
+        $this->contextProviders = new ContextProviderRegistry($this->attributeRegistry, $this->appModels);
+        $this->contextProviders->register(new TenantContextProvider());
+        $this->contextProviders->register(new PrincipalContextProvider($this->capabilityRbac));
+        $this->contextProviders->register(new AppEnablementContextProvider($this->workspacePlugins));
+        $this->contextProviders->register(new EnvironmentContextProvider($this->readOnly));
+        $this->contextProviders->register(new ObjectContextProvider($this->objectContextLoaders));
+        $this->contextProviders->register(new TeamContextProvider($this->teamHierarchy));
+        $this->contextProviders->register(new OperationContextProvider());
+        $this->contextProviders->register(new WorkflowContextProvider());
+        foreach ($this->appRuntime->all() as $provider) {
+            if ($provider instanceof \TinyTickets\Contracts\ContextProviderContributorInterface) {
+                foreach ($provider->contextProviders() as $contextProvider) {
+                    if (!$contextProvider instanceof \TinyTickets\Contracts\ContextProviderInterface) {
+                        throw new \RuntimeException('Provider ' . $provider->appId() . ' returned an invalid context provider.');
+                    }
+                    $this->contextProviders->register($contextProvider);
+                }
+            }
+        }
+        $this->evaluationContexts = new EvaluationContextService($this->contextProviders, $this->attributeRegistry, $this->domainAuditService, $this->appModels);
+        $this->policyEvaluation = new PolicyEvaluationService($this->capabilityRbac, $this->attributeRegistry, $this->policyConditionEvaluator, $this->roleSlots, $this->appModels, $this->fieldAccess);
         $this->uiGatekeepingRegistry = new UiGatekeepingRegistry();
         foreach ($this->modules->all() as $module) {
             if ($module instanceof UiGatekeepingContributorInterface) {
