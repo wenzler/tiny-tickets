@@ -1,66 +1,22 @@
 /**
- * Skywriter - declarative infrastructure control-plane app shell.
- * Stage 1 foundation: overview, platform fleet sites, tenant operations and
- * observed projections, audit log and Microsoft-style sentence-case navigation.
+ * Skywriter custom-slot screen components: overview, fleet/resources,
+ * operations/plans, backups/recovery, upgrades, healing, alerts and audit log.
+ * Mounted by ui/skywriter-slots.js inside framework-projected screens.
  */
-import { skywriterDataSource as dataSource, clearSkywriterDataContext } from '../ui/skywriter-data.js';
-import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
+import { skywriterDataSource as dataSource } from './skywriter-data.js';
+import { enhanceSkywriterTables } from './skywriter-tables.js';
 import { store } from '../core/store.js';
-import { canOperation, hasAnyCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal, openModal } from '../ui/modal.js';
+import { canOperation } from '../core/authorization.js';
+import { openFormModal, openModal } from './modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { renderAlert, renderCardHead, renderEmptyState, renderLinkStatCard, renderLoadingCard } from '../ui/components.js';
-import { renderErrorPage, pageErrorHtml, renderPluginLoadError, errorStatus } from '../ui/page-error.js';
-import { renderSkywriterSidebar } from '../ui/plugin-sidebar.js';
+import { renderAlert, renderCardHead, renderEmptyState, renderLinkStatCard } from './components.js';
+import { pageErrorHtml, errorStatus } from './page-error.js';
 import { t, tOptional } from '../i18n/messages.js';
 import {
   skywriterDate, skywriterEscape, skywriterOperationTypeLabel, skywriterProviderHealthSummary,
   skywriterProviderModeLabel, skywriterSafeJson, skywriterSiteLabel, skywriterStateLabel, skywriterStatusBadge, skywriterStatusTone,
   skywriterControlPlaneSummary,
-} from '../ui/skywriter-widgets.js';
-
-const PLACEHOLDER_SECTIONS = {
-  hosts: { titleKey: 'pages.skywriter.placeholder.hostsTitle', subtitleKey: 'pages.skywriter.placeholder.hostsSubtitle', icon: 'bi-hdd-rack' },
-  'virtual-machines': { titleKey: 'pages.skywriter.placeholder.virtualMachinesTitle', subtitleKey: 'pages.skywriter.placeholder.virtualMachinesSubtitle', icon: 'bi-pc-display' },
-  storage: { titleKey: 'pages.skywriter.placeholder.storageTitle', subtitleKey: 'pages.skywriter.placeholder.storageSubtitle', icon: 'bi-hdd-stack' },
-  networks: { titleKey: 'pages.skywriter.placeholder.networksTitle', subtitleKey: 'pages.skywriter.placeholder.networksSubtitle', icon: 'bi-diagram-3' },
-  templates: { titleKey: 'pages.skywriter.placeholder.templatesTitle', subtitleKey: 'pages.skywriter.placeholder.templatesSubtitle', icon: 'bi-file-earmark-richtext' },
-  images: { titleKey: 'pages.skywriter.placeholder.imagesTitle', subtitleKey: 'pages.skywriter.placeholder.imagesSubtitle', icon: 'bi-disc' },
-  approvals: { titleKey: 'pages.skywriter.placeholder.approvalsTitle', subtitleKey: 'pages.skywriter.placeholder.approvalsSubtitle', icon: 'bi-check2-square' },
-};
-
-function cleanPath(ctx) {
-  let path = String(ctx?.path || '');
-  if (!path) {
-    const raw = String(window.location.hash || '').replace(/^#/, '');
-    path = raw.split('?')[0] || '/skywriter';
-  }
-  return path.split('?')[0] || '/skywriter';
-}
-
-function activeKeyForPath(path) {
-  if (path.startsWith('/skywriter/site-cells')) return 'site-cells';
-  if (path.startsWith('/skywriter/sites')) return 'sites';
-  if (path.startsWith('/skywriter/hosts')) return 'hosts';
-  if (path.startsWith('/skywriter/virtual-machines')) return 'virtual-machines';
-  if (path.startsWith('/skywriter/storage')) return 'storage';
-  if (path.startsWith('/skywriter/networks')) return 'networks';
-  if (path.startsWith('/skywriter/templates')) return 'templates';
-  if (path.startsWith('/skywriter/images')) return 'images';
-  if (path.startsWith('/skywriter/operations')) return 'operations';
-  if (path.startsWith('/skywriter/plans')) return 'plans';
-  if (path.startsWith('/skywriter/usage')) return 'usage';
-  if (path.startsWith('/skywriter/billing')) return 'billing';
-  if (path.startsWith('/skywriter/alerts')) return 'alerts';
-  if (path.startsWith('/skywriter/backups')) return 'backups';
-  if (path.startsWith('/skywriter/recovery')) return 'recovery';
-  if (path.startsWith('/skywriter/upgrades')) return 'upgrades';
-  if (path.startsWith('/skywriter/healing')) return 'healing';
-  if (path.startsWith('/skywriter/approvals')) return 'approvals';
-  if (path.startsWith('/skywriter/audit-log')) return 'audit-log';
-  return 'overview';
-}
+} from './skywriter-widgets.js';
 
 function siteRowHtml(site, canManage) {
   const canEdit = canOperation('skywriter_site', 'update', site, { capabilityFallback: [] });
@@ -1395,7 +1351,7 @@ export async function renderHostDetail(shell, hostId) {
   }
 }
 
-async function renderOperations(shell) {
+export async function renderOperations(shell) {
   const load = async () => {
     const data = await dataSource.listSkywriterOperations({});
     const items = Array.isArray(data.items) ? data.items : [];
@@ -1425,7 +1381,7 @@ async function renderOperations(shell) {
   }
 }
 
-async function renderOperationDetail(shell, operationId) {
+export async function renderOperationDetail(shell, operationId) {
   const load = async () => {
     const operation = await dataSource.getSkywriterOperation(operationId);
     const observation = operation.observation || null;
@@ -1595,7 +1551,7 @@ function healingActionLinksHtml(action) {
   return links.join(' · ') || '-';
 }
 
-async function renderHealing(shell) {
+export async function renderHealing(shell) {
   const actionFilters = { status: '' };
   const load = async () => {
     const [policyResult, actionResult] = await Promise.allSettled([
@@ -1751,7 +1707,7 @@ async function renderHealing(shell) {
   enhanceSkywriterTables(shell.contentEl); }
 }
 
-async function renderUsage(shell) {
+export async function renderUsage(shell) {
   let filters = {};
   let currentItems = [];
   const optionHtml = (options, selected, emptyLabel, labelKey = 'label', idKey = 'id') => {
@@ -1930,7 +1886,7 @@ async function renderUsage(shell) {
   }
 }
 
-async function renderAuditLog(shell) {
+export async function renderAuditLog(shell) {
   let filters = {};
   const load = async () => {
     const data = await dataSource.getSkywriterAuditLog(filters);
@@ -2877,7 +2833,7 @@ export async function renderVirtualMachines(shell) {
 }
 
 
-async function renderApprovals(shell) {
+export async function renderApprovals(shell) {
   const load = async () => {
     const [opResult, leaseResult] = await Promise.allSettled([
       dataSource.listSkywriterOperations({}),
@@ -3068,7 +3024,7 @@ function planStepsTimelineHtml(plan) {
   </div>`).join('')}</div>`;
 }
 
-async function renderPlans(shell) {
+export async function renderPlans(shell) {
   const load = async () => {
     const data = await dataSource.listSkywriterPlans({});
     const items = Array.isArray(data.items) ? data.items : [];
@@ -3138,7 +3094,7 @@ async function openPlanApprovalModal(plan, reload) {
   }
 }
 
-async function renderPlanDetail(shell, planId) {
+export async function renderPlanDetail(shell, planId) {
   const load = async () => {
     const plan = await dataSource.getSkywriterPlan(planId);
     const canManage = Boolean(plan.permissions?.canManage || plan.access?.manage);
@@ -3832,7 +3788,7 @@ function bindRolloutActions(root, reload, afterDelete = null) {
   });
 }
 
-async function renderUpgrades(shell) {
+export async function renderUpgrades(shell) {
   const filters = { status: '', strategy: '', search: '' };
   const load = async () => {
     const data = await dataSource.listSkywriterRollouts(filters);
@@ -3990,7 +3946,7 @@ function rolloutBatchesTableHtml(batches) {
   </table></div>`;
 }
 
-async function renderRolloutDetail(shell, rolloutId) {
+export async function renderRolloutDetail(shell, rolloutId) {
   const load = async () => {
     const rollout = await dataSource.getSkywriterRollout(rolloutId);
     const access = rolloutAccessFor({}, rollout);
@@ -4206,7 +4162,7 @@ function recoveryActionToast(result, successKey, failureKey) {
   return true;
 }
 
-async function renderBackups(shell) {
+export async function renderBackups(shell) {
   const load = async () => {
     const [backupResult, replicationResult, pointResult] = await Promise.allSettled([
       dataSource.listSkywriterBackupPolicies({}),
@@ -4455,7 +4411,7 @@ async function openRecoveryPlanModal(plan = null, done = null) {
   }
 }
 
-async function renderRecovery(shell) {
+export async function renderRecovery(shell) {
   const load = async () => {
     const [planResult, runResult] = await Promise.allSettled([
       dataSource.listSkywriterRecoveryPlans({}),
@@ -4738,7 +4694,7 @@ function capacityHealthHtml(health) {
   </section>`;
 }
 
-async function renderAlerts(shell) {
+export async function renderAlerts(shell) {
   const filters = { status: '', severity: '', search: '' };
   const load = async () => {
     const [ruleResult, alertResult, healthResult] = await Promise.allSettled([
@@ -5033,91 +4989,4 @@ export async function renderGuestImages(shell) {
   enhanceSkywriterTables(shell.contentEl); };
   try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.guestImages.loadFailed'));
   enhanceSkywriterTables(shell.contentEl); }
-}
-
-function renderPlaceholder(shell, sectionKey) {
-  const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
-  shell.setHeader({
-    title: t(entry.titleKey),
-    subtitle: t(entry.subtitleKey),
-    actionsHtml: '',
-  });
-  shell.contentEl.innerHTML = `<div data-skywriter-placeholder="${skywriterEscape(sectionKey)}">
-    <section class="tt-card">
-      <div class="tt-card-body text-center py-5">
-        <span class="tt-stat-icon tt-stat-icon--secondary mx-auto mb-3" style="width:56px;height:56px;font-size:1.5rem;"><i class="bi ${escapeHtml(entry.icon)}" aria-hidden="true"></i></span>
-        <h2 class="h5 fw-bold mb-2">${escapeHtml(t(entry.titleKey))}</h2>
-        <p class="text-body-secondary mb-2">${escapeHtml(t(entry.subtitleKey))}</p>
-        <p class="text-body-secondary small mb-3">${escapeHtml(t('pages.skywriter.placeholder.stageMessage'))}</p>
-        <div class="d-flex justify-content-center flex-wrap gap-2">
-          <a class="btn btn-outline-primary btn-sm" href="#/skywriter/sites">${escapeHtml(t('pages.skywriter.placeholder.goSites'))}</a>
-          <a class="btn btn-outline-secondary btn-sm" href="#/skywriter/operations">${escapeHtml(t('pages.skywriter.placeholder.goOperations'))}</a>
-        </div>
-      </div>
-    </section>
-  </div>`;
-  enhanceSkywriterTables(shell.contentEl);
-}
-
-/** Single page entry used by every Skywriter route. */
-export async function renderSkywriterPage(ctx = {}) {
-  clearSkywriterDataContext();
-  const path = cleanPath(ctx);
-  if (!hasAnyCapability(['app:skywriter:view'])) {
-    renderErrorPage({
-      path,
-      kind: 'forbidden',
-      pluginId: 'skywriter',
-      message: t('pages.skywriter.noViewPermission'),
-    });
-    return;
-  }
-  const shell = renderShell({
-    path,
-    title: t('pages.skywriter.title'),
-    subtitle: t('pages.skywriter.subtitle'),
-    contentHtml: renderLoadingCard({ title: t('pages.skywriter.loading'), lines: [70, 100] }),
-  });
-  renderSkywriterSidebar(shell, activeKeyForPath(path), path);
-  try {
-    const siteMatch = /^\/skywriter\/sites\/([^/]+)$/.exec(path);
-    const hostMatch = /^\/skywriter\/hosts\/([^/]+)$/.exec(path);
-    const operationMatch = /^\/skywriter\/operations\/([^/]+)$/.exec(path);
-    const planMatch = /^\/skywriter\/plans\/([^/]+)$/.exec(path);
-    const rolloutMatch = /^\/skywriter\/upgrades\/([^/]+)$/.exec(path);
-    const siteCellMatch = /^\/skywriter\/site-cells\/([^/]+)$/.exec(path);
-    if (siteCellMatch) await renderSiteCellDetail(shell, decodeURIComponent(siteCellMatch[1]));
-    else if (siteMatch) await renderSiteDetail(shell, decodeURIComponent(siteMatch[1]));
-    else if (hostMatch) await renderHostDetail(shell, decodeURIComponent(hostMatch[1]));
-    else if (operationMatch) await renderOperationDetail(shell, decodeURIComponent(operationMatch[1]));
-    else if (rolloutMatch) await renderRolloutDetail(shell, decodeURIComponent(rolloutMatch[1]));
-    else if (planMatch) await renderPlanDetail(shell, decodeURIComponent(planMatch[1]));
-    else if (path === '/skywriter/sites') await renderSites(shell, ctx);
-    else if (path === '/skywriter/site-cells') await renderSiteCells(shell);
-    else if (path === '/skywriter/hosts') await renderHosts(shell, ctx);
-    else if (path === '/skywriter/storage') await renderStorage(shell);
-    else if (path === '/skywriter/networks') await renderNetworks(shell);
-    else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
-    else if (path === '/skywriter/images') await renderGuestImages(shell);
-    else if (path === '/skywriter/usage') await renderUsage(shell);
-    else if (path === '/skywriter/alerts') await renderAlerts(shell);
-    else if (path === '/skywriter/backups') await renderBackups(shell);
-    else if (path === '/skywriter/recovery') await renderRecovery(shell);
-    else if (path === '/skywriter/upgrades') await renderUpgrades(shell);
-    else if (path === '/skywriter/healing') await renderHealing(shell);
-    else if (path === '/skywriter/approvals') await renderApprovals(shell);
-    else if (path === '/skywriter/operations') await renderOperations(shell);
-    else if (path === '/skywriter/plans') await renderPlans(shell);
-    else if (path === '/skywriter/audit-log') await renderAuditLog(shell);
-    else if (path === '/skywriter' || path === '/skywriter/') await renderOverview(shell, ctx);
-    else renderPlaceholder(shell, path.replace(/^\/skywriter\//, '').split('/')[0] || 'hosts');
-  } catch (error) {
-    if (ctx?.isCurrent && !ctx.isCurrent()) return;
-    if (errorStatus(error) === 403) {
-      renderPluginLoadError(ctx, error, { path, pluginId: 'skywriter' });
-      return;
-    }
-    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.unavailable'));
-    enhanceSkywriterTables(shell.contentEl);
-  }
 }

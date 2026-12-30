@@ -111,7 +111,7 @@ final class SkywriterRecoveryService
     /** @param array<string, mixed> $object */
     private function assertCan(AuthContextDTO $ctx, string $objectType, string $operation, array $object): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, $objectType, $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' this Skywriter resource.');
         }
     }
@@ -119,7 +119,7 @@ final class SkywriterRecoveryService
     /** @param array<string, mixed> $object @return array<string, mixed> */
     private function access(AuthContextDTO $ctx, string $objectType, array $object): array
     {
-        return $this->authorization->accessMap($ctx, $objectType, $object);
+        return SkywriterPolicies::accessMap($ctx, $objectType, $object);
     }
 
     private function publish(AuthContextDTO $ctx, string $type, array $payload, string $idempotencyKey): void
@@ -197,9 +197,9 @@ final class SkywriterRecoveryService
     {
         $base = ['id' => 'backup-policies', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'scopeId' => '', 'siteId' => ''];
         return [
-            'canCreate' => $this->authorization->can($ctx, 'skywriter_backup_policy', 'create', $base),
-            'canManage' => $this->authorization->can($ctx, 'skywriter_backup_policy', 'manage', $base),
-            'canBackup' => $this->authorization->can($ctx, 'skywriter_backup_policy', 'backup', $base),
+            'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_backup_policy', 'create', $base),
+            'canManage' => SkywriterPolicies::can($ctx, 'skywriter_backup_policy', 'manage', $base),
+            'canBackup' => SkywriterPolicies::can($ctx, 'skywriter_backup_policy', 'backup', $base),
         ];
     }
 
@@ -208,9 +208,9 @@ final class SkywriterRecoveryService
     {
         $base = ['id' => 'replication-policies', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'scopeId' => '', 'siteId' => ''];
         return [
-            'canCreate' => $this->authorization->can($ctx, 'skywriter_replication_policy', 'create', $base),
-            'canManage' => $this->authorization->can($ctx, 'skywriter_replication_policy', 'manage', $base),
-            'canSync' => $this->authorization->can($ctx, 'skywriter_replication_policy', 'sync', $base),
+            'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_replication_policy', 'create', $base),
+            'canManage' => SkywriterPolicies::can($ctx, 'skywriter_replication_policy', 'manage', $base),
+            'canSync' => SkywriterPolicies::can($ctx, 'skywriter_replication_policy', 'sync', $base),
         ];
     }
 
@@ -219,13 +219,13 @@ final class SkywriterRecoveryService
     {
         $base = ['id' => 'recovery-plans', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'scopeId' => '', 'siteId' => '', 'planType' => 'system_restore'];
         return [
-            'canCreate' => $this->authorization->can($ctx, 'skywriter_recovery_plan', 'create', $base),
-            'canManage' => $this->authorization->can($ctx, 'skywriter_recovery_plan', 'manage', $base),
-            'canDrill' => $this->authorization->can($ctx, 'skywriter_recovery_plan', 'drill', $base),
-            'canFailover' => $this->authorization->can($ctx, 'skywriter_recovery_plan', 'failover', $base),
-            'canFailback' => $this->authorization->can($ctx, 'skywriter_recovery_plan', 'failback', $base),
-            'canExecute' => $this->authorization->can($ctx, 'skywriter_recovery_plan', 'execute', $base),
-            'canApprove' => $this->authorization->can($ctx, 'skywriter_recovery_plan', 'approve', $base),
+            'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_recovery_plan', 'create', $base),
+            'canManage' => SkywriterPolicies::can($ctx, 'skywriter_recovery_plan', 'manage', $base),
+            'canDrill' => SkywriterPolicies::can($ctx, 'skywriter_recovery_plan', 'drill', $base),
+            'canFailover' => SkywriterPolicies::can($ctx, 'skywriter_recovery_plan', 'failover', $base),
+            'canFailback' => SkywriterPolicies::can($ctx, 'skywriter_recovery_plan', 'failback', $base),
+            'canExecute' => SkywriterPolicies::can($ctx, 'skywriter_recovery_plan', 'execute', $base),
+            'canApprove' => SkywriterPolicies::can($ctx, 'skywriter_recovery_plan', 'approve', $base),
         ];
     }
 
@@ -863,7 +863,7 @@ final class SkywriterRecoveryService
             if ($search !== '' && !str_contains(strtolower(implode(' ', [$point->id, $point->backupPolicyId, $point->siteId, $point->externalId, $point->manifestChecksum, $point->status, $point->verificationStatus])), $search)) continue;
             $rows[] = $this->restorePointView($ctx, $point);
         }
-        return ['items' => $rows, 'total' => count($rows), 'filters' => ['status' => $status, 'verificationStatus' => $verification, 'backupPolicyId' => $policyId, 'search' => $search], 'permissions' => ['canVerify' => $this->authorization->can($ctx, 'skywriter_restore_point', 'verify', ['id' => 'restore-points', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant'])], 'options' => $this->options()];
+        return ['items' => $rows, 'total' => count($rows), 'filters' => ['status' => $status, 'verificationStatus' => $verification, 'backupPolicyId' => $policyId, 'search' => $search], 'permissions' => ['canVerify' => SkywriterPolicies::can($ctx, 'skywriter_restore_point', 'verify', ['id' => 'restore-points', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant'])], 'options' => $this->options()];
     }
 
     /** @return array<string, mixed> */

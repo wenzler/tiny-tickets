@@ -96,14 +96,14 @@ final class SkywriterHealingService
             'tenantId' => $ctx->tenant->id,
             'scope' => (string) ($policy['scope'] ?? 'tenant'),
         ];
-        if (!$this->authorization->can($ctx, 'skywriter_healing_policy', $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_healing_policy', $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter healing policies.');
         }
     }
 
     private function assertCanAction(AuthContextDTO $ctx, string $operation): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_healing_action', $operation, ['id' => 'healing_actions', 'tenantId' => $ctx->tenant->id])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_healing_action', $operation, ['id' => 'healing_actions', 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('You do not have permission to view Skywriter healing actions.');
         }
     }
@@ -160,8 +160,8 @@ final class SkywriterHealingService
     /** @return array<string, bool> */
     private function permissions(AuthContextDTO $ctx): array
     {
-        $canManage = $this->authorization->can($ctx, 'skywriter_healing_policy', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant']);
-        $canPlatform = $this->authorization->can($ctx, 'skywriter_healing_policy', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id, 'scope' => 'platform']);
+        $canManage = SkywriterPolicies::can($ctx, 'skywriter_healing_policy', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant']);
+        $canPlatform = SkywriterPolicies::can($ctx, 'skywriter_healing_policy', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id, 'scope' => 'platform']);
         return [
             'canManage' => $canManage,
             'canManagePlatform' => $canPlatform,
@@ -211,7 +211,7 @@ final class SkywriterHealingService
         ], $policy->rules);
         $raw['targetResourceTypes'] = $policy->targetResourceTypes;
         $raw['targetResourceTypeLabels'] = array_map(fn (string $type): string => $this->labelFor('healingResourceTypes', $type), $policy->targetResourceTypes);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_healing_policy', [
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_healing_policy', [
             'id' => $policy->id, 'tenantId' => $ctx->tenant->id, 'scope' => $platformRow || $policy->tenantId === '' ? 'platform' : $policy->scope,
         ]);
         return $raw;

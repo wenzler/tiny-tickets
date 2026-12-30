@@ -8268,12 +8268,10 @@ test('AppModel registry validates object/method/tree/capability/role/context/rel
                 'methods' => [
                     ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/sites', 'handler' => 'generic:list',
                         'capability' => 'app:skywriter_fixture:site.read', 'scopeKinds' => ['platform', 'tenant'],
-                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'read'],
                         'query' => ['filters' => ['name' => ['field' => 'name', 'operators' => ['eq', 'prefix']]], 'search' => ['name'], 'sorts' => ['name'], 'defaultSort' => 'name', 'scopeKinds' => ['platform']],
                         'action' => ['placement' => 'global', 'labelKey' => 'pages.skywriter.nav.sites']],
                     ['operation' => 'read', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/sites/{id}', 'handler' => 'generic:read',
-                        'capability' => 'app:skywriter_fixture:site.read', 'scopeKinds' => ['platform'],
-                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'read']],
+                        'capability' => 'app:skywriter_fixture:site.read', 'scopeKinds' => ['platform']],
                 ],
             ],
             [
@@ -8282,7 +8280,6 @@ test('AppModel registry validates object/method/tree/capability/role/context/rel
                 'methods' => [
                     ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/clusters', 'handler' => 'generic:list',
                         'capability' => 'app:skywriter_fixture:cluster.read', 'scopeKinds' => ['platform'],
-                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'read'],
                         'query' => ['filters' => ['name' => 'name'], 'search' => ['name'], 'sorts' => ['name'], 'scopeKinds' => ['platform']]],
                 ],
             ],
@@ -8292,11 +8289,9 @@ test('AppModel registry validates object/method/tree/capability/role/context/rel
                 'methods' => [
                     ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/hosts', 'handler' => 'generic:list',
                         'capability' => 'app:skywriter_fixture:host.read', 'scopeKinds' => ['platform'],
-                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'read'],
                         'query' => ['filters' => ['state' => 'state'], 'search' => ['name'], 'sorts' => ['name', 'state'], 'scopeKinds' => ['platform']]],
                     ['operation' => 'update', 'httpMethod' => 'PATCH', 'path' => '/api/skywriter_fixture/hosts/{id}', 'handler' => 'generic:update',
                         'capability' => 'app:skywriter_fixture:host.manage', 'scopeKinds' => ['platform'], 'ownershipFields' => ['ownerTeamId'],
-                        'policy' => ['objectType' => 'skywriter_site', 'operation' => 'update'],
                         'audit' => 'skywriter_fixture.host.updated'],
                 ],
             ],
@@ -8314,6 +8309,7 @@ test('AppModel registry validates object/method/tree/capability/role/context/rel
                 'methods' => [
                     ['operation' => 'list', 'httpMethod' => 'GET', 'path' => '/api/skywriter_fixture/vms', 'handler' => 'generic:list',
                         'capability' => 'app:skywriter_fixture:virtual_machine.read',
+                        'policy' => ['objectType' => 'incident', 'operation' => 'read'],
                         'scopeKinds' => ['tenant', 'team', 'owner', 'consuming_team'],
                         'ownershipFields' => ['ownerId', 'ownerTeamId'],
                         'query' => [
@@ -8337,25 +8333,22 @@ test('AppModel registry validates object/method/tree/capability/role/context/rel
                             ['type' => 'workflow', 'key' => 'approval'],
                             ['type' => 'time', 'key' => 'validity'],
                         ],
-                        'policy' => ['objectType' => 'skywriter_virtual_machine', 'operation' => 'read'],
                         'input' => ['form' => 'fixture_vm', 'fields' => ['name', 'state']],
                         'output' => ['fields' => ['name', 'state', 'ownerTeamId'], 'redact' => ['cloudInit']],
                         'action' => ['placement' => 'detail', 'labelKey' => 'pages.skywriter.viewDetails']],
                     ['operation' => 'create', 'httpMethod' => 'POST', 'path' => '/api/skywriter_fixture/vms', 'handler' => 'generic:create',
                         'capability' => 'app:skywriter_fixture:virtual_machine.create', 'scopeKinds' => ['tenant', 'team'],
                         'ownershipFields' => ['ownerId', 'ownerTeamId'], 'input' => ['form' => 'fixture_vm', 'fields' => ['name']],
-                        'approval' => ['required' => false], 'policy' => ['objectType' => 'skywriter_virtual_machine', 'operation' => 'create'],
+                        'approval' => ['required' => false],
                         'audit' => 'skywriter_fixture.vm.created', 'domainEvent' => 'skywriter_fixture.vm.created',
                         'action' => ['placement' => 'global', 'label' => 'Create VM']],
                     ['operation' => 'start', 'httpMethod' => 'POST', 'path' => '/api/skywriter_fixture/vms/{id}/start', 'handler' => 'fixture.vm.start',
                         'capability' => 'app:skywriter_fixture:virtual_machine.start', 'scopeKinds' => ['tenant', 'owner', 'consuming_team'],
                         'conditions' => [['attribute' => 'app:skywriter_fixture:attr.vm.state', 'op' => 'eq', 'value' => 'stopped']],
-                        'policy' => ['objectType' => 'skywriter_virtual_machine', 'operation' => 'start'],
                         'action' => ['placement' => 'row', 'labelKey' => 'pages.skywriter.startVm']],
                     ['operation' => 'delete', 'httpMethod' => 'DELETE', 'path' => '/api/skywriter_fixture/vms/{id}', 'handler' => 'generic:delete',
                         'capability' => 'app:skywriter_fixture:virtual_machine.delete', 'scopeKinds' => ['tenant', 'team', 'owner'],
-                        'obligations' => [['type' => 'four_eyes'], ['type' => 'audit', 'config' => ['action' => 'vm.delete']]],
-                        'policy' => ['objectType' => 'skywriter_virtual_machine', 'operation' => 'delete']],
+                        'obligations' => [['type' => 'four_eyes'], ['type' => 'audit', 'config' => ['action' => 'vm.delete']]]],
                 ],
             ],
         ],
@@ -29193,8 +29186,11 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     same('app', $manifest['kind']);
     same(true, $manifest['builtIn']);
     same(false, $manifest['alwaysEnabled']);
-    same(['skywriter'], $manifest['moduleIds']);
-    same(['skywriter'], $manifest['frontendModules']);
+    same([], $manifest['moduleIds']);
+    same([], $manifest['frontendModules']);
+    same(null, $manifest['moduleId'] ?? null);
+    same([], $manifest['manifest']['moduleIds']);
+    ok(!array_key_exists('frontendModules', $manifest['manifest']));
     same(['/api/skywriter'], $manifest['apiPrefixes']);
     same('skywriter', $manifest['storage']['namespace']);
     same('Skywriter', $manifest['label']);
@@ -29205,11 +29201,9 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     ok(array_filter($manifest['adminSections'], static fn (array $section): bool => $section['label'] === 'Skywriter settings' && $section['href'] === '/admin/skywriter/settings') !== [], 'Skywriter settings admin section registered');
     ok(in_array('site.created', $manifest['events'], true) && in_array('observation.recorded', $manifest['events'], true));
     $module = $app->modules->get('skywriter');
-    ok($module instanceof \TinyTickets\Contracts\AppModuleInterface, 'Skywriter module implements app contract');
-    same('skywriter', $module->appId());
-    same('skywriter', $module->storageNamespace());
+    ok(!$module instanceof \TinyTickets\Contracts\AppModuleInterface, 'Skywriter has no legacy module contract');
+    ok(!is_file(dirname(__DIR__) . '/src/Modules/SkywriterModule.php'), 'legacy Skywriter module deleted');
     same(['/api/skywriter'], $manifest['apiPrefixes']);
-    ok($module instanceof \TinyTickets\Contracts\AuthorizationPolicyContributorInterface);
 
     $config = $app->itsm->get('skywriter', []);
     ok(is_array($config) && $config !== [], 'skywriter config fragment loaded');
@@ -29250,8 +29244,10 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     ok($tenantOperatorRole !== null && !in_array('platform', $tenantOperatorRole->allowedScopes, true), 'tenant operator is not platform-scoped');
 
     foreach (['skywriter_site', 'skywriter_operation', 'skywriter_observation', 'skywriter_audit_log', 'skywriter_settings', 'skywriter_provider', 'skywriter'] as $objectType) {
-        ok($app->authorizationPolicies->hasObjectType($objectType), 'skywriter authorization object type registered: ' . $objectType);
+        ok(!$app->authorizationPolicies->hasObjectType($objectType), 'legacy skywriter authorization object type removed: ' . $objectType);
     }
+    $skywriterModel = $app->appModels->get('skywriter');
+    ok($skywriterModel !== null, 'Skywriter AppModel registered');
     $settingsDef = $app->appSettings->definition('skywriter_settings');
     same('skywriter', $settingsDef->appId);
     same('skywriter_settings.json', $settingsDef->file);
@@ -29262,8 +29258,8 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     ok(array_column($siteForm['fields'] ?? [], 'name') === ['name', 'location', 'description']);
     $ctx = $app->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
     $siteObject = ['id' => 'site', 'scope' => 'platform'];
-    ok($app->authorization->can($ctx, 'skywriter_site', 'manage', $siteObject), 'master can manage platform sites');
-    ok($app->authorization->accessMap($ctx, 'skywriter', ['id' => 'skywriter', 'tenantId' => $ctx->tenant->id])['read'], 'master workspace read access map set');
+    ok(\TinyTickets\Services\SkywriterPolicies::can($ctx, 'skywriter_site', 'manage', $siteObject), 'master can manage platform sites');
+    ok(\TinyTickets\Services\SkywriterPolicies::accessMap($ctx, 'skywriter', ['id' => 'skywriter', 'tenantId' => $ctx->tenant->id])['read'], 'master workspace read access map set');
 });
 
 test('Skywriter enablement, platform-scoped role assignment and API gating enforce permissions', function () use ($app, &$adminCtx): void {
@@ -29288,7 +29284,7 @@ test('Skywriter enablement, platform-scoped role assignment and API gating enfor
     ]);
     $platformCtx = $app->auth->contextForUser($platformUser, $tenant->id);
     ok(\TinyTickets\Services\SkywriterPolicies::siteMutable($platformCtx), 'platform-scoped Skywriter role can mutate platform sites');
-    ok($app->authorization->can($platformCtx, 'skywriter_site', 'manage', ['id' => 'site', 'scope' => 'platform']));
+    ok(\TinyTickets\Services\SkywriterPolicies::can($platformCtx, 'skywriter_site', 'manage', ['id' => 'site', 'scope' => 'platform']));
     expectHttp(fn () => $app->userService->create($ctx, [
         'name' => 'Bad Scope ' . $tag, 'email' => 'bad.scope.' . $tag . '@example.test',
         'assignments' => [['role' => 'app:skywriter:tenant_operator', 'scopeType' => 'platform', 'scopeId' => null]],
@@ -29301,7 +29297,7 @@ test('Skywriter enablement, platform-scoped role assignment and API gating enfor
     ]);
     $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
     ok(!\TinyTickets\Services\SkywriterPolicies::siteMutable($operatorCtx), 'tenant-scoped operator cannot mutate platform sites');
-    ok($app->authorization->can($operatorCtx, 'skywriter_site', 'read', ['id' => 'site', 'scope' => 'platform']), 'tenant operator has site read projection');
+    ok(\TinyTickets\Services\SkywriterPolicies::can($operatorCtx, 'skywriter_site', 'read', ['id' => 'site', 'scope' => 'platform']), 'tenant operator has site read projection');
     expectHttp(fn () => $app->skywriterService->createSite($operatorCtx, ['name' => 'Forbidden Site']), 403, 'forbidden');
 
     $viewer = $app->userService->create($ctx, [
@@ -29309,8 +29305,8 @@ test('Skywriter enablement, platform-scoped role assignment and API gating enfor
         'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
     ]);
     $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
-    ok($app->authorization->can($viewerCtx, 'skywriter_site', 'read', ['id' => 'site', 'scope' => 'platform']));
-    ok(!$app->authorization->can($viewerCtx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenant->id]));
+    ok(\TinyTickets\Services\SkywriterPolicies::can($viewerCtx, 'skywriter_site', 'read', ['id' => 'site', 'scope' => 'platform']));
+    ok(!\TinyTickets\Services\SkywriterPolicies::can($viewerCtx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenant->id]));
     expectHttp(fn () => $app->skywriterService->createOperation($viewerCtx, ['type' => 'site.sync', 'siteId' => 'missing']), 403, 'forbidden');
 
     // Tenant administrator may not grant a platform-scoped role.
@@ -31123,7 +31119,7 @@ test('Skywriter clusters, KVM hosts, ILO URL validation, redaction and lifecycle
     $hostFormFields = array_column($hostForm['fields'] ?? [], 'name');
     ok(in_array('iloUrl', $hostFormFields, true), 'host form exposes the ILO URL field');
     foreach (['skywriter_cluster', 'skywriter_kvm_host', 'skywriter_host_image', 'skywriter_host_config'] as $objectType) {
-        ok($app->authorizationPolicies->hasObjectType($objectType), 'fleet policy object type registered: ' . $objectType);
+        ok(!$app->authorizationPolicies->hasObjectType($objectType), 'fleet policy object type registered:  (legacy descriptor removed): ' . $objectType);
     }
 
     $site = $app->skywriterService->createSite($ctx, ['name' => 'Fleet Site ' . $tag, 'location' => 'Frankfurt']);
@@ -31442,7 +31438,7 @@ test('Skywriter storage clusters, pools, volumes, snapshots and quotas enforce v
         ok($app->forms->has($formName), 'storage form auto-discovered: ' . $formName);
     }
     foreach (['skywriter_storage_cluster', 'skywriter_storage_pool', 'skywriter_volume', 'skywriter_snapshot', 'skywriter_quota'] as $objectType) {
-        ok($app->authorizationPolicies->hasObjectType($objectType), 'storage policy object type registered: ' . $objectType);
+        ok(!$app->authorizationPolicies->hasObjectType($objectType), 'storage policy object type registered:  (legacy descriptor removed): ' . $objectType);
     }
 
     $site = $app->skywriterService->createSite($ctx, ['name' => 'Storage Site ' . $tag, 'location' => 'Frankfurt']);
@@ -31675,7 +31671,7 @@ test('Skywriter networks, subnets, IPAM, ACLs, quota admission, transfer and rea
         ok($app->forms->has($formName), 'network form auto-discovered: ' . $formName);
     }
     foreach (['skywriter_network', 'skywriter_subnet', 'skywriter_fabric_profile', 'skywriter_ip_allocation', 'skywriter_network_acl'] as $objectType) {
-        ok($app->authorizationPolicies->hasObjectType($objectType), 'network policy object type registered: ' . $objectType);
+        ok(!$app->authorizationPolicies->hasObjectType($objectType), 'network policy object type registered:  (legacy descriptor removed): ' . $objectType);
     }
 
     $site = $app->skywriterService->createSite($ctx, ['name' => 'Network Site ' . $tag, 'location' => 'Leeds']);
@@ -31952,7 +31948,7 @@ test('Skywriter virtual machines, specs, pools, templates, ISO media and console
         ok($app->forms->has($formName), 'VM form auto-discovered: ' . $formName);
     }
     foreach (['skywriter_vm_spec', 'skywriter_vm_pool', 'skywriter_virtual_machine', 'skywriter_template', 'skywriter_iso', 'skywriter_console_session'] as $objectType) {
-        ok($app->authorizationPolicies->hasObjectType($objectType), 'VM policy object type registered: ' . $objectType);
+        ok(!$app->authorizationPolicies->hasObjectType($objectType), 'VM policy object type registered:  (legacy descriptor removed): ' . $objectType);
     }
 
     $site = $app->skywriterService->createSite($ctx, ['name' => 'VM Site ' . $tag, 'location' => 'Frankfurt']);
@@ -32302,7 +32298,7 @@ test('Skywriter approval gates, four-eyes decisions, leases, epochs and provider
     foreach (['operation.requested', 'operation.approved', 'operation.leased', 'operation.running', 'approval.requested', 'approval.decided', 'lease.acquired', 'lease.expired', 'lease.released'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), 'Skywriter manifest declares governance event: ' . $eventType);
     }
-    ok($app->authorizationPolicies->hasObjectType('skywriter_lease'), 'Skywriter lease policy object type registered');
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_lease'), 'Skywriter lease policy object type registered (legacy descriptor removed)');
 
     $site = $app->skywriterService->createSite($ctx, ['name' => 'Gov Site ' . $tag, 'location' => 'Frankfurt']);
     $siteId = (string) $site['id'];
@@ -32519,7 +32515,7 @@ test('Skywriter secret references hold metadata only with scope isolation, redac
     ]);
     $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
     ok($app->forms->has('skywriter_secret_ref'), 'secret reference form auto-discovered');
-    ok($app->authorizationPolicies->hasObjectType('skywriter_secret_ref'), 'secret reference policy object type registered');
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_secret_ref'), 'secret reference policy object type registered (legacy descriptor removed)');
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['secret_ref.created', 'secret_ref.updated', 'secret_ref.deactivated'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), 'secret reference event declared: ' . $eventType);
@@ -32723,7 +32719,7 @@ test('Skywriter usage ingestion validates records, dedupes, rolls up, summarizes
     $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
     $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
     $app->workspacePlugins->setEnabled($ctx, 'work_plaza', true);
-    ok($app->authorizationPolicies->hasObjectType('skywriter_usage'), 'usage policy object type registered');
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_usage'), 'usage policy object type registered (legacy descriptor removed)');
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['usage.recorded', 'usage.rolled_up', 'quota.threshold_reached'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), 'usage event declared: ' . $eventType);
@@ -33435,17 +33431,20 @@ test('Skywriter billing rate cards, billing accounts, invoice drafts, approvals,
     $partialEnd = $app->skywriterBillingService->showbackReport($viewerCtx, ['projectId' => $projectId, 'periodEnd' => '2026-12-15']);
     same(2, $partialEnd['total'] ?? null, 'periodEnd-only filter includes overlapping rollups');
     expectHttp(fn () => $app->skywriterBillingService->showbackReport($viewerCtx, ['periodStart' => 'not-a-date']), 422, 'validation_failed');
-    $policyCatalog = new \TinyTickets\Services\RoutePolicyCatalog($app->authorizationPolicies);
+    $policyCatalog = new \TinyTickets\Services\RoutePolicyCatalog($app->authorizationPolicies, $app->appModelRouteCompiler);
     $ratePolicy = $policyCatalog->metadata('POST', '/api/skywriter/rate-cards/{id}/approval');
-    same('skywriter_rate_card', $ratePolicy['objectType'] ?? null, 'rate card approval route maps to rate card policy');
-    ok(in_array('approve', $ratePolicy['operations'] ?? [], true));
+    same('appmodel', $ratePolicy['coverage'] ?? null, 'rate card approval route generated from AppModel');
+    same('app:skywriter:rate_card', $ratePolicy['objectId'] ?? null, 'rate card approval route maps to rate card AppModel object');
+    ok(in_array('app:skywriter:billing.approve', $ratePolicy['permissions'] ?? [], true));
     $exportPolicy = $policyCatalog->metadata('POST', '/api/skywriter/invoice-drafts/{id}/export');
-    same('skywriter_invoice_draft', $exportPolicy['objectType'] ?? null, 'invoice export route maps to invoice policy');
-    ok(in_array('export', $exportPolicy['operations'] ?? [], true));
+    same('appmodel', $exportPolicy['coverage'] ?? null, 'invoice export route generated from AppModel');
+    same('app:skywriter:invoice_draft', $exportPolicy['objectId'] ?? null, 'invoice export route maps to invoice draft AppModel object');
+    ok(in_array('app:skywriter:billing.approve', $exportPolicy['permissions'] ?? [], true));
     $showbackPolicy = $policyCatalog->metadata('GET', '/api/skywriter/billing/showback');
-    same('skywriter_billing_report', $showbackPolicy['objectType'] ?? null, 'showback route maps to billing report policy');
-    ok(in_array('read', $showbackPolicy['operations'] ?? [], true) && in_array('export', $showbackPolicy['operations'] ?? [], true));
-    ok($app->authorizationPolicies->hasObjectType('skywriter_rate_card') && $app->authorizationPolicies->hasObjectType('skywriter_billing_account') && $app->authorizationPolicies->hasObjectType('skywriter_invoice_draft') && $app->authorizationPolicies->hasObjectType('skywriter_billing_report'), 'billing policy object types registered');
+    same('appmodel', $showbackPolicy['coverage'] ?? null, 'showback route generated from AppModel');
+    same('app:skywriter:billing_report', $showbackPolicy['objectId'] ?? null, 'showback route maps to billing report AppModel object');
+    ok(in_array('app:skywriter:view', $showbackPolicy['permissions'] ?? [], true));
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_rate_card') && !$app->authorizationPolicies->hasObjectType('skywriter_billing_account') && !$app->authorizationPolicies->hasObjectType('skywriter_invoice_draft') && !$app->authorizationPolicies->hasObjectType('skywriter_billing_report'), 'legacy billing policy object types removed');
     $csv = $app->skywriterBillingService->showbackReport($viewerCtx, ['projectId' => $projectId, 'format' => 'csv']);
     same('csv', $csv['format'] ?? null);
     ok(str_contains((string) ($csv['content'] ?? ''), 'metric,resourceClass') && str_contains((string) ($csv['content'] ?? ''), 'compute.vcpu'), 'showback CSV export includes grouped columns and rows');
@@ -33557,7 +33556,7 @@ test('Skywriter plans preview without side effects, validate DAGs and execute de
     $siteId = (string) $site['id'];
     $manifest = $app->pluginCatalog->find('skywriter');
     ok(in_array('plan.succeeded', $manifest['events'] ?? [], true) && in_array('plan.rolled_back', $manifest['events'] ?? [], true), 'plan events declared in manifest');
-    ok($app->authorizationPolicies->hasObjectType('skywriter_plan'), 'Skywriter plan policy object type registered');
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_plan'), 'Skywriter plan policy object type registered (legacy descriptor removed)');
     ok(in_array('skywriter_plan_advance', $app->jobService->handlerTypes(), true), 'durable plan advance job handler registered');
     $metadata = $app->skywriterService->metadataOptions($operatorCtx);
     ok(!empty($metadata['planTypes']) && !empty($metadata['plans']), 'plan type and limit metadata exposed');
@@ -34009,7 +34008,7 @@ test('Skywriter site cells validate lifecycle, topology, permissions, read-only,
     $contextMeta = $app->metaService->build($ctx);
     ok(!empty($contextMeta['skywriterSiteCellRoles']) && !empty($contextMeta['skywriterSiteCellAutonomyModes']), 'site-cell form metadata exposed');
     foreach (['skywriter_site_cell', 'skywriter_site_snapshot'] as $objectType) {
-        ok($app->authorizationPolicies->hasObjectType($objectType), 'site-cell policy object registered: ' . $objectType);
+        ok(!$app->authorizationPolicies->hasObjectType($objectType), 'site-cell policy object registered:  (legacy descriptor removed): ' . $objectType);
     }
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['site_cell.created', 'site_cell.enrolled', 'site_cell.rotated', 'site_cell.revoked', 'site.snapshot_generated', 'site.snapshot_verified'] as $eventType) {
@@ -34447,10 +34446,10 @@ test('Skywriter control-plane HA validates settings, failover epochs, callback/l
     ok(!empty($metadata['haModes']) && !empty($metadata['controlPlaneReadinessStates']) && !empty($metadata['controlPlane']), 'control-plane metadata options exposed');
     $contextMeta = $app->metaService->build($ctx);
     ok(!empty($contextMeta['skywriterHaModes']) && !empty($contextMeta['skywriterControlPlaneReadinessStates']), 'control-plane form metadata exposed');
-    ok($app->authorizationPolicies->hasObjectType('skywriter_control_plane'), 'control-plane policy object registered');
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_control_plane'), 'legacy control-plane policy object removed');
     foreach (['fence', 'unfence'] as $op) {
-        ok(in_array($op, array_keys($app->authorizationPolicies->objectType('skywriter_site')['operations'] ?? []), true), 'site policy has fencing operation: ' . $op);
-        ok(in_array($op, array_keys($app->authorizationPolicies->objectType('skywriter_kvm_host')['operations'] ?? []), true), 'host policy has fencing operation: ' . $op);
+        ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:site']->methods[$op]), 'site AppModel has fencing operation: ' . $op);
+        ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:host']->methods[$op]), 'host AppModel has fencing operation: ' . $op);
     }
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['control_plane.leader_changed', 'control_plane.failover_completed', 'control_plane.fenced', 'control_plane.unfenced', 'control_plane.readiness_changed', 'control_plane.stale_callback_rejected', 'site.fenced', 'site.unfenced', 'host.fenced', 'host.unfenced'] as $eventType) {
@@ -34859,10 +34858,10 @@ test('Skywriter host maintenance, VM migration, cluster rebalance and host repla
     foreach (['skywriter_host_maintenance', 'skywriter_host_replace', 'skywriter_vm_migrate', 'skywriter_cluster_rebalance'] as $formName) {
         ok($app->forms->has($formName), 'maintenance form auto-discovered: ' . $formName);
     }
-    ok(in_array('drain', array_keys($app->authorizationPolicies->objectType('skywriter_kvm_host')['operations'] ?? []), true), 'host policy includes drain');
-    ok(in_array('replace', array_keys($app->authorizationPolicies->objectType('skywriter_kvm_host')['operations'] ?? []), true), 'host policy includes replace');
-    ok(in_array('migrate', array_keys($app->authorizationPolicies->objectType('skywriter_virtual_machine')['operations'] ?? []), true), 'VM policy includes migrate');
-    ok(in_array('rebalance', array_keys($app->authorizationPolicies->objectType('skywriter_cluster')['operations'] ?? []), true), 'cluster policy includes rebalance');
+    ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:host']->methods['drain']), 'host AppModel includes drain');
+    ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:host']->methods['replace']), 'host AppModel includes replace');
+    ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:virtual_machine']->methods['migrate']), 'VM AppModel includes migrate');
+    ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:cluster']->methods['rebalance']), 'cluster AppModel includes rebalance');
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['host.drained', 'host.evacuated', 'host.resumed', 'host.replaced', 'cluster.rebalanced', 'virtual_machine.migration_started', 'virtual_machine.migrated', 'virtual_machine.evacuated', 'virtual_machine.migration_failed'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), '#104 event declared in manifest: ' . $eventType);
@@ -35329,8 +35328,8 @@ test('Skywriter self-healing policies validate, evaluate drift within safety bou
         ok(array_key_exists($key, $contextMeta), '#105 context metadata exposed: ' . $key);
     }
     ok($app->forms->has('skywriter_healing_policy'), 'self-healing policy form auto-discovered');
-    ok($app->authorizationPolicies->hasObjectType('skywriter_healing_policy') && $app->authorizationPolicies->hasObjectType('skywriter_healing_action'), 'healing policy/action object types registered');
-    ok(in_array('evaluate', array_keys($app->authorizationPolicies->objectType('skywriter_healing_policy')['operations'] ?? []), true), 'healing policy evaluate operation registered');
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_healing_policy') && !$app->authorizationPolicies->hasObjectType('skywriter_healing_action'), 'legacy healing policy/action descriptors removed');
+    ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:healing_status']->methods['evaluate']), 'healing policy evaluate operation registered in AppModel');
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['healing.policy_created', 'healing.policy_updated', 'healing.policy_paused', 'healing.policy_resumed', 'healing.policy_deleted', 'healing.kill_switch_changed', 'healing.evaluated', 'healing.action_proposed', 'healing.action_executed', 'healing.suppressed', 'healing.escalated'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), '#105 event declared in manifest: ' . $eventType);
@@ -35668,8 +35667,8 @@ test('Skywriter observability validates alert rules, evaluates thresholds/durati
     $contextMeta = $app->metaService->build($ctx);
     foreach (['skywriterAlertScopes', 'skywriterAlertComparators', 'skywriterAlertMetrics', 'skywriterAlertStatuses', 'skywriterAlertSeverities', 'skywriterObservabilityLimits'] as $key) ok(array_key_exists($key, $contextMeta), '#108 context metadata exposed: ' . $key);
     ok($app->forms->has('skywriter_alert_rule'), '#108 alert rule form auto-discovered');
-    foreach (['skywriter_alert_rule', 'skywriter_alert', 'skywriter_health'] as $objectType) ok($app->authorizationPolicies->hasObjectType($objectType), 'observability policy object type registered: ' . $objectType);
-    foreach (['acknowledge', 'resolve', 'suppress'] as $op) ok(array_key_exists($op, $app->authorizationPolicies->objectType('skywriter_alert')['operations'] ?? []), 'alert policy operation: ' . $op);
+    foreach (['skywriter_alert_rule', 'skywriter_alert', 'skywriter_health'] as $objectType) ok(!$app->authorizationPolicies->hasObjectType($objectType), 'observability policy object type registered:  (legacy descriptor removed): ' . $objectType);
+    foreach (['acknowledge', 'resolve', 'suppress'] as $op) ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:alert']->methods[$op]), 'alert AppModel operation present: ' . $op);
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['alert_rule.created', 'alert_rule.updated', 'alert_rule.deleted', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), '#108 event declared in manifest: ' . $eventType);
@@ -36011,8 +36010,8 @@ test('Skywriter rolling upgrades validate rollouts/preflight/compatibility/windo
     $contextMeta = $app->metaService->build($ctx);
     foreach (['skywriterUpgradeStrategies', 'skywriterRolloutOrderings', 'skywriterRolloutStatuses', 'skywriterRolloutLimits'] as $key) ok(array_key_exists($key, $contextMeta), '#106 context metadata exposed: ' . $key);
     foreach (['skywriter_image_rollout', 'skywriter_config_rollout'] as $formName) ok($app->forms->has($formName), '#106 form auto-discovered: ' . $formName);
-    ok($app->authorizationPolicies->hasObjectType('skywriter_rollout'), 'rollout policy object type registered');
-    foreach (['pause', 'resume', 'abort', 'rollback', 'approve'] as $op) ok(in_array($op, array_keys($app->authorizationPolicies->objectType('skywriter_rollout')['operations'] ?? []), true), 'rollout policy operation: ' . $op);
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_rollout'), 'rollout policy object type registered (legacy descriptor removed)');
+    foreach (['pause', 'resume', 'abort', 'rollback', 'approve'] as $op) ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:rollout']->methods[$op]), 'rollout AppModel operation present: ' . $op);
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['rollout.created', 'rollout.started', 'rollout.batch_started', 'rollout.batch_completed', 'rollout.paused', 'rollout.resumed', 'rollout.aborted', 'rollout.completed', 'rollout.failed', 'rollout.rolled_back', 'rollout.rollback_failed'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), '#106 event declared in manifest: ' . $eventType);
@@ -36403,10 +36402,10 @@ test('Skywriter recovery validates backup/replication/recovery policies, verify/
     }
     foreach (['skywriter_backup_policy', 'skywriter_replication_policy', 'skywriter_recovery_plan'] as $formName) ok($app->forms->has($formName), '#107 form auto-discovered: ' . $formName);
     foreach (['skywriter_backup_policy', 'skywriter_replication_policy', 'skywriter_restore_point', 'skywriter_recovery_plan', 'skywriter_recovery_run'] as $objectType) {
-        ok($app->authorizationPolicies->hasObjectType($objectType), 'recovery policy object type registered: ' . $objectType);
+        ok(!$app->authorizationPolicies->hasObjectType($objectType), 'recovery policy object type registered:  (legacy descriptor removed): ' . $objectType);
     }
-    foreach (['read', 'create', 'update', 'delete', 'backup'] as $op) ok(array_key_exists($op, $app->authorizationPolicies->objectType('skywriter_backup_policy')['operations'] ?? []), 'backup policy operation: ' . $op);
-    foreach (['drill', 'failover', 'failback', 'execute', 'approve'] as $op) ok(array_key_exists($op, $app->authorizationPolicies->objectType('skywriter_recovery_plan')['operations'] ?? []), 'recovery plan operation: ' . $op);
+    foreach (['read', 'create', 'update', 'delete', 'backup'] as $op) ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:backup_policy']->methods[$op]), 'backup AppModel operation present: ' . $op);
+    foreach (['drill', 'failover', 'failback', 'execute', 'approve'] as $op) ok(isset($app->appModels->get('skywriter')->objects['app:skywriter:recovery_plan']->methods[$op]), 'recovery plan AppModel operation present: ' . $op);
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['backup_policy.created', 'replication_policy.synced', 'restore_point.verified', 'recovery_plan.created', 'recovery.run_completed', 'recovery.drill_completed', 'recovery.failover_completed', 'recovery.failback_completed', 'recovery.restore_completed', 'recovery.fencing_applied'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), '#107 event declared in manifest: ' . $eventType);
@@ -36787,7 +36786,7 @@ test('Skywriter enrollment tokens, certificate identities, rotation/revocation f
         ok(array_key_exists($key, $contextMeta), '#109 context metadata exposed: ' . $key);
     }
     foreach (['skywriter_enrollment', 'skywriter_identity_credential', 'skywriter_console_signing_key', 'skywriter_production_readiness'] as $objectType) {
-        ok($app->authorizationPolicies->hasObjectType($objectType), '#109 policy object type registered: ' . $objectType);
+        ok(!$app->authorizationPolicies->hasObjectType($objectType), '#109 policy object type registered:  (legacy descriptor removed): ' . $objectType);
     }
     foreach (['skywriter_enrollment', 'skywriter_enrollment_claim', 'skywriter_identity_rotate', 'skywriter_console_signing_key'] as $formName) {
         ok($app->forms->has($formName), '#109 form auto-discovered: ' . $formName);
@@ -39261,17 +39260,18 @@ test('Skywriter CMDB correlation enforces CI scope, provenance lifecycle sync, o
     foreach (['skywriterCmdbLinkScopes', 'skywriterCmdbResourceTypes', 'skywriterCmdbLinkSyncModes', 'skywriterCmdbLinkStatuses', 'skywriterCmdbLimits'] as $key) {
         ok(array_key_exists($key, $contextMeta), '#118 context metadata exposed: ' . $key);
     }
-    $cmdbPolicy = $app->authorizationPolicies->objectType('skywriter_cmdb_link');
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_cmdb_link'), '#118 legacy CMDB policy object removed');
+    $cmdbAccess = \TinyTickets\Services\SkywriterPolicies::accessMap($ctx, 'skywriter_cmdb_link', ['id' => 'cmdb-links', 'tenantId' => $tenant->id, 'scope' => 'tenant']);
     foreach (['link', 'unlink', 'reconcile', 'read'] as $operation) {
-        ok(isset($cmdbPolicy['operations'][$operation]), '#118 CMDB policy operation present: ' . $operation);
+        ok(!empty($cmdbAccess[$operation]), '#118 CMDB access-map operation present: ' . $operation);
     }
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['cmdb.linked', 'cmdb.synced', 'cmdb.conflict', 'cmdb.decommissioned', 'cmdb.unlinked'] as $eventType) {
         ok(in_array($eventType, $manifest['events'] ?? [], true), '#118 event declared in manifest: ' . $eventType);
         ok($app->domainEvents->eventDefinition('skywriter', $eventType) !== null, '#118 domain event definition registered: ' . $eventType);
     }
-    ok($app->authorization->can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $tenant->id, 'scope' => 'tenant']), 'master can link tenant CIs');
-    ok(!$app->authorization->can($viewerCtx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $tenant->id, 'scope' => 'tenant']), 'viewer cannot link CMDB CIs');
+    ok(\TinyTickets\Services\SkywriterPolicies::can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $tenant->id, 'scope' => 'tenant']), 'master can link tenant CIs');
+    ok(!\TinyTickets\Services\SkywriterPolicies::can($viewerCtx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $tenant->id, 'scope' => 'tenant']), 'viewer cannot link CMDB CIs');
 
     // Fleet site, storage/network intent and VM config.
     $site = $app->skywriterService->createSite($ctx, ['name' => 'CMDB Site ' . $tag, 'location' => 'Frankfurt']);
@@ -39586,9 +39586,10 @@ test('Skywriter guest image catalog validates metadata, cloud-init profiles, per
     foreach (['skywriterGuestImageScopes', 'skywriterGuestImageDistros', 'skywriterGuestImageArchitectures', 'skywriterGuestImageFormats', 'skywriterGuestImageFirmwares', 'skywriterGuestImageSourceTypes', 'skywriterGuestImageProvisioningModes', 'skywriterGuestImageStatuses', 'skywriterGuestImageLimits'] as $key) {
         ok(array_key_exists($key, $contextMeta), '#119 context metadata exposed: ' . $key);
     }
-    $policy = $app->authorizationPolicies->objectType('skywriter_guest_image');
+    ok(!$app->authorizationPolicies->hasObjectType('skywriter_guest_image'), '#119 legacy guest image policy object removed');
+    $guestImageAccess = \TinyTickets\Services\SkywriterPolicies::accessMap($ctx, 'skywriter_guest_image', ['id' => 'guest-images', 'tenantId' => $tenant->id, 'scope' => 'tenant']);
     foreach (['read', 'create', 'update', 'delete', 'manage'] as $operation) {
-        ok(isset($policy['operations'][$operation]), '#119 guest image policy operation present: ' . $operation);
+        ok(!empty($guestImageAccess[$operation]), '#119 guest image access-map operation present: ' . $operation);
     }
     $manifest = $app->pluginCatalog->find('skywriter');
     foreach (['guest_image.created', 'guest_image.updated', 'guest_image.deleted'] as $eventType) {
@@ -40193,7 +40194,7 @@ test('Skywriter fleet/compute/resource AppModel HTTP runtime enforces role pack 
     $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
     $model = $app->appModels->get('skywriter');
     ok($model !== null, 'Skywriter AppModel registered');
-    foreach (['app:skywriter:overview', 'app:skywriter:site', 'app:skywriter:site_snapshot', 'app:skywriter:site_cell', 'app:skywriter:cluster', 'app:skywriter:host', 'app:skywriter:host_image', 'app:skywriter:host_config', 'app:skywriter:storage_cluster', 'app:skywriter:storage_pool', 'app:skywriter:fabric_profile', 'app:skywriter:network', 'app:skywriter:subnet', 'app:skywriter:volume', 'app:skywriter:snapshot', 'app:skywriter:quota', 'app:skywriter:ip_allocation', 'app:skywriter:network_acl', 'app:skywriter:vm_spec', 'app:skywriter:vm_pool', 'app:skywriter:iso', 'app:skywriter:guest_image', 'app:skywriter:template', 'app:skywriter:virtual_machine', 'app:skywriter:console_session', 'app:skywriter:cmdb_link'] as $objectId) {
+    foreach (['app:skywriter:overview', 'app:skywriter:site', 'app:skywriter:site_snapshot', 'app:skywriter:site_cell', 'app:skywriter:cluster', 'app:skywriter:host', 'app:skywriter:host_image', 'app:skywriter:host_config', 'app:skywriter:storage_cluster', 'app:skywriter:storage_pool', 'app:skywriter:fabric_profile', 'app:skywriter:network', 'app:skywriter:subnet', 'app:skywriter:volume', 'app:skywriter:snapshot', 'app:skywriter:quota', 'app:skywriter:ip_allocation', 'app:skywriter:network_acl', 'app:skywriter:vm_spec', 'app:skywriter:vm_pool', 'app:skywriter:iso', 'app:skywriter:guest_image', 'app:skywriter:template', 'app:skywriter:virtual_machine', 'app:skywriter:console_session', 'app:skywriter:cmdb_link', 'app:skywriter:operation', 'app:skywriter:observation', 'app:skywriter:lease', 'app:skywriter:plan', 'app:skywriter:usage', 'app:skywriter:rate_card', 'app:skywriter:billing_account', 'app:skywriter:invoice_draft', 'app:skywriter:billing_report', 'app:skywriter:backup_policy', 'app:skywriter:replication_policy', 'app:skywriter:restore_point', 'app:skywriter:recovery_plan', 'app:skywriter:recovery_run', 'app:skywriter:rollout', 'app:skywriter:healing_status', 'app:skywriter:healing_policy', 'app:skywriter:healing_action', 'app:skywriter:alert_rule', 'app:skywriter:alert', 'app:skywriter:health', 'app:skywriter:audit_log', 'app:skywriter:secret_ref', 'app:skywriter:enrollment', 'app:skywriter:identity_credential', 'app:skywriter:console_signing_key', 'app:skywriter:production_readiness', 'app:skywriter:control_plane', 'app:skywriter:provider', 'app:skywriter:settings'] as $objectId) {
         ok(isset($model->objects[$objectId]), 'Skywriter AppModel object declared: ' . $objectId);
     }
     ok(isset($model->rolePacks['app:skywriter:role_pack.core']), 'Skywriter app-owned role pack declared');
@@ -40208,10 +40209,24 @@ test('Skywriter fleet/compute/resource AppModel HTTP runtime enforces role pack 
     ok($app->contextProviders->has('app:skywriter:context.platform'), 'Skywriter context provider registered');
     $slots = [];
     foreach ($model->screens as $screen) foreach ($screen->slots as $slot) $slots[$slot->component] = true;
-    foreach (['skywriter-overview', 'skywriter-sites', 'skywriter-site-detail', 'skywriter-site-cells', 'skywriter-site-cell-detail', 'skywriter-hosts', 'skywriter-host-detail', 'skywriter-virtual-machines', 'skywriter-storage', 'skywriter-networks', 'skywriter-guest-images'] as $component) {
+    foreach (['skywriter-overview', 'skywriter-sites', 'skywriter-site-detail', 'skywriter-site-cells', 'skywriter-site-cell-detail', 'skywriter-hosts', 'skywriter-host-detail', 'skywriter-virtual-machines', 'skywriter-storage', 'skywriter-networks', 'skywriter-guest-images', 'skywriter-operations', 'skywriter-operation-detail', 'skywriter-plans', 'skywriter-plan-detail', 'skywriter-approvals', 'skywriter-usage', 'skywriter-billing', 'skywriter-backups', 'skywriter-recovery', 'skywriter-upgrades', 'skywriter-rollout-detail', 'skywriter-healing', 'skywriter-alerts', 'skywriter-audit-log', 'skywriter-settings'] as $component) {
         ok(isset($slots[$component]), 'Skywriter screen declares custom slot ' . $component);
     }
     ok(isset($model->screens['app:skywriter:screen.templates']) && $model->screens['app:skywriter:screen.templates']->kind === 'list', 'templates screen uses generic framework list');
+    ok(!$app->appModelRuntime->isMethodMutating($model->objects['app:skywriter:plan']->methods['preview']), 'plan preview is non-mutating for read-only deployments');
+    ok(!$app->appModelRuntime->isMethodMutating($model->objects['app:skywriter:rollout']->methods['preview_image']), 'image rollout preview is non-mutating');
+    ok(!$app->appModelRuntime->isMethodMutating($model->objects['app:skywriter:provider']->methods['health']), 'provider health read is non-mutating');
+    ok($app->appModelRuntime->isMethodMutating($model->objects['app:skywriter:plan']->methods['create']), 'plan create remains mutating');
+    ok(isset($model->screens['app:skywriter:screen.operations'], $model->screens['app:skywriter:screen.plans'], $model->screens['app:skywriter:screen.billing'], $model->screens['app:skywriter:screen.audit_log'], $model->screens['app:skywriter:screen.settings']), 'operations/plans/billing/audit/settings screens declared');
+    $routeCoverage = array_column($model->routeDescriptors(), null, null);
+    $routeKeys = [];
+    foreach ($model->routeDescriptors() as $route) $routeKeys[$route['httpMethod'] . ' ' . $route['path']] = $route['classification'];
+    foreach (['GET /api/skywriter/operations', 'GET /api/skywriter/plans', 'GET /api/skywriter/billing/showback', 'GET /api/skywriter/settings', 'PATCH /api/skywriter/settings', 'POST /api/skywriter/recovery-plans/{id}/failover', 'GET /api/skywriter/rollouts', 'POST /api/skywriter/healing/evaluate', 'POST /api/skywriter/secret-refs', 'POST /api/skywriter/enrollments'] as $routeKey) {
+        ok(($routeKeys[$routeKey] ?? null) === 'method', 'Skywriter AppModel declares route ' . $routeKey);
+    }
+    foreach (['POST /api/skywriter/provider/observed', 'POST /api/skywriter/provider/operations', 'POST /api/skywriter/provider/plans', 'POST /api/skywriter/provider/usage', 'POST /api/skywriter/provider/heartbeat'] as $routeKey) {
+        ok(($routeKeys[$routeKey] ?? null) === 'provider', 'Skywriter AppModel declares provider route ' . $routeKey);
+    }
 
     $password = 'Str0ngPassword!123';
     $platformAdmin = $app->userService->create($ctx, [
@@ -40267,17 +40282,46 @@ test('Skywriter fleet/compute/resource AppModel HTTP runtime enforces role pack 
     ok(in_array($siteId, array_column($list['data']['items'] ?? [], 'id'), true), 'created site visible in list');
     [$status] = $call('POST', '/api/skywriter/sites', $operatorToken, ['name' => 'Operator Site ' . $tag]);
     same(403, $status, 'tenant operator cannot create platform site');
+    foreach (['/api/skywriter/operations', '/api/skywriter/plans', '/api/skywriter/usage', '/api/skywriter/rate-cards', '/api/skywriter/billing-accounts', '/api/skywriter/invoice-drafts', '/api/skywriter/backup-policies', '/api/skywriter/replication-policies', '/api/skywriter/restore-points', '/api/skywriter/recovery-plans', '/api/skywriter/recovery-runs', '/api/skywriter/rollouts', '/api/skywriter/healing/status', '/api/skywriter/healing-policies', '/api/skywriter/healing-actions', '/api/skywriter/alert-rules', '/api/skywriter/alerts', '/api/skywriter/health', '/api/skywriter/audit-log', '/api/skywriter/secret-refs', '/api/skywriter/enrollments', '/api/skywriter/identity-credentials', '/api/skywriter/console-signing-key', '/api/skywriter/production-readiness', '/api/skywriter/control-plane', '/api/skywriter/provider/health', '/api/skywriter/provider/capabilities', '/api/skywriter/settings'] as $listPath) {
+        [$status, $payload] = $call('GET', $listPath, $viewerToken);
+        same(200, $status, 'viewer reads ' . $listPath . ' through the Skywriter AppModel: ' . json_encode($payload['error'] ?? null));
+    }
+    [$status] = $call('POST', '/api/skywriter/operations', $viewerToken, ['type' => 'site.sync', 'siteId' => $siteId]);
+    same(403, $status, 'viewer cannot create operations through AppModel runtime');
+    [$status] = $call('PATCH', '/api/skywriter/settings', $viewerToken, ['providerMode' => 'local']);
+    same(403, $status, 'viewer cannot change settings through AppModel runtime');
+    [$status, $savedSettings] = $call('PATCH', '/api/skywriter/settings', $platformToken, ['providerMode' => 'local']);
+    same(200, $status, 'platform admin changes settings through AppModel runtime: ' . json_encode($savedSettings['error'] ?? null));
+    [$status] = $call('PATCH', '/api/skywriter/settings', $operatorToken, ['providerMode' => 'local']);
+    same(403, $status, 'tenant operator cannot change platform settings through AppModel runtime');
+    [$status, $showbackDenied] = $call('GET', '/api/skywriter/billing/showback', $viewerToken);
+    same(409, $status, 'billing showback route is reachable but gated by disabled billing mode');
+    same('billing_disabled', $showbackDenied['error']['code'] ?? null);
+    [$status, $health] = $call('GET', '/api/skywriter/provider/capabilities', $viewerToken);
+    same(200, $status, 'provider capabilities route reachable via AppModel');
 
     $projViewer = $app->effectiveAccess->project($viewerCtx, ['app' => 'skywriter', 'objectType' => 'app:skywriter:site']);
     same('tiny-tickets-effective-access-v1', $projViewer['schema'] ?? null);
     $appViewer = $projViewer['apps']['skywriter'] ?? [];
-    ok(count($appViewer['screens'] ?? []) >= 20, 'effective access projects Skywriter fleet/resource screens');
+    ok(count($appViewer['screens'] ?? []) >= 60, 'effective access projects Skywriter fleet/resource/operations/administration screens');
     ok(!empty($appViewer['navigation']) && !empty($appViewer['tree']), 'effective access projects Skywriter nav and object tree');
+    $navGroups = array_column($appViewer['navigation'] ?? [], 'id');
+    ok(in_array('fleet', $navGroups, true) && in_array('resources', $navGroups, true) && in_array('operations', $navGroups, true), 'effective access projects fleet/resources/operations navigation groups');
+    $opGroup = null;
+    foreach ($appViewer['navigation'] ?? [] as $group) if (($group['id'] ?? '') === 'operations') $opGroup = $group;
+    ok(in_array('operations', array_column($opGroup['links'] ?? [], 'key'), true) && in_array('billing', array_column($opGroup['links'] ?? [], 'key'), true), 'operations navigation contains operations and billing entries');
     same(true, $appViewer['objects']['app:skywriter:site']['methods']['list']['allowed'] ?? false, 'viewer site list allowed in projection');
     same(false, $appViewer['objects']['app:skywriter:site']['methods']['create']['allowed'] ?? true, 'viewer site create denied in projection');
+    same(true, $appViewer['objects']['app:skywriter:operation']['methods']['list']['allowed'] ?? false, 'viewer operation list allowed in projection');
+    same(false, $appViewer['objects']['app:skywriter:operation']['methods']['create']['allowed'] ?? true, 'viewer operation create denied in projection');
+    same(true, $appViewer['objects']['app:skywriter:settings']['methods']['read']['allowed'] ?? false, 'viewer settings read allowed in projection');
+    same(false, $appViewer['objects']['app:skywriter:settings']['methods']['update']['allowed'] ?? true, 'viewer settings update denied in projection');
     $projPlatform = $app->effectiveAccess->project($platformAdminCtx, ['app' => 'skywriter', 'objectType' => 'app:skywriter:site']);
     same(true, $projPlatform['apps']['skywriter']['objects']['app:skywriter:site']['methods']['create']['allowed'] ?? false, 'platform admin site create allowed in projection');
+    same(true, $projPlatform['apps']['skywriter']['objects']['app:skywriter:settings']['methods']['update']['allowed'] ?? false, 'platform admin settings update allowed in projection');
     ok(isset($projViewer['routes']['GET /api/skywriter/sites']) && ($projViewer['routes']['GET /api/skywriter/sites']['classification'] ?? null) === 'method', 'projection includes generated Skywriter route metadata');
+    ok(isset($projViewer['routes']['GET /api/skywriter/operations']) && ($projViewer['routes']['GET /api/skywriter/operations']['classification'] ?? null) === 'method', 'projection includes generated Skywriter operations route metadata');
+    ok(isset($projViewer['routes']['POST /api/skywriter/provider/observed']) && ($projViewer['routes']['POST /api/skywriter/provider/observed']['classification'] ?? null) === 'provider', 'projection includes Skywriter provider callback route metadata');
 
     $groupA = $app->groupService->create($ctx, ['name' => 'Sky Team A ' . $tag, 'code' => 'SA-' . strtoupper($tag)]);
     $groupB = $app->groupService->create($ctx, ['name' => 'Sky Team B ' . $tag, 'code' => 'SB-' . strtoupper($tag)]);

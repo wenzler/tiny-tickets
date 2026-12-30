@@ -418,35 +418,35 @@ final class SkywriterService
 
     private function assertCanReadWorkspace(AuthContextDTO $ctx): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter', 'read', SkywriterPolicies::workspaceObject($ctx->tenant->id))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter', 'read', SkywriterPolicies::workspaceObject($ctx->tenant->id))) {
             throw HttpException::forbidden('You do not have permission to view Skywriter.');
         }
     }
 
     private function assertCanReadSites(AuthContextDTO $ctx): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_site', 'read', SkywriterPolicies::siteObject(['id' => 'sites']))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_site', 'read', SkywriterPolicies::siteObject(['id' => 'sites']))) {
             throw HttpException::forbidden('You do not have permission to view Skywriter sites.');
         }
     }
 
     private function assertCanManageSites(AuthContextDTO $ctx): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform']))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform']))) {
             throw HttpException::forbidden('Platform authority is required to manage Skywriter sites.');
         }
     }
 
     private function assertCanReadFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_kvm_host'): void
     {
-        if (!$this->authorization->can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'fleet']))) {
+        if (!SkywriterPolicies::can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'fleet']))) {
             throw HttpException::forbidden('You do not have permission to view the Skywriter fleet.');
         }
     }
 
     private function assertCanManageFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_kvm_host'): void
     {
-        if (!$this->authorization->can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'fleet']))) {
+        if (!SkywriterPolicies::can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'fleet']))) {
             throw HttpException::forbidden('Platform authority is required to manage the Skywriter fleet.');
         }
     }
@@ -620,9 +620,9 @@ final class SkywriterService
             'consoleSessions' => [],
             'secretRefs' => [],
             'permissions' => [
-                'accessMap' => $this->authorization->accessMap($ctx, 'skywriter', SkywriterPolicies::workspaceObject($ctx->tenant->id)),
-                'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
-                'canManageHosts' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'manage', SkywriterPolicies::fleetObject(['id' => 'host', 'siteId' => ''])),
+                'accessMap' => SkywriterPolicies::accessMap($ctx, 'skywriter', SkywriterPolicies::workspaceObject($ctx->tenant->id)),
+                'canManageSites' => SkywriterPolicies::can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
+                'canManageHosts' => SkywriterPolicies::can($ctx, 'skywriter_kvm_host', 'manage', SkywriterPolicies::fleetObject(['id' => 'host', 'siteId' => ''])),
                 'canManageStorage' => SkywriterPolicies::storageFleetMutable($ctx),
                 'canManageNetworks' => SkywriterPolicies::networkFleetMutable($ctx),
                 'canManageVms' => SkywriterPolicies::vmTenantMutable($ctx),
@@ -630,7 +630,7 @@ final class SkywriterService
                 'canManageSecrets' => $this->isPlatformSecretAdmin($ctx),
             ],
         ];
-        if ($this->authorization->can($ctx, 'skywriter_site', 'read', SkywriterPolicies::siteObject(['id' => 'sites']))) {
+        if (SkywriterPolicies::can($ctx, 'skywriter_site', 'read', SkywriterPolicies::siteObject(['id' => 'sites']))) {
             foreach ($this->repo->sites() as $site) {
                 $options['sites'][] = [
                     'id' => $site->id,
@@ -734,7 +734,7 @@ final class SkywriterService
             foreach ($this->repo->consoleSessionsForTenant($tenantId) as $session) {
                 $options['consoleSessions'][] = ['id' => $session->id, 'vmId' => $session->vmId, 'protocol' => $session->protocol, 'status' => $session->status, 'label' => $session->id];
             }
-            $secretReadable = $this->authorization->can($ctx, 'skywriter_secret_ref', 'read', ['id' => 'secret_refs', 'tenantId' => $tenantId]);
+            $secretReadable = SkywriterPolicies::can($ctx, 'skywriter_secret_ref', 'read', ['id' => 'secret_refs', 'tenantId' => $tenantId]);
             if ($secretReadable) {
                 foreach ($this->repo->secretRefsForTenant($tenantId) as $ref) {
                     if ($ref->scope !== 'tenant' && !$this->isPlatformSecretAdmin($ctx)) continue;
@@ -818,15 +818,15 @@ final class SkywriterService
             'sites' => $siteViews,
             'recentOperations' => $operationViews,
             'recentObservations' => array_map(fn (SkywriterObservationDTO $row): array => $this->observationView($ctx, $row), array_slice($observations, 0, 10)),
-            'access' => $this->authorization->accessMap($ctx, 'skywriter', SkywriterPolicies::workspaceObject($tenantId)),
+            'access' => SkywriterPolicies::accessMap($ctx, 'skywriter', SkywriterPolicies::workspaceObject($tenantId)),
             'permissions' => [
                 'canView' => true,
-                'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
-                'canOperate' => $this->authorization->can($ctx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenantId]),
-                'canManagePlans' => $this->authorization->can($ctx, 'skywriter_plan', 'create', ['id' => 'new', 'tenantId' => $tenantId]),
+                'canManageSites' => SkywriterPolicies::can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
+                'canOperate' => SkywriterPolicies::can($ctx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenantId]),
+                'canManagePlans' => SkywriterPolicies::can($ctx, 'skywriter_plan', 'create', ['id' => 'new', 'tenantId' => $tenantId]),
                 'canManageSiteCells' => SkywriterPolicies::siteMutable($ctx),
-                'canManageSettings' => $this->authorization->can($ctx, 'skywriter_settings', 'manage', SkywriterPolicies::settingsObject($tenantId)),
-                'canViewAudit' => $this->authorization->can($ctx, 'skywriter_audit_log', 'read', SkywriterPolicies::settingsObject($tenantId)),
+                'canManageSettings' => SkywriterPolicies::can($ctx, 'skywriter_settings', 'manage', SkywriterPolicies::settingsObject($tenantId)),
+                'canViewAudit' => SkywriterPolicies::can($ctx, 'skywriter_audit_log', 'read', SkywriterPolicies::settingsObject($tenantId)),
             ],
         ];
         if ($this->observability !== null) {
@@ -860,7 +860,7 @@ final class SkywriterService
             'total' => count($items),
             'filters' => ['search' => $search, 'status' => $status],
             'permissions' => [
-                'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
+                'canManageSites' => SkywriterPolicies::can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
             ],
         ];
     }
@@ -6532,7 +6532,7 @@ final class SkywriterService
         $this->requireEnabled($ctx);
         $this->assertWritable();
         $operation = $this->findOperationOrFail($ctx, $operationId);
-        $canManage = $this->authorization->can($ctx, 'skywriter_operation', 'manage', ['id' => $operation->id, 'tenantId' => $ctx->tenant->id]);
+        $canManage = SkywriterPolicies::can($ctx, 'skywriter_operation', 'manage', ['id' => $operation->id, 'tenantId' => $ctx->tenant->id]);
         $canApprove = $ctx->tokenAllows('app:skywriter:approve') && $ctx->can('app:skywriter:approve');
         if (!$canManage && !$canApprove) throw HttpException::forbidden('You do not have permission to manage or approve Skywriter operations.');
         if ($operation->approvalId === '') throw HttpException::conflict('This Skywriter operation has no approval request.', 'approval_not_found');
@@ -6577,7 +6577,7 @@ final class SkywriterService
             if ($status !== '' && $lease->status !== $status) continue;
             $items[] = $this->leaseView($ctx, $lease);
         }
-        return ['items' => $items, 'total' => count($items), 'filters' => ['operationId' => $operationId, 'siteId' => $siteId, 'status' => $status], 'permissions' => ['canManageLeases' => $this->authorization->can($ctx, 'skywriter_operation', 'manage', ['id' => 'operations', 'tenantId' => $ctx->tenant->id])]];
+        return ['items' => $items, 'total' => count($items), 'filters' => ['operationId' => $operationId, 'siteId' => $siteId, 'status' => $status], 'permissions' => ['canManageLeases' => SkywriterPolicies::can($ctx, 'skywriter_operation', 'manage', ['id' => 'operations', 'tenantId' => $ctx->tenant->id])]];
     }
 
     /** @return array<string, mixed> */
@@ -6916,7 +6916,7 @@ final class SkywriterService
             'usageResourceTypes' => $this->config()['usageResourceTypes'] ?? [],
             'permissions' => [
                 'canView' => true,
-                'canIngest' => $this->authorization->can($ctx, 'skywriter_usage', 'ingest', ['id' => 'usage', 'tenantId' => $ctx->tenant->id]),
+                'canIngest' => SkywriterPolicies::can($ctx, 'skywriter_usage', 'ingest', ['id' => 'usage', 'tenantId' => $ctx->tenant->id]),
             ],
         ];
     }
@@ -7098,7 +7098,7 @@ final class SkywriterService
     public function listOperations(AuthContextDTO $ctx, array $filters = []): array
     {
         $this->requireEnabled($ctx);
-        if (!$this->authorization->can($ctx, 'skywriter_operation', 'read', ['id' => 'operations', 'tenantId' => $ctx->tenant->id])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_operation', 'read', ['id' => 'operations', 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('You do not have permission to view Skywriter operations.');
         }
         $siteId = trim((string) ($filters['siteId'] ?? ''));
@@ -7122,7 +7122,7 @@ final class SkywriterService
             'total' => count($items),
             'filters' => ['siteId' => $siteId, 'status' => $status, 'type' => $type],
             'permissions' => [
-                'canCreate' => $this->authorization->can($ctx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id]),
+                'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id]),
             ],
         ];
     }
@@ -7132,7 +7132,7 @@ final class SkywriterService
     {
         $this->requireEnabled($ctx);
         $operation = $this->findOperationOrFail($ctx, $id);
-        if (!$this->authorization->can($ctx, 'skywriter_operation', 'read', SkywriterPolicies::operationObject($operation->toArray()))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_operation', 'read', SkywriterPolicies::operationObject($operation->toArray()))) {
             throw HttpException::forbidden('You do not have permission to view this Skywriter operation.');
         }
         $view = $this->operationView($ctx, $operation);
@@ -7150,7 +7150,7 @@ final class SkywriterService
         $this->requireEnabled($ctx);
         $this->assertWritable();
         $tenantId = $ctx->tenant->id;
-        if (!$this->authorization->can($ctx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenantId])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenantId])) {
             throw HttpException::forbidden('You do not have permission to create Skywriter operations.');
         }
         return $this->recordOperation($ctx, $input, true);
@@ -7175,7 +7175,7 @@ final class SkywriterService
         $this->requireEnabled($ctx);
         $this->assertWritable();
         $operation = $this->findOperationOrFail($ctx, $id);
-        if (!$this->authorization->can($ctx, 'skywriter_operation', 'cancel', SkywriterPolicies::operationObject($operation->toArray()))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_operation', 'cancel', SkywriterPolicies::operationObject($operation->toArray()))) {
             throw HttpException::forbidden('You do not have permission to cancel this Skywriter operation.');
         }
         if (!in_array($operation->status, ['queued', 'running'], true)) {
@@ -7205,7 +7205,7 @@ final class SkywriterService
         $this->requireEnabled($ctx);
         $this->assertWritable();
         $operation = $this->findOperationOrFail($ctx, $id);
-        if (!$this->authorization->can($ctx, 'skywriter_operation', 'retry', SkywriterPolicies::operationObject($operation->toArray()))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_operation', 'retry', SkywriterPolicies::operationObject($operation->toArray()))) {
             throw HttpException::forbidden('You do not have permission to retry this Skywriter operation.');
         }
         if (!in_array($operation->status, ['failed', 'cancelled'], true)) {
@@ -7244,7 +7244,7 @@ final class SkywriterService
     public function listObservations(AuthContextDTO $ctx, array $filters = []): array
     {
         $this->requireEnabled($ctx);
-        if (!$this->authorization->can($ctx, 'skywriter_observation', 'read', ['id' => 'observations', 'tenantId' => $ctx->tenant->id])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_observation', 'read', ['id' => 'observations', 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('You do not have permission to view Skywriter observed state.');
         }
         $items = array_map(
@@ -7262,7 +7262,7 @@ final class SkywriterService
         if ($observation === null) {
             throw HttpException::notFound('Skywriter observation not found.');
         }
-        if (!$this->authorization->can($ctx, 'skywriter_observation', 'read', SkywriterPolicies::observationObject($observation->toArray()))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_observation', 'read', SkywriterPolicies::observationObject($observation->toArray()))) {
             throw HttpException::forbidden('You do not have permission to view this Skywriter observation.');
         }
         return $this->observationView($ctx, $observation);
@@ -7272,7 +7272,7 @@ final class SkywriterService
     public function auditLog(AuthContextDTO $ctx, array $filters = []): array
     {
         $this->requireEnabled($ctx);
-        if (!$this->authorization->can($ctx, 'skywriter_audit_log', 'read', SkywriterPolicies::settingsObject($ctx->tenant->id))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_audit_log', 'read', SkywriterPolicies::settingsObject($ctx->tenant->id))) {
             throw HttpException::forbidden('You do not have permission to view the Skywriter audit log.');
         }
         $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
@@ -7309,7 +7309,7 @@ final class SkywriterService
     public function providerHealth(AuthContextDTO $ctx): array
     {
         $this->requireEnabled($ctx);
-        if (!$this->authorization->can($ctx, 'skywriter_provider', 'health', SkywriterPolicies::providerObject($ctx->tenant->id))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_provider', 'health', SkywriterPolicies::providerObject($ctx->tenant->id))) {
             throw HttpException::forbidden('You do not have permission to read Skywriter provider health.');
         }
         $settings = $this->appSettings->read($ctx->tenant->id, self::SETTINGS_ID);
@@ -7321,7 +7321,7 @@ final class SkywriterService
     public function providerCapabilities(AuthContextDTO $ctx): array
     {
         $this->requireEnabled($ctx);
-        if (!$this->authorization->can($ctx, 'skywriter_provider', 'capabilities', SkywriterPolicies::providerObject($ctx->tenant->id))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_provider', 'capabilities', SkywriterPolicies::providerObject($ctx->tenant->id))) {
             throw HttpException::forbidden('You do not have permission to read Skywriter provider capabilities.');
         }
         $settings = $this->appSettings->read($ctx->tenant->id, self::SETTINGS_ID);
@@ -9039,7 +9039,7 @@ final class SkywriterService
         $raw['siteName'] = $this->repo->findSite($cluster->siteId)?->name ?? '';
         $raw['statusLabel'] = $this->labelFor('clusterStatuses', $cluster->status);
         $raw['hostCount'] = count(array_filter($this->repo->hosts(), static fn (SkywriterKvmHostDTO $host): bool => $host->clusterId === $cluster->id));
-        $access = $this->authorization->accessMap($ctx, 'skywriter_cluster', SkywriterPolicies::fleetObject($cluster->toArray()));
+        $access = SkywriterPolicies::accessMap($ctx, 'skywriter_cluster', SkywriterPolicies::fleetObject($cluster->toArray()));
         $raw['access'] = $access;
         if (!SkywriterPolicies::fleetMutable($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
@@ -9068,15 +9068,15 @@ final class SkywriterService
         $raw['replacesHostName'] = $host->replacesHostId !== null ? ($this->repo->findHost($host->replacesHostId)?->name ?? '') : '';
         $raw['replacedByHostName'] = $host->replacedByHostId !== null ? ($this->repo->findHost($host->replacedByHostId)?->name ?? '') : '';
         $raw['permissions'] = [
-            'canFence' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'fence', SkywriterPolicies::fleetObject($host->toArray())),
-            'canUnfence' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'unfence', SkywriterPolicies::fleetObject($host->toArray())),
-            'canDrain' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'drain', SkywriterPolicies::fleetObject($host->toArray())),
-            'canEvacuate' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'evacuate', SkywriterPolicies::fleetObject($host->toArray())),
-            'canResume' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'resume', SkywriterPolicies::fleetObject($host->toArray())),
-            'canReplace' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'replace', SkywriterPolicies::fleetObject($host->toArray())),
-            'canManageCmdb' => $this->authorization->can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => '', 'scope' => 'platform', 'resourceType' => 'host']),
+            'canFence' => SkywriterPolicies::can($ctx, 'skywriter_kvm_host', 'fence', SkywriterPolicies::fleetObject($host->toArray())),
+            'canUnfence' => SkywriterPolicies::can($ctx, 'skywriter_kvm_host', 'unfence', SkywriterPolicies::fleetObject($host->toArray())),
+            'canDrain' => SkywriterPolicies::can($ctx, 'skywriter_kvm_host', 'drain', SkywriterPolicies::fleetObject($host->toArray())),
+            'canEvacuate' => SkywriterPolicies::can($ctx, 'skywriter_kvm_host', 'evacuate', SkywriterPolicies::fleetObject($host->toArray())),
+            'canResume' => SkywriterPolicies::can($ctx, 'skywriter_kvm_host', 'resume', SkywriterPolicies::fleetObject($host->toArray())),
+            'canReplace' => SkywriterPolicies::can($ctx, 'skywriter_kvm_host', 'replace', SkywriterPolicies::fleetObject($host->toArray())),
+            'canManageCmdb' => SkywriterPolicies::can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => '', 'scope' => 'platform', 'resourceType' => 'host']),
         ];
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_kvm_host', SkywriterPolicies::fleetObject($host->toArray()));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_kvm_host', SkywriterPolicies::fleetObject($host->toArray()));
         if ($this->cmdb !== null && $mutable) {
             $link = $this->cmdb->linkForResource($ctx, 'host', $host->id);
             if ($link !== null) $raw['cmdbLink'] = $link;
@@ -9093,7 +9093,7 @@ final class SkywriterService
     {
         $raw = $image->toArray();
         $raw['formatLabel'] = $this->labelFor('hostImageFormats', $image->format);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_host_image', [
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_host_image', [
             'id' => $image->id, 'scope' => 'platform', 'state' => $image->active ? 'active' : 'inactive',
         ]);
         if (!SkywriterPolicies::fleetMutable($ctx)) {
@@ -9112,7 +9112,7 @@ final class SkywriterService
         $raw['hostName'] = $config->hostId !== null ? ($this->repo->findHost($config->hostId)?->name ?? '') : '';
         $raw['imageName'] = $config->imageId !== null ? ($this->repo->findHostImage($config->imageId)?->name ?? '') : '';
         $raw['bootModeLabel'] = $this->labelFor('hostBootModes', $config->bootMode);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_host_config', SkywriterPolicies::fleetObject([
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_host_config', SkywriterPolicies::fleetObject([
             'id' => $config->id, 'siteId' => (string) ($config->siteId ?? ''), 'state' => $config->bootMode,
         ]));
         if (!SkywriterPolicies::fleetMutable($ctx)) {
@@ -9124,28 +9124,28 @@ final class SkywriterService
 
     private function assertCanReadStorageFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_storage_pool'): void
     {
-        if (!$this->authorization->can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'storage']))) {
+        if (!SkywriterPolicies::can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'storage']))) {
             throw HttpException::forbidden('You do not have permission to view the Skywriter storage fleet.');
         }
     }
 
     private function assertCanManageStorageFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_storage_pool'): void
     {
-        if (!$this->authorization->can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'storage']))) {
+        if (!SkywriterPolicies::can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'storage']))) {
             throw HttpException::forbidden('Platform storage authority is required to manage the Skywriter storage fleet.');
         }
     }
 
     private function assertCanReadNetworkFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_network'): void
     {
-        if (!$this->authorization->can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'network']))) {
+        if (!SkywriterPolicies::can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'network']))) {
             throw HttpException::forbidden('You do not have permission to view the Skywriter network fleet.');
         }
     }
 
     private function assertCanManageNetworkFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_network'): void
     {
-        if (!$this->authorization->can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'network']))) {
+        if (!SkywriterPolicies::can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'network']))) {
             throw HttpException::forbidden('Platform network authority is required to manage the Skywriter network fleet.');
         }
     }
@@ -9172,7 +9172,7 @@ final class SkywriterService
 
     private function assertCanTenantStorage(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
+        if (!SkywriterPolicies::can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
             && !$this->teamScopedCapabilityAllows($ctx, 'storage', $operation)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter storage records.');
         }
@@ -9180,7 +9180,7 @@ final class SkywriterService
 
     private function assertCanTenantNetwork(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
+        if (!SkywriterPolicies::can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
             && !$this->teamScopedCapabilityAllows($ctx, 'network', $operation)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter network records.');
         }
@@ -9188,12 +9188,12 @@ final class SkywriterService
 
     private function canManageTenantStorage(AuthContextDTO $ctx): bool
     {
-        return $this->authorization->can($ctx, 'skywriter_volume', 'manage', ['id' => 'volumes', 'tenantId' => $ctx->tenant->id]);
+        return SkywriterPolicies::can($ctx, 'skywriter_volume', 'manage', ['id' => 'volumes', 'tenantId' => $ctx->tenant->id]);
     }
 
     private function canManageTenantNetwork(AuthContextDTO $ctx): bool
     {
-        return $this->authorization->can($ctx, 'skywriter_ip_allocation', 'manage', ['id' => 'allocations', 'tenantId' => $ctx->tenant->id]);
+        return SkywriterPolicies::can($ctx, 'skywriter_ip_allocation', 'manage', ['id' => 'allocations', 'tenantId' => $ctx->tenant->id]);
     }
 
     /** @return array<string, string> */
@@ -9306,7 +9306,7 @@ final class SkywriterService
         $raw['statusLabel'] = $this->optionLabel('storageStatuses', $cluster->status);
         $raw['backendLabel'] = $this->optionLabel('storageBackends', $cluster->backend);
         $raw['poolCount'] = count(array_filter($this->repo->storagePools(), static fn (SkywriterStoragePoolDTO $p): bool => $p->storageClusterId === $cluster->id));
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_storage_cluster', SkywriterPolicies::fleetObject($cluster->toArray()));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_storage_cluster', SkywriterPolicies::fleetObject($cluster->toArray()));
         if (!SkywriterPolicies::storageFleetMutable($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9324,7 +9324,7 @@ final class SkywriterService
         $raw['siteName'] = $cluster !== null ? ($this->repo->findSite($cluster->siteId)?->name ?? '') : '';
         $raw['statusLabel'] = $this->optionLabel('storageStatuses', $pool->status);
         $raw['deviceClassLabel'] = $this->optionLabel('storageDeviceClasses', $pool->deviceClass);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_storage_pool', SkywriterPolicies::fleetObject(['id' => $pool->id, 'siteId' => $raw['siteId'], 'state' => $pool->status]));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_storage_pool', SkywriterPolicies::fleetObject(['id' => $pool->id, 'siteId' => $raw['siteId'], 'state' => $pool->status]));
         if (!SkywriterPolicies::storageFleetMutable($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9339,7 +9339,7 @@ final class SkywriterService
         $raw['providerLabel'] = $this->optionLabel('fabricProviders', $profile->provider);
         $raw['statusLabel'] = $this->optionLabel('networkStatuses', $profile->status);
         $raw['networkCount'] = count(array_filter($this->repo->networks(), static fn (SkywriterNetworkDTO $n): bool => $n->fabricProfileId === $profile->id));
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_fabric_profile', SkywriterPolicies::fleetObject(['id' => $profile->id, 'state' => $profile->status]));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_fabric_profile', SkywriterPolicies::fleetObject(['id' => $profile->id, 'state' => $profile->status]));
         if (!SkywriterPolicies::networkFleetMutable($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9355,7 +9355,7 @@ final class SkywriterService
         $raw['fabricProfileName'] = $network->fabricProfileId !== null ? ($this->repo->findFabricProfile($network->fabricProfileId)?->name ?? '') : '';
         $raw['statusLabel'] = $this->optionLabel('networkStatuses', $network->status);
         $raw['subnetCount'] = count(array_filter($this->repo->subnets(), static fn (SkywriterSubnetDTO $s): bool => $s->networkId === $network->id));
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_network', SkywriterPolicies::fleetObject($network->toArray()));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_network', SkywriterPolicies::fleetObject($network->toArray()));
         if (!SkywriterPolicies::networkFleetMutable($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9376,7 +9376,7 @@ final class SkywriterService
             $this->repo->ipAllocationsForTenant($ctx->tenant->id),
             static fn (SkywriterIpAllocationDTO $a): bool => $a->subnetId === $subnet->id && $a->status !== 'released'
         ));
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_subnet', SkywriterPolicies::fleetObject(['id' => $subnet->id, 'siteId' => $raw['siteId'], 'state' => $subnet->status]));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_subnet', SkywriterPolicies::fleetObject(['id' => $subnet->id, 'siteId' => $raw['siteId'], 'state' => $subnet->status]));
         if (!SkywriterPolicies::networkFleetMutable($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9394,7 +9394,7 @@ final class SkywriterService
         $raw['storageClusterName'] = $cluster?->name ?? '';
         $raw['siteName'] = $volume->siteId !== null ? ($this->repo->findSite($volume->siteId)?->name ?? '') : '';
         $raw['statusLabel'] = $this->optionLabel('volumeStatuses', $volume->status);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_volume', ['id' => $volume->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_volume', ['id' => $volume->id, 'tenantId' => $ctx->tenant->id]);
         if (!$this->canManageTenantStorage($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9412,7 +9412,7 @@ final class SkywriterService
         $raw['siteId'] = $volume?->siteId ?? '';
         $raw['siteName'] = $volume?->siteId !== null ? ($this->repo->findSite($volume->siteId)?->name ?? '') : '';
         $raw['statusLabel'] = $this->optionLabel('snapshotStatuses', $snapshot->status);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_snapshot', ['id' => $snapshot->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_snapshot', ['id' => $snapshot->id, 'tenantId' => $ctx->tenant->id]);
         if (!$this->canManageTenantStorage($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9438,7 +9438,7 @@ final class SkywriterService
             ? round(min(100.0, ($current / $quota->limitValue) * 100), 1)
             : ($current > 0 ? 100.0 : 0.0);
         $raw['nearLimit'] = $raw['exceeded'] || ($quota->limitValue > 0 && $current >= ($quota->limitValue * $warnPercent / 100));
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_quota', ['id' => $quota->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_quota', ['id' => $quota->id, 'tenantId' => $ctx->tenant->id]);
         if (!$this->canManageTenantStorage($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9464,7 +9464,7 @@ final class SkywriterService
         $raw['resourceTypeLabel'] = $resourceDisplay['resourceTypeLabel'] ?? '';
         $raw['resourceName'] = $resourceDisplay['resourceName'] ?? '';
         $raw['statusLabel'] = $this->optionLabel('ipAllocationStatuses', $allocation->status);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_ip_allocation', ['id' => $allocation->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_ip_allocation', ['id' => $allocation->id, 'tenantId' => $ctx->tenant->id]);
         if (!$this->canManageTenantNetwork($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9483,7 +9483,7 @@ final class SkywriterService
         $raw['directionLabel'] = $this->optionLabel('aclDirections', $acl->direction);
         $raw['actionLabel'] = $this->optionLabel('aclActions', $acl->action);
         $raw['protocolLabel'] = $this->optionLabel('aclProtocols', $acl->protocol);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_network_acl', ['id' => $acl->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_network_acl', ['id' => $acl->id, 'tenantId' => $ctx->tenant->id]);
         if (!$this->canManageTenantNetwork($ctx)) {
             unset($raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
@@ -9848,7 +9848,7 @@ final class SkywriterService
 
     private function assertCanTenantVm(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
+        if (!SkywriterPolicies::can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
             && !$this->teamScopedCapabilityAllows($ctx, $objectType === 'skywriter_console_session' ? 'console' : 'vm', $operation)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter virtual-machine records.');
         }
@@ -10093,7 +10093,7 @@ final class SkywriterService
     private function assertCanGuestImage(AuthContextDTO $ctx, string $operation, string $scope, string $id): void
     {
         $object = ['id' => $id, 'tenantId' => $scope === 'platform' ? '' : $ctx->tenant->id, 'scope' => $scope, 'resourceType' => 'guest_image'];
-        if (!$this->authorization->can($ctx, 'skywriter_guest_image', $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_guest_image', $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter guest images.');
         }
         if ($operation !== 'read' && $scope === 'platform' && !SkywriterPolicies::fleetMutable($ctx)) {
@@ -10317,7 +10317,7 @@ final class SkywriterService
         $raw['statusLabel'] = $this->optionLabel('guestImageStatuses', $image->status);
         $raw['active'] = $image->status === 'active';
         $raw['sizeGiB'] = round($image->sizeBytes / 1073741824, 3);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_guest_image', [
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_guest_image', [
             'id' => $image->id, 'tenantId' => $image->scope === 'tenant' ? $image->tenantId : '',
             'scope' => $image->scope, 'resourceType' => 'guest_image',
         ]);
@@ -10562,7 +10562,7 @@ final class SkywriterService
     {
         $raw = $spec->toArray();
         $raw['siteName'] = $this->repo->findSite($spec->siteId)?->name ?? '';
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_vm_spec', ['id' => $spec->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_vm_spec', ['id' => $spec->id, 'tenantId' => $ctx->tenant->id]);
         if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['clusterId'], $raw['hostId'], $raw['createdBy'], $raw['updatedBy']); $raw['redactedFields'] = ['clusterId', 'hostId', 'createdBy', 'updatedBy']; }
         return $raw;
     }
@@ -10574,7 +10574,7 @@ final class SkywriterService
         $raw['siteName'] = $pool->siteId !== null ? ($this->repo->findSite($pool->siteId)?->name ?? '') : '';
         $raw['statusLabel'] = $this->optionLabel('vmPoolStatuses', $pool->status);
         $raw['vmCount'] = count(array_filter($this->repo->vmsForTenant($ctx->tenant->id), static fn (SkywriterVirtualMachineDTO $vm): bool => $vm->vmPoolId === $pool->id && $vm->state !== 'deleted'));
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_vm_pool', ['id' => $pool->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_vm_pool', ['id' => $pool->id, 'tenantId' => $ctx->tenant->id]);
         if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['createdBy'], $raw['updatedBy']); $raw['redactedFields'] = ['createdBy', 'updatedBy']; }
         return $raw;
     }
@@ -10583,7 +10583,7 @@ final class SkywriterService
     private function isoView(AuthContextDTO $ctx, SkywriterIsoDTO $iso): array
     {
         $raw = $iso->toArray();
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_iso', ['id' => $iso->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_iso', ['id' => $iso->id, 'tenantId' => $ctx->tenant->id]);
         if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['createdBy'], $raw['updatedBy']); $raw['redactedFields'] = ['createdBy', 'updatedBy']; }
         return $raw;
     }
@@ -10595,7 +10595,7 @@ final class SkywriterService
         $raw['siteName'] = $this->repo->findSite($template->siteId)?->name ?? '';
         $raw['guestImageName'] = $template->guestImageId !== null ? ($this->findGuestImageRecord($ctx->tenant->id, $template->guestImageId)?->name ?? '') : '';
         $raw['statusLabel'] = $this->optionLabel('templateStatuses', $template->status);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_template', ['id' => $template->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_template', ['id' => $template->id, 'tenantId' => $ctx->tenant->id]);
         if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['config'], $raw['sourceVmId'], $raw['createdBy'], $raw['updatedBy'], $raw['cloudInit']); $raw['redactedFields'] = ['config', 'sourceVmId', 'createdBy', 'updatedBy', 'cloudInit']; }
         return $raw;
     }
@@ -10619,8 +10619,8 @@ final class SkywriterService
         $raw['migrationModeLabel'] = $vm->migrationMode !== '' ? $this->labelFor('migrationModes', $vm->migrationMode) : '';
         $raw['guestImageName'] = $vm->guestImageId !== null ? ($this->findGuestImageRecord($ctx->tenant->id, $vm->guestImageId)?->name ?? '') : '';
         $raw['cloudInit'] = SkywriterCloudInit::publicView($vm->cloudInit);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_virtual_machine', ['id' => $vm->id, 'tenantId' => $ctx->tenant->id]);
-        $raw['permissions'] = ['canManageCmdb' => $this->authorization->can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'resourceType' => 'virtual_machine'])];
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_virtual_machine', ['id' => $vm->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['permissions'] = ['canManageCmdb' => SkywriterPolicies::can($ctx, 'skywriter_cmdb_link', 'link', ['id' => 'cmdb-links', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'resourceType' => 'virtual_machine'])];
         if ($this->cmdb !== null) {
             $link = $this->cmdb->linkForResource($ctx, 'virtual_machine', $vm->id);
             if ($link !== null) $raw['cmdbLink'] = $link;
@@ -10639,7 +10639,7 @@ final class SkywriterService
         unset($raw['tokenHash']);
         $raw['vmName'] = $this->repo->findVm($ctx->tenant->id, $session->vmId)?->name ?? '';
         $raw['statusLabel'] = ucfirst($session->status);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_console_session', ['id' => $session->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_console_session', ['id' => $session->id, 'tenantId' => $ctx->tenant->id]);
         return $raw;
     }
 
@@ -10728,14 +10728,14 @@ final class SkywriterService
 
     private function assertCanTenantOperation(AuthContextDTO $ctx, string $operation, string $id): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_operation', $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_operation', $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter operations.');
         }
     }
 
     private function assertCanTenantLease(AuthContextDTO $ctx, string $operation, string $id): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_lease', $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_lease', $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter operation leases.');
         }
     }
@@ -10772,7 +10772,7 @@ final class SkywriterService
                 $raw['siteName'] = $display['siteName'];
             }
         }
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_lease', ['id' => $lease->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_lease', ['id' => $lease->id, 'tenantId' => $ctx->tenant->id]);
         return $raw;
     }
 
@@ -10841,14 +10841,14 @@ final class SkywriterService
 
     private function assertCanReadSecretRefs(AuthContextDTO $ctx): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_secret_ref', 'read', ['id' => 'secret_refs', 'tenantId' => $ctx->tenant->id])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_secret_ref', 'read', ['id' => 'secret_refs', 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('You do not have permission to view Skywriter secret reference metadata.');
         }
     }
 
     private function assertCanManageSecretRefs(AuthContextDTO $ctx, string $operation): void
     {
-        if (!$this->isPlatformSecretAdmin($ctx) || !$this->authorization->can($ctx, 'skywriter_secret_ref', $operation, ['id' => 'secret_refs', 'tenantId' => $ctx->tenant->id])) {
+        if (!$this->isPlatformSecretAdmin($ctx) || !SkywriterPolicies::can($ctx, 'skywriter_secret_ref', $operation, ['id' => 'secret_refs', 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('Platform secret-reference authority is required to manage Skywriter secret metadata.');
         }
     }
@@ -10958,7 +10958,7 @@ final class SkywriterService
         $raw['resolutionStatus'] = $status;
         $raw['siteName'] = $ref->siteId !== null ? ($this->repo->findSite($ref->siteId)?->name ?? '') : '';
         $raw['hostName'] = $ref->hostId !== null ? ($this->repo->findHost($ref->hostId)?->name ?? '') : '';
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_secret_ref', ['id' => $ref->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_secret_ref', ['id' => $ref->id, 'tenantId' => $ctx->tenant->id]);
         if (!$this->isPlatformSecretAdmin($ctx)) {
             unset($raw['path'], $raw['key'], $raw['version'], $raw['metadata'], $raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['path', 'key', 'version', 'metadata', 'createdBy', 'updatedBy'];
@@ -10978,14 +10978,14 @@ final class SkywriterService
 
     private function assertCanReadUsage(AuthContextDTO $ctx): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_usage', 'read', ['id' => 'usage', 'tenantId' => $ctx->tenant->id])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_usage', 'read', ['id' => 'usage', 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('You do not have permission to view Skywriter usage summaries.');
         }
     }
 
     private function assertCanIngestUsage(AuthContextDTO $ctx): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_usage', 'ingest', ['id' => 'usage', 'tenantId' => $ctx->tenant->id])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_usage', 'ingest', ['id' => 'usage', 'tenantId' => $ctx->tenant->id])) {
             throw HttpException::forbidden('You do not have permission to ingest Skywriter usage records.');
         }
     }
@@ -11375,7 +11375,7 @@ final class SkywriterService
         $raw['siteName'] = $rollup->siteId !== null && $rollup->siteId !== '' ? ($this->repo->findSite($rollup->siteId)?->name ?? '') : $display['siteName'];
         $raw['billableCandidate'] = $rollup->billableCandidate;
         $raw['quantity'] = round($rollup->quantity, 6);
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_usage', ['id' => $rollup->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_usage', ['id' => $rollup->id, 'tenantId' => $ctx->tenant->id]);
         return $raw;
     }
 
@@ -11422,15 +11422,15 @@ final class SkywriterService
             unset($raw['createdBy'], $raw['updatedBy']);
             $redacted = ['createdBy', 'updatedBy'];
         }
-        $access = $this->authorization->accessMap($ctx, 'skywriter_site', SkywriterPolicies::siteObject($site->toArray()));
-        $access['create'] = $this->authorization->can($ctx, 'skywriter_site', 'create', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform']));
+        $access = SkywriterPolicies::accessMap($ctx, 'skywriter_site', SkywriterPolicies::siteObject($site->toArray()));
+        $access['create'] = SkywriterPolicies::can($ctx, 'skywriter_site', 'create', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform']));
         $raw['statusLabel'] = $this->labelFor('siteStatuses', $site->status);
         $raw['fencingState'] = $site->fenced ? 'fenced' : 'unfenced';
         $raw['fencingStateLabel'] = $this->labelFor('fencingStates', $raw['fencingState']);
         $raw['fencingReasonLabel'] = $site->fencingReason !== null && $site->fencingReason !== '' ? $this->labelFor('fencingReasons', $site->fencingReason) : '';
         $raw['permissions'] = [
-            'canFence' => $this->authorization->can($ctx, 'skywriter_site', 'fence', SkywriterPolicies::siteObject($site->toArray())),
-            'canUnfence' => $this->authorization->can($ctx, 'skywriter_site', 'unfence', SkywriterPolicies::siteObject($site->toArray())),
+            'canFence' => SkywriterPolicies::can($ctx, 'skywriter_site', 'fence', SkywriterPolicies::siteObject($site->toArray())),
+            'canUnfence' => SkywriterPolicies::can($ctx, 'skywriter_site', 'unfence', SkywriterPolicies::siteObject($site->toArray())),
         ];
         $raw['access'] = $access;
         if ($redacted !== []) {
@@ -11657,7 +11657,7 @@ final class SkywriterService
             } catch (\Throwable) {
             }
         }
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_operation', SkywriterPolicies::operationObject($operation->toArray()));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_operation', SkywriterPolicies::operationObject($operation->toArray()));
         return $raw;
     }
 
@@ -11665,7 +11665,7 @@ final class SkywriterService
     private function observationView(AuthContextDTO $ctx, SkywriterObservationDTO $observation): array
     {
         $raw = $observation->toArray();
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_observation', SkywriterPolicies::observationObject($observation->toArray()));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_observation', SkywriterPolicies::observationObject($observation->toArray()));
         return $raw;
     }
 

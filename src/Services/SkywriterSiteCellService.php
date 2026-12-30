@@ -73,7 +73,7 @@ final class SkywriterSiteCellService
         $object = $objectType === 'skywriter_site_snapshot'
             ? SkywriterPolicies::siteSnapshotObject(['id' => $id, 'siteId' => $siteId])
             : SkywriterPolicies::siteCellObject(['id' => $id, 'siteId' => $siteId]);
-        if (!$this->authorization->can($ctx, $objectType, $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, $objectType, $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter site cells.');
         }
     }
@@ -125,7 +125,7 @@ final class SkywriterSiteCellService
             'total' => count($items),
             'filters' => ['siteId' => $siteId, 'status' => $status, 'role' => $role, 'search' => $search],
             'permissions' => [
-                'canManageSiteCells' => $this->authorization->can($ctx, 'skywriter_site_cell', 'create', SkywriterPolicies::siteCellObject(['id' => 'new', 'siteId' => $siteId])),
+                'canManageSiteCells' => SkywriterPolicies::can($ctx, 'skywriter_site_cell', 'create', SkywriterPolicies::siteCellObject(['id' => 'new', 'siteId' => $siteId])),
             ],
         ];
     }
@@ -580,7 +580,7 @@ final class SkywriterSiteCellService
             'items' => $items,
             'total' => count($items),
             'siteId' => $site->id,
-            'permissions' => ['canManage' => $this->authorization->can($ctx, 'skywriter_site_snapshot', 'create', SkywriterPolicies::siteSnapshotObject(['id' => 'new', 'siteId' => $site->id]))],
+            'permissions' => ['canManage' => SkywriterPolicies::can($ctx, 'skywriter_site_snapshot', 'create', SkywriterPolicies::siteSnapshotObject(['id' => 'new', 'siteId' => $site->id]))],
         ];
     }
 
@@ -1374,7 +1374,7 @@ final class SkywriterSiteCellService
         ));
         $lastSnapshot = $cell->lastSnapshotId !== '' ? $this->repo->findSiteSnapshotForSite($cell->siteId, $cell->lastSnapshotId) : null;
         $raw['lastSnapshot'] = $lastSnapshot !== null ? $this->snapshotView($ctx, $lastSnapshot) : null;
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_site_cell', SkywriterPolicies::siteCellObject($cell->toArray()));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_site_cell', SkywriterPolicies::siteCellObject($cell->toArray()));
         $raw['permissions'] = [
             'canManage' => (bool) ($raw['access']['manage'] ?? false),
         ];
@@ -1400,7 +1400,7 @@ final class SkywriterSiteCellService
         $raw['expired'] = $snapshot->validUntil !== '' && (int) strtotime($snapshot->validUntil) <= $now;
         $raw['ageSeconds'] = $snapshot->issuedAt !== '' ? max(0, $now - (int) strtotime($snapshot->issuedAt)) : null;
         $raw['expiresInSeconds'] = $snapshot->validUntil !== '' ? max(0, (int) strtotime($snapshot->validUntil) - $now) : null;
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_site_snapshot', SkywriterPolicies::siteSnapshotObject($snapshot->toArray()));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_site_snapshot', SkywriterPolicies::siteSnapshotObject($snapshot->toArray()));
         if (!SkywriterPolicies::siteMutable($ctx)) {
             $redacted = ['signingKeyRef', 'signingKeyId', 'signature', 'createdBy', 'updatedBy', 'metadata'];
             foreach ($redacted as $field) {

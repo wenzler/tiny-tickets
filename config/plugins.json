@@ -691,7 +691,6 @@
     {
       "id": "skywriter",
       "kind": "app",
-      "moduleId": "skywriter",
       "label": "Skywriter",
       "brand": "Skywriter",
       "version": "1.0.0",
@@ -737,12 +736,7 @@
             ]
           }
         ],
-        "moduleIds": [
-          "skywriter"
-        ],
-        "frontendModules": [
-          "skywriter"
-        ],
+        "moduleIds": [],
         "apiPrefixes": [
           "/api/skywriter"
         ],
@@ -756,12 +750,8 @@
       },
       "builtIn": true,
       "alwaysEnabled": false,
-      "moduleIds": [
-        "skywriter"
-      ],
-      "frontendModules": [
-        "skywriter"
-      ],
+      "moduleIds": [],
+      "frontendModules": [],
       "apiPrefixes": [
         "/api/skywriter"
       ],

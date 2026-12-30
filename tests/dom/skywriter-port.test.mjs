@@ -39,6 +39,23 @@ function makeProjection() {
   const sitesQuery = queryContract({ status: 'status' }, ['name', 'location'], ['updatedAt', 'createdAt', 'name']);
   const templatesQuery = queryContract({ siteId: 'siteId', status: 'status' }, ['name', 'description'], ['updatedAt', 'createdAt', 'name']);
   const screens = {
+    'app:skywriter:screen.operations': {
+      id: 'app:skywriter:screen.operations', object: 'app:skywriter:operation', kind: 'custom', title: 'Operations', subtitle: '', form: null, template: null,
+      slots: [{ id: 'operations_page', region: 'main', component: 'skywriter-operations', kind: 'custom', label: 'Operations', metadata: {} }],
+      metadata: { route: '/skywriter/operations', operation: 'list' }, route: '/skywriter/operations', operation: 'list', allowed: true, reason: 'allowed',
+      navigation: { group: 'operations', key: 'operations', label: 'Operations', icon: 'bi-arrow-repeat', order: 10 },
+    },
+    'app:skywriter:screen.billing': {
+      id: 'app:skywriter:screen.billing', object: 'app:skywriter:rate_card', kind: 'custom', title: 'Billing', subtitle: '', form: null, template: null,
+      slots: [{ id: 'billing_page', region: 'main', component: 'skywriter-billing', kind: 'custom', label: 'Billing', metadata: {} }],
+      metadata: { route: '/skywriter/billing', operation: 'list' }, route: '/skywriter/billing', operation: 'list', allowed: true, reason: 'allowed',
+      navigation: { group: 'operations', key: 'billing', label: 'Billing', icon: 'bi-receipt', order: 40 },
+    },
+    'app:skywriter:screen.settings': {
+      id: 'app:skywriter:screen.settings', object: 'app:skywriter:settings', kind: 'custom', title: 'Skywriter settings', subtitle: '', form: null, template: null,
+      slots: [{ id: 'settings_page', region: 'main', component: 'skywriter-settings', kind: 'custom', label: 'Skywriter settings', metadata: {} }],
+      metadata: { route: '/admin/skywriter/settings', operation: 'read' }, route: '/admin/skywriter/settings', operation: 'read', allowed: true, reason: 'allowed', navigation: null,
+    },
     'app:skywriter:screen.sites': {
       id: 'app:skywriter:screen.sites', object: 'app:skywriter:site', kind: 'list', title: 'Sites', subtitle: '', form: 'skywriter_site', template: null,
       slots: [{ id: 'sites_page', region: 'main', component: 'skywriter-sites', kind: 'custom', label: 'Sites', metadata: {} }],
@@ -67,8 +84,43 @@ function makeProjection() {
         navigation: [
           { id: 'fleet', label: 'Fleet', labelKey: '', icon: 'bi-hdd-rack', links: [{ screen: 'app:skywriter:screen.sites', key: 'sites', route: '/skywriter/sites', href: '#/skywriter/sites', label: 'Sites', labelKey: '', icon: 'bi-geo-alt' }] },
           { id: 'resources', label: 'Resources', labelKey: '', icon: 'bi-boxes', links: [{ screen: 'app:skywriter:screen.templates', key: 'templates', route: '/skywriter/templates', href: '#/skywriter/templates', label: 'Templates', labelKey: '', icon: 'bi-file-earmark-richtext' }] },
+          { id: 'operations', label: 'Operations', labelKey: '', icon: 'bi-arrow-repeat', links: [
+            { screen: 'app:skywriter:screen.operations', key: 'operations', route: '/skywriter/operations', href: '#/skywriter/operations', label: 'Operations', labelKey: '', icon: 'bi-arrow-repeat' },
+            { screen: 'app:skywriter:screen.billing', key: 'billing', route: '/skywriter/billing', href: '#/skywriter/billing', label: 'Billing', labelKey: '', icon: 'bi-receipt' },
+          ] },
         ],
         objects: {
+          'app:skywriter:operation': { id: 'app:skywriter:operation', label: 'Skywriter operation', fields, access: { list: true, read: true, create: true }, methods: {
+            list: method('list', 'GET', '/api/skywriter/operations', queryContract({ status: 'status' }, ['type'], ['updatedAt', 'createdAt'])),
+            create: method('create', 'POST', '/api/skywriter/operations'),
+          }, actions: [] },
+          'app:skywriter:rate_card': { id: 'app:skywriter:rate_card', label: 'Rate card', fields, access: { list: true, read: true }, methods: {
+            list: method('list', 'GET', '/api/skywriter/rate-cards', queryContract({ scope: 'scope' }, ['name'], ['updatedAt', 'createdAt'])),
+          }, actions: [] },
+          'app:skywriter:billing_account': { id: 'app:skywriter:billing_account', label: 'Billing account', fields, access: { list: true, read: true }, methods: {
+            list: method('list', 'GET', '/api/skywriter/billing-accounts', queryContract({}, ['name'], ['updatedAt', 'createdAt'])),
+          }, actions: [] },
+          'app:skywriter:invoice_draft': { id: 'app:skywriter:invoice_draft', label: 'Invoice draft', fields, access: { list: true, read: true }, methods: {
+            list: method('list', 'GET', '/api/skywriter/invoice-drafts', queryContract({}, ['billingAccountName'], ['updatedAt', 'createdAt'])),
+          }, actions: [] },
+          'app:skywriter:settings': { id: 'app:skywriter:settings', label: 'Skywriter settings', fields, access: { read: true }, methods: {
+            read: method('read', 'GET', '/api/skywriter/settings'),
+          }, actions: [] },
+          'app:skywriter:secret_ref': { id: 'app:skywriter:secret_ref', label: 'Secret reference', fields, access: { list: true }, methods: {
+            list: method('list', 'GET', '/api/skywriter/secret-refs', queryContract()),
+          }, actions: [] },
+          'app:skywriter:enrollment': { id: 'app:skywriter:enrollment', label: 'Enrollment', fields, access: { list: true }, methods: {
+            list: method('list', 'GET', '/api/skywriter/enrollments', queryContract()),
+          }, actions: [] },
+          'app:skywriter:identity_credential': { id: 'app:skywriter:identity_credential', label: 'Identity credential', fields, access: { list: true }, methods: {
+            list: method('list', 'GET', '/api/skywriter/identity-credentials', queryContract()),
+          }, actions: [] },
+          'app:skywriter:console_signing_key': { id: 'app:skywriter:console_signing_key', label: 'Console signing key', fields, access: { read: true }, methods: {
+            read: method('read', 'GET', '/api/skywriter/console-signing-key'),
+          }, actions: [] },
+          'app:skywriter:production_readiness': { id: 'app:skywriter:production_readiness', label: 'Production readiness', fields, access: { read: true }, methods: {
+            read: method('read', 'GET', '/api/skywriter/production-readiness'),
+          }, actions: [] },
           'app:skywriter:site': {
             id: 'app:skywriter:site', label: 'Site', description: '', icon: 'bi-geo-alt', scope: 'platform', parent: null, children: [],
             fields, access: { list: true, read: true }, methods: {
@@ -111,6 +163,16 @@ async function dispatchSkywriterCall(args = {}) {
   if (method === 'GET' && path === '/api/skywriter/sites') return { data: await handlers.listSites(args.query || {}) };
   if (method === 'GET' && path === '/api/skywriter/templates') return { data: await handlers.listTemplates(args.query || {}) };
   if (method === 'GET' && path === '/api/skywriter/overview') return { data: { counts: { sites: 1, readySites: 1, operations: 0, observations: 0 }, provider: { mode: 'local', billingMode: 'disabled', health: { status: 'ok', provider: 'local', version: 'mock' }, capabilities: { supportedFeatures: [] } }, sites: [], recentOperations: [], recentObservations: [], permissions: { canManageSites: true }, access: { read: true } } };
+  if (method === 'GET' && path === '/api/skywriter/operations') return { data: { items: [], total: 0, permissions: { canCreate: true } } };
+  if (method === 'GET' && path === '/api/skywriter/rate-cards') return { data: { items: [], total: 0, billing: { mode: 'disabled', enabled: false }, permissions: {}, options: {} } };
+  if (method === 'GET' && path === '/api/skywriter/billing-accounts') return { data: { items: [], total: 0, billing: { mode: 'disabled', enabled: false }, permissions: {}, options: {} } };
+  if (method === 'GET' && path === '/api/skywriter/invoice-drafts') return { data: { items: [], total: 0, billing: { mode: 'disabled', enabled: false }, permissions: {}, options: {} } };
+  if (method === 'GET' && path === '/api/skywriter/settings') return { data: { settings: { providerMode: 'local', billingMode: 'disabled', deploymentMode: 'development' }, access: { read: true, manage: true }, permissions: { canManage: true, canManageSecrets: true }, providerModes: [{ id: 'local', label: 'Local mock' }], haModes: [], deploymentModes: [], billingModes: [], provider: { mode: 'local', health: { status: 'ok', provider: 'local', version: 'mock' } }, billing: { mode: 'disabled', enabled: false, metrics: [] }, metrics: [], productionReadiness: { mode: 'development', ready: true, checks: [] }, controlPlane: null } };
+  if (method === 'GET' && path === '/api/skywriter/secret-refs') return { data: { items: [], total: 0, permissions: { canManageSecrets: true } } };
+  if (method === 'GET' && path === '/api/skywriter/enrollments') return { data: { items: [], total: 0, permissions: { canIssue: true } } };
+  if (method === 'GET' && path === '/api/skywriter/identity-credentials') return { data: { items: [], total: 0, permissions: { canRotate: true } } };
+  if (method === 'GET' && path === '/api/skywriter/console-signing-key') return { data: { credential: null, permissions: { canRotate: true } } };
+  if (method === 'GET' && path === '/api/skywriter/production-readiness') return { data: { mode: 'development', ready: true, checks: [], boundary: 'test' } };
   return { data: {} };
 }
 
@@ -160,7 +222,7 @@ afterEach(() => {
 });
 
 test('Skywriter framework slots are registered and drive the sites portal through projected methods', async () => {
-  for (const id of ['skywriter-overview', 'skywriter-sites', 'skywriter-site-detail', 'skywriter-site-cells', 'skywriter-site-cell-detail', 'skywriter-hosts', 'skywriter-host-detail', 'skywriter-virtual-machines', 'skywriter-storage', 'skywriter-networks', 'skywriter-guest-images']) {
+  for (const id of ['skywriter-overview', 'skywriter-sites', 'skywriter-site-detail', 'skywriter-site-cells', 'skywriter-site-cell-detail', 'skywriter-hosts', 'skywriter-host-detail', 'skywriter-virtual-machines', 'skywriter-storage', 'skywriter-networks', 'skywriter-guest-images', 'skywriter-operations', 'skywriter-operation-detail', 'skywriter-plans', 'skywriter-plan-detail', 'skywriter-approvals', 'skywriter-usage', 'skywriter-billing', 'skywriter-backups', 'skywriter-recovery', 'skywriter-upgrades', 'skywriter-rollout-detail', 'skywriter-healing', 'skywriter-alerts', 'skywriter-audit-log', 'skywriter-settings']) {
     assert.equal(hasFrameworkSlot(id), true, `Skywriter slot registered: ${id}`);
   }
   await navigate('/skywriter/sites', {});
@@ -181,4 +243,24 @@ test('Skywriter templates screen renders through the generic framework list from
   assert.ok(document.querySelector('[data-framework-screen][data-screen-id="app:skywriter:screen.templates"]'));
   assert.match(frameworkTable.textContent, /Ubuntu base/);
   assert.ok(calls.some((call) => call.path === '/api/skywriter/templates'));
+});
+
+
+test('Skywriter operations, billing and settings framework slots route through projected methods', async () => {
+  await navigate('/skywriter/operations', {});
+  assert.ok(await waitFor(() => document.querySelector('[data-skywriter-operations]')), 'operations slot renders inside framework shell');
+  assert.ok(calls.some((call) => call.path === '/api/skywriter/operations' && call.httpMethod === 'GET'), 'operations list used projected method endpoint');
+  assert.ok(document.querySelector('[data-framework-nav="operations"]'), 'framework operations nav entry rendered');
+
+  await navigate('/skywriter/billing', {});
+  assert.ok(await waitFor(() => document.querySelector('[data-skywriter-billing]')), 'billing slot renders inside framework shell');
+  for (const path of ['/api/skywriter/rate-cards', '/api/skywriter/billing-accounts', '/api/skywriter/invoice-drafts']) {
+    assert.ok(calls.some((call) => call.path === path && call.httpMethod === 'GET'), `billing loaded projected endpoint ${path}`);
+  }
+
+  await navigate('/admin/skywriter/settings', {});
+  assert.ok(await waitFor(() => document.querySelector('[data-skywriter-settings]')), 'settings slot renders inside framework shell');
+  for (const path of ['/api/skywriter/settings', '/api/skywriter/secret-refs', '/api/skywriter/enrollments', '/api/skywriter/identity-credentials', '/api/skywriter/console-signing-key', '/api/skywriter/production-readiness']) {
+    assert.ok(calls.some((call) => call.path === path && call.httpMethod === 'GET'), `settings loaded projected endpoint ${path}`);
+  }
 });

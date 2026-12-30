@@ -3,17 +3,15 @@
  * Billing is disabled by default; the server enforces enablement, permissions,
  * approvals and deterministic calculations rather than trusting this UI.
  */
-import { dataSource } from '../data/index.js';
-import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
+import { skywriterDataSource as dataSource } from './skywriter-data.js';
+import { enhanceSkywriterTables } from './skywriter-tables.js';
 import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { renderAlert, renderCardHead, renderEmptyState } from '../ui/components.js';
-import { pageErrorHtml, errorStatus } from '../ui/page-error.js';
-import { renderSkywriterSidebar } from '../ui/plugin-sidebar.js';
+import { openFormModal, openModal } from './modal.js';
+import { renderAlert, renderCardHead, renderEmptyState } from './components.js';
+import { pageErrorHtml, errorStatus } from './page-error.js';
 import { t, tOptional } from '../i18n/messages.js';
-import { skywriterDate, skywriterEscape, skywriterStatusBadge, skywriterStateLabel, skywriterStatusTone } from '../ui/skywriter-widgets.js';
+import { skywriterDate, skywriterEscape, skywriterStatusBadge, skywriterStateLabel, skywriterStatusTone } from './skywriter-widgets.js';
 
 function fixed(value) {
   const raw = String(value ?? '').trim();
@@ -158,9 +156,7 @@ function showbackTableHtml(report) {
   ${totals.length ? `<div class="d-flex flex-wrap gap-2 mt-2" data-skywriter-showback-totals>${totals.map((total) => badge(`${fixed(total.amount)} ${total.unit === 'currency' ? (total.currency || 'currency') : 'token'}`, 'info')).join('')}</div>` : ''}`;
 }
 
-export async function renderSkywriterBillingPage(ctx = {}) {
-  const shell = renderShell({ path: ctx.path || '/skywriter/billing', title: t('pages.skywriter.billing.title'), contentHtml: '' });
-  renderSkywriterSidebar(shell, 'billing');
+export async function renderSkywriterBillingScreen(shell) {
   let showbackFilters = {};
 
   const load = async () => {

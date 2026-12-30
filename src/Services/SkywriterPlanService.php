@@ -85,7 +85,7 @@ final class SkywriterPlanService
         $object = $plan !== null
             ? SkywriterPolicies::planObject($plan->toArray())
             : ['id' => $fallbackId, 'tenantId' => $ctx->tenant->id];
-        if (!$this->authorization->can($ctx, 'skywriter_plan', $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_plan', $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter plans.');
         }
     }
@@ -137,7 +137,7 @@ final class SkywriterPlanService
             'total' => count($items),
             'filters' => ['status' => $status, 'type' => $type, 'siteId' => $siteId, 'search' => $search],
             'permissions' => [
-                'canCreate' => $this->authorization->can($ctx, 'skywriter_plan', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id]),
+                'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_plan', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id]),
             ],
         ];
     }
@@ -249,9 +249,9 @@ final class SkywriterPlanService
         $this->assertWritable();
         $this->assertControlPlaneReady($ctx);
         $plan = $this->findPlanOrFail($ctx, $id);
-        $canManage = $this->authorization->can($ctx, 'skywriter_plan', 'manage', SkywriterPolicies::planObject($plan->toArray()));
+        $canManage = SkywriterPolicies::can($ctx, 'skywriter_plan', 'manage', SkywriterPolicies::planObject($plan->toArray()));
         $canApprove = $ctx->tokenAllows('app:skywriter:approve') && $ctx->can('app:skywriter:approve')
-            && $this->authorization->can($ctx, 'skywriter_plan', 'approve', SkywriterPolicies::planObject($plan->toArray()));
+            && SkywriterPolicies::can($ctx, 'skywriter_plan', 'approve', SkywriterPolicies::planObject($plan->toArray()));
         if (!$canManage && !$canApprove) {
             throw HttpException::forbidden('You do not have permission to manage or approve Skywriter plans.');
         }
@@ -1337,7 +1337,7 @@ final class SkywriterPlanService
             'runningSteps' => count(array_filter($plan->steps, static fn (SkywriterPlanStepDTO $s): bool => in_array($s->status, ['running', 'compensating'], true))),
             'failedSteps' => count(array_filter($plan->steps, static fn (SkywriterPlanStepDTO $s): bool => $s->status === 'failed')),
         ];
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_plan', SkywriterPolicies::planObject($plan->toArray()));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_plan', SkywriterPolicies::planObject($plan->toArray()));
         $raw['permissions'] = [
             'canManage' => (bool) ($raw['access']['manage'] ?? false),
             'canApprove' => (bool) ($raw['access']['approve'] ?? false),

@@ -575,6 +575,9 @@ final class AppModelMethodRuntime
 
     public function isMethodMutating(MethodDefinition $method): bool
     {
+        if (array_key_exists('mutating', $method->metadata)) {
+            return (bool) $method->metadata['mutating'];
+        }
         $handler = is_string($method->handler) ? strtolower(trim($method->handler)) : '';
         if (str_starts_with($handler, 'generic:')) {
             return !in_array(substr($handler, 8), ['list', 'count', 'read', 'detail', 'get', 'export'], true);

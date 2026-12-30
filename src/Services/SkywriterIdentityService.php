@@ -86,7 +86,7 @@ final class SkywriterIdentityService
     /** @param array<string, mixed> $object */
     private function assertCan(AuthContextDTO $ctx, string $objectType, string $operation, array $object): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, $objectType, $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' this Skywriter identity resource.');
         }
     }
@@ -94,7 +94,7 @@ final class SkywriterIdentityService
     /** @param array<string, mixed> $object @return array<string, mixed> */
     private function access(AuthContextDTO $ctx, string $objectType, array $object): array
     {
-        return $this->authorization->accessMap($ctx, $objectType, $object);
+        return SkywriterPolicies::accessMap($ctx, $objectType, $object);
     }
 
     private function publish(AuthContextDTO $ctx, string $type, array $payload, string $idempotencyKey): void
@@ -215,11 +215,11 @@ final class SkywriterIdentityService
         }
         $obj = ['id' => 'enrollments', 'scope' => 'platform'];
         return ['items' => $rows, 'total' => count($rows), 'filters' => ['status' => $status, 'targetType' => $targetType, 'siteId' => $siteId, 'search' => $search], 'permissions' => [
-            'canIssue' => $this->authorization->can($ctx, 'skywriter_enrollment', 'issue', $obj),
-            'canClaim' => $this->authorization->can($ctx, 'skywriter_enrollment', 'claim', $obj),
-            'canRotate' => $this->authorization->can($ctx, 'skywriter_enrollment', 'rotate', $obj),
-            'canRevoke' => $this->authorization->can($ctx, 'skywriter_enrollment', 'revoke', $obj),
-            'canDelete' => $this->authorization->can($ctx, 'skywriter_enrollment', 'delete', $obj),
+            'canIssue' => SkywriterPolicies::can($ctx, 'skywriter_enrollment', 'issue', $obj),
+            'canClaim' => SkywriterPolicies::can($ctx, 'skywriter_enrollment', 'claim', $obj),
+            'canRotate' => SkywriterPolicies::can($ctx, 'skywriter_enrollment', 'rotate', $obj),
+            'canRevoke' => SkywriterPolicies::can($ctx, 'skywriter_enrollment', 'revoke', $obj),
+            'canDelete' => SkywriterPolicies::can($ctx, 'skywriter_enrollment', 'delete', $obj),
         ]];
     }
 
@@ -465,8 +465,8 @@ final class SkywriterIdentityService
         }
         $obj = ['id' => 'credentials', 'scope' => 'platform'];
         return ['items' => $rows, 'total' => count($rows), 'filters' => ['targetType' => $targetType, 'status' => $status, 'siteId' => $siteId, 'search' => $search], 'permissions' => [
-            'canRotate' => $this->authorization->can($ctx, 'skywriter_identity_credential', 'rotate', $obj),
-            'canRevoke' => $this->authorization->can($ctx, 'skywriter_identity_credential', 'revoke', $obj),
+            'canRotate' => SkywriterPolicies::can($ctx, 'skywriter_identity_credential', 'rotate', $obj),
+            'canRevoke' => SkywriterPolicies::can($ctx, 'skywriter_identity_credential', 'revoke', $obj),
         ]];
     }
 
@@ -765,8 +765,8 @@ final class SkywriterIdentityService
             'active' => $credential !== null && $credential->status === 'active' && $credential->keyId !== '',
             'credential' => $credential !== null ? $this->credentialView($ctx, $credential) : null,
             'permissions' => [
-                'canRotate' => $this->authorization->can($ctx, 'skywriter_console_signing_key', 'rotate', ['id' => 'console-signing-key', 'scope' => 'platform']),
-                'canRevoke' => $this->authorization->can($ctx, 'skywriter_console_signing_key', 'revoke', ['id' => 'console-signing-key', 'scope' => 'platform']),
+                'canRotate' => SkywriterPolicies::can($ctx, 'skywriter_console_signing_key', 'rotate', ['id' => 'console-signing-key', 'scope' => 'platform']),
+                'canRevoke' => SkywriterPolicies::can($ctx, 'skywriter_console_signing_key', 'revoke', ['id' => 'console-signing-key', 'scope' => 'platform']),
             ],
         ];
     }

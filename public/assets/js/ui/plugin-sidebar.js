@@ -7,7 +7,6 @@
 import { store } from '../core/store.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { activePluginForPath, appEnabled } from '../modules/index.js';
-import { applyResolvedNavActive } from '../config/navigation.js';
 import { hasCapability, canOperation } from '../core/authorization.js';
 import { t, tOptional } from '../i18n/messages.js';
 
@@ -156,7 +155,6 @@ const PLUGIN_NOTE_KEYS = {
   tiny_tickets: 'ui.pluginSidebar.noteTinyTickets',
   scope_crepe: 'ui.pluginSidebar.noteProjects',
   doc_drawer: 'ui.pluginSidebar.noteDocDrawer',
-  skywriter: 'ui.pluginSidebar.noteSkywriter',
   governance: 'ui.pluginSidebar.noteGovernance',
 };
 
@@ -424,49 +422,6 @@ export function renderDrawerSidebar(shell, payload = {}) {
  * Populate a plugin sidebar for error pages so it never stays on the loading
  * placeholder. Uses cached metadata project/drawer lists for a complete tree.
  */
-const SKYWRITER_FALLBACK_GROUPS = [
-  { key: 'operations', labelKey: 'pages.skywriter.nav.operationsGroup', icon: 'bi-arrow-repeat', links: [
-    { key: 'operations', href: '#/skywriter/operations', labelKey: 'pages.skywriter.nav.operations', icon: 'bi-arrow-repeat' },
-    { key: 'plans', href: '#/skywriter/plans', labelKey: 'pages.skywriter.nav.plans', icon: 'bi-diagram-3-fill' },
-    { key: 'usage', href: '#/skywriter/usage', labelKey: 'pages.skywriter.nav.usage', icon: 'bi-bar-chart-line' },
-    { key: 'billing', href: '#/skywriter/billing', labelKey: 'pages.skywriter.nav.billing', icon: 'bi-receipt' },
-    { key: 'backups', href: '#/skywriter/backups', labelKey: 'pages.skywriter.nav.backups', icon: 'bi-cloud-arrow-up' },
-    { key: 'recovery', href: '#/skywriter/recovery', labelKey: 'pages.skywriter.nav.recovery', icon: 'bi-life-preserver' },
-    { key: 'upgrades', href: '#/skywriter/upgrades', labelKey: 'pages.skywriter.nav.upgrades', icon: 'bi-arrow-up-circle' },
-    { key: 'healing', href: '#/skywriter/healing', labelKey: 'pages.skywriter.nav.healing', icon: 'bi-heart-pulse' },
-    { key: 'alerts', href: '#/skywriter/alerts', labelKey: 'pages.skywriter.nav.alerts', icon: 'bi-bell' },
-    { key: 'approvals', href: '#/skywriter/approvals', labelKey: 'pages.skywriter.nav.approvals', icon: 'bi-check2-square' },
-    { key: 'audit-log', href: '#/skywriter/audit-log', labelKey: 'pages.skywriter.nav.auditLog', icon: 'bi-journal-check' },
-  ] },
-];
-
-function gateLabel(labelKey, fallback) {
-  const translated = labelKey ? tOptional(labelKey) : null;
-  return translated ?? fallback;
-}
-
-/** Skywriter infrastructure control-plane navigation tree (legacy module until #143 port). */
-export function skywriterSidebarBodyHtml({ active = 'overview', path = '' } = {}) {
-  const groups = SKYWRITER_FALLBACK_GROUPS.map((group) => ({
-    ...group,
-    links: path
-      ? applyResolvedNavActive(group.links.map((link) => ({ ...link, match: link.href.replace(/^#/, '') })), path)
-      : group.links.map((link) => ({ ...link, active: link.key === active })),
-  }));
-  const linksHtml = (links) => links.map((link) => `<a class="tt-tree-link${link.active ? ' active' : ''}" href="${escapeHtml(link.href)}"${link.active ? ' aria-current="page"' : ''} data-skywriter-nav="${escapeHtml(link.key)}"><i class="bi ${escapeHtml(link.icon)}" aria-hidden="true"></i><span>${escapeHtml(gateLabel(link.labelKey, link.label || link.key))}</span></a>`).join('');
-  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.skywriter.nav.navigation'))}" data-skywriter-sidebar>
-    ${groups.map((group) => `<div class="tt-tree-group" data-skywriter-nav-group="${escapeHtml(group.key)}">
-      <div class="tt-tree-label"><i class="bi ${escapeHtml(group.icon)}" aria-hidden="true"></i>${escapeHtml(gateLabel(group.labelKey, group.label || group.key))}</div>
-      <div class="tt-tree-links">${linksHtml(group.links)}</div>
-    </div>`).join('')}
-  </nav>`;
-}
-
-export function renderSkywriterSidebar(shell, active = 'overview', path = '') {
-  if (!shell?.sidebarBodyEl) return;
-  shell.sidebarBodyEl.innerHTML = skywriterSidebarBodyHtml({ active, path });
-}
-
 /** Governance app navigation tree (used by the app and non-403 error pages). */
 export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
   const canViewGovernance = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.audit');
@@ -527,30 +482,6 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   if (id === 'governance') {
     const active = path.startsWith('/governance/audit') ? 'audit' : (path.startsWith('/governance/compliance') ? 'compliance' : (path.startsWith('/governance/services') ? 'services' : (path.startsWith('/governance/privacy') ? 'privacy' : 'lifecycle')));
     renderGovernanceSidebar(shell, active);
-    return true;
-  }
-  if (id === 'skywriter') {
-    if (!path.startsWith('/skywriter/operations') && !path.startsWith('/skywriter/plans')
-      && !path.startsWith('/skywriter/usage') && !path.startsWith('/skywriter/billing')
-      && !path.startsWith('/skywriter/backups') && !path.startsWith('/skywriter/recovery')
-      && !path.startsWith('/skywriter/upgrades') && !path.startsWith('/skywriter/healing')
-      && !path.startsWith('/skywriter/alerts') && !path.startsWith('/skywriter/approvals')
-      && !path.startsWith('/skywriter/audit-log') && !path.startsWith('/admin/skywriter/settings')) {
-      return false;
-    }
-    let active = 'operations';
-    if (path.startsWith('/skywriter/operations')) active = 'operations';
-    else if (path.startsWith('/skywriter/plans')) active = 'plans';
-    else if (path.startsWith('/skywriter/usage')) active = 'usage';
-    else if (path.startsWith('/skywriter/billing')) active = 'billing';
-    else if (path.startsWith('/skywriter/backups')) active = 'backups';
-    else if (path.startsWith('/skywriter/recovery')) active = 'recovery';
-    else if (path.startsWith('/skywriter/upgrades')) active = 'upgrades';
-    else if (path.startsWith('/skywriter/healing')) active = 'healing';
-    else if (path.startsWith('/skywriter/alerts')) active = 'alerts';
-    else if (path.startsWith('/skywriter/approvals')) active = 'approvals';
-    else if (path.startsWith('/skywriter/audit-log')) active = 'audit-log';
-    renderSkywriterSidebar(shell, active, path);
     return true;
   }
   return false;

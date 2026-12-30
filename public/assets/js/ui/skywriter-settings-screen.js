@@ -3,16 +3,15 @@
  * bounds, provider health and read-only usage/billing status. Secret values are
  * never stored in Tiny Tickets settings.
  */
-import { dataSource } from '../data/index.js';
-import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
+import { skywriterDataSource as dataSource } from './skywriter-data.js';
+import { enhanceSkywriterTables } from './skywriter-tables.js';
 import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { renderAlert, renderCardHead, renderLoadingCard, renderStatCard } from '../ui/components.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { openFormModal, openModal } from './modal.js';
+import { renderAlert, renderCardHead, renderStatCard } from './components.js';
+import { pageErrorHtml } from './page-error.js';
 import { t, tOptional } from '../i18n/messages.js';
-import { skywriterDate, skywriterProviderHealthSummary, skywriterControlPlaneSummary, skywriterStatusBadge } from '../ui/skywriter-widgets.js';
+import { skywriterDate, skywriterProviderHealthSummary, skywriterControlPlaneSummary, skywriterStatusBadge } from './skywriter-widgets.js';
 
 function providerModeLabel(mode, fallback = '') {
   const key = `domain.skywriter.providerMode.${String(mode || 'local')}`;
@@ -135,13 +134,7 @@ async function openSecretRefModal(ref = null, done = null) {
   }
 }
 
-export async function renderSkywriterSettingsPage() {
-  const shell = renderShell({
-    path: '/admin/skywriter/settings',
-    title: t('pages.skywriterSettings.title'),
-    subtitle: t('pages.skywriterSettings.subtitle'),
-    contentHtml: renderLoadingCard({ title: t('pages.skywriterSettings.loading'), lines: [100, 65] }),
-  });
+export async function renderSkywriterSettingsScreen(shell) {
   let data;
   const callDataSource = (name, ...args) => (typeof dataSource[name] === 'function' ? dataSource[name](...args) : Promise.reject(new Error('unavailable')));
   const [settingsResult, refsResult, enrollmentsResult, credentialsResult, consoleKeyResult, readinessResult] = await Promise.allSettled([
@@ -500,7 +493,7 @@ export async function renderSkywriterSettingsPage() {
     try {
       await dataSource.refreshSkywriterControlPlane({});
       toast(t('pages.skywriterSettings.controlPlaneRefreshed'), { type: 'success', title: t('pages.skywriterSettings.title') });
-      await renderSkywriterSettingsPage();
+      await renderSkywriterSettingsScreen(shell);
     } catch (error) {
       button.disabled = false;
       toast(error?.message || t('pages.skywriterSettings.controlPlaneActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
@@ -514,16 +507,16 @@ export async function renderSkywriterSettingsPage() {
     try {
       await dataSource.failoverSkywriterControlPlane({});
       toast(t('pages.skywriterSettings.controlPlaneFailedOver'), { type: 'success', title: t('pages.skywriterSettings.title') });
-      await renderSkywriterSettingsPage();
+      await renderSkywriterSettingsScreen(shell);
     } catch (error) {
       button.disabled = false;
       toast(error?.message || t('pages.skywriterSettings.controlPlaneActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
     }
   });
-  shell.contentEl.querySelector('[data-skywriter-add-secret-ref]')?.addEventListener('click', () => openSecretRefModal(null, () => renderSkywriterSettingsPage()));
+  shell.contentEl.querySelector('[data-skywriter-add-secret-ref]')?.addEventListener('click', () => openSecretRefModal(null, () => renderSkywriterSettingsScreen(shell)));
   shell.contentEl.querySelectorAll('[data-skywriter-edit-secret-ref]').forEach((button) => {
     const ref = secretRefs.find((row) => row.id === button.dataset.skywriterEditSecretRef);
-    if (ref) button.addEventListener('click', () => openSecretRefModal(ref, () => renderSkywriterSettingsPage()));
+    if (ref) button.addEventListener('click', () => openSecretRefModal(ref, () => renderSkywriterSettingsScreen(shell)));
   });
   shell.contentEl.querySelectorAll('[data-skywriter-deactivate-secret-ref]').forEach((button) => {
     button.addEventListener('click', async () => {
@@ -540,7 +533,7 @@ export async function renderSkywriterSettingsPage() {
       try {
         await dataSource.deactivateSkywriterSecretRef(id);
         toast(t('pages.skywriterSettings.secretRefDeactivated'), { type: 'success', title: t('pages.skywriterSettings.title') });
-        await renderSkywriterSettingsPage();
+        await renderSkywriterSettingsScreen(shell);
       } catch (error) {
         button.disabled = false;
         toast(error?.message || t('pages.skywriterSettings.secretRefFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
@@ -551,7 +544,7 @@ export async function renderSkywriterSettingsPage() {
     const button = event.currentTarget;
     button.disabled = true;
     try {
-      await renderSkywriterSettingsPage();
+      await renderSkywriterSettingsScreen(shell);
     } catch (error) {
       button.disabled = false;
       toast(error?.message || t('pages.skywriterSettings.saveFailedMessage'), { type: 'danger', title: t('pages.skywriterSettings.title') });
@@ -568,7 +561,7 @@ export async function renderSkywriterSettingsPage() {
       });
       if (!result) return;
       toast(t('pages.skywriterSettings.enrollmentCreated'), { type: 'success', title: t('pages.skywriterSettings.title') });
-      await renderSkywriterSettingsPage();
+      await renderSkywriterSettingsScreen(shell);
       openEnrollmentTokenModal(result);
     } catch (error) {
       toast(error?.message || t('pages.skywriterSettings.enrollmentActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
@@ -592,7 +585,7 @@ export async function renderSkywriterSettingsPage() {
         });
         if (!result) return;
         toast(t('pages.skywriterSettings.enrollmentClaimed'), { type: 'success', title: t('pages.skywriterSettings.title') });
-        await renderSkywriterSettingsPage();
+        await renderSkywriterSettingsScreen(shell);
       } catch (error) {
         toast(error?.message || t('pages.skywriterSettings.enrollmentActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
       }
@@ -607,7 +600,7 @@ export async function renderSkywriterSettingsPage() {
       try {
         const result = await dataSource.rotateSkywriterEnrollment(id, {});
         toast(t('pages.skywriterSettings.enrollmentRotated'), { type: 'success', title: t('pages.skywriterSettings.title') });
-        await renderSkywriterSettingsPage();
+        await renderSkywriterSettingsScreen(shell);
         openEnrollmentTokenModal(result);
       } catch (error) {
         button.disabled = false;
@@ -624,7 +617,7 @@ export async function renderSkywriterSettingsPage() {
       try {
         await dataSource.revokeSkywriterEnrollment(id, { reason: 'operator_revoked' });
         toast(t('pages.skywriterSettings.enrollmentRevoked'), { type: 'success', title: t('pages.skywriterSettings.title') });
-        await renderSkywriterSettingsPage();
+        await renderSkywriterSettingsScreen(shell);
       } catch (error) {
         button.disabled = false;
         toast(error?.message || t('pages.skywriterSettings.enrollmentActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
@@ -640,7 +633,7 @@ export async function renderSkywriterSettingsPage() {
       try {
         await dataSource.deleteSkywriterEnrollment(id);
         toast(t('pages.skywriterSettings.enrollmentDeleted'), { type: 'success', title: t('pages.skywriterSettings.title') });
-        await renderSkywriterSettingsPage();
+        await renderSkywriterSettingsScreen(shell);
       } catch (error) {
         button.disabled = false;
         toast(error?.message || t('pages.skywriterSettings.enrollmentActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
@@ -663,7 +656,7 @@ export async function renderSkywriterSettingsPage() {
         });
         if (!result) return;
         toast(t('pages.skywriterSettings.credentialRotated'), { type: 'success', title: t('pages.skywriterSettings.title') });
-        await renderSkywriterSettingsPage();
+        await renderSkywriterSettingsScreen(shell);
       } catch (error) {
         toast(error?.message || t('pages.skywriterSettings.credentialActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
       }
@@ -682,7 +675,7 @@ export async function renderSkywriterSettingsPage() {
           ? await dataSource.revokeSkywriterSiteCellCredential(credential.targetId, { reason: 'operator_revoked' })
           : await dataSource.revokeSkywriterHostCredential(credential.targetId, { reason: 'operator_revoked' });
         toast(t('pages.skywriterSettings.credentialRevoked'), { type: 'success', title: t('pages.skywriterSettings.title') });
-        await renderSkywriterSettingsPage();
+        await renderSkywriterSettingsScreen(shell);
       } catch (error) {
         button.disabled = false;
         toast(error?.message || t('pages.skywriterSettings.credentialActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
@@ -699,7 +692,7 @@ export async function renderSkywriterSettingsPage() {
       });
       if (!result) return;
       toast(t('pages.skywriterSettings.consoleKeyRotated'), { type: 'success', title: t('pages.skywriterSettings.title') });
-      await renderSkywriterSettingsPage();
+      await renderSkywriterSettingsScreen(shell);
     } catch (error) {
       toast(error?.message || t('pages.skywriterSettings.credentialActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
     }
@@ -712,7 +705,7 @@ export async function renderSkywriterSettingsPage() {
     try {
       await dataSource.revokeSkywriterConsoleSigningKey({ reason: 'operator_revoked' });
       toast(t('pages.skywriterSettings.consoleKeyRevoked'), { type: 'success', title: t('pages.skywriterSettings.title') });
-      await renderSkywriterSettingsPage();
+      await renderSkywriterSettingsScreen(shell);
     } catch (error) {
       button.disabled = false;
       toast(error?.message || t('pages.skywriterSettings.credentialActionFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
@@ -750,7 +743,7 @@ export async function renderSkywriterSettingsPage() {
         billingAckFinanceReview: Boolean(form.querySelector('[data-skywriter-settings-billing-ack]')?.checked),
       });
       toast(t('pages.skywriterSettings.savedToast'), { type: 'success', title: t('pages.skywriterSettings.title') });
-      await renderSkywriterSettingsPage();
+      await renderSkywriterSettingsScreen(shell);
     } catch (error) {
       if (button) button.disabled = false;
       const fields = error?.fields && typeof error.fields === 'object' ? Object.values(error.fields).filter(Boolean) : [];

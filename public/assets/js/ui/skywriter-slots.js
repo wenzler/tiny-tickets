@@ -1,7 +1,7 @@
 /**
- * Skywriter fleet/compute/resource custom slot adapters (#143).
- * Mounts the existing Skywriter screens inside framework-projected slots,
- * routing service calls through the projected method client.
+ * Skywriter framework custom slot adapters. Mounts the existing Skywriter
+ * screen components inside framework-projected slots, routing every service
+ * call through the projected method client.
  */
 import { registerFrameworkSlot } from '../framework/slots.js';
 import { setSkywriterDataContext } from './skywriter-data.js';
@@ -11,8 +11,12 @@ import { t } from '../i18n/messages.js';
 import {
   renderOverview, renderSites, renderSiteDetail, renderSiteCells, renderSiteCellDetail,
   renderHosts, renderHostDetail, renderStorage, renderNetworks, renderVirtualMachines,
-  renderGuestImages,
-} from '../pages/skywriter.js';
+  renderGuestImages, renderOperations, renderOperationDetail, renderPlans, renderPlanDetail,
+  renderApprovals, renderUsage, renderBackups, renderRecovery, renderUpgrades,
+  renderRolloutDetail, renderHealing, renderAlerts, renderAuditLog,
+} from './skywriter-screens.js';
+import { renderSkywriterBillingScreen } from './skywriter-billing-screen.js';
+import { renderSkywriterSettingsScreen } from './skywriter-settings-screen.js';
 
 function updateHeader(meta = {}) {
   const titleEl = document.querySelector('[data-framework-title]');
@@ -63,6 +67,21 @@ export async function skywriterVirtualMachinesSlot(api) { return mountSkywriterS
 export async function skywriterStorageSlot(api) { return mountSkywriterSlot(api, renderStorage, { path: '/skywriter/storage' }); }
 export async function skywriterNetworksSlot(api) { return mountSkywriterSlot(api, renderNetworks, { path: '/skywriter/networks' }); }
 export async function skywriterGuestImagesSlot(api) { return mountSkywriterSlot(api, renderGuestImages, { path: '/skywriter/images' }); }
+export async function skywriterOperationsSlot(api) { return mountSkywriterSlot(api, renderOperations, { path: '/skywriter/operations' }); }
+export async function skywriterOperationDetailSlot(api) { return mountSkywriterSlot(api, renderOperationDetail, { path: '/skywriter/operations/:id', detail: true, paramKey: 'id' }); }
+export async function skywriterPlansSlot(api) { return mountSkywriterSlot(api, renderPlans, { path: '/skywriter/plans' }); }
+export async function skywriterPlanDetailSlot(api) { return mountSkywriterSlot(api, renderPlanDetail, { path: '/skywriter/plans/:id', detail: true, paramKey: 'id' }); }
+export async function skywriterApprovalsSlot(api) { return mountSkywriterSlot(api, renderApprovals, { path: '/skywriter/approvals' }); }
+export async function skywriterUsageSlot(api) { return mountSkywriterSlot(api, renderUsage, { path: '/skywriter/usage' }); }
+export async function skywriterBillingSlot(api) { return mountSkywriterSlot(api, renderSkywriterBillingScreen, { path: '/skywriter/billing' }); }
+export async function skywriterBackupsSlot(api) { return mountSkywriterSlot(api, renderBackups, { path: '/skywriter/backups' }); }
+export async function skywriterRecoverySlot(api) { return mountSkywriterSlot(api, renderRecovery, { path: '/skywriter/recovery' }); }
+export async function skywriterUpgradesSlot(api) { return mountSkywriterSlot(api, renderUpgrades, { path: '/skywriter/upgrades' }); }
+export async function skywriterRolloutDetailSlot(api) { return mountSkywriterSlot(api, renderRolloutDetail, { path: '/skywriter/upgrades/:id', detail: true, paramKey: 'id' }); }
+export async function skywriterHealingSlot(api) { return mountSkywriterSlot(api, renderHealing, { path: '/skywriter/healing' }); }
+export async function skywriterAlertsSlot(api) { return mountSkywriterSlot(api, renderAlerts, { path: '/skywriter/alerts' }); }
+export async function skywriterAuditLogSlot(api) { return mountSkywriterSlot(api, renderAuditLog, { path: '/skywriter/audit-log' }); }
+export async function skywriterSettingsSlot(api) { return mountSkywriterSlot(api, renderSkywriterSettingsScreen, { path: '/admin/skywriter/settings' }); }
 
 export function registerSkywriterSlots() {
   registerFrameworkSlot('skywriter-overview', skywriterOverviewSlot);
@@ -76,6 +95,21 @@ export function registerSkywriterSlots() {
   registerFrameworkSlot('skywriter-storage', skywriterStorageSlot);
   registerFrameworkSlot('skywriter-networks', skywriterNetworksSlot);
   registerFrameworkSlot('skywriter-guest-images', skywriterGuestImagesSlot);
+  registerFrameworkSlot('skywriter-operations', skywriterOperationsSlot);
+  registerFrameworkSlot('skywriter-operation-detail', skywriterOperationDetailSlot);
+  registerFrameworkSlot('skywriter-plans', skywriterPlansSlot);
+  registerFrameworkSlot('skywriter-plan-detail', skywriterPlanDetailSlot);
+  registerFrameworkSlot('skywriter-approvals', skywriterApprovalsSlot);
+  registerFrameworkSlot('skywriter-usage', skywriterUsageSlot);
+  registerFrameworkSlot('skywriter-billing', skywriterBillingSlot);
+  registerFrameworkSlot('skywriter-backups', skywriterBackupsSlot);
+  registerFrameworkSlot('skywriter-recovery', skywriterRecoverySlot);
+  registerFrameworkSlot('skywriter-upgrades', skywriterUpgradesSlot);
+  registerFrameworkSlot('skywriter-rollout-detail', skywriterRolloutDetailSlot);
+  registerFrameworkSlot('skywriter-healing', skywriterHealingSlot);
+  registerFrameworkSlot('skywriter-alerts', skywriterAlertsSlot);
+  registerFrameworkSlot('skywriter-audit-log', skywriterAuditLogSlot);
+  registerFrameworkSlot('skywriter-settings', skywriterSettingsSlot);
 }
 
 registerSkywriterSlots();

@@ -19,7 +19,6 @@ import categories from './categories.js';
 import privacy from './privacy.js';
 import projects from './projects.js';
 import docDrawer from './doc-drawer.js';
-import skywriter from './skywriter.js';
 import platform from './platform.js';
 import routing from './routing.js';
 import supportQueues from './support-queues.js';
@@ -44,7 +43,6 @@ export const MODULES = [
   privacy,
   projects,
   docDrawer,
-  skywriter,
   platform,
   routing,
   supportQueues,

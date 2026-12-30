@@ -53,15 +53,21 @@ final class ObjectContextProvider implements ContextProviderInterface
         if (is_string($objectTenant) && trim($objectTenant) !== '' && trim($objectTenant) !== $ctx->tenant->id) {
             throw new RuntimeException('Target object context belongs to another tenant.');
         }
-        $type = $request->objectType ?? null;
+        $type = is_string($request->objectType) && trim($request->objectType) !== '' ? trim($request->objectType) : null;
         $id = $request->objectId ?? null;
-        $objectType = $object['type'] ?? $object['objectType'] ?? $object['object_type'] ?? null;
+        $explicitType = $object['objectType'] ?? $object['object_type'] ?? null;
+        $objectType = is_string($explicitType) && trim($explicitType) !== '' ? trim($explicitType) : null;
         $objectId = $object['id'] ?? $object['objectId'] ?? $object['object_id'] ?? null;
-        if (is_string($objectType) && trim($objectType) !== '') {
-            if ($type !== null && trim($type) !== '' && trim($type) !== trim($objectType)) {
+        if ($objectType !== null) {
+            if ($type !== null && $type !== $objectType) {
                 throw new RuntimeException('Target object type does not match the loaded object.');
             }
-            $type = trim($objectType);
+            $type = $objectType;
+        } elseif ($type === null && isset($object['type']) && is_string($object['type']) && trim($object['type']) !== '') {
+            // Domain objects may carry a business `type` field (for example an
+            // operation type). Only treat it as object identity when the request
+            // did not already supply an authoritative AppModel object type.
+            $type = trim($object['type']);
         }
         if (is_string($objectId) && trim($objectId) !== '') {
             if ($id !== null && trim($id) !== '' && trim($id) !== trim($objectId)) {

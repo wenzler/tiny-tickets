@@ -102,7 +102,7 @@ final class SkywriterCmdbCorrelationService
     /** @param array<string, mixed> $object */
     private function assertCan(AuthContextDTO $ctx, string $operation, array $object): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_cmdb_link', $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_cmdb_link', $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter CMDB links.');
         }
     }
@@ -179,7 +179,7 @@ final class SkywriterCmdbCorrelationService
         $raw['syncModeLabel'] = $this->labelFor('cmdbLinkSyncModes', $link->syncMode);
         $raw['statusLabel'] = $this->labelFor('cmdbLinkStatuses', $link->status);
         $raw['ciDeepLink'] = $link->ciId !== '' ? '#/configuration?view=' . rawurlencode($link->ciId) : '';
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_cmdb_link', $this->objectFor($link->scope, $link->tenantId, $link->resourceType, $link->id));
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_cmdb_link', $this->objectFor($link->scope, $link->tenantId, $link->resourceType, $link->id));
         if ($link->scope === 'platform' && !SkywriterPolicies::fleetMutable($ctx)) {
             unset($raw['ciTenantId'], $raw['metadata'], $raw['createdBy'], $raw['updatedBy']);
             $raw['redactedFields'] = ['ciTenantId', 'metadata', 'createdBy', 'updatedBy'];
@@ -711,7 +711,7 @@ final class SkywriterCmdbCorrelationService
     /** @return array<string, mixed>|null */
     public function linkForResource(AuthContextDTO $ctx, string $resourceType, string $resourceId): ?array
     {
-        if (!$this->authorization->can($ctx, 'skywriter_cmdb_link', 'read', $this->objectFor($resourceType === 'host' ? 'platform' : 'tenant', $ctx->tenant->id, $resourceType, $resourceId))) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_cmdb_link', 'read', $this->objectFor($resourceType === 'host' ? 'platform' : 'tenant', $ctx->tenant->id, $resourceType, $resourceId))) {
             return null;
         }
         if ($resourceType === 'host' && !SkywriterPolicies::fleetMutable($ctx)) return null;

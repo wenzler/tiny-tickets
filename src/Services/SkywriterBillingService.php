@@ -136,7 +136,7 @@ final class SkywriterBillingService
     /** @param array<string, mixed> $object */
     private function assertCan(AuthContextDTO $ctx, string $objectType, string $operation, array $object): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, $objectType, $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' this Skywriter billing resource.');
         }
     }
@@ -144,7 +144,7 @@ final class SkywriterBillingService
     /** @param array<string, mixed> $object @return array<string, mixed> */
     private function access(AuthContextDTO $ctx, string $objectType, array $object): array
     {
-        return $this->authorization->accessMap($ctx, $objectType, $object);
+        return SkywriterPolicies::accessMap($ctx, $objectType, $object);
     }
 
     private function publish(AuthContextDTO $ctx, string $type, array $payload, string $idempotencyKey): void
@@ -211,10 +211,10 @@ final class SkywriterBillingService
     {
         $base = ['id' => 'rate-cards', 'tenantId' => $ctx->tenant->id];
         return [
-            'canCreate' => $this->authorization->can($ctx, 'skywriter_rate_card', 'create', $base),
-            'canManage' => $this->authorization->can($ctx, 'skywriter_rate_card', 'manage', $base),
-            'canApprove' => $this->authorization->can($ctx, 'skywriter_rate_card', 'approve', $base),
-            'canDelete' => $this->authorization->can($ctx, 'skywriter_rate_card', 'delete', $base),
+            'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_rate_card', 'create', $base),
+            'canManage' => SkywriterPolicies::can($ctx, 'skywriter_rate_card', 'manage', $base),
+            'canApprove' => SkywriterPolicies::can($ctx, 'skywriter_rate_card', 'approve', $base),
+            'canDelete' => SkywriterPolicies::can($ctx, 'skywriter_rate_card', 'delete', $base),
         ];
     }
 
@@ -223,9 +223,9 @@ final class SkywriterBillingService
     {
         $base = ['id' => 'billing-accounts', 'tenantId' => $ctx->tenant->id];
         return [
-            'canCreate' => $this->authorization->can($ctx, 'skywriter_billing_account', 'create', $base),
-            'canManage' => $this->authorization->can($ctx, 'skywriter_billing_account', 'manage', $base),
-            'canDelete' => $this->authorization->can($ctx, 'skywriter_billing_account', 'delete', $base),
+            'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_billing_account', 'create', $base),
+            'canManage' => SkywriterPolicies::can($ctx, 'skywriter_billing_account', 'manage', $base),
+            'canDelete' => SkywriterPolicies::can($ctx, 'skywriter_billing_account', 'delete', $base),
         ];
     }
 
@@ -234,11 +234,11 @@ final class SkywriterBillingService
     {
         $base = ['id' => 'invoice-drafts', 'tenantId' => $ctx->tenant->id];
         return [
-            'canCreate' => $this->authorization->can($ctx, 'skywriter_invoice_draft', 'create', $base),
-            'canManage' => $this->authorization->can($ctx, 'skywriter_invoice_draft', 'manage', $base),
-            'canApprove' => $this->authorization->can($ctx, 'skywriter_invoice_draft', 'approve', $base),
-            'canExport' => $this->authorization->can($ctx, 'skywriter_invoice_draft', 'export', $base),
-            'canVoid' => $this->authorization->can($ctx, 'skywriter_invoice_draft', 'void', $base),
+            'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_invoice_draft', 'create', $base),
+            'canManage' => SkywriterPolicies::can($ctx, 'skywriter_invoice_draft', 'manage', $base),
+            'canApprove' => SkywriterPolicies::can($ctx, 'skywriter_invoice_draft', 'approve', $base),
+            'canExport' => SkywriterPolicies::can($ctx, 'skywriter_invoice_draft', 'export', $base),
+            'canVoid' => SkywriterPolicies::can($ctx, 'skywriter_invoice_draft', 'void', $base),
         ];
     }
 
@@ -247,8 +247,8 @@ final class SkywriterBillingService
     {
         $base = ['id' => 'showback', 'tenantId' => $ctx->tenant->id];
         return [
-            'canRead' => $this->authorization->can($ctx, 'skywriter_billing_report', 'read', $base),
-            'canExport' => $this->authorization->can($ctx, 'skywriter_billing_report', 'export', $base),
+            'canRead' => SkywriterPolicies::can($ctx, 'skywriter_billing_report', 'read', $base),
+            'canExport' => SkywriterPolicies::can($ctx, 'skywriter_billing_report', 'export', $base),
         ];
     }
 

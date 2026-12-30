@@ -57,7 +57,7 @@ final class SkywriterControlPlaneService
 
     private function assertCan(AuthContextDTO $ctx, string $operation): void
     {
-        if (!$this->authorization->can($ctx, 'skywriter_control_plane', $operation, ['id' => 'control', 'scope' => 'platform'])) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_control_plane', $operation, ['id' => 'control', 'scope' => 'platform'])) {
             throw HttpException::forbidden('Platform authority is required to ' . $operation . ' the Skywriter control plane.');
         }
     }
@@ -382,7 +382,7 @@ final class SkywriterControlPlaneService
         $block = self::writeBlockReason($cp);
         $raw['writeBlocked'] = $block !== '';
         $raw['writeBlockReason'] = $block;
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_control_plane', ['id' => 'control', 'scope' => 'platform']);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_control_plane', ['id' => 'control', 'scope' => 'platform']);
         $raw['permissions'] = [
             'canManage' => (bool) ($raw['access']['manage'] ?? false),
             'canFailover' => (bool) ($raw['access']['failover'] ?? false),

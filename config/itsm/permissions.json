@@ -86,13 +86,7 @@
       "core:governance.risk.manage",
       "core:data.manage",
       "core:admin.storage",
-      "core:admin.integrations",
-      "app:skywriter:view",
-      "app:skywriter:operation.manage",
-      "app:skywriter:plan.manage",
-      "app:skywriter:approve",
-      "app:skywriter:settings.read",
-      "app:skywriter:settings.manage"
+      "core:admin.integrations"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",

@@ -6,6 +6,7 @@ namespace TinyTickets\Apps;
 
 use TinyTickets\App;
 use TinyTickets\Contracts\AppModelContributorInterface;
+use TinyTickets\Contracts\AppMetaContributorInterface;
 use TinyTickets\Controllers\SkywriterController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
@@ -64,7 +65,7 @@ use TinyTickets\Support\Dates;
 use TinyTickets\Support\StreamHttpTransport;
 
 /** Built-in Skywriter infrastructure control-plane app ownership. */
-final class SkywriterAppProvider extends AbstractAppRuntimeProvider implements AppModelContributorInterface
+final class SkywriterAppProvider extends AbstractAppRuntimeProvider implements AppModelContributorInterface, AppMetaContributorInterface
 {
     private ?App $app = null;
     private ?SkywriterContextProvider $contextProvider = null;
@@ -406,7 +407,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider implements A
 
     public function modules(): array
     {
-        return [new \TinyTickets\Modules\SkywriterModule()];
+        return [];
     }
 
     public function contextProviders(): array
@@ -417,7 +418,8 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider implements A
     public function appModel(): array
     {
         return \TinyTickets\Apps\SkywriterAppModel::definition(
-            fn (string $objectId, string $operation, string $controllerMethod): mixed => $this->methodBinding($objectId, $operation, $controllerMethod)
+            fn (string $objectId, string $operation, string $controllerMethod): mixed => $this->methodBinding($objectId, $operation, $controllerMethod),
+            fn (string $id): mixed => $this->explicitBinding($id)
         );
     }
 
@@ -460,6 +462,17 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider implements A
                 $response->data['data'] = $data;
             }
             return $response;
+        };
+    }
+
+    private function explicitBinding(string $id): mixed
+    {
+        if ($this->app === null) {
+            return 'skywriter.route.' . $id;
+        }
+        return function (array $params, Request $request, AuthContextDTO $ctx, $definition, $model) use ($id): Response {
+            $operation = str_starts_with($id, 'provider.') ? $id : 'provider.' . $id;
+            return $this->app->providerOperationController->dispatchAlias($request, 'skywriter', $operation);
         };
     }
 
@@ -1450,4 +1463,165 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider implements A
         }
         return $raw;
     }
+
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        $meta['skywriter'] = $app->skywriterService->metadataOptions($ctx);
+        $meta['skywriterProviderModes'] = $meta['skywriter']['providerModes'] ?? [];
+        $meta['skywriterSites'] = $meta['skywriter']['sites'] ?? [];
+        $meta['skywriterClusters'] = $meta['skywriter']['clusters'] ?? [];
+        $meta['skywriterHosts'] = $meta['skywriter']['hosts'] ?? [];
+        $meta['skywriterHostImages'] = $meta['skywriter']['hostImages'] ?? [];
+        $meta['skywriterHostConfigs'] = $meta['skywriter']['hostConfigs'] ?? [];
+        $meta['skywriterHostStates'] = $meta['skywriter']['hostStates'] ?? [];
+        $meta['skywriterClusterStatuses'] = $meta['skywriter']['clusterStatuses'] ?? [];
+        $meta['skywriterHostImageFormats'] = $meta['skywriter']['hostImageFormats'] ?? [];
+        $meta['skywriterHostBootModes'] = $meta['skywriter']['hostBootModes'] ?? [];
+        $meta['skywriterStorageClusters'] = $meta['skywriter']['storageClusters'] ?? [];
+        $meta['skywriterStoragePools'] = $meta['skywriter']['storagePools'] ?? [];
+        $meta['skywriterFabricProfiles'] = $meta['skywriter']['fabricProfiles'] ?? [];
+        $meta['skywriterNetworks'] = $meta['skywriter']['networks'] ?? [];
+        $meta['skywriterSubnets'] = $meta['skywriter']['subnets'] ?? [];
+        $meta['skywriterVolumes'] = $meta['skywriter']['volumes'] ?? [];
+        $meta['skywriterSnapshots'] = $meta['skywriter']['snapshots'] ?? [];
+        $meta['skywriterQuotas'] = $meta['skywriter']['quotas'] ?? [];
+        $meta['skywriterIpAllocations'] = $meta['skywriter']['ipAllocations'] ?? [];
+        $meta['skywriterNetworkAcls'] = $meta['skywriter']['networkAcls'] ?? [];
+        $meta['skywriterStorageBackends'] = $meta['skywriter']['storageBackends'] ?? [];
+        $meta['skywriterStorageDeviceClasses'] = $meta['skywriter']['storageDeviceClasses'] ?? [];
+        $meta['skywriterStorageStatuses'] = $meta['skywriter']['storageStatuses'] ?? [];
+        $meta['skywriterVolumeStatuses'] = $meta['skywriter']['volumeStatuses'] ?? [];
+        $meta['skywriterSnapshotStatuses'] = $meta['skywriter']['snapshotStatuses'] ?? [];
+        $meta['skywriterQuotaStatuses'] = $meta['skywriter']['quotaStatuses'] ?? [];
+        $meta['skywriterQuotaResourceTypes'] = $meta['skywriter']['quotaResourceTypes'] ?? [];
+        $meta['skywriterNetworkStatuses'] = $meta['skywriter']['networkStatuses'] ?? [];
+        $meta['skywriterFabricProviders'] = $meta['skywriter']['fabricProviders'] ?? [];
+        $meta['skywriterAclDirections'] = $meta['skywriter']['aclDirections'] ?? [];
+        $meta['skywriterAclActions'] = $meta['skywriter']['aclActions'] ?? [];
+        $meta['skywriterAclProtocols'] = $meta['skywriter']['aclProtocols'] ?? [];
+        $meta['skywriterIpAllocationStatuses'] = $meta['skywriter']['ipAllocationStatuses'] ?? [];
+        $meta['skywriterVmSpecs'] = $meta['skywriter']['vmSpecs'] ?? [];
+        $meta['skywriterVmPools'] = $meta['skywriter']['vmPools'] ?? [];
+        $meta['skywriterVms'] = $meta['skywriter']['vms'] ?? [];
+        $meta['skywriterTemplates'] = $meta['skywriter']['templates'] ?? [];
+        $meta['skywriterIsos'] = $meta['skywriter']['isos'] ?? [];
+        $meta['skywriterConsoleSessions'] = $meta['skywriter']['consoleSessions'] ?? [];
+        $meta['skywriterVmFirmware'] = $meta['skywriter']['vmFirmware'] ?? [];
+        $meta['skywriterGuestImageScopes'] = $meta['skywriter']['guestImageScopes'] ?? [];
+        $meta['skywriterGuestImageDistros'] = $meta['skywriter']['guestImageDistros'] ?? [];
+        $meta['skywriterGuestImageArchitectures'] = $meta['skywriter']['guestImageArchitectures'] ?? [];
+        $meta['skywriterGuestImageFormats'] = $meta['skywriter']['guestImageFormats'] ?? [];
+        $meta['skywriterGuestImageFirmwares'] = $meta['skywriter']['guestImageFirmwares'] ?? [];
+        $meta['skywriterGuestImageSourceTypes'] = $meta['skywriter']['guestImageSourceTypes'] ?? [];
+        $meta['skywriterGuestImageProvisioningModes'] = $meta['skywriter']['guestImageProvisioningModes'] ?? [];
+        $meta['skywriterGuestImageStatuses'] = $meta['skywriter']['guestImageStatuses'] ?? [];
+        $meta['skywriterGuestImageLimits'] = $meta['skywriter']['guestImageLimits'] ?? [];
+        $meta['skywriterVmDiskBuses'] = $meta['skywriter']['vmDiskBuses'] ?? [];
+        $meta['skywriterVmNicModels'] = $meta['skywriter']['vmNicModels'] ?? [];
+        $meta['skywriterVmBootDevices'] = $meta['skywriter']['vmBootDevices'] ?? [];
+        $meta['skywriterVmPoolStatuses'] = $meta['skywriter']['vmPoolStatuses'] ?? [];
+        $meta['skywriterTemplateStatuses'] = $meta['skywriter']['templateStatuses'] ?? [];
+        $meta['skywriterConsoleProtocols'] = $meta['skywriter']['consoleProtocols'] ?? [];
+        $meta['skywriterSecretProviders'] = $meta['skywriter']['secretProviders'] ?? [];
+        $meta['skywriterSecretPurposes'] = $meta['skywriter']['secretPurposes'] ?? [];
+        $meta['skywriterSecretScopes'] = $meta['skywriter']['secretScopes'] ?? [];
+        $meta['skywriterSecretRefs'] = $meta['skywriter']['secretRefs'] ?? [];
+        $meta['skywriterMetrics'] = $meta['skywriter']['metrics'] ?? [];
+        $meta['skywriterUsageResourceTypes'] = $meta['skywriter']['usageResourceTypes'] ?? [];
+        $meta['skywriterUsageSources'] = $meta['skywriter']['usageSources'] ?? [];
+        $meta['skywriterUsageLimits'] = $meta['skywriter']['usageLimits'] ?? [];
+        $meta['skywriterQuotaWarningPercent'] = $meta['skywriter']['quotaWarningPercent'] ?? 80;
+        $meta['skywriterBillingModes'] = $meta['skywriter']['billingModes'] ?? [];
+        $meta['skywriterBillingRateCardScopes'] = $meta['skywriter']['billingRateCardScopes'] ?? [];
+        $meta['skywriterBillingPricingUnits'] = $meta['skywriter']['billingPricingUnits'] ?? [];
+        $meta['skywriterBillingCadences'] = $meta['skywriter']['billingCadences'] ?? [];
+        $meta['skywriterBillingResourceClasses'] = $meta['skywriter']['billingResourceClasses'] ?? [];
+        $meta['skywriterBillingAccountStatuses'] = $meta['skywriter']['billingAccountStatuses'] ?? [];
+        $meta['skywriterBillingStatementCadences'] = $meta['skywriter']['billingStatementCadences'] ?? [];
+        $meta['skywriterBillingRateCardApprovalStates'] = $meta['skywriter']['billingRateCardApprovalStates'] ?? [];
+        $meta['skywriterBillingInvoiceStatuses'] = $meta['skywriter']['billingInvoiceStatuses'] ?? [];
+        $meta['skywriterBillingLimits'] = $meta['skywriter']['billingLimits'] ?? [];
+        $meta['skywriterBillingGates'] = $meta['skywriter']['billingGates'] ?? [];
+        $meta['skywriterBillingShowbackGroupings'] = $meta['skywriter']['billingShowbackGroupings'] ?? [];
+        $meta['skywriterBillingAccounts'] = $meta['skywriter']['billingAccounts'] ?? [];
+        $meta['skywriterProviderContract'] = $meta['skywriter']['providerContract'] ?? [];
+        $meta['skywriterProviderFeatures'] = $meta['skywriter']['providerFeatures'] ?? [];
+        $meta['skywriterPlanStates'] = $meta['skywriter']['planStates'] ?? [];
+        $meta['skywriterPlanStepStates'] = $meta['skywriter']['planStepStates'] ?? [];
+        $meta['skywriterPlanStepKinds'] = $meta['skywriter']['planStepKinds'] ?? [];
+        $meta['skywriterPlanTypes'] = $meta['skywriter']['planTypes'] ?? [];
+        $meta['skywriterPlanLimits'] = $meta['skywriter']['plans'] ?? [];
+        $meta['skywriterSiteCells'] = $meta['skywriter']['siteCellList'] ?? [];
+        $meta['skywriterSiteSnapshots'] = $meta['skywriter']['siteSnapshots'] ?? [];
+        $meta['skywriterSiteCellRoles'] = $meta['skywriter']['siteCellRoles'] ?? [];
+        $meta['skywriterSiteCellProtocols'] = $meta['skywriter']['siteCellProtocols'] ?? [];
+        $meta['skywriterSiteCellAutonomyModes'] = $meta['skywriter']['siteCellAutonomyModes'] ?? [];
+        $meta['skywriterSiteCellSharedScopes'] = $meta['skywriter']['siteCellSharedScopes'] ?? [];
+        $meta['skywriterSiteCellSnapshotAlgorithms'] = $meta['skywriter']['siteCellSnapshotAlgorithms'] ?? [];
+        $meta['skywriterSiteCellLimits'] = $meta['skywriter']['siteCells'] ?? [];
+        $meta['skywriterResourceTypes'] = $meta['skywriter']['resourceTypes'] ?? [];
+        $meta['skywriterOperationTypes'] = $meta['skywriter']['operationTypes'] ?? [];
+        $meta['skywriterSiteCellStates'] = $meta['skywriter']['siteCellStates'] ?? [];
+        $meta['skywriterLeaderStates'] = $meta['skywriter']['leaderStates'] ?? [];
+        $meta['skywriterFencingStates'] = $meta['skywriter']['fencingStates'] ?? [];
+        $meta['skywriterHaModes'] = $meta['skywriter']['haModes'] ?? [];
+        $meta['skywriterControlPlaneNodeRoles'] = $meta['skywriter']['controlPlaneNodeRoles'] ?? [];
+        $meta['skywriterControlPlaneNodeStates'] = $meta['skywriter']['controlPlaneNodeStates'] ?? [];
+        $meta['skywriterControlPlaneReadinessStates'] = $meta['skywriter']['controlPlaneReadinessStates'] ?? [];
+        $meta['skywriterFencingReasons'] = $meta['skywriter']['fencingReasons'] ?? [];
+        $meta['skywriterControlPlaneLimits'] = $meta['skywriter']['controlPlane'] ?? [];
+        $meta['skywriterMigrationModes'] = $meta['skywriter']['migrationModes'] ?? [];
+        $meta['skywriterMigrationStates'] = $meta['skywriter']['migrationStates'] ?? [];
+        $meta['skywriterHostDrainStates'] = $meta['skywriter']['hostDrainStates'] ?? [];
+        $meta['skywriterDrainPolicies'] = $meta['skywriter']['drainPolicies'] ?? [];
+        $meta['skywriterMaintenanceReasons'] = $meta['skywriter']['maintenanceReasons'] ?? [];
+        $meta['skywriterHostMaintenanceLimits'] = $meta['skywriter']['hostMaintenance'] ?? [];
+        $meta['skywriterMaintenanceWindowModes'] = $meta['skywriter']['maintenanceWindowModes'] ?? [];
+        $meta['skywriterUpgradeStrategies'] = $meta['skywriter']['upgradeStrategies'] ?? [];
+        $meta['skywriterSelfHealingModes'] = $meta['skywriter']['selfHealingModes'] ?? [];
+        $meta['skywriterHealingScopes'] = $meta['skywriter']['healingScopes'] ?? [];
+        $meta['skywriterHealingResourceTypes'] = $meta['skywriter']['healingResourceTypes'] ?? [];
+        $meta['skywriterHealingTriggers'] = $meta['skywriter']['healingTriggers'] ?? [];
+        $meta['skywriterHealingActions'] = $meta['skywriter']['healingActions'] ?? [];
+        $meta['skywriterHealingActionStatuses'] = $meta['skywriter']['healingActionStatuses'] ?? [];
+        $meta['skywriterHealingEscalationTargets'] = $meta['skywriter']['healingEscalationTargets'] ?? [];
+        $meta['skywriterRolloutScopes'] = $meta['skywriter']['rolloutScopes'] ?? [];
+        $meta['skywriterRolloutOrderings'] = $meta['skywriter']['rolloutOrderings'] ?? [];
+        $meta['skywriterRolloutStatuses'] = $meta['skywriter']['rolloutStatuses'] ?? [];
+        $meta['skywriterRolloutLimits'] = $meta['skywriter']['rollouts'] ?? [];
+        $meta['skywriterBackupPolicyScopes'] = $meta['skywriter']['backupPolicyScopes'] ?? [];
+        $meta['skywriterBackupSchedules'] = $meta['skywriter']['backupSchedules'] ?? [];
+        $meta['skywriterBackupDestinations'] = $meta['skywriter']['backupDestinations'] ?? [];
+        $meta['skywriterBackupResourceTypes'] = $meta['skywriter']['backupResourceTypes'] ?? [];
+        $meta['skywriterReplicationModes'] = $meta['skywriter']['replicationModes'] ?? [];
+        $meta['skywriterReplicationDirections'] = $meta['skywriter']['replicationDirections'] ?? [];
+        $meta['skywriterRestorePointVerificationStates'] = $meta['skywriter']['restorePointVerificationStates'] ?? [];
+        $meta['skywriterRecoveryPlanTypes'] = $meta['skywriter']['recoveryPlanTypes'] ?? [];
+        $meta['skywriterRecoveryRunStates'] = $meta['skywriter']['recoveryRunStates'] ?? [];
+        $meta['skywriterRecoveryRunKinds'] = $meta['skywriter']['recoveryRunKinds'] ?? [];
+        $meta['skywriterRecoveryLimits'] = $meta['skywriter']['recovery'] ?? [];
+        $meta['skywriterAlertScopes'] = $meta['skywriter']['alertScopes'] ?? [];
+        $meta['skywriterAlertComparators'] = $meta['skywriter']['alertComparators'] ?? [];
+        $meta['skywriterAlertMetrics'] = $meta['skywriter']['alertMetrics'] ?? [];
+        $meta['skywriterAlertStatuses'] = $meta['skywriter']['alertStatuses'] ?? [];
+        $meta['skywriterAlertSeverities'] = $meta['skywriter']['alertSeverities'] ?? [];
+        $meta['skywriterObservabilityLimits'] = $meta['skywriter']['observability'] ?? [];
+        $meta['skywriterCmdbLinkScopes'] = $meta['skywriter']['cmdbLinkScopes'] ?? [];
+        $meta['skywriterCmdbResourceTypes'] = $meta['skywriter']['cmdbResourceTypes'] ?? [];
+        $meta['skywriterCmdbLinkSyncModes'] = $meta['skywriter']['cmdbLinkSyncModes'] ?? [];
+        $meta['skywriterCmdbLinkStatuses'] = $meta['skywriter']['cmdbLinkStatuses'] ?? [];
+        $meta['skywriterCmdbLimits'] = $meta['skywriter']['cmdbLimits'] ?? [];
+        $meta['skywriterBackupStates'] = $meta['skywriter']['backupStates'] ?? [];
+        $meta['skywriterReplicationStates'] = $meta['skywriter']['replicationStates'] ?? [];
+        $meta['skywriterRecoveryStates'] = $meta['skywriter']['recoveryStates'] ?? [];
+        $meta['skywriterAlertSeverities'] = $meta['skywriter']['alertSeverities'] ?? [];
+        $meta['skywriterEnrollmentTargetTypes'] = $meta['skywriter']['enrollmentTargetTypes'] ?? [];
+        $meta['skywriterEnrollmentStatuses'] = $meta['skywriter']['enrollmentStatuses'] ?? [];
+        $meta['skywriterCredentialTargetTypes'] = $meta['skywriter']['credentialTargetTypes'] ?? [];
+        $meta['skywriterCredentialStatuses'] = $meta['skywriter']['credentialStatuses'] ?? [];
+        $meta['skywriterDeploymentModes'] = $meta['skywriter']['deploymentModes'] ?? [];
+        $meta['skywriterProductionReadinessChecks'] = $meta['skywriter']['productionReadinessChecks'] ?? [];
+        return $meta;
+    }
+
 }

@@ -107,7 +107,7 @@ final class SkywriterObservabilityService
     /** @param array<string, mixed> $object */
     private function assertCan(AuthContextDTO $ctx, string $objectType, string $operation, array $object): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, $objectType, $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' this Skywriter observability resource.');
         }
     }
@@ -115,7 +115,7 @@ final class SkywriterObservabilityService
     /** @param array<string, mixed> $object @return array<string, mixed> */
     private function access(AuthContextDTO $ctx, string $objectType, array $object): array
     {
-        return $this->authorization->accessMap($ctx, $objectType, $object);
+        return SkywriterPolicies::accessMap($ctx, $objectType, $object);
     }
 
     private function publish(AuthContextDTO $ctx, string $type, array $payload, string $idempotencyKey): void
@@ -156,10 +156,10 @@ final class SkywriterObservabilityService
     {
         $base = ['id' => 'alert-rules', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'scopeId' => '', 'siteId' => ''];
         return [
-            'canCreate' => $this->authorization->can($ctx, 'skywriter_alert_rule', 'create', $base),
-            'canManage' => $this->authorization->can($ctx, 'skywriter_alert_rule', 'manage', $base),
-            'canEvaluate' => $this->authorization->can($ctx, 'skywriter_health', 'evaluate', ['id' => 'health', 'tenantId' => $ctx->tenant->id]),
-            'canScan' => $this->authorization->can($ctx, 'skywriter_health', 'scan', ['id' => 'health', 'tenantId' => $ctx->tenant->id]),
+            'canCreate' => SkywriterPolicies::can($ctx, 'skywriter_alert_rule', 'create', $base),
+            'canManage' => SkywriterPolicies::can($ctx, 'skywriter_alert_rule', 'manage', $base),
+            'canEvaluate' => SkywriterPolicies::can($ctx, 'skywriter_health', 'evaluate', ['id' => 'health', 'tenantId' => $ctx->tenant->id]),
+            'canScan' => SkywriterPolicies::can($ctx, 'skywriter_health', 'scan', ['id' => 'health', 'tenantId' => $ctx->tenant->id]),
         ];
     }
 
@@ -168,9 +168,9 @@ final class SkywriterObservabilityService
     {
         $base = ['id' => 'alerts', 'tenantId' => $ctx->tenant->id, 'scope' => 'tenant', 'scopeId' => '', 'siteId' => ''];
         return [
-            'canAcknowledge' => $this->authorization->can($ctx, 'skywriter_alert', 'acknowledge', $base),
-            'canResolve' => $this->authorization->can($ctx, 'skywriter_alert', 'resolve', $base),
-            'canSuppress' => $this->authorization->can($ctx, 'skywriter_alert', 'suppress', $base),
+            'canAcknowledge' => SkywriterPolicies::can($ctx, 'skywriter_alert', 'acknowledge', $base),
+            'canResolve' => SkywriterPolicies::can($ctx, 'skywriter_alert', 'resolve', $base),
+            'canSuppress' => SkywriterPolicies::can($ctx, 'skywriter_alert', 'suppress', $base),
         ];
     }
 

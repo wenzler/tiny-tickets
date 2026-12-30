@@ -73,7 +73,7 @@ final class SkywriterUpgradeService
     private function assertCan(AuthContextDTO $ctx, string $operation, ?SkywriterRolloutDTO $rollout = null): void
     {
         $object = $rollout !== null ? ['id' => $rollout->id, 'tenantId' => $ctx->tenant->id] : ['id' => 'rollouts', 'tenantId' => $ctx->tenant->id];
-        if (!$this->authorization->can($ctx, 'skywriter_rollout', $operation, $object)) {
+        if (!SkywriterPolicies::can($ctx, 'skywriter_rollout', $operation, $object)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter rollouts.');
         }
     }
@@ -81,12 +81,12 @@ final class SkywriterUpgradeService
     /** @return array<string, bool> */
     private function permissions(AuthContextDTO $ctx): array
     {
-        $canManage = $this->authorization->can($ctx, 'skywriter_rollout', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id]);
+        $canManage = SkywriterPolicies::can($ctx, 'skywriter_rollout', 'create', ['id' => 'new', 'tenantId' => $ctx->tenant->id]);
         return [
             'canManage' => $canManage,
-            'canPause' => $this->authorization->can($ctx, 'skywriter_rollout', 'pause', ['id' => 'rollout', 'tenantId' => $ctx->tenant->id]),
-            'canRollback' => $this->authorization->can($ctx, 'skywriter_rollout', 'rollback', ['id' => 'rollout', 'tenantId' => $ctx->tenant->id]),
-            'canApprove' => $this->authorization->can($ctx, 'skywriter_rollout', 'approve', ['id' => 'rollout', 'tenantId' => $ctx->tenant->id]),
+            'canPause' => SkywriterPolicies::can($ctx, 'skywriter_rollout', 'pause', ['id' => 'rollout', 'tenantId' => $ctx->tenant->id]),
+            'canRollback' => SkywriterPolicies::can($ctx, 'skywriter_rollout', 'rollback', ['id' => 'rollout', 'tenantId' => $ctx->tenant->id]),
+            'canApprove' => SkywriterPolicies::can($ctx, 'skywriter_rollout', 'approve', ['id' => 'rollout', 'tenantId' => $ctx->tenant->id]),
         ];
     }
 
@@ -199,7 +199,7 @@ final class SkywriterUpgradeService
             $batches[] = $batch;
         }
         $raw['batches'] = $batches;
-        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_rollout', ['id' => $rollout->id, 'tenantId' => $ctx->tenant->id]);
+        $raw['access'] = SkywriterPolicies::accessMap($ctx, 'skywriter_rollout', ['id' => $rollout->id, 'tenantId' => $ctx->tenant->id]);
         return $raw;
     }
 
