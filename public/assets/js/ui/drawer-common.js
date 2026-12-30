@@ -2,12 +2,13 @@
  * Shared Doc Drawer UI helpers: sidebar loading, file URLs, modal forms and
  * Markdown rendering through the locally vendored renderer.
  */
-import { dataSource, apiBaseUrl } from '../data/index.js';
+import { apiBaseUrl } from '../data/index.js';
+import { drawerDataSource as dataSource } from './drawer/data.js';
 import { renderAlert } from './components.js';
 import { store } from '../core/store.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openModal, openFormModal } from './modal.js';
-import { renderDrawerSidebar } from './plugin-sidebar.js';
+import { renderDrawerSidebar } from './drawer/sidebar.js';
 import { renderDrawerMarkdown } from '../../vendor/doc-drawer/doc-drawer-renderer.js';
 import { initDataTable } from './table.js';
 import { t } from '../i18n/messages.js';

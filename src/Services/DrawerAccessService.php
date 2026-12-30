@@ -32,9 +32,22 @@ final class DrawerAccessService
     /** @return array<string, string[]> */
     public function roleGrants(): array
     {
-        $policy = $this->authorization?->registry()->objectType('drawer');
-        $grants = is_array($policy['roleGrants'] ?? null) ? $policy['roleGrants'] : null;
-        return $grants !== null ? $grants : DrawerPolicies::roleOperationGrants();
+        return DrawerPolicies::roleOperationGrants();
+    }
+
+    /** @return array<string, string[]> */
+    public function rolePermissionMap(): array
+    {
+        $map = [];
+        if ($this->config !== null) {
+            foreach ($this->config->roleIds() as $roleId) {
+                $map[$roleId] = $this->config->permissionsForRole($roleId);
+            }
+        }
+        foreach ($this->rolePermissions() as $role => $permissions) {
+            $map[$role] = array_values(array_unique(array_merge($map[$role] ?? [], $permissions)));
+        }
+        return $map;
     }
 
     public function rolePermissions(): array
@@ -69,13 +82,10 @@ final class DrawerAccessService
     /** @return array<string, bool> */
     private function validateCore(AuthContextDTO $ctx, string $objectType, array $object, array $core): array
     {
-        if ($this->authorization === null) {
-            return $core;
-        }
-        $object['effectivePermissions'] = $core;
+        unset($object, $objectType);
         $out = [];
-        foreach (array_keys(DrawerPolicies::CORE_OPERATION_PERMISSIONS) as $operation) {
-            $out[$operation] = $this->authorization->can($ctx, $objectType, $operation, $object);
+        foreach (DrawerPolicies::CORE_OPERATION_PERMISSIONS as $operation => $permission) {
+            $out[$operation] = (bool) ($core[$operation] ?? false) && $ctx->tokenAllows($permission);
         }
         return $out;
     }
@@ -124,23 +134,26 @@ final class DrawerAccessService
     /** @param array<string, bool> $operations */
     private function decideOperations(AuthContextDTO $ctx, string $objectType, array $object, array $operations): array
     {
-        if ($this->authorization === null) {
-            return $operations;
+        unset($ctx, $object);
+        $allowed = match ($objectType) {
+            'drawer' => DrawerPolicies::DRAWER_OPERATIONS,
+            'drawer_revision' => ['view', 'create', 'withdraw', 'approve', 'reject', 'publish'],
+            'drawer_comment' => ['view', 'comment', 'resolve', 'delete'],
+            'drawer_manifest' => ['view', 'manifest_create', 'manifest_sign', 'manifest_revoke', 'manifest_verify', 'sign', 'revoke', 'verify', 'download'],
+            'drawer_connector' => ['view', 'manage', 'connector_invoke'],
+            default => DrawerPolicies::NODE_OPERATIONS,
+        };
+        $out = [];
+        foreach ($allowed as $operation) {
+            $out[$operation] = (bool) ($operations[$operation] ?? false);
         }
-        $object['effectivePermissions'] = $operations;
-        $policy = $this->authorization->registry()->objectType($objectType);
-        $policyOperations = is_array($policy['operations'] ?? null) ? array_keys($policy['operations']) : [];
-        $names = array_values(array_intersect(array_keys($operations), $policyOperations));
-        if ($names === []) {
-            return [];
-        }
-        return $this->authorization->accessMap($ctx, $objectType, $object, $names);
+        return $out;
     }
 
     /** @return array{view:bool,edit:bool,review:bool,publish:bool,manage:bool} */
     public function drawerOperationMap(AuthContextDTO $ctx, DrawerDTO $drawer): array
     {
-        $raw = $this->permissionsForUser($ctx->user, $drawer, $ctx->rolePermissionsByRole, $ctx->tokenAbilities, true);
+        $raw = $this->permissionsForUser($ctx->user, $drawer, $this->rolePermissionMap(), $ctx->tokenAbilities, true);
         $core = $this->validateCore($ctx, 'drawer', DrawerPolicies::drawerObject($drawer), $raw);
         $operations = $this->operationMapFromCore($core, $drawer->archived);
         return $this->decideOperations($ctx, 'drawer', DrawerPolicies::drawerObject($drawer), $operations);
@@ -165,38 +178,43 @@ final class DrawerAccessService
         return (bool) ($this->drawerOperationMap($ctx, $drawer)[$operation] ?? false);
     }
 
+    private function hasTenantCapability(AuthContextDTO $ctx, string $permission): bool
+    {
+        if (!$ctx->tokenAllows($permission)) {
+            return false;
+        }
+        if ($ctx->isMasterAdmin()) {
+            return true;
+        }
+        if ($ctx->user?->hasRole(Roles::TENANT_ADMIN) === true) {
+            return true;
+        }
+        return $ctx->tenantCan($permission);
+    }
+
     public function canManageDrawers(AuthContextDTO $ctx): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'drawer', 'manage_drawers', ['id' => 'drawer_admin', 'tenantId' => $ctx->tenant->id]);
-        }
-        return $ctx->tenantCan('app:doc_drawer:drawer.manage');
+        return $this->hasTenantCapability($ctx, 'app:doc_drawer:drawer.manage');
     }
 
     public function canEditAnyDrawer(AuthContextDTO $ctx): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'drawer', 'edit_any', ['id' => 'drawer_edit_any', 'tenantId' => $ctx->tenant->id]);
-        }
-        return $ctx->tenantCan('app:doc_drawer:drawer.edit') || $ctx->tenantCan('app:doc_drawer:drawer.manage');
+        return $this->hasTenantCapability($ctx, 'app:doc_drawer:drawer.edit')
+            || $this->hasTenantCapability($ctx, 'app:doc_drawer:drawer.manage');
     }
 
     /** @return array{view:bool,edit:bool,review:bool,publish:bool,manage:bool} */
     public function drawerPermissions(AuthContextDTO $ctx, DrawerDTO $drawer): array
     {
-        $raw = $this->permissionsForUser($ctx->user, $drawer, $ctx->rolePermissionsByRole, $ctx->tokenAbilities, true);
+        $raw = $this->permissionsForUser($ctx->user, $drawer, $this->rolePermissionMap(), $ctx->tokenAbilities, true);
         return $this->validateCore($ctx, 'drawer', DrawerPolicies::drawerObject($drawer), $raw);
     }
 
     /** @return array{view:bool,edit:bool,review:bool,publish:bool,manage:bool} */
     public function drawerRolePermissions(AuthContextDTO $ctx, DrawerDTO $drawer): array
     {
-        $raw = $this->permissionsForUser($ctx->user, $drawer, $ctx->rolePermissionsByRole, $ctx->tokenAbilities, false);
-        $object = DrawerPolicies::drawerObject($drawer, ['view_restricted' => (bool) ($raw['view'] ?? false)]);
-        if ($this->authorization !== null) {
-            $raw['view'] = $this->authorization->can($ctx, 'drawer', 'view_restricted', $object);
-        }
-        return $raw;
+        $raw = $this->permissionsForUser($ctx->user, $drawer, $this->rolePermissionMap(), $ctx->tokenAbilities, false);
+        return $this->validateCore($ctx, 'drawer', DrawerPolicies::drawerObject($drawer), $raw);
     }
 
     /**
@@ -219,7 +237,7 @@ final class DrawerAccessService
             $list = $rolePermissionsByRole[$role] ?? [];
             return in_array('*', $list, true) || in_array($permission, $list, true);
         };
-        $isMaster = $user->hasRole(Roles::MASTER);
+        $isMaster = $user->hasRole(Roles::MASTER) || $user->hasRole(Roles::TENANT_ADMIN);
         foreach (DrawerPolicies::CORE_OPERATION_PERMISSIONS as $key => $permission) {
             if ($tokenAbilities !== null && !in_array('*', $tokenAbilities, true) && !in_array($permission, $tokenAbilities, true)) {
                 continue;
@@ -344,18 +362,77 @@ final class DrawerAccessService
 
     public function canManageConnectors(AuthContextDTO $ctx): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'drawer_connector', 'manage', DrawerPolicies::connectorObject($ctx->tenant->id));
-        }
-        return $ctx->tenantCan('app:doc_drawer:drawer.manage');
+        return $this->hasTenantCapability($ctx, 'app:doc_drawer:drawer.manage');
     }
 
     public function canUseConnectors(AuthContextDTO $ctx): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'drawer_connector', 'view', DrawerPolicies::connectorObject($ctx->tenant->id));
+        if (!$ctx->tokenAllows('app:doc_drawer:drawer.view')) {
+            return false;
         }
-        return $ctx->canAny(['app:doc_drawer:drawer.view', 'app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.review', 'app:doc_drawer:drawer.publish', 'app:doc_drawer:drawer.manage']);
+        if ($ctx->isMasterAdmin() || $ctx->user?->hasRole(Roles::TENANT_ADMIN) === true) {
+            return true;
+        }
+        if ($this->hasDirectDrawerRole($ctx)) {
+            return true;
+        }
+        foreach (($this->drawers?->drawersForTenant($ctx->tenant->id) ?? []) as $drawer) {
+            if ($this->canView($ctx, $drawer)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function hasDirectDrawerRole(AuthContextDTO $ctx): bool
+    {
+        $roles = $this->roleGrants();
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
+            if (isset($roles[$assignment->role])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Drawer ACL rows projected as coarse AppModel capability assignments.
+     * Drawer/node row scope remains enforced by DrawerAccessService.
+     *
+     * @return array<int, array{principalId:string,principalKind:string,roleId:string,scopeType:string,scopeId:?string,tenantId:string,id:string}>
+     */
+    public function capabilityAssignmentsForUser(string $tenantId, UserDTO $user): array
+    {
+        $roles = $this->roleGrants();
+        $out = [];
+        foreach (($this->drawers?->drawersForTenant($tenantId) ?? []) as $drawer) {
+            if ($drawer->tenantId !== $tenantId) {
+                continue;
+            }
+            foreach ($drawer->access as $entry) {
+                if (!is_array($entry) || !$this->principalMatchesUser($user, $entry)) {
+                    continue;
+                }
+                $role = (string) ($entry['role'] ?? '');
+                if (!isset($roles[$role])) {
+                    continue;
+                }
+                $key = $drawer->id . ':' . $role;
+                if (isset($out[$key])) {
+                    continue;
+                }
+                $out[$key] = [
+                    'principalId' => $user->id,
+                    'principalKind' => 'user',
+                    'roleId' => $role,
+                    'scopeType' => 'tenant',
+                    'scopeId' => null,
+                    'tenantId' => $tenantId,
+                    'id' => 'drawer-acl:' . $drawer->id . ':' . $user->id . ':' . $role,
+                ];
+            }
+        }
+        return array_values($out);
     }
 
     /**
@@ -465,6 +542,34 @@ final class DrawerAccessService
         return $drawer !== null && $this->drawerRolePermissions($ctx, $drawer)['view'];
     }
 
+    /** @return string[] */
+    public function drawerRolesForContext(AuthContextDTO $ctx, DrawerDTO $drawer): array
+    {
+        $roles = [];
+        $grants = $this->roleGrants();
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
+            $role = $assignment->role;
+            if (!isset($grants[$role])) {
+                continue;
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT
+                || $assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS
+                || ($assignment->scopeType === RoleAssignmentDTO::SCOPE_DRAWER && $assignment->scopeId === $drawer->id)
+                || ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TEAM && $drawer->teamId !== null && $drawer->teamId !== '' && $assignment->scopeId === $drawer->teamId)) {
+                $roles[$role] = true;
+            }
+        }
+        if ($ctx->user !== null) {
+            foreach ($drawer->access as $entry) {
+                $role = (string) ($entry['role'] ?? '');
+                if (isset($grants[$role]) && $this->principalMatchesUser($ctx->user, $entry)) {
+                    $roles[$role] = true;
+                }
+            }
+        }
+        return array_keys($roles);
+    }
+
     public function canView(AuthContextDTO $ctx, DrawerDTO $drawer): bool
     {
         if ($drawer->archived && !$this->canManage($ctx, $drawer->id)) {
@@ -568,10 +673,7 @@ final class DrawerAccessService
                 'peerCount' => 0,
             ];
         }
-        $rolePermissionsByRole = [];
-        foreach ($this->config->roleIds() as $roleId) {
-            $rolePermissionsByRole[$roleId] = $this->config->permissionsForRole($roleId);
-        }
+        $rolePermissionsByRole = $this->rolePermissionMap();
         $eligible = function (UserDTO $user) use ($drawer, $nodes, $node, $rolePermissionsByRole): bool {
             $base = $this->permissionsForUser($user, $drawer, $rolePermissionsByRole, null, true);
             $candidateNode = $this->nodePermissionsForUser($user, $drawer, $nodes, $node, $rolePermissionsByRole);

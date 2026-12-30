@@ -37,7 +37,6 @@ final class WorkspacePluginService
         ],
         self::DOC_DRAWER => [
             'id' => self::DOC_DRAWER,
-            'moduleId' => 'drawer',
             'label' => 'Doc Drawer',
             'brand' => 'Doc Drawer',
             'description' => 'Documentation workspace: drawers, WYSIWYG Markdown pages, versioned files, immutable revisions and print/PDF.',

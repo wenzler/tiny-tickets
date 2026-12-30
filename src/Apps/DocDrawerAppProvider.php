@@ -5,6 +5,16 @@ declare(strict_types=1);
 namespace TinyTickets\Apps;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AppMetaContributorInterface;
+use TinyTickets\Contracts\CapabilityAssignmentContributorInterface;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Response;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Model\EvaluationContext;
+use TinyTickets\Model\PolicyDecisionResult;
+use TinyTickets\Services\Context\DrawerContextProvider;
+use TinyTickets\Services\DrawerPolicies;
 use TinyTickets\Archive\DocDrawerArchiveProvider;
 use TinyTickets\Data\Json\JsonDrawerRepository;
 use TinyTickets\Governance\Audit\DrawerConnectorAuditSource;
@@ -18,8 +28,11 @@ use TinyTickets\Services\DrawerService;
 use TinyTickets\Support\DrawerStorage;
 
 /** Doc Drawer documentation app runtime ownership. */
-final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
+final class DocDrawerAppProvider extends AbstractAppRuntimeProvider implements \TinyTickets\Contracts\AppModelContributorInterface, AppMetaContributorInterface, CapabilityAssignmentContributorInterface
 {
+    private ?App $app = null;
+    private ?DrawerContextProvider $contextProvider = null;
+
     public function appId(): string
     {
         return 'doc_drawer';
@@ -68,11 +81,42 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
     }
     public function modules(): array
     {
-        return [new \TinyTickets\Modules\DrawerModule()];
+        return [];
+    }
+
+    public function contextProviders(): array
+    {
+        return $this->contextProvider !== null ? [$this->contextProvider] : [];
+    }
+
+    public function appModel(): array
+    {
+        return DocDrawerAppModel::definition(
+            fn (string $objectId, string $operation, string $kind): mixed => $this->methodBinding($objectId, $operation, $kind)
+        );
+    }
+
+    public function capabilityAssignments(EvaluationContext $context): array
+    {
+        if ($this->app === null || $context->actorKind() !== 'user') {
+            return [];
+        }
+        $user = $this->app->usersRepo->findById($context->actorId());
+        if ($user === null) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->app->drawerAccess->capabilityAssignmentsForUser($context->tenantId, $user) as $row) {
+            $roleId = (string) $row['roleId'];
+            $row['rolePackVersion'] = $this->app->rolePackRegistry->versionForRole($roleId);
+            $out[] = $row;
+        }
+        return $out;
     }
 
     public function registerRepositories(App $app): void
     {
+        $this->app = $app;
         $app->drawersRepo = new JsonDrawerRepository($app->store);
         $app->drawerStorage = new DrawerStorage($app->store, $app->sharedBlobRoot ?? null);
         $app->appContracts->register('doc_drawer.references', new \TinyTickets\Services\DrawerReferenceAdapter($app->drawersRepo));
@@ -80,11 +124,13 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
 
     public function registerSupportServices(App $app): void
     {
+        $this->app = $app;
         $app->drawerArchiveService = new DrawerArchiveService($app->store, $app->drawersRepo, $app->drawerStorage);
     }
 
     public function registerServices(App $app): void
     {
+        $this->app = $app;
         $app->drawerAccess = new DrawerAccessService($app->drawersRepo, $app->usersRepo, $app->itsm, $app->approvalPolicyService, $app->authorization);
         $transport = $app->config('drawer_connector_transport');
         $security = $app->config('drawer_connector_security');
@@ -101,6 +147,243 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
         $app->drawerConnectors = $connectorConfig;
         $app->drawerService = new DrawerService($app->drawersRepo, $app->drawerStorage, $app->usersRepo, $app->itsm, $app->drawerAccess, $app->groupsRepo, $app->store, $app->drawerConnectors, $app->drawerArchiveService, $app->appEvents);
         $app->appContracts->register('doc_drawer.governance_evidence', new \TinyTickets\Services\DrawerEvidenceAdapter($app->drawerService));
+        $this->contextProvider = new DrawerContextProvider($app->drawerAccess, $app->drawersRepo, $app->teamHierarchy);
+    }
+
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        if (!$app->workspacePlugins->isEnabled($ctx->tenant->id, \TinyTickets\Services\WorkspacePluginService::DOC_DRAWER)) {
+            return $meta;
+        }
+        $drawers = [];
+        $canManageDrawers = $app->drawerAccess->canManageDrawers($ctx);
+        $canManageAny = $canManageDrawers;
+        $canEditAny = $app->drawerAccess->canEditAnyDrawer($ctx);
+        foreach ($app->drawersRepo->drawersForTenant($ctx->tenant->id) as $drawer) {
+            if (!$app->drawerAccess->canView($ctx, $drawer)) {
+                continue;
+            }
+            if ($app->drawerAccess->canEdit($ctx, $drawer->id) || $app->drawerAccess->canManage($ctx, $drawer->id)) {
+                $canEditAny = true;
+            }
+            if ($app->drawerAccess->canManage($ctx, $drawer->id)) {
+                $canManageAny = true;
+            }
+            $drawers[] = [
+                'id' => $drawer->id,
+                'label' => $drawer->key . ' - ' . $drawer->name,
+                'key' => $drawer->key,
+                'name' => $drawer->name,
+                'visibility' => $drawer->visibility,
+                'teamId' => $drawer->teamId,
+                'teamName' => $drawer->teamId !== null ? $app->groupsRepo->find($ctx->tenant->id, $drawer->teamId)?->name : null,
+                'isOwner' => $app->drawerAccess->isOwner($ctx, $drawer),
+                'isMember' => $app->drawerAccess->isMember($ctx, $drawer),
+                'accessMap' => $app->drawerAccess->drawerAccessMap($ctx, $drawer),
+            ];
+        }
+        $meta['drawers'] = $drawers;
+        $meta['drawerPermissions'] = [
+            'canManage' => $canManageDrawers,
+            'canManageAnyDrawer' => $canManageAny,
+            'canEdit' => $canEditAny,
+            'accessMap' => [
+                'manage_drawers' => $canManageDrawers,
+                'edit_any' => $canEditAny,
+            ],
+        ];
+        if ($canEditAny) {
+            $meta['drawerTemplates'] = $app->drawerService->allTemplates($ctx->tenant->id, false);
+            $meta['drawerLimits'] = $app->drawerService->limits();
+        }
+        if ($canManageAny) {
+            $meta['drawerVisibilities'] = [
+                ['id' => 'tenant', 'label' => 'Tenant-wide read (all users in this tenant)'],
+                ['id' => 'restricted', 'label' => 'Restricted (drawer roles only)'],
+            ];
+            $roleGrants = $app->drawerAccess->roleGrants();
+            $meta['drawerRoles'] = array_map(static function (string $role) use ($roleGrants): array {
+                return [
+                    'id' => $role,
+                    'label' => DrawerPolicies::roleLabel($role),
+                    'operations' => array_values(is_array($roleGrants[$role] ?? null) ? $roleGrants[$role] : []),
+                ];
+            }, array_keys($roleGrants));
+            $drawerUsers = [];
+            foreach ($app->usersRepo->forTenant($ctx->tenant->id) as $user) {
+                if ($user->active) {
+                    $drawerUsers[] = ['id' => $user->id, 'name' => $user->name, 'email' => $user->email];
+                }
+            }
+            usort($drawerUsers, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+            $meta['drawerUsers'] = $drawerUsers;
+            $drawerGroups = [];
+            foreach ($app->groupsRepo->forTenant($ctx->tenant->id) as $group) {
+                if ($group->active) {
+                    $drawerGroups[] = ['id' => $group->id, 'name' => $group->name, 'code' => $group->code];
+                }
+            }
+            usort($drawerGroups, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+            $meta['drawerGroups'] = $drawerGroups;
+            $meta['drawerTeams'] = array_map(static fn (array $group): array => [
+                'id' => $group['id'],
+                'label' => $group['name'] . ' (' . $group['code'] . ')',
+                'name' => $group['name'],
+                'code' => $group['code'],
+            ], $drawerGroups);
+        }
+        return $meta;
+    }
+
+    private function methodBinding(string $objectId, string $operation, string $kind): mixed
+    {
+        if ($this->app === null) {
+            return 'doc_drawer.method.' . $kind;
+        }
+        return function (array $params, Request $request, EvaluationContext $context, PolicyDecisionResult $decision) use ($objectId, $operation, $kind): Response {
+            $model = $this->app->appModels->get('doc_drawer');
+            $object = $model?->objects[$objectId] ?? null;
+            $method = $object?->methods[$operation] ?? null;
+            if ($object !== null && $method !== null && $method->query !== null) {
+                $this->app->appModelQueryCompiler->compileQuery($object, $method, $context, $request->query);
+            }
+            $ctx = $this->app->auth->requireContext();
+            return $this->dispatchMethodKind($kind, $ctx, $request, $params);
+        };
+    }
+
+    private function dispatchMethodKind(string $kind, AuthContextDTO $ctx, Request $request, array $params): Response
+    {
+        $app = $this->app;
+        $id = (string) ($params['id'] ?? '');
+        $input = $request->json();
+        $query = $request->query;
+        $data = static fn (mixed $value, int $status = 200): Response => Response::json(['data' => $value], $status);
+        $uploadFile = static function (Request $request, string $missing): array {
+            $file = $request->file('file');
+            if ($file === null) {
+                throw HttpException::validation(['file' => $missing]);
+            }
+            return $file;
+        };
+        return match ($kind) {
+            'drawer.list' => $data($app->drawerService->listDrawers($ctx)),
+            'drawer.create' => $data($app->drawerService->createDrawer($ctx, $input), 201),
+            'drawer.read' => $data($app->drawerService->showDrawer($ctx, $id)),
+            'drawer.update' => $data($app->drawerService->updateDrawer($ctx, $id, $input)),
+            'drawer.archive' => $data($app->drawerService->archiveDrawer($ctx, $id)),
+            'drawer.restore' => $data($app->drawerService->restoreDrawer($ctx, $id)),
+            'drawer.update_access' => $data($app->drawerService->updateAccess($ctx, $id, $input)),
+            'drawer.create_node' => $data($app->drawerService->createNode($ctx, $id, $input), 201),
+            'drawer.upload_file' => $data($app->drawerService->uploadFileNode($ctx, $id, $uploadFile($request, 'Choose a file to upload.'), [
+                'parentId' => $request->formValue('parentId'),
+                'title' => $request->formValue('title'),
+                'restricted' => $request->formValue('restricted') === '1',
+            ]), 201),
+            'drawer.upload_image' => (static function () use ($app, $ctx, $id, $request, $uploadFile, $data): Response {
+                $result = $app->drawerService->uploadImage($ctx, $id, $uploadFile($request, 'Choose an image to upload.'), ['nodeId' => $request->formValue('nodeId')]);
+                $result['contentUrl'] = rtrim($request->basePath, '/') . '/api/drawer/files/' . rawurlencode((string) $result['file']['id']) . '/content';
+                return $data($result, 201);
+            })(),
+            'drawer.diagrams' => $data($app->drawerService->listDrawerDiagrams($ctx, $id)),
+            'template.list' => $data($app->drawerService->listTemplates($ctx)),
+            'template.create' => $data($app->drawerService->createTemplate($ctx, $input), 201),
+            'template.update' => $data($app->drawerService->updateTemplate($ctx, $id, $input)),
+            'template.delete' => $data($app->drawerService->deleteTemplate($ctx, $id)),
+            'node.read' => $data($app->drawerService->showNode($ctx, $id)),
+            'node.update' => $data($app->drawerService->updateNode($ctx, $id, $input)),
+            'node.access' => $data($app->drawerService->nodeAccessView($ctx, $id)),
+            'node.update_access' => $data($app->drawerService->updateNodeAccess($ctx, $id, $input)),
+            'node.delete' => $data(['deleted' => $app->drawerService->deleteNode($ctx, $id)]),
+            'node.archive' => $data($app->drawerService->setNodeArchived($ctx, $id, true)),
+            'node.restore' => $data($app->drawerService->setNodeArchived($ctx, $id, false)),
+            'node.save_revision' => $data($app->drawerService->savePage($ctx, $id, $input), 201),
+            'node.workflow' => $data($app->drawerService->workflow($ctx, $id, $input)),
+            'node.upload_version' => $data($app->drawerService->uploadFileVersion($ctx, $id, $uploadFile($request, 'Choose a file version to upload.')), 201),
+            'revision.list' => $data($app->drawerService->listRevisions($ctx, $id)),
+            'revision.read' => $data($app->drawerService->showRevision($ctx, $id, (string) ($params['revId'] ?? ''))),
+            'comment.list' => $data($app->drawerService->listComments($ctx, $id)),
+            'comment.create' => $data($app->drawerService->createComment($ctx, $id, $input), 201),
+            'comment.resolve' => $data($app->drawerService->setCommentResolved($ctx, $id, true)),
+            'comment.reopen' => $data($app->drawerService->setCommentResolved($ctx, $id, false)),
+            'comment.delete' => $data($app->drawerService->deleteComment($ctx, $id)),
+            'manifest.list' => $data($app->drawerService->listManifests($ctx, $id)),
+            'manifest.create' => $data($app->drawerService->createManifest($ctx, $id, $input), 201),
+            'manifest.read' => $data($app->drawerService->showManifest($ctx, $id)),
+            'manifest.attach_pdf' => $data($app->drawerService->attachManifestPdf($ctx, $id, $input)),
+            'download.manifest_pdf' => $this->manifestPdfResponse($request, $app->drawerService->manifestPdf($ctx, $id)),
+            'download.manifest_bundle' => $this->manifestBundleResponse($app->drawerService->manifestBundle($ctx, $id), $id),
+            'manifest.add_signature' => $data($app->drawerService->addManifestSignature($ctx, $id, $input), 201),
+            'manifest.revoke_signature' => $data($app->drawerService->revokeManifestSignature($ctx, $id, (string) ($params['sigId'] ?? ''), $input)),
+            'manifest.revoke' => $data($app->drawerService->revokeManifest($ctx, $id, $input)),
+            'manifest.verify' => $data($app->drawerService->verifyManifest($ctx, $id)),
+            'download.content' => $this->fileContentResponse($request, $app->drawerService->fileContent($ctx, $id)),
+            'file.diagram' => $data($app->drawerService->drawerDiagram($ctx, $id)),
+            'connector.list' => $data($app->drawerConnectors->listConnectors($ctx, ($request->queryString('includeInactive', '1') ?? '1') !== '0')),
+            'connector.options' => $data($app->drawerConnectors->connectorOptions($ctx)),
+            'connector.audit' => $data($app->drawerConnectors->listAudit($ctx, $query)),
+            'connector.create' => $data($app->drawerConnectors->createConnector($ctx, $input), 201),
+            'connector.read' => $data($app->drawerConnectors->showConnector($ctx, $id)),
+            'connector.update' => $data($app->drawerConnectors->updateConnector($ctx, $id, $input)),
+            'connector.delete' => $data($app->drawerConnectors->deleteConnector($ctx, $id)),
+            'connector.test' => $data($app->drawerConnectors->testConnector($ctx, $id, $input)),
+            'connector.invoke' => $data($app->drawerConnectors->invokeForNode($ctx, $id, (string) ($params['connectorId'] ?? ''), $input)),
+            default => throw new \RuntimeException('Unknown Doc Drawer AppModel handler: ' . $kind),
+        };
+    }
+
+    /** @param array{file: \TinyTickets\Dto\DrawerFileDTO, bytes: string} $payload */
+    private function fileContentResponse(Request $request, array $payload): Response
+    {
+        $file = $payload['file'];
+        $bytes = $payload['bytes'];
+        $filename = $file->filename;
+        $ascii = preg_replace('/[^\x20-\x7E]/', '_', $filename) ?? 'file';
+        $ascii = str_replace(['\\', '"'], ['_', "'"], $ascii);
+        $download = ($request->queryString('download', '') ?? '') !== '';
+        $disposition = sprintf("%s; filename=\"%s\"; filename*=UTF-8''%s", $download ? 'attachment' : 'inline', $ascii, rawurlencode($filename));
+        return new Response(200, [
+            'Content-Type' => $file->mime,
+            'Content-Length' => (string) $file->sizeBytes,
+            'Content-Disposition' => $disposition,
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+            'Cache-Control' => 'private, max-age=3600',
+        ], $bytes);
+    }
+
+    /** @param array<string,mixed> $payload */
+    private function manifestPdfResponse(Request $request, array $payload): Response
+    {
+        $filename = (string) $payload['filename'];
+        $ascii = preg_replace('/[^\x20-\x7E]/', '_', $filename) ?? 'snapshot.pdf';
+        $ascii = str_replace(['\\', '"'], ['_', "'"], $ascii);
+        $download = ($request->queryString('download', '') ?? '') !== '';
+        $disposition = sprintf("%s; filename=\"%s\"; filename*=UTF-8''%s", $download ? 'attachment' : 'inline', $ascii, rawurlencode($filename));
+        return new Response(200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Length' => (string) $payload['sizeBytes'],
+            'Content-Disposition' => $disposition,
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
+            'Cache-Control' => 'private, no-store',
+        ], $payload['bytes']);
+    }
+
+    /** @param array<string,mixed> $bundle */
+    private function manifestBundleResponse(array $bundle, string $id): Response
+    {
+        $bytes = (string) json_encode($bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $filename = 'drawer-manifest-' . preg_replace('/[^A-Za-z0-9_-]/', '_', $id) . '.json';
+        return new Response(200, [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Length' => (string) strlen($bytes),
+            'Content-Disposition' => sprintf('attachment; filename="%s"', $filename),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ], $bytes);
     }
 
     public function archiveProviders(App $app): array

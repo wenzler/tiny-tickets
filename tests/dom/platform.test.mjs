@@ -11,7 +11,8 @@ const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { mainAppHash } = await import('../../public/assets/js/core/main-app.js');
 const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { drawerSidebarBodyHtml, pluginSidebarFootHtml } = await import('../../public/assets/js/ui/plugin-sidebar.js');
+const { pluginSidebarFootHtml } = await import('../../public/assets/js/ui/plugin-sidebar.js');
+const { drawerSidebarBodyHtml } = await import('../../public/assets/js/ui/drawer/sidebar.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -672,6 +673,12 @@ test('drawer sidebar roots use switcher dropdowns without redundant footer/all l
   assert.equal(sidebar.projectSidebarBodyHtml, undefined, 'legacy project sidebar helper removed');
   assert.equal(sidebar.renderProjectSidebar, undefined, 'legacy project sidebar renderer removed');
   assert.equal(sidebar.portfolioSidebarBodyHtml, undefined, 'legacy portfolio sidebar helper removed');
+  assert.equal(sidebar.drawerSidebarBodyHtml, undefined, 'legacy drawer sidebar helper removed from plugin-sidebar');
+  assert.equal(sidebar.renderDrawerSidebar, undefined, 'legacy drawer sidebar renderer removed from plugin-sidebar');
+  assert.equal(sidebar.renderPortfolioSidebar, undefined, 'legacy portfolio sidebar renderer removed');
+  const newSidebar = await import('../../public/assets/js/ui/drawer/sidebar.js');
+  assert.equal(typeof newSidebar.drawerSidebarBodyHtml, 'function');
+  assert.equal(typeof newSidebar.renderDrawerSidebar, 'function');
   const foot = pluginSidebarFootHtml({ id: 'doc_drawer', sidebarNote: 'Documentation workspace' });
   assert.equal(foot.includes('tt-plugin-foot-links'), false);
   assert.doesNotMatch(foot, /All projects|All drawers|Setup &/);

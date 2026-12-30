@@ -252,46 +252,6 @@
       "color": "secondary"
     },
     {
-      "id": "app:doc_drawer:drawer_admin",
-      "label": "Drawer Admin",
-      "description": "Owns a Doc Drawer space: manages drawer settings, pages, files and (later) approval of restricted content.",
-      "rank": 36,
-      "color": "danger",
-      "permission": "app:doc_drawer:drawer.manage"
-    },
-    {
-      "id": "app:doc_drawer:drawer_publisher",
-      "label": "Drawer Publisher",
-      "description": "Creates and edits drafts, reviews submissions and approves/publishes documents in assigned drawers.",
-      "rank": 33,
-      "color": "primary",
-      "permission": "app:doc_drawer:drawer.publish"
-    },
-    {
-      "id": "app:doc_drawer:drawer_reviewer",
-      "label": "Drawer Reviewer",
-      "description": "Reviews submitted document revisions and requests changes or comments in assigned drawers.",
-      "rank": 28,
-      "color": "info",
-      "permission": "app:doc_drawer:drawer.review"
-    },
-    {
-      "id": "app:doc_drawer:drawer_author",
-      "label": "Drawer Author",
-      "description": "Creates and edits draft documents, uploads files and images in assigned drawers.",
-      "rank": 24,
-      "color": "success",
-      "permission": "app:doc_drawer:drawer.edit"
-    },
-    {
-      "id": "app:doc_drawer:drawer_reader",
-      "label": "Drawer Reader",
-      "description": "Reads documents and files in assigned restricted drawers; tenant-public drawers are readable by every tenant user.",
-      "rank": 14,
-      "color": "secondary",
-      "permission": "app:doc_drawer:drawer.view"
-    },
-    {
       "id": "core:governance_privacy_officer",
       "label": "Privacy Officer",
       "description": "Governance privacy handler: manages cross-app GDPR/privacy data-subject requests, cross-archive exports, erasure previews and privacy audit workflows.",

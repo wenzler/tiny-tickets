@@ -111,15 +111,31 @@ final class FrameworkModelMigrationService
                             $roleId = $role->id;
                             $meta = $role->metadata;
                             $scopes = $role->allowedScopes;
+                            $capabilities = $role->capabilities;
                         } elseif (is_array($role)) {
                             $roleId = (string) ($role['id'] ?? '');
                             $meta = is_array($role['metadata'] ?? null) ? $role['metadata'] : [];
                             $scopes = is_array($role['allowedScopes'] ?? null) ? $role['allowedScopes'] : [];
+                            $capabilities = is_array($role['capabilities'] ?? null) ? $role['capabilities'] : [];
                         } else {
                             continue;
                         }
-                        if ($roleId !== '' && ((($meta['platformScoped'] ?? false) === true) || in_array('platform', $scopes, true))) {
-                            $this->platformScopedRoleIds[$roleId] = true;
+                        foreach ($capabilities as $ability) {
+                            if (is_string($ability) && trim($ability) !== '') {
+                                $this->permissionIds[trim($ability)] = true;
+                            }
+                        }
+                        if ($roleId !== '') {
+                            $this->validRoleIds[$roleId] = true;
+                            if (($meta['assignable'] ?? true) === false) {
+                                unset($this->assignableRoleIds[$roleId]);
+                            } elseif (!in_array($roleId, [Roles::MASTER, Roles::PLATFORM_ADMIN, Roles::TENANT_ADMIN], true)) {
+                                $this->assignableRoleIds[$roleId] = true;
+                            }
+                            if ((($meta['assignable'] ?? true) !== false)
+                                && ((($meta['platformScoped'] ?? false) === true) || in_array('platform', $scopes, true))) {
+                                $this->platformScopedRoleIds[$roleId] = true;
+                            }
                         }
                     }
                 }

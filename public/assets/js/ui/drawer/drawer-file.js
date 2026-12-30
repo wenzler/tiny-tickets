@@ -1,13 +1,13 @@
 /** Doc Drawer file node: metadata, preview, download and immutable versions. */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { emptyBlock } from '../ui/project-widgets.js';
-import { loadDrawerNavigation, fileContentUrl, formatBytes } from '../ui/drawer-common.js';
-import { renderEmptyState, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { drawerDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { emptyBlock } from '../project-widgets.js';
+import { loadDrawerNavigation, fileContentUrl, formatBytes } from '../drawer-common.js';
+import { renderEmptyState, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderDrawerFilePage(navCtx) {
   const reloadPage = () => renderDrawerFilePage(navCtx);

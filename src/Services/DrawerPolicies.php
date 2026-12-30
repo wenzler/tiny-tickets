@@ -7,7 +7,11 @@ namespace TinyTickets\Services;
 use TinyTickets\Dto\DrawerDTO;
 use TinyTickets\Dto\DrawerNodeDTO;
 
-/** Core policy descriptors for Doc Drawer spaces, nodes, revisions, comments, manifests, connectors and archives. */
+/** Doc Drawer role-operation matrix, object helpers and governance-role preferences.
+ *
+ * Doc Drawer roles/capabilities are owned by the framework AppModel role pack;
+ * this class supplies direct service-layer role matrices and object projections
+ * used by DrawerAccessService and DrawerService without legacy route-policy descriptors. */
 final class DrawerPolicies
 {
     public const ROLE_READER = 'app:doc_drawer:drawer_reader';
@@ -209,99 +213,5 @@ final class DrawerPolicies
         return ['id' => $drawerId, 'tenantId' => $tenantId, 'drawerId' => $drawerId, 'effectivePermissions' => $effective];
     }
 
-    /** @return array<string, mixed> */
-    public static function drawerPolicy(): array
-    {
-        $roleGrantsFor = static function (array $operations): array {
-            $out = [];
-            foreach (self::ROLE_GRANTS as $role => $granted) {
-                $filtered = array_values(array_intersect($granted, $operations));
-                if ($filtered !== []) {
-                    $out[$role] = $filtered;
-                }
-            }
-            return $out;
-        };
-        $acl = static fn (array $operations) => [[
-            'operations' => $operations,
-            'grants' => static function ($ctx, $obj, $operation = ''): bool {
-                return is_array($obj) && !empty($obj['effectivePermissions'][$operation]);
-            },
-        ]];
-        $aclOperationConfig = ['permissions' => [], 'scopeTypes' => ['tenant'], 'capabilityOnly' => true, 'skipTokenCheck' => true];
-        $drawerOps = [];
-        foreach (self::DRAWER_OPERATIONS as $operation) {
-            if ($operation === 'manage_drawers') {
-                $drawerOps[$operation] = ['permissions' => ['app:doc_drawer:drawer.manage'], 'scopeTypes' => ['tenant'], 'allowMasterOverride' => true];
-            } elseif ($operation === 'edit_any') {
-                $drawerOps[$operation] = ['permissions' => ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'], 'scopeTypes' => ['tenant'], 'allowMasterOverride' => true];
-            } else {
-                $drawerOps[$operation] = $aclOperationConfig;
-            }
-        }
-        $nodeOps = [];
-        foreach (self::NODE_OPERATIONS as $operation) {
-            $nodeOps[$operation] = $aclOperationConfig;
-        }
 
-        $nodeObject = [
-            'label' => 'Doc Drawer node',
-            'operations' => $nodeOps,
-            'acl' => $acl(self::NODE_OPERATIONS),
-            'roleGrants' => $roleGrantsFor(self::NODE_OPERATIONS),
-        ];
-
-        return [
-            'appId' => 'doc_drawer',
-            'objectTypes' => [
-                'drawer' => [
-                    'label' => 'Doc Drawer drawer',
-                    'operations' => $drawerOps,
-                    'acl' => $acl(array_values(array_diff(self::DRAWER_OPERATIONS, ['manage_drawers', 'edit_any']))),
-                    'roleGrants' => $roleGrantsFor(self::DRAWER_OPERATIONS),
-                ],
-                'drawer_node' => ['label' => 'Doc Drawer node (generic)'] + $nodeObject,
-                'drawer_folder' => ['label' => 'Doc Drawer folder'] + $nodeObject,
-                'drawer_page' => ['label' => 'Doc Drawer page'] + $nodeObject,
-                'drawer_file' => ['label' => 'Doc Drawer file'] + $nodeObject,
-                'drawer_revision' => [
-                    'label' => 'Doc Drawer revision',
-                    'operations' => array_fill_keys(['view', 'create', 'withdraw', 'approve', 'reject', 'publish'], $aclOperationConfig),
-                    'acl' => $acl(['view', 'create', 'withdraw', 'approve', 'reject', 'publish']),
-                    'roleGrants' => $roleGrantsFor(['view', 'create', 'withdraw', 'approve', 'reject', 'publish']),
-                ],
-                'drawer_comment' => [
-                    'label' => 'Doc Drawer comment',
-                    'operations' => array_fill_keys(['view', 'comment', 'resolve', 'delete'], $aclOperationConfig),
-                    'acl' => $acl(['view', 'comment', 'resolve', 'delete']),
-                    'roleGrants' => $roleGrantsFor(['view', 'comment', 'resolve']),
-                ],
-                'drawer_manifest' => [
-                    'label' => 'Doc Drawer snapshot manifest',
-                    'operations' => array_fill_keys(['view', 'manifest_create', 'manifest_sign', 'manifest_revoke', 'manifest_verify', 'sign', 'revoke', 'verify', 'download'], $aclOperationConfig),
-                    'acl' => $acl(['view', 'manifest_create', 'manifest_sign', 'manifest_revoke', 'manifest_verify', 'sign', 'revoke', 'verify', 'download']),
-                    'roleGrants' => $roleGrantsFor(['view', 'manifest_create', 'manifest_sign', 'manifest_revoke', 'manifest_verify', 'sign', 'revoke', 'verify']),
-                ],
-                'drawer_connector' => [
-                    'label' => 'Doc Drawer connector',
-                    'operations' => [
-                        'view' => ['permissions' => ['app:doc_drawer:drawer.view', 'app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.review', 'app:doc_drawer:drawer.publish', 'app:doc_drawer:drawer.manage'], 'capabilityOnly' => true],
-                        'manage' => ['permissions' => ['app:doc_drawer:drawer.manage'], 'scopeTypes' => ['tenant'], 'allowMasterOverride' => true],
-                        'connector_invoke' => $aclOperationConfig,
-                    ],
-                    'acl' => $acl(['connector_invoke']),
-                    'roleGrants' => $roleGrantsFor(['view', 'manage', 'connector_invoke']),
-                ],
-                'drawer_archive_package' => [
-                    'label' => 'Doc Drawer archive package',
-                    'operations' => [
-                        'view' => ['permissions' => ['app:doc_drawer:drawer.manage', 'core:governance.manage', 'core:governance.view'], 'allowMasterOverride' => true],
-                        'download' => ['permissions' => ['app:doc_drawer:drawer.manage', 'core:governance.manage', 'core:governance.view'], 'allowMasterOverride' => true],
-                        'restore' => ['permissions' => ['app:doc_drawer:drawer.manage', 'core:governance.manage'], 'allowMasterOverride' => true],
-                        'manage' => ['permissions' => ['app:doc_drawer:drawer.manage', 'core:governance.manage'], 'allowMasterOverride' => true],
-                    ],
-                ],
-            ],
-        ];
-    }
 }

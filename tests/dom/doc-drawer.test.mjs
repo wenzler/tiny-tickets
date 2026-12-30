@@ -9,14 +9,19 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderDrawerHomePage } = await import('../../public/assets/js/pages/drawer.js');
-const { renderDrawerSpacePage } = await import('../../public/assets/js/pages/drawer-space.js');
-const { renderDrawerPagePage } = await import('../../public/assets/js/pages/drawer-page.js');
-const { renderDrawerEditorPage } = await import('../../public/assets/js/pages/drawer-editor.js');
-const { renderDrawerHistoryPage } = await import('../../public/assets/js/pages/drawer-history.js');
-const { renderDrawerFilePage } = await import('../../public/assets/js/pages/drawer-file.js');
+const { DRAWER_DATA_CALLS, setDrawerDataContext, clearDrawerDataContext } = await import('../../public/assets/js/ui/drawer/data.js');
+const { clearDrawerSlotContext } = await import('../../public/assets/js/ui/drawer/shell.js');
+const { hasFrameworkSlot, clearFrameworkSlots } = await import('../../public/assets/js/framework/slots.js');
+const { registerDrawerSlots } = await import('../../public/assets/js/ui/drawer/slots.js');
+const { renderDrawerHomePage } = await import('../../public/assets/js/ui/drawer/drawer.js');
+const { renderDrawerSpacePage } = await import('../../public/assets/js/ui/drawer/drawer-space.js');
+const { renderDrawerPagePage } = await import('../../public/assets/js/ui/drawer/drawer-page.js');
+const { renderDrawerEditorPage } = await import('../../public/assets/js/ui/drawer/drawer-editor.js');
+const { renderDrawerHistoryPage } = await import('../../public/assets/js/ui/drawer/drawer-history.js');
+const { renderDrawerFilePage } = await import('../../public/assets/js/ui/drawer/drawer-file.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const drawerModule = (await import('../../public/assets/js/modules/doc-drawer.js')).default;
+const { brandForPath, activePluginForPath } = await import('../../public/assets/js/modules/index.js');
+const drawerManifest = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8')).apps.find((app) => app.id === 'doc_drawer');
 
 const drawerForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/drawer.json', import.meta.url), 'utf8'));
 
@@ -26,6 +31,49 @@ function stubDataSource(methods) {
     if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
     dataSource[name] = impl;
   }
+}
+
+function directDrawerApi() {
+  const objects = {};
+  for (const [name, call] of Object.entries(DRAWER_DATA_CALLS)) {
+    objects[name] = { id: name, methods: { [name]: { operation: name, httpMethod: call.verb, path: '/api' + call.path } } };
+  }
+  return {
+    methodClient: {
+      projection: { apps: { doc_drawer: { objects } } },
+      invoke: async (_appId, _objectId, operation, options = {}) => {
+        const call = DRAWER_DATA_CALLS[operation];
+        if (!call) throw new Error('Unknown Doc Drawer projected method: ' + operation);
+        const body = options.body;
+        const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+        const args = [];
+        for (const arg of call.args || []) {
+          if (arg === 'params') args.push(options.query || {});
+          else if (arg === 'payload') args.push(body === undefined ? {} : body);
+          else if (arg === 'file') {
+            args.push(isForm ? body.get('file') : body?.file);
+          } else if (arg === 'options') {
+            if (isForm) {
+              args.push({
+                parentId: body.get('parentId') || '',
+                title: body.get('title') || '',
+                restricted: body.get('restricted') === '1',
+              });
+            } else {
+              args.push(body?.options || {});
+            }
+          } else if (arg === 'nodeId') {
+            args.push(isForm ? (body.get('nodeId') || '') : (body?.nodeId || ''));
+          } else {
+            args.push(options.params?.[arg] ?? '');
+          }
+        }
+        const impl = dataSource[operation];
+        if (typeof impl !== 'function') throw new Error('Missing Doc Drawer test data-source stub: ' + operation);
+        return { data: await impl(...args) };
+      },
+    },
+  };
 }
 
 function baseMeta() {
@@ -155,26 +203,46 @@ beforeEach(() => {
   store.state.meta = baseMeta();
   store.state.permissions = ['*'];
   store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
+  clearDrawerSlotContext();
+  setDrawerDataContext(directDrawerApi());
 });
 
 afterEach(() => {
   for (const [name, impl] of Object.entries(originalMethods)) {
-    dataSource[name] = impl;
+    if (impl === undefined) delete dataSource[name];
+    else dataSource[name] = impl;
     delete originalMethods[name];
   }
+  clearDrawerDataContext();
+  clearDrawerSlotContext();
 });
 
-test('doc drawer module routes load their page functions and dataSource methods exist', async () => {
-  assert.equal(drawerModule.id, 'drawer');
-  assert.equal(drawerModule.plugin, 'doc_drawer');
-  assert.equal(drawerModule.brand, 'Doc Drawer');
-  assert.equal(drawerModule.routes.length, 6);
-  for (const route of drawerModule.routes) {
-    const mod = await route.load();
-    assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
+test('Doc Drawer manifest uses the framework AppModel with projected slots and no legacy module, pages or dataSource methods', async () => {
+  clearFrameworkSlots();
+  registerDrawerSlots();
+  for (const id of ['drawer-home', 'drawer-space', 'drawer-page', 'drawer-editor', 'drawer-history', 'drawer-file']) {
+    assert.equal(hasFrameworkSlot(id), true, `Doc Drawer slot registered: ${id}`);
   }
-  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'archiveDrawer', 'restoreDrawer', 'archiveDrawerNode', 'restoreDrawerNode', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile', 'listDrawerManifests', 'createDrawerManifest', 'getDrawerManifest', 'attachDrawerManifestPdf', 'addDrawerManifestSignature', 'revokeDrawerManifestSignature', 'revokeDrawerManifest', 'verifyDrawerManifest', 'downloadDrawerManifestPdf', 'downloadDrawerManifestBundle', 'getDrawerDiagram', 'listDrawerDiagrams', 'listDrawerConnectors', 'listDrawerConnectorOptions', 'getDrawerConnector', 'createDrawerConnector', 'updateDrawerConnector', 'deleteDrawerConnector', 'testDrawerConnector', 'listDrawerConnectorAudit', 'invokeDrawerConnector']) {
-    assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
+  assert.ok(drawerManifest, 'doc_drawer manifest present');
+  assert.equal(drawerManifest.kind, 'app');
+  assert.equal(drawerManifest.builtIn, true);
+  assert.equal(drawerManifest.label, 'Doc Drawer');
+  assert.equal(drawerManifest.entryRoute, '/drawer');
+  assert.deepEqual(drawerManifest.moduleIds, []);
+  assert.deepEqual(drawerManifest.frontendModules, []);
+  assert.equal(drawerManifest.moduleId, undefined);
+  assert.deepEqual(drawerManifest.manifest.moduleIds, []);
+  assert.equal(drawerManifest.manifest.frontendModules, undefined);
+  assert.match(drawerManifest.runtimeProvider, /DocDrawerAppProvider$/);
+  assert.equal(activePluginForPath('/drawer', baseMeta()), null);
+  assert.equal(brandForPath('/drawer', baseMeta()), null);
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/doc-drawer.js', import.meta.url)), false, 'legacy Doc Drawer frontend module descriptor deleted');
+  for (const page of ['drawer', 'drawer-space', 'drawer-page', 'drawer-editor', 'drawer-history', 'drawer-file']) {
+    assert.equal(fs.existsSync(new URL(`../../public/assets/js/pages/${page}.js`, import.meta.url)), false, `legacy page shell deleted: ${page}`);
+  }
+  for (const method of ['listDrawers', 'createDrawer', 'getDrawerNode', 'saveDrawerPage', 'uploadDrawerFile', 'getDrawerDiagram', 'listDrawerConnectors', 'createDrawerManifest', 'verifyDrawerManifest']) {
+    assert.equal(typeof dataSource[method], 'undefined', `legacy dataSource.${method} removed`);
+    assert.ok(DRAWER_DATA_CALLS[method], `projected data call exists for ${method}`);
   }
 });
 

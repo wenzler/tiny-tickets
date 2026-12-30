@@ -1,16 +1,16 @@
 /** Read-only Doc Drawer page view with section indexes and print/PDF support. */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { emptyBlock } from '../ui/project-widgets.js';
-import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
-import { crumbsHtml, manifestPdfUrl, manifestBundleUrl, fileToBase64, signManifestHash } from '../ui/drawer-manifest-helpers.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { drawerManifestStatusBadge, drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { drawerDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { emptyBlock } from '../project-widgets.js';
+import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../drawer-common.js';
+import { crumbsHtml, manifestPdfUrl, manifestBundleUrl, fileToBase64, signManifestHash } from '../drawer-manifest-helpers.js';
+import { renderDecoration } from '../decoration.js';
+import { drawerManifestStatusBadge, drawerWorkflowStatusBadge } from '../decorators/drawer.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderDrawerPagePage(navCtx) {
   const reloadPage = () => renderDrawerPagePage(navCtx);

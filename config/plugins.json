@@ -366,7 +366,6 @@
     {
       "id": "doc_drawer",
       "kind": "app",
-      "moduleId": "drawer",
       "label": "Doc Drawer",
       "brand": "Doc Drawer",
       "version": "1.0.0",
@@ -381,7 +380,7 @@
         "labelKey": "pages.drawer.newDrawer",
         "icon": "bi-plus-lg",
         "href": "/drawer?new=1",
-        "permission": "drawer.manage"
+        "permission": "app:doc_drawer:drawer.manage"
       },
       "manifest": {
         "manifestVersion": 1,
@@ -403,24 +402,15 @@
             ]
           }
         ],
-        "moduleIds": [
-          "drawer"
-        ],
-        "frontendModules": [
-          "doc-drawer"
-        ],
+        "moduleIds": [],
         "apiPrefixes": [
           "/api/drawer"
         ]
       },
       "builtIn": true,
       "alwaysEnabled": false,
-      "moduleIds": [
-        "drawer"
-      ],
-      "frontendModules": [
-        "doc-drawer"
-      ],
+      "moduleIds": [],
+      "frontendModules": [],
       "apiPrefixes": [
         "/api/drawer"
       ],

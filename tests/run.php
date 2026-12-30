@@ -59,6 +59,16 @@ function test(string $name, callable $fn): void
     }
 }
 
+function appMetaProvider(App $app, string $appId): ?object
+{
+    foreach ($app->appRuntime->all() as $provider) {
+        if ($provider instanceof \TinyTickets\Contracts\AppMetaContributorInterface && $provider->appId() === $appId) {
+            return $provider;
+        }
+    }
+    return null;
+}
+
 function ok(bool $condition, string $message = 'Assertion failed'): void
 {
     if (!$condition) {
@@ -10279,7 +10289,7 @@ test('application model JSON is internally consistent and aligned with role cata
     }
     $configRoleIds = $app->itsm->roleIds();
     foreach ($app->rolePackRegistry->roleDefinitions() as $roleId => $role) {
-        if ((str_starts_with($roleId, 'app:scope_crepe:') || str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:'))
+        if ((str_starts_with($roleId, 'app:doc_drawer:') || str_starts_with($roleId, 'app:scope_crepe:') || str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:'))
             && ($role->metadata['assignable'] ?? true) !== false
             && !in_array($roleId, $configRoleIds, true)) {
             $configRoleIds[] = $roleId;
@@ -12530,7 +12540,9 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     same(2, count($app->drawerService->showNode($authorCtx, $pageId)['revisions']));
 
     // Meta is plugin-gated and exposes drawer scope options + upload limits.
-    $meta = $app->modules->get('drawer')->contributeMeta($tessaCtx, [], $app);
+    $drawerMetaProvider = appMetaProvider($app, 'doc_drawer');
+    ok($drawerMetaProvider !== null, 'Doc Drawer AppMeta contributor registered');
+    $meta = $drawerMetaProvider->contributeMeta($tessaCtx, [], $app);
     ok(isset($meta['drawers']) && in_array($drawer['id'], array_column($meta['drawers'], 'id'), true));
     $metaDrawerRow = null;
     foreach ($meta['drawers'] as $metaDrawer) {
@@ -12541,7 +12553,7 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     ok(isset($meta['drawerLimits']['effectiveMaxBytes'], $meta['drawerPermissions']['canManage']));
     $disabledMeta = null;
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', false);
-    $disabledMeta = $app->modules->get('drawer')->contributeMeta($tessaCtx, ['base' => 1], $app);
+    $disabledMeta = $drawerMetaProvider->contributeMeta($tessaCtx, ['base' => 1], $app);
     ok(!isset($disabledMeta['drawers']));
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
 
@@ -24549,18 +24561,23 @@ test('reporting, KPI exports and saved-view execution apply object visibility so
     same(1, $viewRun['sections'][0]['total']);
 });
 
-test('Doc Drawer policy descriptors, access maps and effective previews align with enforcement across drawer and node ACLs', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+test('Doc Drawer app role pack, direct access maps and effective previews align with enforcement across drawer and node ACLs', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
     $registry = $app->authorizationPolicies;
     foreach (['drawer', 'drawer_node', 'drawer_folder', 'drawer_page', 'drawer_file', 'drawer_revision', 'drawer_comment', 'drawer_manifest', 'drawer_connector', 'drawer_archive_package'] as $type) {
-        ok($registry->hasObjectType($type), 'missing drawer policy object type ' . $type);
+        ok(!$registry->hasObjectType($type), 'legacy Doc Drawer policy descriptor removed: ' . $type);
     }
-    $drawerPolicy = $registry->objectType('drawer');
-    ok(isset($drawerPolicy['roleGrants']['app:doc_drawer:drawer_admin']) && in_array('manage', $drawerPolicy['roleGrants']['app:doc_drawer:drawer_admin'], true), 'drawer role grants live in the policy descriptor');
-    ok(isset($drawerPolicy['operations']['comment'], $drawerPolicy['operations']['manifest_sign'], $drawerPolicy['operations']['connector_invoke'], $drawerPolicy['operations']['archive']), 'drawer operations cover comments, manifests, connectors and archive');
+    $model = $app->appModels->get('doc_drawer');
+    ok($model !== null && isset($model->rolePacks['app:doc_drawer:role_pack.core']), 'Doc Drawer AppModel owns the app role pack');
+    foreach (['drawer_reader', 'drawer_author', 'drawer_reviewer', 'drawer_publisher', 'drawer_admin'] as $roleKey) {
+        ok($app->rolePackRegistry->hasRole('app:doc_drawer:' . $roleKey), 'Doc Drawer app role exists: ' . $roleKey);
+    }
+    ok(in_array('app:doc_drawer:drawer.manage', $app->rolePackRegistry->role('app:doc_drawer:drawer_admin')->capabilities, true));
+    ok(in_array('app:doc_drawer:drawer.view', $app->rolePackRegistry->role('app:doc_drawer:drawer_reader')->capabilities, true));
     same(['app:doc_drawer:drawer.view'], $app->drawerAccess->rolePermissions()['app:doc_drawer:drawer_reader']);
+    same(false, $app->drawerAccess->rolePermissions()['app:doc_drawer:drawer_author'] === ['app:doc_drawer:drawer.view'], 'author role includes edit permission');
 
     $drawer = $app->drawerService->createDrawer($tessaCtx, [
         'key' => 'DP' . $tag, 'name' => 'Policy Drawer ' . $tag, 'visibility' => 'restricted',
@@ -24665,6 +24682,192 @@ test('Doc Drawer policy descriptors, access maps and effective previews align wi
     same(true, $archived['accessMap']['restore'] ?? null);
     expectHttp(fn () => $app->drawerService->createNode($tessaCtx, $drawer['id'], ['type' => 'page', 'title' => 'Blocked']), 409, 'drawer_archived');
     expectHttp(fn () => $app->drawerService->showDrawer($authorCtx, $drawer['id']), 403, 'forbidden');
+});
+
+test('Doc Drawer AppModel port drives drawers, revisions, workflow, comments, manifests, files, connectors and ACL contributors without legacy module artifacts', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $root = dirname(__DIR__);
+
+    ok($app->modules->get('drawer') === null, 'legacy DrawerModule removed from module registry');
+    foreach (['src/Modules/DrawerModule.php', 'src/Controllers/DrawerController.php', 'src/Controllers/DrawerConnectorController.php'] as $legacyFile) {
+        ok(!is_file($root . '/' . $legacyFile), 'legacy Doc Drawer backend file deleted: ' . $legacyFile);
+    }
+    ok(!in_array('app:doc_drawer:drawer_admin', $app->itsm->roleIds(), true), 'Doc Drawer roles removed from config role catalogue');
+    $model = $app->appModels->get('doc_drawer');
+    ok($model !== null, 'Doc Drawer declared as framework AppModel');
+    same(8, count($model->objects), 'Doc Drawer AppModel declares 8 objects');
+    same(53, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Doc Drawer AppModel declares 53 method routes');
+    same(6, count($model->screens), 'Doc Drawer AppModel declares 6 screens');
+    ok(isset($model->rolePacks['app:doc_drawer:role_pack.core']), 'Doc Drawer role pack declared');
+    foreach (['drawer_reader', 'drawer_author', 'drawer_reviewer', 'drawer_publisher', 'drawer_admin', 'tenant_admin'] as $roleKey) {
+        ok($app->rolePackRegistry->hasRole('app:doc_drawer:' . $roleKey), 'Doc Drawer app role registered: ' . $roleKey);
+    }
+    ok(isset($model->objects['app:doc_drawer:drawer']), 'drawer object declared');
+    ok(isset($model->objects['app:doc_drawer:node']), 'node object declared');
+    ok(isset($model->objects['app:doc_drawer:revision'], $model->objects['app:doc_drawer:comment'], $model->objects['app:doc_drawer:manifest'], $model->objects['app:doc_drawer:file'], $model->objects['app:doc_drawer:template'], $model->objects['app:doc_drawer:connector']), 'revision/comment/manifest/file/template/connector objects declared');
+    foreach (['drawer', 'drawer_node', 'drawer_folder', 'drawer_page', 'drawer_file', 'drawer_revision', 'drawer_comment', 'drawer_manifest', 'drawer_connector', 'drawer_archive_package'] as $type) {
+        ok(!$app->authorizationPolicies->hasObjectType($type), 'legacy Doc Drawer policy descriptor removed: ' . $type);
+    }
+
+    $callHttp = function (string $method, string $path, string $bearer, ?array $body = null, array $query = [], array $files = [], array $form = []) use ($app): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json'];
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '127.0.0.1', null, null, null, '', $form, $files));
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data, $response->headers];
+    };
+    $adminToken = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Doc Drawer AppModel admin ' . $tag, 'type' => 'full'])['token'];
+    [$status, $created] = $callHttp('POST', '/api/drawer/drawers', $adminToken, [
+        'key' => 'DM' . $tag, 'name' => 'AppModel Drawer ' . $tag, 'visibility' => 'restricted',
+    ]);
+    same(201, $status, 'AppModel POST /api/drawer/drawers creates drawer: ' . json_encode($created));
+    $drawerId = (string) ($created['data']['id'] ?? '');
+    ok($drawerId !== '', 'created drawer id returned');
+
+    $author = $app->userService->create($adminCtx, [
+        'name' => 'Ada Author ' . $tag, 'email' => 'ada.author.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:doc_drawer:drawer_author', 'scopeType' => 'drawer', 'scopeId' => $drawerId]],
+    ]);
+    $authorCtx = $app->auth->contextForUser($app->usersRepo->findById($author->id));
+    $authorToken = $app->userService->createApiToken($adminCtx, $author->id, ['name' => 'Doc Drawer author ' . $tag, 'type' => 'full'])['token'];
+    [$status, $node] = $callHttp('POST', '/api/drawer/drawers/' . $drawerId . '/nodes', $authorToken, [
+        'type' => 'page', 'title' => 'AppModel runbook ' . $tag, 'markdown' => "# AppModel runbook\n\nInitial draft.",
+    ]);
+    same(201, $status, 'drawer-scoped author creates page through AppModel: ' . json_encode($node));
+    $nodeId = (string) ($node['data']['node']['id'] ?? '');
+    ok($nodeId !== '', 'created node id returned');
+    [$status, $saved] = $callHttp('POST', '/api/drawer/nodes/' . $nodeId . '/revisions', $authorToken, [
+        'title' => 'AppModel runbook ' . $tag, 'markdown' => "# AppModel runbook\n\nUpdated draft.", 'message' => 'AppModel revision',
+    ]);
+    same(201, $status, 'author saves revision through AppModel: ' . json_encode($saved));
+    same(2, (int) ($saved['data']['revision']['revisionNumber'] ?? 0));
+    [$status, $submitted] = $callHttp('POST', '/api/drawer/nodes/' . $nodeId . '/workflow', $authorToken, ['action' => 'submit', 'note' => 'Please publish']);
+    same(200, $status, 'author submits revision through AppModel: ' . json_encode($submitted));
+    same('in_review', $submitted['data']['revision']['status'] ?? null);
+    [$status, $approved] = $callHttp('POST', '/api/drawer/nodes/' . $nodeId . '/workflow', $adminToken, ['action' => 'approve', 'note' => 'Approved']);
+    same(200, $status, 'admin approves revision through AppModel: ' . json_encode($approved));
+    [$status, $published] = $callHttp('POST', '/api/drawer/nodes/' . $nodeId . '/workflow', $adminToken, ['action' => 'publish']);
+    same(200, $status, 'admin publishes revision through AppModel: ' . json_encode($published));
+    same('published', $published['data']['revision']['status'] ?? null);
+
+    [$status, $comment] = $callHttp('POST', '/api/drawer/nodes/' . $nodeId . '/comments', $authorToken, ['body' => 'AppModel comment ' . $tag]);
+    same(201, $status, 'comment created through AppModel: ' . json_encode($comment));
+    $commentId = (string) ($comment['data']['comment']['id'] ?? '');
+    ok($commentId !== '', 'comment id returned');
+    [$status, $resolved] = $callHttp('POST', '/api/drawer/comments/' . $commentId . '/resolve', $authorToken, []);
+    same(200, $status, 'comment resolved through AppModel: ' . json_encode($resolved));
+    same(true, $resolved['data']['comment']['isResolved'] ?? false);
+
+    [$status, $manifest] = $callHttp('POST', '/api/drawer/nodes/' . $nodeId . '/manifests', $adminToken, ['revisionId' => $published['data']['revision']['id']]);
+    same(201, $status, 'manifest created through AppModel: ' . json_encode($manifest));
+    $manifestId = (string) ($manifest['data']['id'] ?? '');
+    ok($manifestId !== '', 'manifest id returned');
+    [$status, $verified] = $callHttp('GET', '/api/drawer/manifests/' . $manifestId . '/verify', $adminToken);
+    same(200, $status, 'manifest verified through AppModel: ' . json_encode($verified));
+    same(true, $verified['data']['verification']['valid'] ?? false);
+    [$status, $bundleBody, $bundleHeaders] = $callHttp('GET', '/api/drawer/manifests/' . $manifestId . '/bundle', $adminToken);
+    same(200, $status, 'manifest bundle download through AppModel');
+    ok(str_contains((string) ($bundleHeaders['Content-Disposition'] ?? ''), 'drawer-manifest-'), 'manifest bundle sets attachment filename');
+
+    $tmpFile = tempnam(sys_get_temp_dir(), 'drawer-appmodel-');
+    file_put_contents($tmpFile, "AppModel file fixture\n");
+    try {
+        [$status, $uploaded] = $callHttp('POST', '/api/drawer/drawers/' . $drawerId . '/files', $adminToken, null, [], [
+            'file' => ['name' => 'appmodel.txt', 'type' => 'text/plain', 'tmp_name' => $tmpFile, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFile)],
+        ], ['title' => 'AppModel file ' . $tag]);
+        same(201, $status, 'multipart file upload through AppModel: ' . json_encode($uploaded));
+        $fileId = (string) ($uploaded['data']['file']['id'] ?? '');
+        ok($fileId !== '', 'uploaded file id returned');
+        [$status, $content] = $callHttp('GET', '/api/drawer/files/' . $fileId . '/content', $adminToken, null, ['download' => '1']);
+        same(200, $status, 'file content download through AppModel');
+        same("AppModel file fixture\n", $content);
+    } finally {
+        @unlink($tmpFile);
+    }
+
+    [$status, $options] = $callHttp('GET', '/api/drawer/connectors/options', $adminToken);
+    same(200, $status, 'connector options through AppModel: ' . json_encode($options));
+    ok(isset($options['data']['connectors']), 'connector options payload returned');
+    [$status, $connectors] = $callHttp('GET', '/api/drawer/connectors', $adminToken);
+    same(200, $status, 'connector admin list through AppModel: ' . json_encode($connectors));
+    [$status, $templates] = $callHttp('GET', '/api/drawer/templates', $adminToken);
+    same(200, $status, 'template list through AppModel: ' . json_encode($templates));
+    ok(isset($templates['data']['templates']), 'template list payload returned');
+
+    // ACL-only project/drawer manager receives coarse contributor capability assignments and row scope stays enforced.
+    $aclManager = $app->userService->create($adminCtx, [
+        'name' => 'Ace Drawer ACL ' . $tag, 'email' => 'ace.drawer.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $app->drawerService->updateAccess($tessaCtx, $drawerId, ['access' => [
+        ['principalType' => 'user', 'principalId' => $tenantAdmin->id, 'role' => 'app:doc_drawer:drawer_admin'],
+        ['principalType' => 'user', 'principalId' => $aclManager->id, 'role' => 'app:doc_drawer:drawer_admin'],
+    ]]);
+    $aclManagerCtx = $app->auth->contextForUser($app->usersRepo->findById($aclManager->id));
+    $aclToken = $app->userService->createApiToken($adminCtx, $aclManager->id, ['name' => 'Doc Drawer ACL ' . $tag, 'type' => 'full'])['token'];
+    [$status, $aclDrawer] = $callHttp('GET', '/api/drawer/drawers/' . $drawerId, $aclToken);
+    same(200, $status, 'ACL-only drawer admin reads drawer through AppModel contributor: ' . json_encode($aclDrawer));
+    [$status, $aclUpdated] = $callHttp('PATCH', '/api/drawer/drawers/' . $drawerId, $aclToken, ['name' => 'ACL Renamed ' . $tag]);
+    same(200, $status, 'ACL-only drawer admin updates drawer through AppModel: ' . json_encode($aclUpdated));
+    same('ACL Renamed ' . $tag, $aclUpdated['data']['name'] ?? null);
+    $poolDrawer = $app->drawerService->createDrawer($tessaCtx, ['key' => 'DP' . $tag, 'name' => 'Other Drawer ' . $tag, 'visibility' => 'restricted']);
+    [$status, $denied] = $callHttp('GET', '/api/drawer/drawers/' . $poolDrawer['id'], $aclToken);
+    same(403, $status, 'ACL-only drawer admin denied another drawer');
+    same('forbidden', $denied['error']['code'] ?? null);
+
+    // Archive/restore drawer and node HTTP actions.
+    [$status, $archivedNode] = $callHttp('POST', '/api/drawer/nodes/' . $nodeId . '/archive', $aclToken, []);
+    same(200, $status, 'node archive through AppModel');
+    [$status, $restoredNode] = $callHttp('POST', '/api/drawer/nodes/' . $nodeId . '/restore', $aclToken, []);
+    same(200, $status, 'node restore through AppModel');
+    [$status, $archivedDrawer] = $callHttp('POST', '/api/drawer/drawers/' . $drawerId . '/archive', $aclToken, []);
+    same(200, $status, 'drawer archive through AppModel');
+    same(true, $archivedDrawer['data']['archived'] ?? false);
+    [$status, $restoredDrawer] = $callHttp('POST', '/api/drawer/drawers/' . $drawerId . '/restore', $aclToken, []);
+    same(200, $status, 'drawer restore through AppModel');
+    same(false, $restoredDrawer['data']['archived'] ?? true);
+
+    // Context provider supplies active drawer/node/editor and actor role context.
+    $context = $app->evaluationContexts->resolve(new \TinyTickets\Dto\EvaluationContextRequestDTO(
+        auth: $authorCtx,
+        operation: 'save_revision',
+        appId: 'doc_drawer',
+        workspaceId: $drawerId,
+        workspaceType: 'drawer',
+        objectType: 'app:doc_drawer:node',
+        objectId: $nodeId,
+        object: ['nodeId' => $nodeId],
+    ));
+    same($drawerId, $context->attribute('app:doc_drawer:attr.drawer.id'));
+    same('restricted', $context->attribute('app:doc_drawer:attr.drawer.visibility'));
+    same($nodeId, $context->attribute('app:doc_drawer:attr.node.id'));
+    same('page', $context->attribute('app:doc_drawer:attr.node.type'));
+    same('edit', $context->attribute('app:doc_drawer:attr.editor.mode'));
+    ok(in_array('app:doc_drawer:drawer_author', $context->attribute('app:doc_drawer:attr.actor.drawer_roles'), true), 'context provider exposes active drawer roles');
+    ok(in_array($drawerId, $context->attribute('app:doc_drawer:attr.actor.drawer_ids'), true), 'context provider exposes accessible drawer ids');
+
+    $adminProjection = $app->effectiveAccess->project($tessaCtx, ['app' => 'doc_drawer', 'objectType' => 'app:doc_drawer:drawer']);
+    $appProjection = $adminProjection['apps']['doc_drawer'] ?? [];
+    same('tiny-tickets-effective-access-v1', $adminProjection['schema'] ?? null);
+    same(6, count($appProjection['screens'] ?? []), 'effective access projects all 6 Doc Drawer screens');
+    ok(!empty($appProjection['navigation']), 'effective access projects Doc Drawer navigation');
+    ok(!empty($appProjection['tree']), 'effective access projects Doc Drawer object tree');
+    same('drawer-home', $appProjection['screens']['app:doc_drawer:screen.library']['slots'][0]['component'] ?? null);
+    same('drawer-editor', $appProjection['screens']['app:doc_drawer:screen.editor']['slots'][0]['component'] ?? null);
+    same(true, $appProjection['objects']['app:doc_drawer:drawer']['methods']['read']['allowed'] ?? false);
+    ok(isset($adminProjection['routes']['GET /api/drawer/drawers/{id}/diagrams']), 'projection includes generated Doc Drawer route metadata');
+    $aclNodeProjection = $app->effectiveAccess->project($aclManagerCtx, ['app' => 'doc_drawer', 'objectType' => 'app:doc_drawer:node', 'objectId' => $nodeId]);
+    same(true, $aclNodeProjection['apps']['doc_drawer']['objects']['app:doc_drawer:node']['methods']['read']['allowed'] ?? false, 'ACL manager node read is allowed in projection');
+    same(true, $aclNodeProjection['apps']['doc_drawer']['objects']['app:doc_drawer:node']['methods']['update']['allowed'] ?? false, 'ACL manager node update is allowed in projection');
 });
 
 test('offline Doc Drawer grant migration normalizes drawer and node ACLs with dry-run and idempotency', function () use ($root): void {
@@ -25367,7 +25570,7 @@ test('project and drawer context metadata is scoped to actors with access and ne
     foreach (['projects', 'projectUsers', 'projectWorkItems', 'projectEpics', 'parentItems', 'projectSprints', 'projectPermissions'] as $key) {
         ok(!array_key_exists($key, $requesterMeta), 'requester context omits project metadata key ' . $key);
     }
-    $requesterDrawerMeta = $app->modules->get('drawer')->contributeMeta($outsiderCtx, [], $app);
+    $requesterDrawerMeta = appMetaProvider($app, 'doc_drawer')->contributeMeta($outsiderCtx, [], $app);
     foreach (['drawerUsers', 'drawerGroups', 'drawerRoles', 'drawerTemplates', 'drawerVisibilities'] as $key) {
         ok(!array_key_exists($key, $requesterDrawerMeta), 'requester drawer metadata omits manager-only key ' . $key);
     }
@@ -25381,12 +25584,12 @@ test('project and drawer context metadata is scoped to actors with access and ne
     $memberProjectUsers = array_column($memberMeta['projectUsers'] ?? [], 'id');
     ok(in_array($member->id, $memberProjectUsers, true) && in_array($tenantAdmin->id, $memberProjectUsers, true), 'project user picker contains project lead and ACL member');
     ok(!in_array($outsider->id, $memberProjectUsers, true), 'project member user picker excludes unrelated tenant user');
-    ok(!array_key_exists('drawerUsers', $app->modules->get('drawer')->contributeMeta($memberCtx, [], $app)), 'project member without drawer manage role gets no drawer user directory');
+    ok(!array_key_exists('drawerUsers', appMetaProvider($app, 'doc_drawer')->contributeMeta($memberCtx, [], $app)), 'project member without drawer manage role gets no drawer user directory');
 
     // Global project managers/administrators still get the full active user picker, and drawer managers get directory data for access modals.
     $adminMeta = $app->metaService->build($ctx);
     ok(in_array($outsider->id, array_column($adminMeta['projectUsers'] ?? [], 'id'), true), 'tenant admin project user picker includes active tenant users');
-    $adminDrawerMeta = $app->modules->get('drawer')->contributeMeta($ctx, [], $app);
+    $adminDrawerMeta = appMetaProvider($app, 'doc_drawer')->contributeMeta($ctx, [], $app);
     ok(isset($adminDrawerMeta['drawerUsers'], $adminDrawerMeta['drawerGroups'], $adminDrawerMeta['drawerRoles'], $adminDrawerMeta['drawerTemplates'], $adminDrawerMeta['drawerVisibilities']), 'drawer managers receive access-modal and template metadata');
     ok(in_array($outsider->id, array_column($adminDrawerMeta['drawerUsers'], 'id'), true), 'drawer manager user picker includes active tenant users');
 });
@@ -25918,7 +26121,7 @@ test('final authorization cutover audit verifies route coverage, standard fronte
     $coverage = $spec['x-tiny-tickets-authorization']['routeCoverage'] ?? [];
     same([], $coverage['uncoveredRoutes'] ?? null, 'every registered module route has policy metadata or explicit public/auth/dynamic classification');
     same([], $coverage['routesMissingOperations'] ?? null, 'every policy-mapped route resolves to at least one core operation');
-    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 450, 'route coverage maps the remaining module API surface to core policies');
+    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 400, 'route coverage maps the remaining non-AppModel module API surface to core policies');
     $appModelMapped = (int) ($coverage['byCoverage']['appmodel'] ?? 0);
     $legacyMapped = (int) ($coverage['byCoverage']['policy'] ?? 0);
     ok($legacyMapped + $appModelMapped >= 850, 'policy and framework AppModel route coverage together map the module API surface');
@@ -29242,10 +29445,10 @@ test('team-owned drawers scope team manager administration and approval without 
     same(true, $managerVerdict['authorized'], 'team manager can approve within team drawer');
 
     // Metadata exposes team ownership/options without making tenant-wide manage_drawers true.
-    $managerMeta = $app->modules->get('drawer')->contributeMeta($managerCtx, [], $app);
+    $managerMeta = appMetaProvider($app, 'doc_drawer')->contributeMeta($managerCtx, [], $app);
     same(false, $managerMeta['drawerPermissions']['accessMap']['manage_drawers'] ?? true, 'meta manage_drawers stays false for team manager');
     ok(isset($managerMeta['drawerTeams']), 'drawer manager metadata exposes team options');
-    $adminMeta = $app->modules->get('drawer')->contributeMeta($ctx, [], $app);
+    $adminMeta = appMetaProvider($app, 'doc_drawer')->contributeMeta($ctx, [], $app);
     same(true, $adminMeta['drawerPermissions']['accessMap']['manage_drawers'] ?? false, 'tenant admin retains tenant-wide drawer management');
 
     // Tenant transfer/clone remaps drawer team ownership through the shared group map.

@@ -1,21 +1,21 @@
 /** Doc Drawer home: drawer (space) portfolio and creation actions. */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { drawerConnectorTypeBadge } from '../ui/decorators/drawer.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { emptyBlock } from '../ui/project-widgets.js';
+import { drawerDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderDecoration } from '../decoration.js';
+import { drawerConnectorTypeBadge } from '../decorators/drawer.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { emptyBlock } from '../project-widgets.js';
 import {
   openNewDrawerModal, openNewDocumentModal,
-} from '../ui/drawer-common.js';
-import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
-import { openModal } from '../ui/modal.js';
-import { confirmDialog } from '../core/dom.js';
-import { renderAlert, renderChip, renderLinkChip, renderFilterBar } from '../ui/components.js';
-import { initDataTable } from '../ui/table.js';
-import { t } from '../i18n/messages.js';
+} from '../drawer-common.js';
+import { renderDrawerSidebar } from './sidebar.js';
+import { openModal } from '../modal.js';
+import { confirmDialog } from '../../core/dom.js';
+import { renderAlert, renderChip, renderLinkChip, renderFilterBar } from '../components.js';
+import { initDataTable } from '../table.js';
+import { t } from '../../i18n/messages.js';
 
 function drawerIdentityHtml(drawer) {
   const counts = drawer.counts || {};

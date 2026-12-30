@@ -1,13 +1,13 @@
 /**
  * Doc Drawer navigation loading, modal forms and access-preview helpers.
  */
-import { dataSource } from '../data/index.js';
+import { drawerDataSource as dataSource } from './drawer/data.js';
 import { renderAlert } from './components.js';
 import { store } from '../core/store.js';
 import { canOperation } from '../core/authorization.js';
 import { escapeHtml, toast } from '../core/dom.js';
 import { openModal, openFormModal } from './modal.js';
-import { renderDrawerSidebar } from './plugin-sidebar.js';
+import { renderDrawerSidebar } from './drawer/sidebar.js';
 import { formatBytes, fileContentUrl, drawerAssetUrl } from './drawer-utils.js';
 import { t } from '../i18n/messages.js';
 

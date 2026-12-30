@@ -160,7 +160,7 @@ export class FrameworkMethodClient {
     return path;
   }
 
-  async invoke(appId, objectType, operation, { params = {}, query = {}, body = undefined } = {}) {
+  async invoke(appId, objectType, operation, { params = {}, query = {}, body = undefined, download = false } = {}) {
     const method = this.method(appId, objectType, operation);
     this.assertAllowed(method);
     const transportQuery = {};
@@ -189,6 +189,7 @@ export class FrameworkMethodClient {
       params,
       query: transportQuery,
       body: !['GET', 'HEAD'].includes(upper) ? (body === undefined ? {} : body) : undefined,
+      responseType: download ? 'download' : 'json',
     });
     return payload;
   }

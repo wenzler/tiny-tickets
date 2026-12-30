@@ -1,13 +1,13 @@
 /** Revision history and line diff for a Doc Drawer page. */
-import { dataSource } from '../data/index.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { loadDrawerNavigation } from '../ui/drawer-common.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { drawerDataSource as dataSource } from './data.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { loadDrawerNavigation } from '../drawer-common.js';
+import { renderDecoration } from '../decoration.js';
+import { drawerWorkflowStatusBadge } from '../decorators/drawer.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 function lineDiff(baseText, nextText) {
   const a = String(baseText || '').replace(/\r\n/g, '\n').split('\n');

@@ -17,7 +17,6 @@ import admin from './admin.js';
 import assets from './assets.js';
 import categories from './categories.js';
 import privacy from './privacy.js';
-import docDrawer from './doc-drawer.js';
 import platform from './platform.js';
 import routing from './routing.js';
 import supportQueues from './support-queues.js';
@@ -40,7 +39,6 @@ export const MODULES = [
   assets,
   categories,
   privacy,
-  docDrawer,
   platform,
   routing,
   supportQueues,

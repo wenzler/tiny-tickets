@@ -2921,17 +2921,18 @@
       "name": "Doc Drawer documentation workspace plugin",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Tenant-configurable documentation plugin: drawers/spaces, folders, WYSIWYG Markdown pages with immutable revisions, draft-review-approve-publish workflow, drawer ACLs and AD/LDAP group mappings, versioned files/images, section indexes and print/PDF output.",
+      "responsibility": "Tenant-configurable documentation app, fully ported to the framework AppModel in #146: drawers/spaces, folders, WYSIWYG Markdown pages with immutable revisions, draft-review-approve-publish workflow, drawer ACLs and AD/LDAP group mappings, versioned files/images, signed manifests, templates, connectors, archive/restore and section indexes/print-PDF output through framework-projected screens and custom slots.",
       "owns": [
-        "tenant-configurable Doc Drawer plugin",
-        "drawer and node trees",
+        "tenant-configurable Doc Drawer app",
+        "drawer and node trees with treeRootResolver metadata",
+        "DocDrawerAppModel objects/methods/screens, role pack and drawer/node/editor context",
         "immutable page revisions and diff",
-        "content-addressed files/images",
+        "content-addressed files/images with projected upload/download methods",
         "print CSS for PDF export",
-        "drawer-scoped role groundwork",
+        "app-owned drawer roles and ACL capability contribution",
         "approval workflow with shared four-eyes policy, audited sole-approver self-approval and strict tenant toggle",
-        "drawer access ACLs (users, groups, AD/LDAP directory groups)",
-        "restricted page approval rules"
+        "drawer access ACLs (users, groups, AD/LDAP directory groups) and restrict-only node inheritance",
+        "restricted page approval rules, signed manifests, connectors and archive/restore"
       ],
       "doesNotOwn": [
         "in-browser draw.io editing (render-only embedded SVG implemented)",
@@ -2984,15 +2985,23 @@
         "docs/authorization-layering.md"
       ],
       "sourcePaths": [
-        "src/Modules/DrawerModule.php",
+        "src/Apps/DocDrawerAppModel.php",
+        "src/Apps/DocDrawerAppProvider.php",
+        "src/Services/Context/DrawerContextProvider.php",
         "src/Services/DrawerService.php",
         "src/Services/DrawerAccessService.php",
-        "public/assets/js/pages/drawer.js",
-        "public/assets/js/pages/drawer-page.js",
-        "public/assets/js/pages/drawer-editor.js",
-        "public/assets/js/pages/drawer-history.js",
-        "public/assets/js/pages/drawer-space.js",
-        "public/assets/js/pages/drawer-file.js"
+        "src/Services/DrawerPolicies.php",
+        "src/Services/DrawerConnectorService.php",
+        "public/assets/js/ui/drawer/slots.js",
+        "public/assets/js/ui/drawer/data.js",
+        "public/assets/js/ui/drawer/shell.js",
+        "public/assets/js/ui/drawer/sidebar.js",
+        "public/assets/js/ui/drawer/drawer.js",
+        "public/assets/js/ui/drawer/drawer-space.js",
+        "public/assets/js/ui/drawer/drawer-page.js",
+        "public/assets/js/ui/drawer/drawer-editor.js",
+        "public/assets/js/ui/drawer/drawer-history.js",
+        "public/assets/js/ui/drawer/drawer-file.js"
       ]
     }
   ],
@@ -4367,7 +4376,7 @@
       "label": "Scoped drawer administration, team-owned drawers and approval isolation",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Implemented optional DrawerDTO.teamId ownership over shared kernel Teams & groups with active/tenant validation and audited changes; team members can read restricted team drawers; team/drawer-scoped drawer_admin roles manage/edit/publish only matching drawer/team while tenant-scoped drawer_admin remains intentionally tenant-wide; tenant templates/connectors/manage_drawers/edit_any stay tenant-scoped; approval eligibility/effective previews use team/drawer-aware permission resolution, preserving node restrict-only ceilings and four-eyes; DrawerModule metadata exposes team options/scope flags, UI shows team ownership and optional team select, and tenant transfer clones remap teamId through the shared group map.",
+      "summary": "Implemented optional DrawerDTO.teamId ownership over shared kernel Teams & groups with active/tenant validation and audited changes; team members can read restricted team drawers; team/drawer-scoped drawer_admin roles manage/edit/publish only matching drawer/team while tenant-scoped drawer_admin remains intentionally tenant-wide; tenant templates/connectors/manage_drawers/edit_any stay tenant-scoped; approval eligibility/effective previews use team/drawer-aware permission resolution, preserving node restrict-only ceilings and four-eyes; DocDrawerAppProvider metadata exposes team options/scope flags, UI shows team ownership and optional team select, and tenant transfer clones remap teamId through the shared group map.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4381,11 +4390,12 @@
         "src/Dto/DrawerDTO.php",
         "src/Services/DrawerService.php",
         "src/Services/DrawerAccessService.php",
-        "src/Modules/DrawerModule.php",
+        "src/Apps/DocDrawerAppModel.php",
         "src/Apps/DocDrawerAppProvider.php",
+        "src/Services/Context/DrawerContextProvider.php",
         "config/forms/drawer.json",
-        "public/assets/js/pages/drawer.js",
-        "public/assets/js/pages/drawer-space.js",
+        "public/assets/js/ui/drawer/drawer.js",
+        "public/assets/js/ui/drawer/drawer-space.js",
         "public/assets/js/ui/drawer-modals.js"
       ],
       "docs": [
@@ -5345,7 +5355,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, shared self-approval policy with audited sole-approver self-approval and strict tenant toggle), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures. Offline draw.io diagram embeds accept validated/versioned .drawio uploads, render uncompressed or compressed draw.io XML to sanitized inline SVG without external viewers or PHP DOM extensions, surface clear missing/corrupt/malformed errors, pin diagram file hashes in revision/manifest attachments, print as SVG and support editor insertion plus transfer/clone fileId remapping; in-browser editing is documented as deferred. External connector registry supports admin-managed Jira, generic HTTP/JSON and sanitized HTML connectors with AES-GCM encrypted write-only credentials, HTTPS/SSRF/header/path/param guards, bounded proxy transports, per-connector rate limits, audited tests/calls, Bootstrap Table/sandboxed iframe embeds, snapshot-frozen revision/manifest hashes, live badges/proxy ACLs, transfer/clone credential stripping + id remapping and cascade deletion; the embed framework is ready for built-in connectors. Built-in Scope Crepe connectors (scope_crepe.project_items and scope_crepe.backlog) use the snapshot/live embed framework and internal WorkItemService/ProjectAccessService permission checks, with top-level project filter config, filtered/ordered bounded Bootstrap Table output, frozen revision/manifest snapshots, live badges, audit and demo fixture.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, shared self-approval policy with audited sole-approver self-approval and strict tenant toggle), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures. Offline draw.io diagram embeds accept validated/versioned .drawio uploads, render uncompressed or compressed draw.io XML to sanitized inline SVG without external viewers or PHP DOM extensions, surface clear missing/corrupt/malformed errors, pin diagram file hashes in revision/manifest attachments, print as SVG and support editor insertion plus transfer/clone fileId remapping; in-browser editing is documented as deferred. External connector registry supports admin-managed Jira, generic HTTP/JSON and sanitized HTML connectors with AES-GCM encrypted write-only credentials, HTTPS/SSRF/header/path/param guards, bounded proxy transports, per-connector rate limits, audited tests/calls, Bootstrap Table/sandboxed iframe embeds, snapshot-frozen revision/manifest hashes, live badges/proxy ACLs, transfer/clone credential stripping + id remapping and cascade deletion; the embed framework is ready for built-in connectors. Built-in Scope Crepe connectors (scope_crepe.project_items and scope_crepe.backlog) use the snapshot/live embed framework and internal WorkItemService/ProjectAccessService permission checks, with top-level project filter config, filtered/ordered bounded Bootstrap Table output, frozen revision/manifest snapshots, live badges, audit and demo fixture. Framework AppModel port #146 declares 8 objects/53 method routes/6 screens/custom slots, an app-owned Doc Drawer role pack with reader/author/reviewer/publisher/admin plus derived non-assignable tenant administrator, drawer/node/editor context provider and drawer ACL capability contributor; framework-projected slots in ui/drawer replace the legacy DrawerModule, controllers, policy descriptors, config roles, frontend module/pages/sidebar and dataSource methods while DrawerAccessService keeps drawer/team/node ACL, approval/four-eyes, signing and lifecycle enforcement.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5358,14 +5368,15 @@
       ],
       "sourcePaths": [
         "src/Services/DrawerService.php",
-        "public/assets/js/pages/drawer*.js",
+        "public/assets/js/ui/drawer/drawer*.js",
+        "public/assets/js/ui/drawer/slots.js",
         "src/Services/TenantTransferService.php",
         "src/Support/DrawerManifestVerifier.php",
         "bin/verify-drawer-manifest",
         "src/Dto/DrawerRevisionDTO.php",
         "src/Support/DrawioRenderer.php",
         "src/Services/DrawerConnectorService.php",
-        "src/Controllers/DrawerConnectorController.php",
+        "src/Apps/DocDrawerAppProvider.php",
         "src/Support/DrawerConnectorSecurity.php",
         "src/Support/DrawerConnectorHttpTransport.php",
         "docs/drawer-connectors.md",
@@ -7889,7 +7900,7 @@
     },
     {
       "id": "DEC-016",
-      "title": "Doc Drawer plugin uses WYSIWYG Markdown, immutable JSON revisions and print-CSS PDF export",
+      "title": "Doc Drawer app uses WYSIWYG Markdown, immutable JSON revisions and print-CSS PDF export",
       "status": "accepted",
       "date": "2026-12-17",
       "context": "Tiny Tickets has no frontend build pipeline or server PDF renderer; users need Confluence-like rich editing, images/files, revisions and document artifacts without external services.",
@@ -8753,7 +8764,7 @@
       "status": "accepted",
       "date": "2026-12-19",
       "context": "Doc Drawer pages always started blank; recurring service documentation, maintenance summaries and project status reports required manually recreating similar section structures without a configurable starter scaffold.",
-      "decision": "Add built-in template definitions in config/itsm/drawer.json (id, label, description, titlePrefix, icon, optional headings, Markdown scaffold with {{title}}/{{date}} placeholders) for service overview/runbook, maintenance summary/change record and project status report. Add tenant custom templates stored in drawer_templates.json via DrawerService CRUD APIs with manager permission checks, built-in immutability, heading/markdown/size validation and active flags. Expose active templates in DrawerModule meta, offer a Template select in both New document modals with title-prefix prefill, resolve templateId in DrawerService::createNode to render the scaffold into the immutable initial revision and default message, and keep blank-page creation unchanged. Add a manager Templates modal on Doc Drawer home, include custom templates in tenant export/import/clone with fresh ids/creator remapping and deletion, and seed a verification template with a drafted page.",
+      "decision": "Add built-in template definitions in config/itsm/drawer.json (id, label, description, titlePrefix, icon, optional headings, Markdown scaffold with {{title}}/{{date}} placeholders) for service overview/runbook, maintenance summary/change record and project status report. Add tenant custom templates stored in drawer_templates.json via DrawerService CRUD APIs with manager permission checks, built-in immutability, heading/markdown/size validation and active flags. Expose active templates in DocDrawerAppProvider meta, offer a Template select in both New document modals with title-prefix prefill, resolve templateId in DrawerService::createNode to render the scaffold into the immutable initial revision and default message, and keep blank-page creation unchanged. Add a manager Templates modal on Doc Drawer home, include custom templates in tenant export/import/clone with fresh ids/creator remapping and deletion, and seed a verification template with a drafted page.",
       "rationale": "Keeps page/revision formats unchanged and Markdown-first while giving recurring documentation scenarios useful configurable starters, tenant extensibility and clean multi-tenant lifecycle handling.",
       "roles": [
         "service_manager",
@@ -10795,6 +10806,31 @@
       ],
       "components": [
         "project_delivery"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-106",
+      "title": "Port Doc Drawer spaces, revisions, ACLs, manifests and connectors to the framework AppModel",
+      "status": "accepted",
+      "date": "2026-12-30",
+      "context": "Doc Drawer still used manual DrawerModule routes, DrawerController/DrawerConnectorController, route-policy descriptors, config roles, a frontend module/pages/sidebar branch and dataSource convenience methods, duplicating framework routing, capability RBAC and effective-access projection for drawer trees, revisions, ACLs, manifests and connectors.",
+      "decision": "Declare DocDrawerAppModel with 8 objects, 53 method routes, 6 screens/custom slots, an app-owned app:doc_drawer:role_pack.core (reader/author/reviewer/publisher/admin plus derived non-assignable tenant administrator with capabilityRoleMappings/default reader mapping), drawer/node/editor context provider and treeRootResolver metadata in #146. Bind methods through DocDrawerAppProvider, merge drawer ACL rows as capability assignments through CapabilityAssignmentContributorInterface, keep DrawerPolicies/DrawerAccessService as direct role-matrix and drawer/node/team ACL/approval/signing constraints, delete DrawerModule, DrawerController, DrawerConnectorController, legacy policy descriptors, config roles/permissions, modules/doc-drawer.js, pages/drawer*.js page shells, plugin-sidebar drawer branch and Doc Drawer dataSource methods, and move rich screens/sidebar into public/assets/js/ui/drawer with projected slots/data/shell adapters supporting multipart uploads and downloads.",
+      "consequences": "Doc Drawer uses one AppModel/effective-access surface with generated routes, OpenAPI and framework-projected navigation/screens while service validation, drawer/node/team ACLs, restrict-only inheritance, approval/four-eyes/signing, read-only, tenant isolation, transfer/clone/delete and provider/connector contracts remain intact; no compatibility adapter remains.",
+      "rationale": "A declarative AppModel and effective-access projection remove duplicated legacy routes, roles, policies, pages and sidebar code while preserving Doc Drawer domain security and lifecycle constraints in DrawerAccessService and existing services.",
+      "alternatives": [
+        "Keep the legacy DrawerModule routes, controllers, policy descriptors and frontend pages as a compatibility layer",
+        "Port only backend routes while retaining bespoke Doc Drawer sidebar/pages and dataSource methods"
+      ],
+      "components": [
+        "doc_drawer"
       ],
       "roles": [
         "service_manager",

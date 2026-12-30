@@ -2436,11 +2436,7 @@ final class DrawerService
     /** @return array<string, string[]> */
     private function rolePermissionsByRole(): array
     {
-        $map = [];
-        foreach ($this->config->roleIds() as $roleId) {
-            $map[$roleId] = $this->config->permissionsForRole($roleId);
-        }
-        return $map;
+        return $this->access->rolePermissionMap();
     }
 
     /**

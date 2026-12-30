@@ -266,7 +266,6 @@ use TinyTickets\Archive\WorkPlazaArchiveProvider;
 use TinyTickets\Services\ProblemService;
 use TinyTickets\Services\ReportingService;
 use TinyTickets\Services\ServiceProfileService;
-use TinyTickets\Modules\DrawerModule;
 use TinyTickets\Data\Json\JsonDrawerRepository;
 use TinyTickets\Services\DrawerAccessService;
 use TinyTickets\Services\DrawerBuiltinConnectorService;

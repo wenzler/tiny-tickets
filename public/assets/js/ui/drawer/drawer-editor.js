@@ -1,12 +1,12 @@
 /** WYSIWYG Markdown editor for a Doc Drawer page (Milkdown Crepe vendored locally). */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { drawerAssetUrl, fileContentUrl, loadDrawerNavigation, openDrawerModal } from '../ui/drawer-common.js';
-import { renderAlert } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { drawerDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { drawerAssetUrl, fileContentUrl, loadDrawerNavigation, openDrawerModal } from '../drawer-common.js';
+import { renderAlert } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 function ensureEditorCss() {
   if (document.getElementById('doc-drawer-editor-css')) return;

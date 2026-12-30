@@ -1,19 +1,19 @@
 /** Drawer space page: tree of folders/pages/files and document actions. */
-import { dataSource } from '../data/index.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { emptyBlock } from '../ui/project-widgets.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
+import { drawerDataSource as dataSource } from './data.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderPluginLoadError } from './page-error.js';
+import { emptyBlock } from '../project-widgets.js';
+import { openFormModal, openModal } from '../modal.js';
+import { renderDrawerSidebar } from './sidebar.js';
 import {
   loadDrawerNavigation, openNewFolderModal, openUploadFileModal, openDrawerModal, parentOptionsHtml,
   openNodeAccessModal, effectiveAccessPreviewHtml, accessEventsHtml,
-} from '../ui/drawer-common.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+} from '../drawer-common.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 function nodeAccessButton(node) {
   if (!['folder', 'page'].includes(node.type)) return '';
