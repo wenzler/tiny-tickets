@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace TinyTickets\Apps;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AppModelContributorInterface;
+use TinyTickets\Controllers\SkywriterController;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Response;
+use TinyTickets\Model\EvaluationContext;
+use TinyTickets\Model\PolicyDecisionResult;
+use TinyTickets\Services\Context\SkywriterContextProvider;
 use TinyTickets\Contracts\SkywriterProviderInterface;
 use TinyTickets\Data\Json\JsonSkywriterRepository;
 use TinyTickets\Domain\DomainDefinitionFactory;
@@ -57,8 +64,11 @@ use TinyTickets\Support\Dates;
 use TinyTickets\Support\StreamHttpTransport;
 
 /** Built-in Skywriter infrastructure control-plane app ownership. */
-final class SkywriterAppProvider extends AbstractAppRuntimeProvider
+final class SkywriterAppProvider extends AbstractAppRuntimeProvider implements AppModelContributorInterface
 {
+    private ?App $app = null;
+    private ?SkywriterContextProvider $contextProvider = null;
+
     public function appId(): string
     {
         return 'skywriter';
@@ -113,6 +123,35 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $documents[$file] = $this->doc($file);
         }
         return $documents;
+    }
+
+    public function frameworkMigration(): array
+    {
+        $ownership = static fn (string $file): array => [
+            'file' => $file,
+            'appId' => 'skywriter',
+            'scope' => 'tenant',
+            'collection' => 'items',
+            'fields' => [
+                'ownerId' => ['from' => ['ownerId', 'createdBy'], 'kind' => 'user', 'default' => null],
+                'ownerTeamId' => ['from' => ['ownerTeamId'], 'kind' => 'team', 'default' => null],
+                'sharedWith' => ['from' => ['sharedWith'], 'kind' => 'shares', 'default' => []],
+            ],
+        ];
+        return [
+            'ownershipDocuments' => [
+                $ownership('skywriter_vms.json'),
+                $ownership('skywriter_volumes.json'),
+                $ownership('skywriter_snapshots.json'),
+                $ownership('skywriter_quotas.json'),
+                $ownership('skywriter_network_acls.json'),
+                $ownership('skywriter_vm_specs.json'),
+                $ownership('skywriter_vm_pools.json'),
+                $ownership('skywriter_isos.json'),
+                $ownership('skywriter_guest_images.json'),
+                $ownership('skywriter_templates.json'),
+            ],
+        ];
     }
 
     public function domainEvents(): array
@@ -370,6 +409,60 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
         return [new \TinyTickets\Modules\SkywriterModule()];
     }
 
+    public function contextProviders(): array
+    {
+        return $this->contextProvider !== null ? [$this->contextProvider] : [];
+    }
+
+    public function appModel(): array
+    {
+        return \TinyTickets\Apps\SkywriterAppModel::definition(
+            fn (string $objectId, string $operation, string $controllerMethod): mixed => $this->methodBinding($objectId, $operation, $controllerMethod)
+        );
+    }
+
+    public function registerSupportServices(App $app): void
+    {
+        $this->app = $app;
+        $this->contextProvider = new SkywriterContextProvider($app->teamHierarchy);
+    }
+
+    private function methodBinding(string $objectId, string $operation, string $controllerMethod): mixed
+    {
+        if ($this->app === null) {
+            return 'skywriter.method.' . $operation;
+        }
+        return function (array $params, Request $request, EvaluationContext $context, PolicyDecisionResult $decision) use ($controllerMethod): Response {
+            $app = $this->app;
+            $controller = new SkywriterController(
+                $app->skywriterService,
+                $app->auth,
+                $app->skywriterPlanService,
+                $app->skywriterSiteCellService,
+                $app->skywriterControlPlaneService,
+                $app->skywriterHealingService,
+                $app->skywriterUpgradeService,
+                $app->skywriterRecoveryService,
+                $app->skywriterObservabilityService,
+                $app->skywriterIdentityService,
+                $app->skywriterBillingService,
+                $app->skywriterCmdbCorrelationService,
+            );
+            $response = $controller->{$controllerMethod}($request, $params);
+            if ($response instanceof Response && is_array($response->data) && is_array($response->data['data'] ?? null) && isset($response->data['data']['items']) && is_array($response->data['data']['items'])) {
+                $data = $response->data['data'];
+                if (!isset($data['rows'])) {
+                    $data['rows'] = $data['items'];
+                }
+                if (!isset($data['total'])) {
+                    $data['total'] = count($data['items']);
+                }
+                $response->data['data'] = $data;
+            }
+            return $response;
+        };
+    }
+
     public function operations(): array
     {
         $callback = static fn (string $kind): \Closure => static function (App $app, AuthContextDTO $ctx, string $callingApp, array $params) use ($kind): array {
@@ -412,11 +505,13 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
 
     public function registerRepositories(App $app): void
     {
+        $this->app = $app;
         $app->skywriterRepo = new JsonSkywriterRepository($app->store, $app->platformControl);
     }
 
     public function registerServices(App $app): void
     {
+        $this->app = $app;
         $httpProviderFactory = static function (array $settings): SkywriterProviderInterface {
             $providerOptions = HttpSkywriterProvider::optionsFromSettings($settings);
             $transport = new StreamHttpTransport(
@@ -996,7 +1091,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     $raw['sourceVolumeId'] = $oldSource !== '' ? ($ctx->plannedIds['skywriterVolumes'][$oldSource] ?? null) : null;
                     $oldSnapshotSource = is_string($raw['sourceSnapshotId'] ?? null) ? $raw['sourceSnapshotId'] : '';
                     $raw['sourceSnapshotId'] = $oldSnapshotSource !== '' ? ($ctx->plannedIds['skywriterSnapshots'][$oldSnapshotSource] ?? null) : null;
-                    return $raw;
+                    return $this->mapSkywriterOwnership($raw, $ctx);
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveVolume(SkywriterVolumeDTO::fromArray($row));
@@ -1018,7 +1113,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     $raw['volumeId'] = $ctx->plannedIds['skywriterVolumes'][$oldVolumeId] ?? '';
                     $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
                     $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
-                    return $raw;
+                    return $this->mapSkywriterOwnership($raw, $ctx);
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveSnapshot(SkywriterSnapshotDTO::fromArray($row));
@@ -1037,7 +1132,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 prepare: function (array $raw, AppTransferContext $ctx): array {
                     $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
                     $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
-                    return $raw;
+                    return $this->mapSkywriterOwnership($raw, $ctx);
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveQuota(SkywriterQuotaDTO::fromArray($row));
@@ -1056,7 +1151,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 prepare: function (array $raw, AppTransferContext $ctx): array {
                     $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
                     $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
-                    return $raw;
+                    return $this->mapSkywriterOwnership($raw, $ctx);
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveIpAllocation(SkywriterIpAllocationDTO::fromArray($row));
@@ -1075,7 +1170,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 prepare: function (array $raw, AppTransferContext $ctx): array {
                     $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
                     $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
-                    return $raw;
+                    return $this->mapSkywriterOwnership($raw, $ctx);
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveNetworkAcl(SkywriterNetworkAclDTO::fromArray($row));
@@ -1084,13 +1179,13 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriterVmSpecs' => new AppTransferSection(
                 name: 'skywriterVmSpecs', phase: 'transactions', fullOnly: true, idPrefix: 'swspec', setTenantId: true,
                 export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterVmSpecDTO $row): array => $row->toArray(), $app->skywriterRepo->vmSpecsForTenant($tenantId)),
-                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $raw; },
+                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $this->mapSkywriterOwnership($raw, $ctx); },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVmSpec(SkywriterVmSpecDTO::fromArray($row)); },
             ),
             'skywriterVmPools' => new AppTransferSection(
                 name: 'skywriterVmPools', phase: 'transactions', fullOnly: true, idPrefix: 'swvmpool', setTenantId: true,
                 export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterVmPoolDTO $row): array => $row->toArray(), $app->skywriterRepo->vmPoolsForTenant($tenantId)),
-                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $raw; },
+                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $this->mapSkywriterOwnership($raw, $ctx); },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVmPool(SkywriterVmPoolDTO::fromArray($row)); },
             ),
             'skywriterGuestImages' => new AppTransferSection(
@@ -1101,7 +1196,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
                     $raw['scope'] = 'tenant';
                     $raw['tenantId'] = $ctx->targetTenantId;
-                    return $raw;
+                    return $this->mapSkywriterOwnership($raw, $ctx);
                 },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveGuestImage(SkywriterGuestImageDTO::fromArray($row)); },
             ),
@@ -1118,14 +1213,14 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                         $raw['guestImageId'] = $ctx->plannedIds['skywriterGuestImages'][$guestImageId];
                         if (is_array($raw['config'] ?? null)) $raw['config']['guestImageId'] = $raw['guestImageId'];
                     }
-                    return $raw;
+                    return $this->mapSkywriterOwnership($raw, $ctx);
                 },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveTemplate(SkywriterTemplateDTO::fromArray($row)); },
             ),
             'skywriterIsos' => new AppTransferSection(
                 name: 'skywriterIsos', phase: 'transactions', fullOnly: true, idPrefix: 'swiso', setTenantId: true,
                 export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterIsoDTO $row): array => $row->toArray(), $app->skywriterRepo->isosForTenant($tenantId)),
-                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $raw; },
+                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $this->mapSkywriterOwnership($raw, $ctx); },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveIso(SkywriterIsoDTO::fromArray($row)); },
             ),
             'skywriterVirtualMachines' => new AppTransferSection(
@@ -1154,7 +1249,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                         $raw['cloudInit']['instanceId'] = 'iid-' . substr(hash('sha256', $ctx->targetTenantId . '|' . (string) ($raw['id'] ?? '') . '|' . $host), 0, 32);
                         $raw['cloudInit']['seedId'] = 'swseed_' . substr(hash('sha256', 'seed|' . $ctx->targetTenantId . '|' . (string) ($raw['id'] ?? '') . '|' . $raw['cloudInit']['instanceId']), 0, 24);
                     }
-                    return $raw;
+                    return $this->mapSkywriterOwnership($raw, $ctx);
                 },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVm(SkywriterVirtualMachineDTO::fromArray($row)); },
             ),
@@ -1331,5 +1426,28 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 },
             ),
         ];
+    }
+
+    /** @param array<string,mixed> $raw */
+    private function mapSkywriterOwnership(array $raw, AppTransferContext $ctx): array
+    {
+        $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? $raw['createdBy'] ?? null, $ctx->maps['user']);
+        $raw['ownerTeamId'] = $this->mapId($raw['ownerTeamId'] ?? null, $ctx->maps['group']);
+        if (is_array($raw['sharedWith'] ?? null)) {
+            $raw['sharedWith'] = array_values(array_filter(array_map(static function (mixed $share) use ($ctx): mixed {
+                if (is_string($share)) {
+                    return $ctx->maps['group'][$share] ?? null;
+                }
+                if (is_array($share) && isset($share['teamId']) && is_string($share['teamId'])) {
+                    $mapped = $ctx->maps['group'][$share['teamId']] ?? null;
+                    if ($mapped !== null) {
+                        $share['teamId'] = $mapped;
+                        return $share;
+                    }
+                }
+                return null;
+            }, $raw['sharedWith'])));
+        }
+        return $raw;
     }
 }

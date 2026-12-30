@@ -28,6 +28,8 @@ final class SkywriterPolicies
     public const ROLE_PROVIDER_AGENT = 'app:skywriter:provider_agent';
     public const ROLE_BILLING_ADMIN = 'app:skywriter:billing_admin';
     public const ROLE_BILLING_APPROVER = 'app:skywriter:billing_approver';
+    public const ROLE_TEAM_MANAGER = 'app:skywriter:team_manager';
+    public const ROLE_TEAM_CONSUMER = 'app:skywriter:team_consumer';
 
     public const ROLE_LABELS = [
         self::ROLE_PLATFORM_ADMIN => 'Skywriter platform administrator',
@@ -39,6 +41,8 @@ final class SkywriterPolicies
         self::ROLE_PROVIDER_AGENT => 'Skywriter provider agent',
         self::ROLE_BILLING_ADMIN => 'Skywriter billing administrator',
         self::ROLE_BILLING_APPROVER => 'Skywriter billing approver',
+        self::ROLE_TEAM_MANAGER => 'Skywriter team manager',
+        self::ROLE_TEAM_CONSUMER => 'Skywriter team consumer',
     ];
 
     public const SITE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'fence', 'unfence'];
@@ -303,6 +307,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $fleetManageGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage'],
@@ -311,6 +317,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $hostManageGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'transition', 'enroll', 'reimage', 'retire', 'fence', 'unfence', 'drain', 'evacuate', 'resume', 'replace'],
@@ -327,6 +335,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'clone'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'update', 'delete', 'manage', 'clone'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $tenantNetworkGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'release'],
@@ -335,6 +345,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'release'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'update', 'delete', 'manage', 'release'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $snapshotGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'delete', 'manage'],
@@ -343,6 +355,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'delete', 'manage'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'delete', 'manage'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $quotaGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'evaluate'],
@@ -351,6 +365,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'evaluate'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'update', 'delete', 'manage', 'evaluate'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $networkAclGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage'],
@@ -359,6 +375,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $ipAllocationGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'delete', 'manage', 'release'],
@@ -367,6 +385,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'delete', 'manage', 'release'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'delete', 'manage', 'release'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $vmGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network', 'migrate', 'evacuate'],
@@ -375,6 +395,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network', 'migrate', 'evacuate'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network', 'migrate', 'evacuate'],
+            self::ROLE_TEAM_CONSUMER => ['read', 'console'],
         ];
         $vmSimpleGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage'],
@@ -383,6 +405,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $templateGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'],
@@ -391,6 +415,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $consoleSessionGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'start', 'end', 'manage'],
@@ -399,6 +425,8 @@ final class SkywriterPolicies
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'start', 'end', 'manage'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'create', 'start', 'end', 'manage'],
+            self::ROLE_TEAM_CONSUMER => ['read', 'create', 'start', 'end'],
         ];
         $leaseGrants = [
             self::ROLE_PLATFORM_ADMIN => ['read', 'manage', 'acquire', 'renew', 'release'],
@@ -668,6 +696,8 @@ final class SkywriterPolicies
             self::ROLE_VIEWER => ['read'],
             self::ROLE_BILLING_ADMIN => ['read'],
             self::ROLE_BILLING_APPROVER => ['read'],
+            self::ROLE_TEAM_MANAGER => ['read', 'link', 'unlink', 'reconcile', 'manage'],
+            self::ROLE_TEAM_CONSUMER => ['read'],
         ];
         $recoveryScopeConstraint = static function ($ctx, $obj, $operation = null): bool {
             if (!$ctx instanceof AuthContextDTO) return false;
@@ -708,7 +738,9 @@ final class SkywriterPolicies
                     self::ROLE_TENANT_OPERATOR => ['read'],
                     self::ROLE_APPROVER => ['read'],
                     self::ROLE_VIEWER => ['read'],
-                ],
+
+                    self::ROLE_TEAM_MANAGER => ['read'],
+                    self::ROLE_TEAM_CONSUMER => ['read'],                ],
             ],
             'skywriter_cluster' => [
                 'label' => 'Skywriter cluster',
@@ -733,7 +765,9 @@ final class SkywriterPolicies
                     self::ROLE_TENANT_OPERATOR => ['read'],
                     self::ROLE_APPROVER => ['read'],
                     self::ROLE_VIEWER => ['read'],
-                ],
+
+                    self::ROLE_TEAM_MANAGER => ['read'],
+                    self::ROLE_TEAM_CONSUMER => ['read'],                ],
             ],
             'skywriter_kvm_host' => [
                 'label' => 'Skywriter KVM host',
@@ -1598,7 +1632,9 @@ final class SkywriterPolicies
                     self::ROLE_VIEWER => ['read', 'view_audit', 'provider_health'],
                     self::ROLE_BILLING_ADMIN => ['read', 'manage_billing', 'provider_health'],
                     self::ROLE_BILLING_APPROVER => ['read', 'approve_billing', 'provider_health'],
-                ],
+
+                    self::ROLE_TEAM_MANAGER => ['read'],
+                    self::ROLE_TEAM_CONSUMER => ['read'],                ],
             ],
         ];
         return ['appId' => 'skywriter', 'objectTypes' => $objectTypes];

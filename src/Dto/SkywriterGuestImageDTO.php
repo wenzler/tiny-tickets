@@ -55,6 +55,10 @@ final class SkywriterGuestImageDTO
         public string $updatedBy = '',
         public string $createdAt = '',
         public string $updatedAt = '',
+        public ?string $ownerId = null,
+        public ?string $ownerTeamId = null,
+        /** @var array<int,array<string,mixed>|string> */
+        public array $sharedWith = [],
     ) {
     }
 
@@ -110,6 +114,9 @@ final class SkywriterGuestImageDTO
             trim((string) ($data['updatedBy'] ?? '')),
             trim((string) ($data['createdAt'] ?? '')),
             trim((string) ($data['updatedAt'] ?? '')),
+            isset($data['ownerId']) && is_string($data['ownerId']) && trim((string) $data['ownerId']) !== '' ? trim((string) $data['ownerId']) : null,
+            isset($data['ownerTeamId']) && is_string($data['ownerTeamId']) && trim((string) $data['ownerTeamId']) !== '' ? trim((string) $data['ownerTeamId']) : null,
+            is_array($data['sharedWith'] ?? null) ? array_values($data['sharedWith']) : [],
         );
     }
 
@@ -144,6 +151,9 @@ final class SkywriterGuestImageDTO
             'updatedBy' => $this->updatedBy,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'ownerId' => $this->ownerId,
+            'ownerTeamId' => $this->ownerTeamId,
+            'sharedWith' => array_values($this->sharedWith),
         ];
     }
 }

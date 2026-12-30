@@ -217,11 +217,15 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/site-cells/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/billing', '/skywriter/backups', '/skywriter/recovery', '/skywriter/upgrades', '/skywriter/upgrades/:id', '/skywriter/healing', '/skywriter/alerts', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
-    assert.ok(paths.includes(expected), `module registers route ${expected}`);
+  for (const removed of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/site-cells', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images']) {
+    assert.ok(!paths.includes(removed), `legacy fleet/resource module route removed: ${removed}`);
   }
-  assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
-  assert.equal(activePluginForPath('/skywriter/sites', baseMeta()), 'skywriter');
+  for (const expected of ['/skywriter/operations', '/skywriter/operations/:id', '/skywriter/plans', '/skywriter/plans/:id', '/skywriter/usage', '/skywriter/billing', '/skywriter/backups', '/skywriter/recovery', '/skywriter/upgrades', '/skywriter/upgrades/:id', '/skywriter/healing', '/skywriter/alerts', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+    assert.ok(paths.includes(expected), `legacy module still registers remaining route ${expected}`);
+  }
+  assert.equal(activePluginForPath('/skywriter/sites', baseMeta()), null, 'fleet/resource paths come from the AppModel, not a legacy frontend module');
+  assert.equal(activePluginForPath('/skywriter', baseMeta()), null, 'overview path comes from the AppModel');
+  assert.equal(activePluginForPath('/skywriter/operations', baseMeta()), 'skywriter');
   assert.equal(activePluginForPath('/admin/skywriter/settings', baseMeta()), 'skywriter');
   assert.equal(moduleEnabled(skywriterModule, baseMeta()), true);
   const disabledMeta = baseMeta();
@@ -230,12 +234,9 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(moduleEnabled(skywriterModule, disabledMeta), false);
 
   const sidebar = document.createElement('nav');
-  sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
+  sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'operations' });
   const labels = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.textContent.trim());
-  assert.deepEqual(labels, ['Overview', 'Sites', 'Site cells', 'Hosts', 'Virtual machines', 'Storage', 'Networks', 'Templates', 'Images', 'Operations', 'Plans', 'Usage', 'Billing', 'Backups', 'Recovery', 'Upgrades', 'Healing', 'Alerts', 'Approvals', 'Audit log']);
-  assert.ok(sidebar.querySelector('[data-skywriter-nav="overview"].active'));
-  assert.equal(sidebar.querySelector('[data-skywriter-nav-group="fleet"]').querySelector('.tt-tree-label').textContent.trim(), 'Fleet');
-  assert.equal(sidebar.querySelector('[data-skywriter-nav-group="resources"]').querySelector('.tt-tree-label').textContent.trim(), 'Resources');
+  assert.deepEqual(labels, ['Operations', 'Plans', 'Usage', 'Billing', 'Backups', 'Recovery', 'Upgrades', 'Healing', 'Alerts', 'Approvals', 'Audit log']);
   assert.ok(!labels.includes('Virtual Machines'), 'navigation uses sentence-style capitalization');
   assert.ok(!labels.includes('Audit Log'), 'navigation uses sentence-style capitalization');
 });
@@ -263,7 +264,6 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
 
   await renderSkywriterPage({ path: '/skywriter', query: {}, isCurrent: () => true });
   const overview = await waitFor(() => document.querySelector('[data-skywriter-overview]'));
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="overview"].active') !== null, true);
   assert.match(overview.textContent, /Local mock/);
   assert.match(overview.textContent, /stage2-local-mock/);
   assert.match(overview.textContent, /plans/);
@@ -287,7 +287,6 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
 
   await renderSkywriterPage({ path: '/skywriter/sites', query: {}, isCurrent: () => true });
   const sitesHost = await waitFor(() => document.querySelector('[data-skywriter-sites]'));
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="sites"].active') !== null, true);
   assert.ok(sitesHost.querySelector('[data-skywriter-site-row="sws_1"]'));
   assert.ok(sitesHost.querySelector('[data-skywriter-site-row="sws_2"]'));
   assert.ok(sitesHost.querySelector('[data-skywriter-sites-table]')?.closest('.bootstrap-table'), 'sites list uses Bootstrap Table');
@@ -390,7 +389,6 @@ test('Skywriter hosts list, ILO link, host form and lifecycle detail actions use
 
   await renderSkywriterPage({ path: '/skywriter/hosts', query: {}, isCurrent: () => true });
   const hostPage = await waitFor(() => document.querySelector('[data-skywriter-hosts-page]'));
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="hosts"].active') !== null, true);
   assert.ok(hostPage.querySelector('[data-skywriter-host-row="swh_1"]'));
   assert.ok(hostPage.querySelector('[data-skywriter-cluster-row="swc_1"]'));
   assert.ok(hostPage.querySelector('[data-skywriter-hosts-table]')?.closest('.bootstrap-table'), 'hosts list uses Bootstrap Table');
@@ -534,7 +532,6 @@ test('Skywriter storage page renders clusters, pools, volumes, snapshots and quo
 
   await renderSkywriterPage({ path: '/skywriter/storage', query: {}, isCurrent: () => true });
   const page = await waitFor(() => document.querySelector('[data-skywriter-storage-page]'));
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="storage"].active') !== null, true);
   assert.ok(page.querySelector('[data-skywriter-storage-cluster-row="swstc_1"]'));
   assert.ok(page.querySelector('[data-skywriter-storage-pool-row="swsp_1"]'));
   assert.ok(page.querySelector('[data-skywriter-volume-row="swvol_1"]'));
@@ -651,7 +648,6 @@ test('Skywriter networks page renders fabric profiles, networks, subnets, IP all
 
   await renderSkywriterPage({ path: '/skywriter/networks', query: {}, isCurrent: () => true });
   const page = await waitFor(() => document.querySelector('[data-skywriter-networks-page]'));
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="networks"].active') !== null, true);
   assert.ok(page.querySelector('[data-skywriter-fabric-profile-row="swfp_1"]'));
   assert.ok(page.querySelector('[data-skywriter-network-row="swnet_1"]'));
   assert.ok(page.querySelector('[data-skywriter-subnet-row="swsub_1"]'));
@@ -783,7 +779,6 @@ test('Skywriter virtual machines page renders VM actions, templates, pools, ISO 
 
   await renderSkywriterPage({ path: '/skywriter/virtual-machines', query: {}, isCurrent: () => true });
   const page = await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="virtual-machines"].active') !== null, true);
   assert.ok(page.querySelector('[data-skywriter-vm-row="swvm_1"]'));
   assert.ok(page.querySelector('[data-skywriter-vm-row="swvm_2"]'));
   assert.ok(page.querySelector('[data-skywriter-vm-pool-row="swvmpool_1"]'));
@@ -919,7 +914,6 @@ test('Skywriter placeholder sections, operation detail and error/plugin-disabled
   const templatePlaceholder = await waitFor(() => document.querySelector('[data-skywriter-placeholder="templates"]'));
   assert.match(templatePlaceholder.textContent, /Templates/);
   assert.match(templatePlaceholder.textContent, /Available in a later stage|later Milestone 10 slice/);
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="templates"].active') !== null, true);
 
   await renderSkywriterPage({ path: '/skywriter/operations/swop_failed', query: {}, isCurrent: () => true });
   const opDetail = await waitFor(() => document.querySelector('[data-skywriter-operation-detail="swop_failed"]'));
@@ -1959,7 +1953,6 @@ test('Skywriter site cells page lists, creates, shows autonomy/relay state and p
 
   await renderSkywriterPage({ path: '/skywriter/site-cells', query: {}, isCurrent: () => true });
   const list = await waitFor(() => document.querySelector('[data-skywriter-site-cells]'));
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="site-cells"].active') !== null, true);
   const row = list.querySelector('[data-skywriter-site-cell-row="swcell_1"]');
   assert.ok(row);
   assert.match(row.textContent, /Primary cell/);
@@ -3712,7 +3705,7 @@ test('Skywriter stage 2 closure overview renders the full implemented provider f
   const sidebar = document.createElement('nav');
   sidebar.innerHTML = skywriterSidebarBodyHtml({ active: 'overview' });
   const navTargets = Array.from(sidebar.querySelectorAll('.tt-tree-link')).map((link) => link.getAttribute('href'));
-  for (const target of ['#/skywriter/images', '#/skywriter/plans', '#/skywriter/site-cells', '#/skywriter/billing', '#/skywriter/backups', '#/skywriter/recovery', '#/skywriter/upgrades', '#/skywriter/healing', '#/skywriter/alerts']) {
+  for (const target of ['#/skywriter/plans', '#/skywriter/billing', '#/skywriter/backups', '#/skywriter/recovery', '#/skywriter/upgrades', '#/skywriter/healing', '#/skywriter/alerts']) {
     assert.ok(navTargets.includes(target), `stage 2 navigation target present: ${target}`);
   }
 });

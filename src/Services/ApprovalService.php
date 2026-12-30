@@ -18,6 +18,13 @@ use TinyTickets\Support\ItsmConfig;
 /** Reusable configurable approval chain primitive (single/all/any/ordered). */
 final class ApprovalService
 {
+    private ?RolePackRegistry $rolePacks = null;
+
+    public function setRolePackRegistry(?RolePackRegistry $rolePacks): void
+    {
+        $this->rolePacks = $rolePacks;
+    }
+
     private ?GovernanceComplianceService $governance = null;
 
     public function __construct(
@@ -702,7 +709,11 @@ final class ApprovalService
             return ($g !== null && $g->active) ? $g->name : null;
         }
         if ($type === 'role') {
-            return in_array($id, $this->config->roleIds(), true) ? $this->config->roleLabel($id) : null;
+            if (in_array($id, $this->config->roleIds(), true)) {
+                return $this->config->roleLabel($id);
+            }
+            $role = $this->rolePacks?->role($id);
+            return $role !== null ? $role->label : null;
         }
         return null;
     }

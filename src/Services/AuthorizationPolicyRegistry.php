@@ -78,6 +78,53 @@ final class AuthorizationPolicyRegistry
         ksort($this->permissions);
     }
 
+    /** @param string[] $permissions Register additional valid permission/capability ids (e.g. AppModel capabilities). */
+    public function registerPermissions(array $permissions): void
+    {
+        foreach ($permissions as $permission) {
+            if (!is_string($permission) || trim($permission) === '') {
+                continue;
+            }
+            $this->permissions[trim($permission)] = true;
+        }
+        $this->permissions['*'] = true;
+        ksort($this->permissions);
+    }
+
+    /** @param array<string,mixed> $definition App-owned role-pack role metadata/policy definition. */
+    public function registerRole(array $definition): void
+    {
+        $roleId = Roles::canonical((string) ($definition['id'] ?? ''));
+        if ($roleId === '' || isset($this->roles[$roleId])) {
+            return;
+        }
+        $permissions = [];
+        foreach (is_array($definition['permissions'] ?? null) ? $definition['permissions'] : [] as $permission) {
+            if (is_string($permission) && trim($permission) !== '') {
+                $permissions[] = trim($permission);
+                $this->permissions[trim($permission)] = true;
+            }
+        }
+        $landingRoutes = [];
+        foreach (is_array($definition['landingRoutes'] ?? null) ? $definition['landingRoutes'] : [] as $appId => $route) {
+            if (is_string($appId) && trim($appId) !== '' && is_string($route) && str_starts_with(trim($route), '/')) {
+                $landingRoutes[trim($appId)] = trim($route);
+            }
+        }
+        $this->roles[$roleId] = [
+            'id' => $roleId,
+            'label' => (string) ($definition['label'] ?? $roleId),
+            'description' => (string) ($definition['description'] ?? ''),
+            'rank' => (int) ($definition['rank'] ?? 0),
+            'color' => (string) ($definition['color'] ?? 'secondary'),
+            'platformScoped' => (bool) ($definition['platformScoped'] ?? false),
+            'landingRoutes' => $landingRoutes,
+            'permissions' => array_values(array_unique($permissions)),
+        ];
+        $this->permissions['*'] = true;
+        ksort($this->permissions);
+    }
+
     /** @return array<string, array<string, mixed>> shared role definitions keyed by canonical role id */
     public function roleDefinitions(): array
     {

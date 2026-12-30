@@ -185,10 +185,79 @@ function extractRoutes(string $root): array
     return array_values($routes);
 }
 
+function appRuntimeProvidersForRoot(string $root): array
+{
+    $appsDoc = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    $providers = [];
+    foreach (($appsDoc['apps'] ?? []) as $appDef) {
+        if (!is_array($appDef)) {
+            continue;
+        }
+        $providerClass = trim((string) ($appDef['runtimeProvider'] ?? ''));
+        if ($providerClass === '' || !class_exists($providerClass) || !is_subclass_of($providerClass, \TinyTickets\Contracts\AppRuntimeProviderInterface::class)) {
+            continue;
+        }
+        try {
+            $providers[] = new $providerClass();
+        } catch (Throwable) {
+            continue;
+        }
+    }
+    return $providers;
+}
+
 function policyRegistry(string $root): AuthorizationPolicyRegistry
 {
     [$moduleApp] = moduleCatalog($root);
     $registry = new AuthorizationPolicyRegistry(ItsmConfig::fromPath($root . '/config/itsm'));
+    foreach (appRuntimeProvidersForRoot($root) as $provider) {
+        if (!$provider instanceof \TinyTickets\Contracts\AppModelContributorInterface) {
+            continue;
+        }
+        $descriptor = $provider->appModel();
+        if ($descriptor instanceof \TinyTickets\Model\AppModelDefinition) {
+            $capabilities = array_map(static fn ($cap): string => $cap->id, array_values($descriptor->capabilities));
+            $packs = $descriptor->rolePacks;
+        } elseif (is_array($descriptor)) {
+            $capabilities = [];
+            foreach (is_array($descriptor['capabilities'] ?? null) ? $descriptor['capabilities'] : [] as $cap) {
+                if (is_array($cap) && is_string($cap['id'] ?? null)) $capabilities[] = $cap['id'];
+                elseif (is_string($cap)) $capabilities[] = $cap;
+            }
+            $packs = is_array($descriptor['rolePacks'] ?? null) ? $descriptor['rolePacks'] : [];
+        } else {
+            $capabilities = [];
+            $packs = [];
+        }
+        $registry->registerPermissions($capabilities);
+        foreach ($packs as $pack) {
+            $roles = $pack instanceof \TinyTickets\Model\RolePackDefinition ? $pack->roles : (is_array($pack) && is_array($pack['roles'] ?? null) ? $pack['roles'] : []);
+            foreach ($roles as $role) {
+                if ($role instanceof \TinyTickets\Model\RoleDefinition) {
+                    $metadata = $role->metadata;
+                    $permissions = array_values(array_unique(array_merge($role->capabilities, is_array($metadata['authContextPermissions'] ?? null) ? $metadata['authContextPermissions'] : [])));
+                    $registry->registerRole([
+                        'id' => $role->id, 'label' => $role->label, 'description' => $role->description,
+                        'rank' => $metadata['rank'] ?? 0, 'color' => $metadata['color'] ?? 'secondary',
+                        'platformScoped' => $metadata['platformScoped'] ?? in_array('platform', $role->allowedScopes, true),
+                        'landingRoutes' => is_array($metadata['landingRoutes'] ?? null) ? $metadata['landingRoutes'] : [],
+                        'permissions' => $permissions,
+                    ]);
+                } elseif (is_array($role)) {
+                    $metadata = is_array($role['metadata'] ?? null) ? $role['metadata'] : [];
+                    $permissions = array_values(array_unique(array_merge(is_array($role['capabilities'] ?? null) ? $role['capabilities'] : [], is_array($metadata['authContextPermissions'] ?? null) ? $metadata['authContextPermissions'] : [])));
+                    $registry->registerRole([
+                        'id' => (string) ($role['id'] ?? ''), 'label' => (string) ($role['label'] ?? ($role['id'] ?? '')),
+                        'description' => (string) ($role['description'] ?? ''), 'rank' => $metadata['rank'] ?? 0,
+                        'color' => $metadata['color'] ?? 'secondary',
+                        'platformScoped' => $metadata['platformScoped'] ?? in_array('platform', is_array($role['allowedScopes'] ?? null) ? $role['allowedScopes'] : [], true),
+                        'landingRoutes' => is_array($metadata['landingRoutes'] ?? null) ? $metadata['landingRoutes'] : [],
+                        'permissions' => $permissions,
+                    ]);
+                }
+            }
+        }
+    }
     foreach (moduleClasses($root) as $class => $file) {
         $instance = new $class();
         if (!$instance instanceof AuthorizationPolicyContributorInterface) {

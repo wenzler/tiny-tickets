@@ -10286,7 +10286,7 @@ test('application model JSON is internally consistent and aligned with role cata
     }
     $configRoleIds = $app->itsm->roleIds();
     foreach ($app->rolePackRegistry->roleDefinitions() as $roleId => $role) {
-        if ((str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:'))
+        if ((str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:'))
             && ($role->metadata['assignable'] ?? true) !== false
             && !in_array($roleId, $configRoleIds, true)) {
             $configRoleIds[] = $roleId;
@@ -29235,14 +29235,19 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
         'app:skywriter:provider_agent' => ['app:skywriter:provider.ingest', 'app:skywriter:provider.usage'],
     ];
     foreach ($roleExpectations as $role => $permissions) {
-        ok($app->itsm->role($role) !== null, 'skywriter role registered: ' . $role);
+        $roleDef = $app->rolePackRegistry->role($role);
+        ok($roleDef !== null, 'skywriter role pack registers: ' . $role);
+        ok(!in_array($role, $app->itsm->roleIds(), true), 'skywriter role removed from core config catalogue: ' . $role);
         foreach ($permissions as $permission) {
-            ok($app->itsm->permissionsForRole($role) !== null && in_array($permission, $app->itsm->permissionsForRole($role), true), $role . ' grants ' . $permission);
+            ok(in_array($permission, $roleDef->capabilities, true), $role . ' grants ' . $permission);
         }
     }
-    ok($app->itsm->roleIsPlatformScoped('app:skywriter:platform_admin'), 'platform admin role is platform-scoped');
-    ok($app->itsm->roleIsPlatformScoped('app:skywriter:platform_operator'), 'platform operator role is platform-scoped');
-    ok(!$app->itsm->roleIsPlatformScoped('app:skywriter:tenant_operator'), 'tenant operator is not platform-scoped');
+    $platformAdminRole = $app->rolePackRegistry->role('app:skywriter:platform_admin');
+    $platformOperatorRole = $app->rolePackRegistry->role('app:skywriter:platform_operator');
+    $tenantOperatorRole = $app->rolePackRegistry->role('app:skywriter:tenant_operator');
+    ok($platformAdminRole !== null && in_array('platform', $platformAdminRole->allowedScopes, true), 'platform admin role is platform-scoped');
+    ok($platformOperatorRole !== null && in_array('platform', $platformOperatorRole->allowedScopes, true), 'platform operator role is platform-scoped');
+    ok($tenantOperatorRole !== null && !in_array('platform', $tenantOperatorRole->allowedScopes, true), 'tenant operator is not platform-scoped');
 
     foreach (['skywriter_site', 'skywriter_operation', 'skywriter_observation', 'skywriter_audit_log', 'skywriter_settings', 'skywriter_provider', 'skywriter'] as $objectType) {
         ok($app->authorizationPolicies->hasObjectType($objectType), 'skywriter authorization object type registered: ' . $objectType);
@@ -40176,6 +40181,132 @@ test('Skywriter stage 2 end-to-end local mock flow covers guest image, CMDB, pla
     $app->skywriterRepo->deleteStoragePool($poolId);
     $app->skywriterRepo->deleteStorageCluster($storageClusterId);
     $app->skywriterRepo->deleteNetwork($networkId);
+});
+
+test('Skywriter fleet/compute/resource AppModel HTTP runtime enforces role pack scopes, ownership, effective access and row aliases', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter AppModel ' . $tag, 'slug' => 'skywriter-appmodel-' . $tag,
+        'supportEmail' => 'sky.appmodel.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $model = $app->appModels->get('skywriter');
+    ok($model !== null, 'Skywriter AppModel registered');
+    foreach (['app:skywriter:overview', 'app:skywriter:site', 'app:skywriter:site_snapshot', 'app:skywriter:site_cell', 'app:skywriter:cluster', 'app:skywriter:host', 'app:skywriter:host_image', 'app:skywriter:host_config', 'app:skywriter:storage_cluster', 'app:skywriter:storage_pool', 'app:skywriter:fabric_profile', 'app:skywriter:network', 'app:skywriter:subnet', 'app:skywriter:volume', 'app:skywriter:snapshot', 'app:skywriter:quota', 'app:skywriter:ip_allocation', 'app:skywriter:network_acl', 'app:skywriter:vm_spec', 'app:skywriter:vm_pool', 'app:skywriter:iso', 'app:skywriter:guest_image', 'app:skywriter:template', 'app:skywriter:virtual_machine', 'app:skywriter:console_session', 'app:skywriter:cmdb_link'] as $objectId) {
+        ok(isset($model->objects[$objectId]), 'Skywriter AppModel object declared: ' . $objectId);
+    }
+    ok(isset($model->rolePacks['app:skywriter:role_pack.core']), 'Skywriter app-owned role pack declared');
+    foreach (['app:skywriter:platform_admin', 'app:skywriter:platform_operator', 'app:skywriter:site_operator', 'app:skywriter:tenant_operator', 'app:skywriter:team_manager', 'app:skywriter:team_consumer', 'app:skywriter:viewer', 'app:skywriter:approver', 'app:skywriter:billing_admin', 'app:skywriter:billing_approver', 'app:skywriter:provider_agent'] as $roleId) {
+        ok($app->rolePackRegistry->hasRole($roleId), 'Skywriter role pack registers ' . $roleId);
+        ok(!in_array($roleId, $app->itsm->roleIds(), true), 'Skywriter role removed from core config: ' . $roleId);
+    }
+    $managerRole = $app->rolePackRegistry->role('app:skywriter:team_manager');
+    $consumerRole = $app->rolePackRegistry->role('app:skywriter:team_consumer');
+    foreach (['tenant', 'team', 'team_subtree', 'owner'] as $scope) ok(in_array($scope, $managerRole?->allowedScopes ?? [], true), 'team manager scope ' . $scope);
+    foreach (['tenant', 'consuming_team'] as $scope) ok(in_array($scope, $consumerRole?->allowedScopes ?? [], true), 'team consumer scope ' . $scope);
+    ok($app->contextProviders->has('app:skywriter:context.platform'), 'Skywriter context provider registered');
+    $slots = [];
+    foreach ($model->screens as $screen) foreach ($screen->slots as $slot) $slots[$slot->component] = true;
+    foreach (['skywriter-overview', 'skywriter-sites', 'skywriter-site-detail', 'skywriter-site-cells', 'skywriter-site-cell-detail', 'skywriter-hosts', 'skywriter-host-detail', 'skywriter-virtual-machines', 'skywriter-storage', 'skywriter-networks', 'skywriter-guest-images'] as $component) {
+        ok(isset($slots[$component]), 'Skywriter screen declares custom slot ' . $component);
+    }
+    ok(isset($model->screens['app:skywriter:screen.templates']) && $model->screens['app:skywriter:screen.templates']->kind === 'list', 'templates screen uses generic framework list');
+
+    $password = 'Str0ngPassword!123';
+    $platformAdmin = $app->userService->create($ctx, [
+        'name' => 'Sky AppModel Platform ' . $tag, 'email' => 'sky.am.platform.' . $tag . '@example.test',
+        'assignments' => [['role' => 'app:skywriter:platform_admin', 'scopeType' => 'platform', 'scopeId' => null]],
+        'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Sky AppModel Viewer ' . $tag, 'email' => 'sky.am.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Sky AppModel Operator ' . $tag, 'email' => 'sky.am.operator.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $platformAdminCtx = $app->auth->contextForUser($platformAdmin, $tenant->id);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+    ok($platformAdminCtx->can('app:skywriter:site.manage') && $viewerCtx->can('app:skywriter:view') && !$viewerCtx->can('app:skywriter:site.manage'), 'role-pack capabilities populate auth context');
+
+    $tokenFor = static function (object $user) use ($app, $ctx): string {
+        return (string) $app->userService->createApiToken($ctx, $user->id, ['name' => 'sky-am-' . $user->id, 'type' => 'full'])['token'];
+    };
+    $platformToken = $tokenFor($platformAdmin);
+    $viewerToken = $tokenFor($viewer);
+    $operatorToken = $tokenFor($operator);
+    $call = static function (string $method, string $path, string $token, array $body = []) use ($app): array {
+        $headers = ['authorization' => 'Bearer ' . $token, 'accept' => 'application/json'];
+        $raw = '';
+        if ($body !== []) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $request = new \TinyTickets\Core\Request($method, $path, [], $headers, $raw, [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+
+    [$status, $overview] = $call('GET', '/api/skywriter/overview', $viewerToken);
+    same(200, $status, 'viewer reads AppModel overview');
+    ok(isset($overview['data']['counts']['sites']), 'overview payload preserved');
+    [$status, $denied] = $call('POST', '/api/skywriter/sites', $viewerToken, ['name' => 'Viewer Site ' . $tag]);
+    same(403, $status, 'viewer cannot create site through AppModel runtime');
+    [$status, $site] = $call('POST', '/api/skywriter/sites', $platformToken, ['name' => 'AppModel Site ' . $tag, 'location' => 'Frankfurt']);
+    same(201, $status, 'platform-scoped role creates site through AppModel HTTP runtime: ' . json_encode($site));
+    $siteId = (string) ($site['data']['id'] ?? '');
+    ok(str_starts_with($siteId, 'sws_'), 'created site id returned');
+    [$status, $list] = $call('GET', '/api/skywriter/sites', $viewerToken);
+    same(200, $status);
+    ok(($list['data']['total'] ?? 0) >= 1 && isset($list['data']['rows']), 'provider-backed list attaches rows alias for generic framework screens');
+    ok(in_array($siteId, array_column($list['data']['items'] ?? [], 'id'), true), 'created site visible in list');
+    [$status] = $call('POST', '/api/skywriter/sites', $operatorToken, ['name' => 'Operator Site ' . $tag]);
+    same(403, $status, 'tenant operator cannot create platform site');
+
+    $projViewer = $app->effectiveAccess->project($viewerCtx, ['app' => 'skywriter', 'objectType' => 'app:skywriter:site']);
+    same('tiny-tickets-effective-access-v1', $projViewer['schema'] ?? null);
+    $appViewer = $projViewer['apps']['skywriter'] ?? [];
+    ok(count($appViewer['screens'] ?? []) >= 20, 'effective access projects Skywriter fleet/resource screens');
+    ok(!empty($appViewer['navigation']) && !empty($appViewer['tree']), 'effective access projects Skywriter nav and object tree');
+    same(true, $appViewer['objects']['app:skywriter:site']['methods']['list']['allowed'] ?? false, 'viewer site list allowed in projection');
+    same(false, $appViewer['objects']['app:skywriter:site']['methods']['create']['allowed'] ?? true, 'viewer site create denied in projection');
+    $projPlatform = $app->effectiveAccess->project($platformAdminCtx, ['app' => 'skywriter', 'objectType' => 'app:skywriter:site']);
+    same(true, $projPlatform['apps']['skywriter']['objects']['app:skywriter:site']['methods']['create']['allowed'] ?? false, 'platform admin site create allowed in projection');
+    ok(isset($projViewer['routes']['GET /api/skywriter/sites']) && ($projViewer['routes']['GET /api/skywriter/sites']['classification'] ?? null) === 'method', 'projection includes generated Skywriter route metadata');
+
+    $groupA = $app->groupService->create($ctx, ['name' => 'Sky Team A ' . $tag, 'code' => 'SA-' . strtoupper($tag)]);
+    $groupB = $app->groupService->create($ctx, ['name' => 'Sky Team B ' . $tag, 'code' => 'SB-' . strtoupper($tag)]);
+    $groupC = $app->groupService->create($ctx, ['name' => 'Sky Team C ' . $tag, 'code' => 'SC-' . strtoupper($tag)]);
+    $teamManager = $app->userService->create($ctx, [
+        'name' => 'Sky Team Manager ' . $tag, 'email' => 'sky.am.tm.' . $tag . '@example.test',
+        'assignments' => [['role' => 'app:skywriter:team_manager', 'scopeType' => 'team', 'scopeId' => $groupA->id]],
+        'password' => $password, 'active' => true, 'groupIds' => [$groupA->id],
+    ]);
+    $teamConsumer = $app->userService->create($ctx, [
+        'name' => 'Sky Team Consumer ' . $tag, 'email' => 'sky.am.tc.' . $tag . '@example.test',
+        'assignments' => [['role' => 'app:skywriter:team_consumer', 'scopeType' => 'team', 'scopeId' => $groupB->id]],
+        'password' => $password, 'active' => true, 'groupIds' => [$groupB->id],
+    ]);
+    $teamManagerCtx = $app->auth->contextForUser($app->usersRepo->findById($teamManager->id), $tenant->id);
+    $teamConsumerCtx = $app->auth->contextForUser($app->usersRepo->findById($teamConsumer->id), $tenant->id);
+    $vmOwned = new \TinyTickets\Dto\SkywriterVirtualMachineDTO(id: 'swvm_owned_' . $tag, tenantId: $tenant->id, name: 'Owned VM ' . $tag, siteId: $siteId, ownerId: $adminCtx->user->id, ownerTeamId: $groupA->id, sharedWith: [['teamId' => $groupB->id, 'capabilities' => ['compute.read', 'console.use']]], createdBy: $adminCtx->user->id, updatedBy: $adminCtx->user->id, createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now());
+    $vmOther = new \TinyTickets\Dto\SkywriterVirtualMachineDTO(id: 'swvm_other_' . $tag, tenantId: $tenant->id, name: 'Other VM ' . $tag, siteId: $siteId, ownerId: $adminCtx->user->id, ownerTeamId: $groupC->id, sharedWith: [], createdBy: $adminCtx->user->id, updatedBy: $adminCtx->user->id, createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now());
+    $app->skywriterRepo->saveVm($vmOwned);
+    $app->skywriterRepo->saveVm($vmOther);
+    same(1, $app->skywriterService->listVms($teamManagerCtx, [])['total'] ?? null, 'team manager lists only team-owned workloads');
+    same(1, $app->skywriterService->listVms($teamConsumerCtx, [])['total'] ?? null, 'team consumer lists only explicitly shared workloads');
+    expectHttp(fn () => $app->skywriterService->showVm($teamConsumerCtx, $vmOther->id), 404, 'not_found');
+    $app->skywriterRepo->deleteVm($tenant->id, $vmOwned->id);
+    $app->skywriterRepo->deleteVm($tenant->id, $vmOther->id);
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    ok($app->skywriterRepo->findSite($siteId) !== null, 'platform fleet site survives tenant deletion');
+    $app->skywriterRepo->deleteSite($siteId);
 });
 
 echo "\n----------------------------------------\n";

@@ -425,19 +425,6 @@ export function renderDrawerSidebar(shell, payload = {}) {
  * placeholder. Uses cached metadata project/drawer lists for a complete tree.
  */
 const SKYWRITER_FALLBACK_GROUPS = [
-  { key: 'fleet', labelKey: 'pages.skywriter.nav.fleet', icon: 'bi-hdd-rack', links: [
-    { key: 'overview', href: '#/skywriter', labelKey: 'pages.skywriter.nav.overview', icon: 'bi-speedometer2' },
-    { key: 'sites', href: '#/skywriter/sites', labelKey: 'pages.skywriter.nav.sites', icon: 'bi-geo-alt' },
-    { key: 'site-cells', href: '#/skywriter/site-cells', labelKey: 'pages.skywriter.nav.siteCells', icon: 'bi-broadcast' },
-    { key: 'hosts', href: '#/skywriter/hosts', labelKey: 'pages.skywriter.nav.hosts', icon: 'bi-hdd-rack' },
-    { key: 'virtual-machines', href: '#/skywriter/virtual-machines', labelKey: 'pages.skywriter.nav.virtualMachines', icon: 'bi-pc-display' },
-  ] },
-  { key: 'resources', labelKey: 'pages.skywriter.nav.resources', icon: 'bi-boxes', links: [
-    { key: 'storage', href: '#/skywriter/storage', labelKey: 'pages.skywriter.nav.storage', icon: 'bi-hdd-stack' },
-    { key: 'networks', href: '#/skywriter/networks', labelKey: 'pages.skywriter.nav.networks', icon: 'bi-diagram-3' },
-    { key: 'templates', href: '#/skywriter/templates', labelKey: 'pages.skywriter.nav.templates', icon: 'bi-file-earmark-richtext' },
-    { key: 'images', href: '#/skywriter/images', labelKey: 'pages.skywriter.nav.images', icon: 'bi-disc' },
-  ] },
   { key: 'operations', labelKey: 'pages.skywriter.nav.operationsGroup', icon: 'bi-arrow-repeat', links: [
     { key: 'operations', href: '#/skywriter/operations', labelKey: 'pages.skywriter.nav.operations', icon: 'bi-arrow-repeat' },
     { key: 'plans', href: '#/skywriter/plans', labelKey: 'pages.skywriter.nav.plans', icon: 'bi-diagram-3-fill' },
@@ -543,16 +530,16 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     return true;
   }
   if (id === 'skywriter') {
-    let active = 'overview';
-    if (path.startsWith('/skywriter/site-cells')) active = 'site-cells';
-    else if (path.startsWith('/skywriter/sites')) active = 'sites';
-    else if (path.startsWith('/skywriter/hosts')) active = 'hosts';
-    else if (path.startsWith('/skywriter/virtual-machines')) active = 'virtual-machines';
-    else if (path.startsWith('/skywriter/storage')) active = 'storage';
-    else if (path.startsWith('/skywriter/networks')) active = 'networks';
-    else if (path.startsWith('/skywriter/templates')) active = 'templates';
-    else if (path.startsWith('/skywriter/images')) active = 'images';
-    else if (path.startsWith('/skywriter/operations')) active = 'operations';
+    if (!path.startsWith('/skywriter/operations') && !path.startsWith('/skywriter/plans')
+      && !path.startsWith('/skywriter/usage') && !path.startsWith('/skywriter/billing')
+      && !path.startsWith('/skywriter/backups') && !path.startsWith('/skywriter/recovery')
+      && !path.startsWith('/skywriter/upgrades') && !path.startsWith('/skywriter/healing')
+      && !path.startsWith('/skywriter/alerts') && !path.startsWith('/skywriter/approvals')
+      && !path.startsWith('/skywriter/audit-log') && !path.startsWith('/admin/skywriter/settings')) {
+      return false;
+    }
+    let active = 'operations';
+    if (path.startsWith('/skywriter/operations')) active = 'operations';
     else if (path.startsWith('/skywriter/plans')) active = 'plans';
     else if (path.startsWith('/skywriter/usage')) active = 'usage';
     else if (path.startsWith('/skywriter/billing')) active = 'billing';

@@ -186,6 +186,86 @@ final class SkywriterService
         return $this->controlPlaneService->view($ctx);
     }
 
+    /** @return array{ownerId:?string,ownerTeamId:?string,sharedWith:array<int,mixed>} */
+    private function ownershipFor(AuthContextDTO $ctx, array $input, ?string $defaultOwner = null): array
+    {
+        $owner = array_key_exists('ownerId', $input) ? trim((string) ($input['ownerId'] ?? '')) : ($defaultOwner ?? (string) ($ctx->actorId() ?? ''));
+        $team = array_key_exists('ownerTeamId', $input) ? trim((string) ($input['ownerTeamId'] ?? '')) : '';
+        $shared = [];
+        if (is_array($input['sharedWith'] ?? null)) {
+            foreach ($input['sharedWith'] as $share) {
+                if (is_string($share) && trim($share) !== '') {
+                    $shared[] = ['teamId' => trim($share)];
+                } elseif (is_array($share) && is_string($share['teamId'] ?? null) && trim($share['teamId']) !== '') {
+                    $entry = ['teamId' => trim($share['teamId'])];
+                    if (is_array($share['capabilities'] ?? null)) {
+                        $entry['capabilities'] = array_values(array_filter(array_map(static fn ($cap): string => is_scalar($cap) ? trim((string) $cap) : '', $share['capabilities']), static fn (string $cap): bool => $cap !== ''));
+                    }
+                    $shared[] = $entry;
+                }
+            }
+        }
+        return ['ownerId' => $owner !== '' ? $owner : null, 'ownerTeamId' => $team !== '' ? $team : null, 'sharedWith' => $shared];
+    }
+
+    private function restrictedToTeamWorkloads(AuthContextDTO $ctx): bool
+    {
+        if ($ctx->isMasterAdmin() || $ctx->isPlatformAdmin()) {
+            return false;
+        }
+        $roles = array_values(array_filter(array_map(static fn ($role): string => is_string($role) ? trim($role) : '', $ctx->user?->roles ?? [])));
+        if ($roles === []) {
+            return false;
+        }
+        $teamRoles = [SkywriterPolicies::ROLE_TEAM_MANAGER, SkywriterPolicies::ROLE_TEAM_CONSUMER];
+        $broadRoles = [
+            SkywriterPolicies::ROLE_PLATFORM_ADMIN, SkywriterPolicies::ROLE_PLATFORM_OPERATOR,
+            SkywriterPolicies::ROLE_SITE_OPERATOR, SkywriterPolicies::ROLE_TENANT_OPERATOR,
+            SkywriterPolicies::ROLE_VIEWER, SkywriterPolicies::ROLE_APPROVER,
+            SkywriterPolicies::ROLE_BILLING_ADMIN, SkywriterPolicies::ROLE_BILLING_APPROVER,
+            'app:skywriter:tenant_admin', 'core:tenant_administrator', 'core:platform_administrator',
+        ];
+        $hasTeamRole = false;
+        foreach ($roles as $role) {
+            if (in_array($role, $broadRoles, true)) {
+                return false;
+            }
+            if (in_array($role, $teamRoles, true)) {
+                $hasTeamRole = true;
+            }
+        }
+        return $hasTeamRole;
+    }
+
+    /** @param array<int,mixed> $sharedWith */
+    private function workloadVisibleToActor(AuthContextDTO $ctx, ?string $ownerId, ?string $ownerTeamId, array $sharedWith): bool
+    {
+        if (!$this->restrictedToTeamWorkloads($ctx)) {
+            return true;
+        }
+        $userId = (string) ($ctx->actorId() ?? '');
+        if ($ownerId !== null && $ownerId !== '' && $ownerId === $userId) {
+            return true;
+        }
+        $teamIds = array_values(array_filter(array_map('strval', $ctx->user?->groupIds ?? []), static fn (string $id): bool => $id !== ''));
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
+            if (is_string($assignment->scopeType) && $assignment->scopeType === 'team' && is_string($assignment->scopeId) && $assignment->scopeId !== '') {
+                $teamIds[] = $assignment->scopeId;
+            }
+        }
+        $teamIds = array_values(array_unique($teamIds));
+        if ($ownerTeamId !== null && $ownerTeamId !== '' && in_array($ownerTeamId, $teamIds, true)) {
+            return true;
+        }
+        foreach ($sharedWith as $share) {
+            $teamId = is_array($share) ? (string) ($share['teamId'] ?? '') : (is_string($share) ? $share : '');
+            if ($teamId !== '' && in_array($teamId, $teamIds, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private function assetRepository(): ?object
     {
         if ($this->assetRepositoryProvider === null) {
@@ -4360,6 +4440,7 @@ final class SkywriterService
         $status = trim((string) ($filters['status'] ?? ''));
         $items = [];
         foreach ($this->repo->volumesForTenant($ctx->tenant->id) as $volume) {
+            if (!$this->workloadVisibleToActor($ctx, $volume->ownerId, $volume->ownerTeamId, $volume->sharedWith)) continue;
             if ($poolId !== '' && $volume->storagePoolId !== $poolId) continue;
             if ($siteId !== '' && (string) $volume->siteId !== $siteId) continue;
             if ($status !== '' && $volume->status !== $status) continue;
@@ -4437,12 +4518,14 @@ final class SkywriterService
         $this->assertQuotaAllows($ctx, 'storage_gib', $sizeGiB, $siteId);
         $this->assertQuotaAllows($ctx, 'volume_count', 1, $siteId);
         $now = Dates::now(); $actorId = $ctx->actorId();
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
         $volume = new SkywriterVolumeDTO(
             id: Ids::new('swvol'), tenantId: $tenantId, name: $name, storagePoolId: $pool->id, siteId: $siteId,
             sizeGiB: $sizeGiB, iops: $iops, encrypted: $encrypted, description: $description,
             status: 'pending', providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
             sourceVolumeId: $sourceVolume?->id, sourceSnapshotId: $sourceSnapshot?->id,
             createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+            ownerId: $ownership['ownerId'], ownerTeamId: $ownership['ownerTeamId'], sharedWith: $ownership['sharedWith'],
         );
         $this->repo->saveVolume($volume);
         $this->publish($ctx, 'volume.created', [
@@ -4674,11 +4757,13 @@ final class SkywriterService
         $this->assertQuotaAllows($ctx, 'snapshot_gib', $sizeGiB, $volume->siteId);
         $this->assertQuotaAllows($ctx, 'snapshot_count', 1, $volume->siteId);
         $now = Dates::now(); $actorId = $ctx->actorId();
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
         $snapshot = new SkywriterSnapshotDTO(
             id: Ids::new('swsnap'), tenantId: $tenantId, name: $name, volumeId: $volume->id,
             sizeGiB: $sizeGiB, description: $description, status: 'pending', providerStatus: 'pending',
             desiredGeneration: 1, observedGeneration: 0, createdBy: $actorId, updatedBy: $actorId,
             createdAt: $now, updatedAt: $now,
+            ownerId: $ownership['ownerId'], ownerTeamId: $ownership['ownerTeamId'], sharedWith: $ownership['sharedWith'],
         );
         $this->repo->saveSnapshot($snapshot);
         $this->publish($ctx, 'snapshot.created', [
@@ -4801,11 +4886,13 @@ final class SkywriterService
         }
         if ($errors !== []) throw HttpException::validation($errors);
         $now = Dates::now(); $actorId = $ctx->actorId();
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
         $quota = new SkywriterQuotaDTO(
             id: Ids::new('swquo'), tenantId: $tenantId, name: $name, resourceType: $resourceType,
             limitValue: $limitValue, siteId: $siteId !== '' ? $siteId : null, description: $description,
             status: $status, providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
             createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+            ownerId: $ownership['ownerId'], ownerTeamId: $ownership['ownerTeamId'], sharedWith: $ownership['sharedWith'],
         );
         $this->repo->saveQuota($quota);
         $this->publish($ctx, 'quota.created', [
@@ -5178,6 +5265,7 @@ final class SkywriterService
         $this->validateAclFields($data, $errors);
         if ($errors !== []) throw HttpException::validation($errors);
         $now = Dates::now(); $actorId = $ctx->actorId();
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
         $acl = new SkywriterNetworkAclDTO(
             id: Ids::new('swacl'), tenantId: $tenantId, networkId: $network->id, name: $data['name'],
             direction: $data['direction'], action: $data['action'], protocol: $data['protocol'],
@@ -5185,6 +5273,7 @@ final class SkywriterService
             securityGroup: $data['securityGroup'], enabled: $data['enabled'], description: $data['description'],
             providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
             createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+            ownerId: $ownership['ownerId'], ownerTeamId: $ownership['ownerTeamId'], sharedWith: $ownership['sharedWith'],
         );
         $this->repo->saveNetworkAcl($acl);
         $this->publish($ctx, 'network_acl.created', [
@@ -5320,6 +5409,7 @@ final class SkywriterService
         $config = $this->validateVmConfig($input, $ctx, $errors);
         if ($errors !== []) throw HttpException::validation($errors);
         $now = Dates::now(); $actorId = $ctx->actorId();
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
         $spec = new SkywriterVmSpecDTO(
             id: Ids::new('swspec'), tenantId: $tenantId, name: $name,
             description: trim((string) ($input['description'] ?? '')), siteId: $config['siteId'],
@@ -5328,6 +5418,7 @@ final class SkywriterService
             firmware: $config['firmware'], tpmEnabled: $config['tpmEnabled'], bootOrder: $config['bootOrder'],
             disks: $config['disks'], nics: $config['nics'],
             createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+            ownerId: $ownership['ownerId'], ownerTeamId: $ownership['ownerTeamId'], sharedWith: $ownership['sharedWith'],
         );
         $this->repo->saveVmSpec($spec);
         $this->publish($ctx, 'vm_spec.created', ['vmSpecId' => $spec->id, 'vmSpecName' => $spec->name, 'siteId' => $spec->siteId, 'cpuCores' => $spec->cpuCores, 'memoryGiB' => $spec->memoryGiB], 'vm-spec-created-' . $spec->id);
@@ -5439,7 +5530,8 @@ final class SkywriterService
         if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
         if ($errors !== []) throw HttpException::validation($errors);
         $now = Dates::now(); $actorId = $ctx->actorId();
-        $pool = new SkywriterVmPoolDTO(Ids::new('swvmpool'), $tenantId, $name, $description, $siteId !== '' ? $siteId : null, (int) ($input['maxVms'] ?? 0), (int) ($input['vcpuLimit'] ?? 0), (int) ($input['memoryGiBLimit'] ?? 0), $status, $actorId, $actorId, $now, $now);
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
+        $pool = new SkywriterVmPoolDTO(Ids::new('swvmpool'), $tenantId, $name, $description, $siteId !== '' ? $siteId : null, (int) ($input['maxVms'] ?? 0), (int) ($input['vcpuLimit'] ?? 0), (int) ($input['memoryGiBLimit'] ?? 0), $status, $actorId, $actorId, $now, $now, $ownership['ownerId'], $ownership['ownerTeamId'], $ownership['sharedWith']);
         $this->repo->saveVmPool($pool);
         $this->publish($ctx, 'vm_pool.created', ['vmPoolId' => $pool->id, 'vmPoolName' => $pool->name, 'siteId' => $pool->siteId ?? '', 'status' => $pool->status, 'maxVms' => $pool->maxVms], 'vm-pool-created-' . $pool->id);
         return $this->vmPoolView($ctx, $pool);
@@ -5538,7 +5630,8 @@ final class SkywriterService
         $data = $this->validateIsoData($input, $errors);
         if ($errors !== []) throw HttpException::validation($errors);
         $now = Dates::now(); $actorId = $ctx->actorId();
-        $iso = new SkywriterIsoDTO(Ids::new('swiso'), $tenantId, $name, $data['version'], $data['sourceUrl'], $data['checksum'], $data['sizeGiB'], $data['description'], $data['active'], $actorId, $actorId, $now, $now);
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
+        $iso = new SkywriterIsoDTO(Ids::new('swiso'), $tenantId, $name, $data['version'], $data['sourceUrl'], $data['checksum'], $data['sizeGiB'], $data['description'], $data['active'], $actorId, $actorId, $now, $now, $ownership['ownerId'], $ownership['ownerTeamId'], $ownership['sharedWith']);
         $this->repo->saveIso($iso);
         $this->publish($ctx, 'iso.created', ['isoId' => $iso->id, 'isoName' => $iso->name, 'version' => $iso->version, 'active' => $iso->active], 'iso-created-' . $iso->id);
         return $this->isoView($ctx, $iso);
@@ -5646,6 +5739,7 @@ final class SkywriterService
         if ($errors !== []) throw HttpException::validation($errors);
         $now = Dates::now();
         $actor = $ctx->actorId() ?? $ctx->actorName();
+        $ownership = $this->ownershipFor($ctx, $input, $actor);
         $image = new SkywriterGuestImageDTO(
             id: Ids::new('swgimg'), tenantId: $scope === 'tenant' ? $ctx->tenant->id : '', scope: $scope,
             name: $data['name'], description: $data['description'], distro: $data['distro'],
@@ -5656,6 +5750,7 @@ final class SkywriterService
             guestTools: $data['guestTools'], defaultUser: $data['defaultUser'], provisioningModes: $data['provisioningModes'],
             status: $data['status'], metadata: $data['metadata'], createdBy: $actor, updatedBy: $actor,
             createdAt: $now, updatedAt: $now,
+            ownerId: $ownership['ownerId'], ownerTeamId: $ownership['ownerTeamId'], sharedWith: $ownership['sharedWith'],
         );
         if ($scope === 'platform') $this->repo->savePlatformGuestImage($image); else $this->repo->saveGuestImage($image);
         $this->publish($ctx, 'guest_image.created', $this->guestImageEventPayload($image), 'guest-image-created-' . $image->id);
@@ -5805,7 +5900,8 @@ final class SkywriterService
         if (!in_array($status, SkywriterTemplateDTO::STATUSES, true)) $errors['status'] = 'Select a valid template status.';
         if ($errors !== []) throw HttpException::validation($errors);
         $now = Dates::now(); $actorId = $ctx->actorId();
-        $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? '')), $config['siteId'], null, null, $config, $status, 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now, $config['guestImageId'] ?? null, is_array($config['cloudInit'] ?? null) ? $config['cloudInit'] : []);
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
+        $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? '')), $config['siteId'], null, null, $config, $status, 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now, $config['guestImageId'] ?? null, is_array($config['cloudInit'] ?? null) ? $config['cloudInit'] : [], $ownership['ownerId'], $ownership['ownerTeamId'], $ownership['sharedWith']);
         $this->repo->saveTemplate($template);
         $this->publish($ctx, 'template.created', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'guestImageId' => $template->guestImageId ?? '', 'status' => $template->status, 'desiredGeneration' => $template->desiredGeneration], 'template-created-' . $template->id);
         $operation = $this->recordOperation($ctx, ['type' => 'template.create', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => $template->desiredGeneration, 'idempotencyKey' => 'template-create-' . $template->id, 'input' => ['name' => $template->name, 'siteId' => $template->siteId]], false);
@@ -5954,6 +6050,7 @@ final class SkywriterService
         $observedState = trim((string) ($filters['observedState'] ?? ''));
         $items = [];
         foreach ($this->repo->vmsForTenant($ctx->tenant->id) as $vm) {
+            if (!$this->workloadVisibleToActor($ctx, $vm->ownerId, $vm->ownerTeamId, $vm->sharedWith)) continue;
             if ($siteId !== '' && $vm->siteId !== $siteId) continue;
             if ($vmPoolId !== '' && (string) $vm->vmPoolId !== $vmPoolId) continue;
             if ($state !== '' && $vm->state !== $state) continue;
@@ -6011,6 +6108,8 @@ final class SkywriterService
         if ($pool !== null) $this->assertVmPoolLimit($ctx, $pool, $config, null);
         $now = Dates::now(); $actorId = $ctx->actorId();
         $vm = $this->makeVmShell($tenantId, $name, trim((string) ($input['description'] ?? '')), $config, $actorId, $now, $pool?->id, $template?->id, $spec?->id, null);
+        $ownership = $this->ownershipFor($ctx, $input, $actorId);
+        $vm->ownerId = $ownership['ownerId']; $vm->ownerTeamId = $ownership['ownerTeamId']; $vm->sharedWith = $ownership['sharedWith'];
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
         $this->syncVmDesired($ctx, $vm);
@@ -6070,6 +6169,17 @@ final class SkywriterService
         $this->applyVmConfig($vm, $config);
         $vm->vmPoolId = $pool?->id;
         $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
+        if (array_key_exists('ownerId', $input)) {
+            $owner = trim((string) ($input['ownerId'] ?? ''));
+            $vm->ownerId = $owner !== '' ? $owner : null;
+        }
+        if (array_key_exists('ownerTeamId', $input)) {
+            $team = trim((string) ($input['ownerTeamId'] ?? ''));
+            $vm->ownerTeamId = $team !== '' ? $team : null;
+        }
+        if (array_key_exists('sharedWith', $input)) {
+            $vm->sharedWith = $this->ownershipFor($ctx, ['ownerId' => $vm->ownerId, 'sharedWith' => $input['sharedWith'] ?? []])['sharedWith'];
+        }
         $vm->updatedBy = ($ctx->actorId() ?? $ctx->actorName()); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'virtual-machine-updated-' . $vm->id . '-g' . $vm->desiredGeneration);
@@ -9040,16 +9150,38 @@ final class SkywriterService
         }
     }
 
+    private function teamScopedCapabilityAllows(AuthContextDTO $ctx, string $domain, string $operation): bool
+    {
+        if (!$this->restrictedToTeamWorkloads($ctx)) {
+            return false;
+        }
+        $op = strtolower(trim($operation));
+        if (in_array($op, ['read', 'list', 'count', 'export'], true)) {
+            return $ctx->can('app:skywriter:view');
+        }
+        if ($op === 'console' || $domain === 'console') {
+            return $ctx->can('app:skywriter:console.use');
+        }
+        $capability = match ($domain) {
+            'storage' => 'app:skywriter:storage.manage',
+            'network' => 'app:skywriter:network.manage',
+            default => 'app:skywriter:vm.manage',
+        };
+        return $ctx->can($capability);
+    }
+
     private function assertCanTenantStorage(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
+            && !$this->teamScopedCapabilityAllows($ctx, 'storage', $operation)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter storage records.');
         }
     }
 
     private function assertCanTenantNetwork(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
+            && !$this->teamScopedCapabilityAllows($ctx, 'network', $operation)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter network records.');
         }
     }
@@ -9132,7 +9264,9 @@ final class SkywriterService
     private function findVolumeOrFail(AuthContextDTO $ctx, string $id): SkywriterVolumeDTO
     {
         $row = $this->repo->findVolume($ctx->tenant->id, trim($id));
-        if ($row === null) throw HttpException::notFound('Skywriter volume not found.');
+        if ($row === null || !$this->workloadVisibleToActor($ctx, $row->ownerId, $row->ownerTeamId, $row->sharedWith)) {
+            throw HttpException::notFound('Skywriter volume not found.');
+        }
         return $row;
     }
 
@@ -9714,7 +9848,8 @@ final class SkywriterService
 
     private function assertCanTenantVm(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
     {
-        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])
+            && !$this->teamScopedCapabilityAllows($ctx, $objectType === 'skywriter_console_session' ? 'console' : 'vm', $operation)) {
             throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter virtual-machine records.');
         }
     }
@@ -9750,7 +9885,9 @@ final class SkywriterService
     private function findVmOrFail(AuthContextDTO $ctx, string $id): SkywriterVirtualMachineDTO
     {
         $row = $this->repo->findVm($ctx->tenant->id, trim($id));
-        if ($row === null) throw HttpException::notFound('Skywriter virtual machine not found.');
+        if ($row === null || !$this->workloadVisibleToActor($ctx, $row->ownerId, $row->ownerTeamId, $row->sharedWith)) {
+            throw HttpException::notFound('Skywriter virtual machine not found.');
+        }
         return $row;
     }
 

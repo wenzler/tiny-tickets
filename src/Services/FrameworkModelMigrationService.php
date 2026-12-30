@@ -47,6 +47,8 @@ final class FrameworkModelMigrationService
     /** @var array<string,true> */
     private array $assignableRoleIds = [];
     /** @var array<string,true> */
+    private array $platformScopedRoleIds = [];
+    /** @var array<string,true> */
     private array $permissionIds = [];
     /** @var array<string,true> */
     private array $delegatedAreaIds = [];
@@ -90,6 +92,37 @@ final class FrameworkModelMigrationService
             $this->validRoleIds[$roleId] = true;
             if (!in_array($roleId, [Roles::MASTER, Roles::PLATFORM_ADMIN, Roles::TENANT_ADMIN], true)) {
                 $this->assignableRoleIds[$roleId] = true;
+            }
+        }
+        foreach ($this->itsm->platformScopedRoleIds() as $roleId) {
+            $this->platformScopedRoleIds[$roleId] = true;
+        }
+        if ($runtime !== null) {
+            foreach ($runtime->all() as $provider) {
+                if (!$provider instanceof \TinyTickets\Contracts\AppModelContributorInterface) {
+                    continue;
+                }
+                $descriptor = $provider->appModel();
+                $packs = $descriptor instanceof \TinyTickets\Model\AppModelDefinition ? $descriptor->rolePacks : (is_array($descriptor) ? ($descriptor['rolePacks'] ?? []) : []);
+                foreach (is_array($packs) ? $packs : [] as $pack) {
+                    $roles = $pack instanceof \TinyTickets\Model\RolePackDefinition ? $pack->roles : (is_array($pack) && is_array($pack['roles'] ?? null) ? $pack['roles'] : []);
+                    foreach (is_array($roles) ? $roles : [] as $role) {
+                        if ($role instanceof \TinyTickets\Model\RoleDefinition) {
+                            $roleId = $role->id;
+                            $meta = $role->metadata;
+                            $scopes = $role->allowedScopes;
+                        } elseif (is_array($role)) {
+                            $roleId = (string) ($role['id'] ?? '');
+                            $meta = is_array($role['metadata'] ?? null) ? $role['metadata'] : [];
+                            $scopes = is_array($role['allowedScopes'] ?? null) ? $role['allowedScopes'] : [];
+                        } else {
+                            continue;
+                        }
+                        if ($roleId !== '' && ((($meta['platformScoped'] ?? false) === true) || in_array('platform', $scopes, true))) {
+                            $this->platformScopedRoleIds[$roleId] = true;
+                        }
+                    }
+                }
             }
         }
         foreach (is_array($this->itsm->get('permissions', [])) ? $this->itsm->get('permissions', []) : [] as $abilities) {
@@ -1002,7 +1035,7 @@ final class FrameworkModelMigrationService
         }
         if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PLATFORM
             && $assignment->role !== Roles::PLATFORM_ADMIN
-            && !$this->itsm->roleIsPlatformScoped($assignment->role)) {
+            && empty($this->platformScopedRoleIds[$assignment->role])) {
             $errors[] = $context . ' role ' . $assignment->role . ' is not allowed platform scope.';
         }
         if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS && $assignment->role !== Roles::TENANT_ADMIN) {

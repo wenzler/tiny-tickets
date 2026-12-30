@@ -84,6 +84,38 @@ final class UserService
         return $out;
     }
 
+    private function isPlatformScopedRole(string $role): bool
+    {
+        if ($this->config->roleIsPlatformScoped($role)) {
+            return true;
+        }
+        $definition = $this->rolePacks?->role($role);
+        if ($definition === null) {
+            return false;
+        }
+        if (($definition->metadata['platformScoped'] ?? false) === true) {
+            return true;
+        }
+        return in_array('platform', $definition->allowedScopes, true);
+    }
+
+    /** @return string[] */
+    private function platformScopedRoleIds(): array
+    {
+        $ids = $this->config->platformScopedRoleIds();
+        if ($this->rolePacks !== null) {
+            foreach ($this->rolePacks->roleDefinitions() as $roleId => $role) {
+                if (($role->metadata['platformScoped'] ?? false) === true
+                    || in_array('platform', $role->allowedScopes, true)) {
+                    if (($role->metadata['assignable'] ?? true) !== false && !in_array($roleId, $ids, true)) {
+                        $ids[] = $roleId;
+                    }
+                }
+            }
+        }
+        return $ids;
+    }
+
     private function canManagePrivileged(AuthContextDTO $ctx): bool
     {
         if ($this->authorization !== null) {
@@ -660,7 +692,7 @@ final class UserService
             }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PLATFORM
                 && $assignment->role !== Roles::PLATFORM_ADMIN
-                && !$this->config->roleIsPlatformScoped($assignment->role)) {
+                && !$this->isPlatformScopedRole($assignment->role)) {
                 $errors[$field] = 'Only the platform administrator role or declared platform-scoped app roles can have platform scope.';
                 return [];
             }
@@ -742,7 +774,7 @@ final class UserService
             && !$ctx->isMasterAdmin() && !$ctx->tenantCan('core:admin.users')) {
             throw HttpException::forbidden('Only tenant administrators can delegate administrative areas.');
         }
-        foreach (array_merge($privileged, $this->config->platformScopedRoleIds()) as $role) {
+        foreach (array_merge($privileged, $this->platformScopedRoleIds()) as $role) {
             $had = in_array($role, $currentRoles, true);
             $has = in_array($role, $nextRoles, true);
             if (!$canPrivileged && ($had || $has) && $had !== $has) {
@@ -755,7 +787,7 @@ final class UserService
             }
         }
         if (!$canPrivileged) {
-            foreach (array_merge($privileged, $this->config->platformScopedRoleIds()) as $role) {
+            foreach (array_merge($privileged, $this->platformScopedRoleIds()) as $role) {
                 if (in_array($role, $nextRoles, true) && !in_array($role, $currentRoles, true)) {
                     $errors[$field] = sprintf('Only platform administrators can grant the %s role.', $this->config->roleLabel($role));
                     return;

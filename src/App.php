@@ -860,6 +860,71 @@ final class App
                 $this->modules->register($module);
             }
         }
+        foreach ($this->appRuntime->all() as $provider) {
+            if (!$provider instanceof AppModelContributorInterface) {
+                continue;
+            }
+            $descriptor = $provider->appModel();
+            if ($descriptor instanceof \TinyTickets\Model\AppModelDefinition) {
+                $capabilities = array_map(static fn ($cap): string => $cap->id, array_values($descriptor->capabilities));
+            } elseif (is_array($descriptor)) {
+                $capabilities = [];
+                foreach (is_array($descriptor['capabilities'] ?? null) ? $descriptor['capabilities'] : [] as $cap) {
+                    if (is_array($cap) && is_string($cap['id'] ?? null)) {
+                        $capabilities[] = $cap['id'];
+                    } elseif (is_string($cap)) {
+                        $capabilities[] = $cap;
+                    }
+                }
+            } else {
+                $capabilities = [];
+            }
+            $this->authorizationPolicies->registerPermissions($capabilities);
+            $packs = $descriptor instanceof \TinyTickets\Model\AppModelDefinition
+                ? $descriptor->rolePacks
+                : (is_array($descriptor) && is_array($descriptor['rolePacks'] ?? null) ? $descriptor['rolePacks'] : []);
+            foreach ($packs as $pack) {
+                $roles = $pack instanceof \TinyTickets\Model\RolePackDefinition
+                    ? $pack->roles
+                    : (is_array($pack) && is_array($pack['roles'] ?? null) ? $pack['roles'] : []);
+                foreach ($roles as $role) {
+                    if ($role instanceof \TinyTickets\Model\RoleDefinition) {
+                        $metadata = $role->metadata;
+                        $permissions = array_values(array_unique(array_merge(
+                            $role->capabilities,
+                            is_array($metadata['authContextPermissions'] ?? null) ? $metadata['authContextPermissions'] : []
+                        )));
+                        $this->authorizationPolicies->registerRole([
+                            'id' => $role->id,
+                            'label' => $role->label,
+                            'description' => $role->description,
+                            'rank' => $metadata['rank'] ?? 0,
+                            'color' => $metadata['color'] ?? 'secondary',
+                            'platformScoped' => $metadata['platformScoped'] ?? in_array('platform', $role->allowedScopes, true),
+                            'landingRoutes' => is_array($metadata['landingRoutes'] ?? null) ? $metadata['landingRoutes'] : [],
+                            'permissions' => $permissions,
+                        ]);
+                    } elseif (is_array($role)) {
+                        $metadata = is_array($role['metadata'] ?? null) ? $role['metadata'] : [];
+                        $capabilities = is_array($role['capabilities'] ?? null) ? $role['capabilities'] : [];
+                        $permissions = array_values(array_unique(array_merge(
+                            $capabilities,
+                            is_array($metadata['authContextPermissions'] ?? null) ? $metadata['authContextPermissions'] : []
+                        )));
+                        $this->authorizationPolicies->registerRole([
+                            'id' => (string) ($role['id'] ?? ''),
+                            'label' => (string) ($role['label'] ?? ($role['id'] ?? '')),
+                            'description' => (string) ($role['description'] ?? ''),
+                            'rank' => $metadata['rank'] ?? 0,
+                            'color' => $metadata['color'] ?? 'secondary',
+                            'platformScoped' => $metadata['platformScoped'] ?? in_array('platform', is_array($role['allowedScopes'] ?? null) ? $role['allowedScopes'] : [], true),
+                            'landingRoutes' => is_array($metadata['landingRoutes'] ?? null) ? $metadata['landingRoutes'] : [],
+                            'permissions' => $permissions,
+                        ]);
+                    }
+                }
+            }
+        }
         foreach ($this->modules->all() as $module) {
             if ($module instanceof AuthorizationPolicyContributorInterface) {
                 $this->authorizationPolicies->registerContributor(
@@ -897,6 +962,9 @@ final class App
         $this->auth->setRolePackRegistry($this->rolePackRegistry);
         $this->userService->setRolePackRegistry($this->rolePackRegistry);
         $this->approvalPolicyService->setRolePackRegistry($this->rolePackRegistry);
+        if (isset($this->approvalService) && method_exists($this->approvalService, 'setRolePackRegistry')) {
+            $this->approvalService->setRolePackRegistry($this->rolePackRegistry);
+        }
         if (isset($this->saleSailService) && method_exists($this->saleSailService, 'setRolePackRegistry')) {
             $this->saleSailService->setRolePackRegistry($this->rolePackRegistry);
         }
@@ -1156,6 +1224,9 @@ final class App
         $this->auth->setRolePackRegistry($this->rolePackRegistry);
         $this->userService->setRolePackRegistry($this->rolePackRegistry);
         $this->approvalPolicyService->setRolePackRegistry($this->rolePackRegistry);
+        if (isset($this->approvalService) && method_exists($this->approvalService, 'setRolePackRegistry')) {
+            $this->approvalService->setRolePackRegistry($this->rolePackRegistry);
+        }
         if (isset($this->saleSailService) && method_exists($this->saleSailService, 'setRolePackRegistry')) {
             $this->saleSailService->setRolePackRegistry($this->rolePackRegistry);
         }

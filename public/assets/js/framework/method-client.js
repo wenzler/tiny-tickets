@@ -204,8 +204,16 @@ export class FrameworkMethodClient {
         meta: payload.meta || null,
       };
     }
-    const rows = Array.isArray(payload?.data?.rows) ? payload.data.rows : [];
-    return { rows, total: Number(payload?.total ?? payload?.data?.total ?? rows.length), limit: null, offset: 0, meta: payload?.meta || null };
+    const rows = Array.isArray(payload?.data?.rows)
+      ? payload.data.rows
+      : (Array.isArray(payload?.items) ? payload.items : (Array.isArray(payload?.data?.items) ? payload.data.items : []));
+    return {
+      rows,
+      total: Number(payload?.total ?? payload?.data?.total ?? rows.length),
+      limit: payload?.limit ?? payload?.data?.limit ?? null,
+      offset: payload?.offset ?? payload?.data?.offset ?? 0,
+      meta: payload?.meta || payload?.data?.meta || null,
+    };
   }
 
   async count(appId, objectType, operation, { params = {}, query = {} } = {}) {

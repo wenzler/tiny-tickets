@@ -27,6 +27,7 @@ import { initI18n, t, tOptional } from './i18n/messages.js';
 import { createFrameworkRuntime } from './framework/index.js';
 import './ui/sale-sail-slots.js';
 import './ui/work-plaza-slots.js';
+import './ui/skywriter-slots.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 

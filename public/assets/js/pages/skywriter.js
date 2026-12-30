@@ -3,7 +3,7 @@
  * Stage 1 foundation: overview, platform fleet sites, tenant operations and
  * observed projections, audit log and Microsoft-style sentence-case navigation.
  */
-import { dataSource } from '../data/index.js';
+import { skywriterDataSource as dataSource, clearSkywriterDataContext } from '../ui/skywriter-data.js';
 import { enhanceSkywriterTables } from '../ui/skywriter-tables.js';
 import { store } from '../core/store.js';
 import { canOperation, hasAnyCapability } from '../core/authorization.js';
@@ -273,7 +273,7 @@ async function openSiteModal(site = null, done = null) {
   }
 }
 
-async function renderOverview(shell, navCtx) {
+export async function renderOverview(shell, navCtx) {
   const load = async () => {
     const overview = await dataSource.getSkywriterOverview();
     const permissions = overview.permissions || {};
@@ -379,7 +379,7 @@ async function renderOverview(shell, navCtx) {
   }
 }
 
-async function renderSites(shell, navCtx) {
+export async function renderSites(shell, navCtx) {
   const load = async () => {
     const data = await dataSource.listSkywriterSites({});
     const items = Array.isArray(data.items) ? data.items : [];
@@ -435,7 +435,7 @@ async function renderSites(shell, navCtx) {
   }
 }
 
-async function renderSiteDetail(shell, siteId) {
+export async function renderSiteDetail(shell, siteId) {
   const load = async () => {
     const [siteResult, cellsResult, snapshotsResult] = await Promise.allSettled([
       dataSource.getSkywriterSite(siteId),
@@ -983,7 +983,7 @@ function bindFleetCards(shell, data, reload) {
   bindDelete('[data-skywriter-delete-host-config]', 'skywriterDeleteHostConfig', 'pages.skywriter.deleteHostConfigMessage', 'pages.skywriter.deleteHostConfigTitle', (id) => dataSource.deleteSkywriterHostConfig(id), 'pages.skywriter.hostConfigDeleted', 'pages.skywriter.hostConfigActionFailed');
 }
 
-async function renderHosts(shell, navCtx) {
+export async function renderHosts(shell, navCtx) {
   const filters = { search: '', siteId: '' };
   const load = async () => {
     const [hostResult, clusterResult, imageResult, configResult] = await Promise.allSettled([
@@ -1222,7 +1222,7 @@ async function openVmCmdbModal(vm, done) {
   api.show();
 }
 
-async function renderHostDetail(shell, hostId) {
+export async function renderHostDetail(shell, hostId) {
   const load = async () => {
     const host = await dataSource.getSkywriterHost(hostId);
     const canManage = canOperation('skywriter_kvm_host', 'manage', host, { capabilityFallback: ['app:skywriter:host.manage'] });
@@ -2186,7 +2186,7 @@ async function openQuotaEvaluateModal(quota, done = null) {
   } catch (error) { toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
 }
 
-async function renderStorage(shell) {
+export async function renderStorage(shell) {
   const load = async () => {
     const [clusterRes, poolRes, volumeRes, snapshotRes, quotaRes] = await Promise.allSettled([
       dataSource.listSkywriterStorageClusters({}),
@@ -2462,7 +2462,7 @@ async function openNetworkAclModal(acl = null, done = null) {
   } catch (error) { toast(error?.message || t('pages.skywriter.networkActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
 }
 
-async function renderNetworks(shell) {
+export async function renderNetworks(shell) {
   const load = async () => {
     const [fabricRes, networkRes, subnetRes, allocationRes, aclRes] = await Promise.allSettled([
       dataSource.listSkywriterFabricProfiles({}),
@@ -2798,7 +2798,7 @@ async function openVmSpecModal(spec = null, done = null) {
   } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
 }
 
-async function renderVirtualMachines(shell) {
+export async function renderVirtualMachines(shell) {
   const load = async () => {
     const [vmRes, poolRes, templateRes, isoRes, specRes, consoleRes] = await Promise.allSettled([
       dataSource.listSkywriterVms({}), dataSource.listSkywriterVmPools({}), dataSource.listSkywriterTemplates({}),
@@ -3344,7 +3344,7 @@ function cellAutonomySummary(cell) {
   return badge(t(`pages.skywriter.siteCells.reason.${autonomy.autonomyBlockedReason || 'online_no_autonomy'}`), 'secondary');
 }
 
-async function renderSiteCells(shell) {
+export async function renderSiteCells(shell) {
   const load = async () => {
     const data = await dataSource.listSkywriterSiteCells({});
     const items = Array.isArray(data.items) ? data.items : [];
@@ -3398,7 +3398,7 @@ async function renderSiteCells(shell) {
   enhanceSkywriterTables(shell.contentEl); }
 }
 
-async function renderSiteCellDetail(shell, cellId) {
+export async function renderSiteCellDetail(shell, cellId) {
   const load = async () => {
     const cell = await dataSource.getSkywriterSiteCell(cellId);
     const snapshotsResult = await Promise.allSettled([dataSource.listSkywriterSiteSnapshots(cell.siteId)]);
@@ -4943,7 +4943,7 @@ async function openGuestImageModal(image = null, done = null) {
   }
 }
 
-async function renderGuestImages(shell) {
+export async function renderGuestImages(shell) {
   const filters = { search: '', scope: '', status: '' };
   const load = async () => {
     const data = await dataSource.listSkywriterGuestImages(filters);
@@ -5061,6 +5061,7 @@ function renderPlaceholder(shell, sectionKey) {
 
 /** Single page entry used by every Skywriter route. */
 export async function renderSkywriterPage(ctx = {}) {
+  clearSkywriterDataContext();
   const path = cleanPath(ctx);
   if (!hasAnyCapability(['app:skywriter:view'])) {
     renderErrorPage({

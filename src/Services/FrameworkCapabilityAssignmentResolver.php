@@ -81,7 +81,7 @@ final class FrameworkCapabilityAssignmentResolver
                     $scopeType = 'tenant';
                 }
                 $scopeId = null;
-            } elseif ($scopeId === null || $scopeId === '') {
+            } elseif (($scopeId === null || $scopeId === '') && !in_array($scopeType, ['platform', 'global'], true)) {
                 continue;
             }
             if ($roleId === 'app:sale_sail:tenant_admin' && $assignment->scopeType !== RoleAssignmentDTO::SCOPE_TENANT) {
@@ -99,6 +99,19 @@ final class FrameworkCapabilityAssignmentResolver
                 metadata: ['source' => 'role-assignment', 'legacyRole' => $assignment->role],
                 id: 'role:' . $userId . ':' . $assignment->key() . ':' . $roleId,
             );
+            if ($scopeType === 'platform' && in_array('tenant', $role->allowedScopes, true)) {
+                $out[] = new CapabilityAssignmentDTO(
+                    principalId: $context->actorId(),
+                    principalKind: $actorKind,
+                    roleId: $roleId,
+                    scopeType: 'tenant',
+                    scopeId: null,
+                    tenantId: $context->tenantId,
+                    rolePackVersion: $record['version'],
+                    metadata: ['source' => 'role-assignment-platform-tenant-projection', 'legacyRole' => $assignment->role],
+                    id: 'role:' . $userId . ':' . $assignment->key() . ':' . $roleId . ':tenant',
+                );
+            }
         }
         return $out;
     }
