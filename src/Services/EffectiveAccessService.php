@@ -92,9 +92,13 @@ final class EffectiveAccessService
         }
         $targetRow = null;
         if ($requested !== null && $request['objectId'] !== null) {
-            $targetRow = $this->records->find($ctx->tenant->id, $requested['model'], $requested['object'], $request['objectId']);
-            if ($targetRow === null) {
-                throw HttpException::notFound('Record not found.', 'appmodel_record_not_found');
+            if (($requested['object']->metadata['target'] ?? null) === 'provider') {
+                $targetRow = ['id' => $request['objectId'], 'tenantId' => $ctx->tenant->id];
+            } else {
+                $targetRow = $this->records->find($ctx->tenant->id, $requested['model'], $requested['object'], $request['objectId']);
+                if ($targetRow === null) {
+                    throw HttpException::notFound('Record not found.', 'appmodel_record_not_found');
+                }
             }
         }
         $scopeContext = $this->scopeContext($request);

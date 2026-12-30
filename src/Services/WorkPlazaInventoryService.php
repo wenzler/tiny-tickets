@@ -180,6 +180,9 @@ final class WorkPlazaInventoryService
             activatedAt: $now,
             updatedAt: $now,
             events: [['type' => 'activated', 'at' => $now, 'actorName' => $request->requesterName, 'params' => ['reference' => $request->reference], 'message' => 'Product activated from request ' . $request->reference . '.']],
+            ownerId: $request->requestedById !== '' ? $request->requestedById : null,
+            ownerTeamId: $request->supportGroupId,
+            sharedWith: [],
         );
         $this->save($product);
     }
@@ -193,15 +196,12 @@ final class WorkPlazaInventoryService
     /** Product-manager correction for ghost entries/quantities. */
     public function managerUpdate(AuthContextDTO $ctx, string $id, array $input): WorkPlazaProductDTO
     {
-        $canManage = $this->authorization !== null
-            ? ($this->authorization->allowsCapability($ctx, 'app:work_plaza:products.manage') || $ctx->isMasterAdmin())
-            : ($ctx->can('app:work_plaza:products.manage') || $ctx->isMasterAdmin());
-        if (!$canManage) {
-            throw HttpException::forbidden('You do not have permission to manage Work Plaza product inventory.');
-        }
         $product = $this->find($ctx->tenant->id, $id);
         if ($product === null) {
             throw HttpException::notFound('Product inventory item not found.', 'work_plaza_product_not_found');
+        }
+        if (!WorkPlazaPolicies::productManageAllowed($ctx, WorkPlazaPolicies::productObject($product))) {
+            throw HttpException::forbidden('You do not have permission to manage Work Plaza product inventory.');
         }
         $errors = [];
         if (array_key_exists('quantity', $input)) {

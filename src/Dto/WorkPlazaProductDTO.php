@@ -31,7 +31,14 @@ final class WorkPlazaProductDTO
         public string $updatedAt = '',
         public ?string $removedAt = null,
         public array $events = [],
+        public ?string $ownerId = null,
+        public ?string $ownerTeamId = null,
+        public array $sharedWith = [],
     ) {
+        if ($this->ownerId === null || trim($this->ownerId) === '') {
+            $this->ownerId = $this->userId !== '' ? $this->userId : null;
+        }
+        $this->sharedWith = array_values($this->sharedWith);
     }
 
     public static function fromArray(array $d): self
@@ -72,6 +79,9 @@ final class WorkPlazaProductDTO
             (string) ($d['updatedAt'] ?? ''),
             $n('removedAt'),
             $events,
+            $n('ownerId'),
+            $n('ownerTeamId'),
+            is_array($d['sharedWith'] ?? null) ? array_values($d['sharedWith']) : [],
         );
     }
 
@@ -100,6 +110,9 @@ final class WorkPlazaProductDTO
             'updatedAt' => $this->updatedAt,
             'removedAt' => $this->removedAt,
             'events' => $this->events,
+            'ownerId' => $this->ownerId,
+            'ownerTeamId' => $this->ownerTeamId,
+            'sharedWith' => $this->sharedWith,
         ];
     }
 }

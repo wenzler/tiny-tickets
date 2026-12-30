@@ -345,7 +345,8 @@ final class AppModelMethodRuntime
             $this->assertWritable();
         }
         $row = null;
-        if ($objectId !== null && $objectId !== '') {
+        $externalTarget = ($method->metadata['target'] ?? null) === 'provider';
+        if ($objectId !== null && $objectId !== '' && !$externalTarget) {
             $row = $this->requireRow($ctx, $model, $object, $objectId);
         }
         $input = in_array($method->httpMethod, ['GET', 'DELETE'], true) && $request->rawBody === '' ? [] : $request->json();

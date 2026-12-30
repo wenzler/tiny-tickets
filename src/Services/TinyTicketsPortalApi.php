@@ -72,10 +72,7 @@ final class TinyTicketsPortalApi
 
     private function accessMap(AuthContextDTO $ctx, string $type, array $object, array $operations): array
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->accessMap($ctx, $type, $object, $operations);
-        }
-        return array_fill_keys($operations, false);
+        return WorkPlazaPolicies::accessMap($ctx, $type, $object, $operations);
     }
 
     /** @return array<string, mixed> */
@@ -106,6 +103,19 @@ final class TinyTicketsPortalApi
             }
         }
         $pendingFeedback = count(array_filter($feedback, static fn (array $row): bool => ($row['status'] ?? '') === 'pending' && empty($row['expired'])));
+        $access = $this->accessMap($ctx, 'work_plaza_overview', WorkPlazaPolicies::overviewObject($ctx->tenant->id), WorkPlazaPolicies::OVERVIEW_OPERATIONS);
+        $access['submit_request'] = (bool) $access['submit_request'] && $has('service_requests:write') && $has('service_catalog:read');
+        $access['view_approvals'] = (bool) $access['view_approvals'] && $has('approvals:read');
+        $access['decide_approvals'] = (bool) $access['decide_approvals'] && $has('approvals:write');
+        $access['reply_incidents'] = (bool) $access['reply_incidents'] && $has('incidents:write');
+        $canViewApprovals = $canViewApprovals && $access['view_approvals'];
+        $overviewPermissions = [
+            'canSubmitRequests' => $access['submit_request'],
+            'canViewApprovals' => $access['view_approvals'],
+            'canDecideApprovals' => $access['decide_approvals'],
+            'canReplyIncidents' => $access['reply_incidents'],
+            'canManageProducts' => $access['manage_products'],
+        ];
         return [
             'portal' => [
                 'name' => 'Work Plaza',
@@ -114,24 +124,8 @@ final class TinyTicketsPortalApi
                 'userName' => $ctx->user->name,
                 'userEmail' => $ctx->user->email,
             ],
-            'permissions' => $overviewPermissions = [
-                'canSubmitRequests' => $has('service_requests:write') && $has('service_catalog:read')
-                    && $this->allowsAny($ctx, ['app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.manage']),
-                'canViewApprovals' => $canViewApprovals,
-                'canDecideApprovals' => $has('approvals:write') && $canViewApprovals
-                    && $this->allowsAny($ctx, ['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']),
-                'canReplyIncidents' => $has('incidents:write')
-                    && $this->allowsAny($ctx, ['app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.update']),
-                'canManageProducts' => $this->allows($ctx, 'app:work_plaza:products.manage') || $ctx->isMasterAdmin(),
-            ],
-            'access' => [
-                'read' => true,
-                'submit_request' => $overviewPermissions['canSubmitRequests'],
-                'view_approvals' => $overviewPermissions['canViewApprovals'],
-                'decide_approvals' => $overviewPermissions['canDecideApprovals'],
-                'reply_incidents' => $overviewPermissions['canReplyIncidents'],
-                'manage_products' => $overviewPermissions['canManageProducts'],
-            ],
+            'permissions' => $overviewPermissions,
+            'access' => $access,
             'counts' => [
                 'offerings' => count($catalogue),
                 'myRequests' => count($requests),

@@ -21,7 +21,7 @@ final class WorkPlazaPolicies
     public const APPROVAL_OPERATIONS = ['read', 'decide', 'delegate'];
     public const HELP_OPERATIONS = ['read', 'view_body'];
     public const FEEDBACK_OPERATIONS = ['read'];
-    public const OVERVIEW_OPERATIONS = ['read'];
+    public const OVERVIEW_OPERATIONS = ['read', 'submit_request', 'view_approvals', 'decide_approvals', 'reply_incidents', 'manage_products'];
     public const CATEGORY_OPERATIONS = ['read'];
     public const ADMIN_OPERATIONS = ['read', 'manage'];
 
@@ -54,6 +54,9 @@ final class WorkPlazaPolicies
         return [
             'id' => $product->id,
             'tenantId' => $product->tenantId,
+            'ownerId' => $product->ownerId ?? $product->userId,
+            'ownerTeamId' => $product->ownerTeamId,
+            'sharedWith' => $product->sharedWith,
             'userId' => $product->userId,
             'userEmail' => $product->userEmail,
             'status' => $product->status,
@@ -140,216 +143,224 @@ final class WorkPlazaPolicies
         return ['id' => $id, 'tenantId' => $tenantId];
     }
 
-    public static function requestOwned($ctx, array $object): bool
+    private static function allows($ctx, string $capability, array $legacy = []): bool
     {
-        $email = strtolower(trim((string) ($ctx->user?->email ?? '')));
-        return $email !== '' && strtolower(trim((string) ($object['requesterEmail'] ?? ''))) === $email;
+        if ($legacy === []) {
+            return $ctx->can($capability);
+        }
+        if (!$ctx->can($capability)) {
+            return false;
+        }
+        foreach ($legacy as $permission) {
+            if ($ctx->can($permission)) {
+                return true;
+            }
+        }
+        return false;
     }
 
+    public static function productOwnerId(array $object): string
+    {
+        $ownerId = $object['ownerId'] ?? $object['userId'] ?? '';
+        return is_scalar($ownerId) ? trim((string) $ownerId) : '';
+    }
+
+    public static function productOwns($ctx, array $object): bool
+    {
+        if ($ctx->user === null) {
+            return false;
+        }
+        $ownerId = self::productOwnerId($object);
+        if ($ownerId !== '' && $ownerId === (string) $ctx->user->id) {
+            return true;
+        }
+        $email = strtolower(trim((string) ($object['userEmail'] ?? '')));
+        return $email !== '' && $email === strtolower(trim((string) $ctx->user->email));
+    }
+
+    /** @param array<string,mixed> $object */
+    public static function productManageAllowed($ctx, array $object): bool
+    {
+        if ($ctx->isMasterAdmin()) {
+            return true;
+        }
+        $capability = 'app:work_plaza:products.manage';
+        $ownerId = self::productOwnerId($object);
+        $ownerTeamId = is_scalar($object['ownerTeamId'] ?? null) ? trim((string) $object['ownerTeamId']) : '';
+        $sharedTeams = \TinyTickets\Support\ResourceOwnership::sharedTeams($object);
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
+            if (!$ctx->roleAllows($assignment->role, $capability)) {
+                continue;
+            }
+            if (in_array($assignment->scopeType, ['tenant', 'all_tenants'], true)) {
+                return true;
+            }
+            $scopeId = $assignment->scopeId;
+            if ($scopeId === null || $scopeId === '') {
+                continue;
+            }
+            if (in_array($assignment->scopeType, ['team', 'team_subtree'], true) && $ownerTeamId !== '' && $scopeId === $ownerTeamId) {
+                return true;
+            }
+            if ($assignment->scopeType === 'owner' && $ownerId !== '' && $scopeId === $ownerId) {
+                return true;
+            }
+            if ($assignment->scopeType === 'consuming_team' && in_array($scopeId, $sharedTeams, true) && $ctx->isTeamMember($scopeId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param array<string,mixed> $object */
     public static function productVisible($ctx, array $object): bool
     {
-        if (($ctx->can('app:work_plaza:products.manage') || $ctx->isMasterAdmin())) {
+        if (self::productManageAllowed($ctx, $object)) {
             return true;
         }
         if ($ctx->isActorless()) {
             return false;
         }
-        if ((string) ($object['userId'] ?? '') === (string) ($ctx->user?->id ?? '')) {
+        if (self::productOwns($ctx, $object)) {
             return true;
         }
+        $sharedTeams = \TinyTickets\Support\ResourceOwnership::sharedTeams($object);
+        if ($sharedTeams !== [] && self::allows($ctx, 'app:work_plaza:portal.read')) {
+            foreach ($ctx->teamIds() as $teamId) {
+                if (in_array($teamId, $sharedTeams, true)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** @param array<string,mixed> $object */
+    public static function productCanRemove($ctx, array $object): bool
+    {
+        return self::productOwns($ctx, $object)
+            && ($object['status'] ?? '') === 'active'
+            && trim((string) ($object['removalCatalogItemId'] ?? '')) !== ''
+            && self::allows($ctx, 'app:work_plaza:products.remove', ['app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.manage']);
+    }
+
+    /** @param array<string,mixed> $object */
+    public static function requestOwn($ctx, array $object): bool
+    {
         $email = strtolower(trim((string) ($ctx->user?->email ?? '')));
-        return $email !== '' && strtolower(trim((string) ($object['userEmail'] ?? ''))) === $email;
+        return $email !== '' && strtolower(trim((string) ($object['requesterEmail'] ?? ''))) === $email;
+    }
+
+    public static function requestOwned($ctx, array $object): bool
+    {
+        return self::requestOwn($ctx, $object);
     }
 
     public static function helpVisible($ctx, array $object, bool $detail = false): bool
     {
-        if (($object['status'] ?? '') !== 'published' || !empty($object['archived']) || ($object['audience'] ?? '') !== 'end_user') {
-            return false;
-        }
-        return true;
+        unset($ctx, $detail);
+        return ($object['status'] ?? '') === 'published'
+            && empty($object['archived'])
+            && ($object['audience'] ?? '') === 'end_user';
     }
 
-    /** @return array<string, mixed> */
-    public static function policy(): array
+    /**
+     * Direct domain access map for Work Plaza portal projections. Replaces the
+     * legacy AuthorizationPolicyRegistry descriptors with the same own-scope,
+     * product scope, approval-step, four-eyes and help visibility constraints.
+     *
+     * @param array<string,mixed> $object
+     * @param string[] $operations
+     * @return array<string,bool>
+     */
+    public static function accessMap($ctx, string $type, array $object, array $operations): array
     {
-        $cap = static fn (array $permissions): array => [
-            'permissions' => array_values(array_unique($permissions)),
-            'capabilityOnly' => true,
+        $aliases = [
+            'offering' => 'work_plaza_offering',
+            'product' => 'work_plaza_product',
+            'plaza_request' => 'work_plaza_request',
+            'request' => 'work_plaza_request',
+            'plaza_incident' => 'work_plaza_incident',
+            'incident' => 'work_plaza_incident',
+            'plaza_approval' => 'work_plaza_approval',
+            'approval' => 'work_plaza_approval',
+            'plaza_feedback' => 'work_plaza_feedback',
+            'feedback' => 'work_plaza_feedback',
+            'plaza_help' => 'work_plaza_help',
+            'help' => 'work_plaza_help',
+            'overview' => 'work_plaza_overview',
+            'category' => 'work_plaza_category',
         ];
-        $free = ['permissions' => [], 'skipTokenCheck' => true, 'scopeTypes' => []];
-        $denyUnless = static fn (callable $check): callable => static function ($ctx, $obj) use ($check) {
-            if (!is_array($obj)) {
-                return false;
-            }
-            return $check($ctx, $obj) ? true : false;
-        };
-        $offeringRead = $denyUnless(static fn ($ctx, array $obj): bool => (bool) ($obj['visible'] ?? true));
-        $offeringOwn = $denyUnless(static fn ($ctx, array $obj): bool => $ctx->user !== null && ($obj['ownerId'] ?? null) !== null && ($obj['ownerId'] ?? null) === $ctx->user->id);
-        $offeringUpdate = $denyUnless(static fn ($ctx, array $obj): bool => $ctx->can('app:tiny_tickets:service_catalog.manage')
-            || ($ctx->user !== null && $ctx->can('app:tiny_tickets:service_catalog.manageOwn') && ($obj['ownerId'] ?? null) === $ctx->user->id));
-        $productRead = $denyUnless(static fn ($ctx, array $obj): bool => self::productVisible($ctx, $obj));
-        $productRemove = $denyUnless(static function ($ctx, array $obj): bool {
-            $own = self::productVisible($ctx, $obj) && ((string) ($obj['userId'] ?? '') === (string) ($ctx->user?->id ?? '')
-                || (strtolower((string) ($obj['userEmail'] ?? '')) !== '' && strtolower((string) ($obj['userEmail'] ?? '')) === strtolower((string) ($ctx->user?->email ?? ''))));
-            return $own && ($obj['status'] ?? '') === 'active'
-                && trim((string) ($obj['removalCatalogItemId'] ?? '')) !== '';
-        });
-        $requestOwn = $denyUnless(static fn ($ctx, array $obj): bool => self::requestOwned($ctx, $obj));
-        $requestWritable = $denyUnless(static fn ($ctx, array $obj): bool => self::requestOwned($ctx, $obj) && empty($obj['archived']));
-        $incidentOwn = $denyUnless(static fn ($ctx, array $obj): bool => self::requestOwned($ctx, $obj));
-        $incidentReply = $denyUnless(static function ($ctx, array $obj): bool {
-            if (!self::requestOwned($ctx, $obj) || !empty($obj['archived']) || ($obj['status'] ?? '') === 'cancelled') {
-                return false;
-            }
-            return $ctx->can('app:tiny_tickets:tickets.create') || $ctx->can('app:tiny_tickets:tickets.update');
-        });
-        $helpRead = $denyUnless(static fn ($ctx, array $obj): bool => self::helpVisible($ctx, $obj, false));
-        $helpBody = $denyUnless(static fn ($ctx, array $obj): bool => self::helpVisible($ctx, $obj, true));
-        $approvalRead = static fn ($ctx, $obj): bool => $ctx->canAny(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage']);
-        $approvalDecide = static function ($ctx, $obj): bool {
-            if (!is_array($obj) || !empty($obj['parentArchived']) || (string) ($obj['parentStatus'] ?? '') !== '' && (string) ($obj['parentStatus'] ?? '') !== 'new') {
-                return false;
-            }
-            return $ctx->canAny(['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']);
-        };
-
-        $objectTypes = [
-            'work_plaza_offering' => [
-                'label' => 'Work Plaza offering',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $free,
-                    'manage' => $cap(['app:tiny_tickets:service_catalog.manage']),
-                    'own_manage' => $cap(['app:tiny_tickets:service_catalog.manageOwn']),
-                    'update' => $cap(['app:tiny_tickets:service_catalog.manage', 'app:tiny_tickets:service_catalog.manageOwn']),
-                ],
-                'constraints' => [
-                    ['operations' => ['read'], 'check' => $offeringRead],
-                    ['operations' => ['own_manage'], 'check' => $offeringOwn],
-                    ['operations' => ['update'], 'check' => $offeringUpdate],
-                ],
-                'roleGrants' => [
-                    'app:work_plaza:offering_owner' => ['read', 'own_manage', 'update'],
-                ],
-            ],
-            'work_plaza_product' => [
-                'label' => 'Work Plaza product inventory entry',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $free,
-                    'manage' => $cap(['app:work_plaza:products.manage']),
-                    'update' => $cap(['app:work_plaza:products.manage']),
-                    'remove' => $free,
-                ],
-                'constraints' => [
-                    ['operations' => ['read'], 'check' => $productRead],
-                    ['operations' => ['remove'], 'check' => $productRemove],
-                ],
-                'roleGrants' => [
-                    'app:work_plaza:product_manager' => ['read', 'manage', 'update', 'remove'],
-                ],
-            ],
-            'work_plaza_request' => [
-                'label' => 'Work Plaza service request',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $free,
-                    'create' => $cap(['app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.manage']),
-                    'message' => $free,
-                    'cancel' => $free,
-                    'reopen' => $free,
-                ],
-                'constraints' => [
-                    ['operations' => ['read'], 'check' => $requestOwn],
-                    ['operations' => ['message'], 'check' => $requestWritable],
-                    ['operations' => ['cancel'], 'check' => static function ($ctx, $obj) {
-                        if (!is_array($obj) || !self::requestOwned($ctx, $obj) || !empty($obj['archived'])) {
-                            return false;
-                        }
-                        return !in_array((string) ($obj['status'] ?? ''), ['fulfilled', 'rejected', 'cancelled'], true) ? true : false;
-                    }],
-                    ['operations' => ['reopen'], 'check' => static function ($ctx, $obj) {
-                        if (!is_array($obj) || !self::requestOwned($ctx, $obj) || !empty($obj['archived'])) {
-                            return false;
-                        }
-                        return in_array((string) ($obj['status'] ?? ''), ['rejected', 'cancelled'], true) ? true : false;
-                    }],
-                ],
-            ],
-            'work_plaza_incident' => [
-                'label' => 'Work Plaza portal incident',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $free,
-                    'reply' => $cap(['app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.update']),
-                ],
-                'constraints' => [
-                    ['operations' => ['read'], 'check' => $incidentOwn],
-                    ['operations' => ['reply'], 'check' => $incidentReply],
-                ],
-            ],
-            'work_plaza_approval' => [
-                'label' => 'Work Plaza approval decision',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $cap(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage']),
-                    'decide' => $cap(['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']),
-                    'delegate' => $cap(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage']),
-                ],
-                'constraints' => [
-                    ['operations' => ['read'], 'check' => static function ($ctx, $obj) use ($approvalRead) {
-                        return is_array($obj) && $approvalRead($ctx, $obj) ? true : false;
-                    }],
-                    ['operations' => ['decide'], 'check' => static function ($ctx, $obj) use ($approvalDecide) {
-                        return $approvalDecide($ctx, $obj) ? true : false;
-                    }],
-                ],
-            ],
-            'work_plaza_feedback' => [
-                'label' => 'Work Plaza closure feedback',
-                'allowMasterOverride' => true,
-                'operations' => ['read' => $free],
-                'constraints' => [['operations' => ['read'], 'check' => $denyUnless(static fn ($ctx, array $obj): bool => self::requestOwned($ctx, $obj))]],
-            ],
-            'work_plaza_help' => [
-                'label' => 'Work Plaza published help article',
-                'allowMasterOverride' => true,
-                'operations' => ['read' => $free, 'view_body' => $free],
-                'constraints' => [
-                    ['operations' => ['read'], 'check' => $helpRead],
-                    ['operations' => ['view_body'], 'check' => $helpBody],
-                ],
-            ],
-            'work_plaza_overview' => [
-                'label' => 'Work Plaza overview',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $free,
-                    'submit_request' => $cap(['app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.manage']),
-                    'view_approvals' => $cap(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage']),
-                    'decide_approvals' => $cap(['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']),
-                    'reply_incidents' => $cap(['app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.update']),
-                    'manage_products' => $cap(['app:work_plaza:products.manage']),
-                ],
-            ],
-            'work_plaza_category' => [
-                'label' => 'Work Plaza category',
-                'allowMasterOverride' => true,
-                'operations' => ['read' => $free],
-            ],
-            'work_plaza_admin' => [
-                'label' => 'Work Plaza admin mail/profile route',
-                'allowMasterOverride' => true,
-                'operations' => [
-                    'read' => $cap(['core:admin.tenant', 'core:admin.mail']),
-                    'manage' => $cap(['core:admin.tenant', 'core:admin.mail']),
-                ],
-            ],
-        ];
-        $aliases = ['offering' => 'work_plaza_offering', 'product' => 'work_plaza_product', 'plaza_request' => 'work_plaza_request', 'plaza_incident' => 'work_plaza_incident', 'plaza_approval' => 'work_plaza_approval', 'plaza_help' => 'work_plaza_help'];
-        foreach ($aliases as $alias => $primary) {
-            $objectTypes[$alias] = $objectTypes[$primary];
+        $type = $aliases[strtolower(trim($type))] ?? strtolower(trim($type));
+        $out = [];
+        $portalRead = $ctx->can('app:work_plaza:portal.read');
+        $requestSubmit = self::allows($ctx, 'app:work_plaza:request.submit', ['app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.manage']);
+        $requestManage = self::allows($ctx, 'app:work_plaza:request.manage', ['app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.manage']);
+        $incidentReply = self::allows($ctx, 'app:work_plaza:incidents.reply', ['app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.update']);
+        $approvalView = self::allows($ctx, 'app:work_plaza:approvals.view', ['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage']);
+        $approvalDecide = self::allows($ctx, 'app:work_plaza:approvals.decide', ['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']);
+        $catalogueManage = self::allows($ctx, 'app:work_plaza:catalogue.manage', ['app:tiny_tickets:service_catalog.manage']);
+        $catalogueOwn = self::allows($ctx, 'app:work_plaza:catalogue.manageOwn', ['app:tiny_tickets:service_catalog.manageOwn']);
+        $ownRequest = self::requestOwn($ctx, $object);
+        $requestWritable = $ownRequest && empty($object['archived']);
+        $status = (string) ($object['status'] ?? '');
+        $manageProducts = self::allows($ctx, 'app:work_plaza:products.manage');
+        foreach ($operations as $operation) {
+            $ok = match ($type) {
+                'work_plaza_offering' => match ($operation) {
+                    'read' => (bool) ($object['visible'] ?? true),
+                    'manage' => $catalogueManage,
+                    'own_manage' => $catalogueOwn && $ctx->user !== null && ($object['ownerId'] ?? null) !== null && ($object['ownerId'] ?? null) === $ctx->user->id,
+                    'update' => $catalogueManage || ($catalogueOwn && $ctx->user !== null && ($object['ownerId'] ?? null) !== null && ($object['ownerId'] ?? null) === $ctx->user->id),
+                    default => false,
+                },
+                'work_plaza_product' => match ($operation) {
+                    'read' => self::productVisible($ctx, $object),
+                    'manage', 'update' => self::productManageAllowed($ctx, $object),
+                    'remove' => self::productCanRemove($ctx, $object),
+                    default => false,
+                },
+                'work_plaza_request' => match ($operation) {
+                    'read' => $portalRead && $ownRequest,
+                    'create' => $requestSubmit,
+                    'message' => $requestManage && $requestWritable,
+                    'cancel' => $requestManage && $requestWritable && !in_array($status, ['fulfilled', 'rejected', 'cancelled'], true),
+                    'reopen' => $requestManage && $requestWritable && in_array($status, ['rejected', 'cancelled'], true),
+                    default => false,
+                },
+                'work_plaza_incident' => match ($operation) {
+                    'read' => $ownRequest,
+                    'reply' => $ownRequest && empty($object['archived']) && $status !== 'cancelled' && $incidentReply,
+                    default => false,
+                },
+                'work_plaza_approval' => match ($operation) {
+                    'read' => $approvalView,
+                    'decide' => !empty($object) && empty($object['parentArchived']) && (($object['parentStatus'] ?? '') === '' || ($object['parentStatus'] ?? '') === 'new') && $approvalDecide,
+                    'delegate' => $approvalView,
+                    default => false,
+                },
+                'work_plaza_feedback' => $operation === 'read' ? $ownRequest : false,
+                'work_plaza_help' => match ($operation) {
+                    'read' => self::helpVisible($ctx, $object, false),
+                    'view_body' => self::helpVisible($ctx, $object, true),
+                    default => false,
+                },
+                'work_plaza_overview' => match ($operation) {
+                    'read' => true,
+                    'submit_request' => $requestSubmit,
+                    'view_approvals' => $approvalView,
+                    'decide_approvals' => $approvalDecide,
+                    'reply_incidents' => $incidentReply,
+                    'manage_products' => $manageProducts,
+                    default => false,
+                },
+                'work_plaza_category' => $operation === 'read',
+                'work_plaza_admin' => in_array($operation, ['read', 'manage'], true)
+                    && ($ctx->tenantCan('core:admin.tenant') || $ctx->tenantCan('core:admin.mail') || $ctx->isMasterAdmin()),
+                default => false,
+            };
+            $out[$operation] = (bool) $ok;
         }
-        return ['appId' => 'work_plaza', 'objectTypes' => $objectTypes];
+        return $out;
     }
 }

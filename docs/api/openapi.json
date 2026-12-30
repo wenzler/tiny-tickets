@@ -39851,6 +39851,137 @@
                 }
             }
         },
+        "/api/plaza/admin/products": {
+            "get": {
+                "operationId": "getApiPlazaAdminProducts",
+                "tags": [
+                    "work_plaza"
+                ],
+                "summary": "GET /api/plaza/admin/products",
+                "description": "GET endpoint owned by module work_plaza (app work_plaza). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "work_plaza",
+                    "appId": "work_plaza",
+                    "source": "appmodel:app:work_plaza:product",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": null,
+                        "operations": [
+                            "manage_list"
+                        ],
+                        "permissions": [
+                            "app:work_plaza:products.manage"
+                        ],
+                        "operationPolicies": {
+                            "manage_list": {
+                                "permissions": [
+                                    "app:work_plaza:products.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": []
+                    },
+                    "appScopes": [],
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
+                }
+            }
+        },
         "/api/plaza/approvals": {
             "get": {
                 "operationId": "getApiPlazaApprovals",
@@ -39938,47 +40069,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:approval",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_approval",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "list"
                         ],
                         "permissions": [
-                            "app:tiny_tickets:approvals.view",
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage"
+                            "app:work_plaza:approvals.view"
                         ],
                         "operationPolicies": {
-                            "read": {
+                            "list": {
                                 "permissions": [
-                                    "app:tiny_tickets:approvals.view",
-                                    "app:tiny_tickets:approvals.decide",
-                                    "app:tiny_tickets:approvals.manage"
+                                    "app:work_plaza:approvals.view"
                                 ],
                                 "scopeTypes": [
-                                    "tenant"
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
                                 ],
                                 "capabilityOnly": true,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
                         "capabilityOnly": true,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -40064,47 +40195,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:approval",
                     "authMode": "bearer-or-session",
                     "auditEvent": true,
                     "policy": {
-                        "objectType": "work_plaza_approval",
+                        "objectType": null,
                         "operations": [
                             "decide"
                         ],
                         "permissions": [
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage",
-                            "app:tiny_tickets:service_requests.approve"
+                            "app:work_plaza:approvals.decide"
                         ],
                         "operationPolicies": {
                             "decide": {
                                 "permissions": [
-                                    "app:tiny_tickets:approvals.decide",
-                                    "app:tiny_tickets:approvals.manage",
-                                    "app:tiny_tickets:service_requests.approve"
+                                    "app:work_plaza:approvals.decide"
                                 ],
                                 "scopeTypes": [
-                                    "tenant"
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
                                 ],
                                 "capabilityOnly": true,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
                         "capabilityOnly": true,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 },
                 "requestBody": {
                     "required": false,
@@ -40207,39 +40338,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:offering",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_offering",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "list"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
-                            "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                            "list": {
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -40312,39 +40451,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:offering",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_offering",
+                        "objectType": null,
                         "operations": [
                             "read"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
                             "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -40435,39 +40582,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:offering",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_category",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "categories"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
-                            "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                            "categories": {
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -40558,39 +40713,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:offering",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_overview",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "ci_references"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
-                            "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                            "ci_references": {
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -40681,39 +40844,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:feedback",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_feedback",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "list"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
-                            "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                            "list": {
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -40804,39 +40975,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:help",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_help",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "list"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
-                            "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                            "list": {
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -40909,39 +41088,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:help",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_help",
+                        "objectType": null,
                         "operations": [
                             "read"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
                             "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -41032,39 +41219,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:incident",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_incident",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "list"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
-                            "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                            "list": {
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -41137,39 +41332,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:incident",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_incident",
+                        "objectType": null,
                         "operations": [
                             "read"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
                             "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -41255,45 +41458,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:incident",
                     "authMode": "bearer-or-session",
                     "auditEvent": true,
                     "policy": {
-                        "objectType": "work_plaza_incident",
+                        "objectType": null,
                         "operations": [
                             "reply"
                         ],
                         "permissions": [
-                            "app:tiny_tickets:tickets.create",
-                            "app:tiny_tickets:tickets.update"
+                            "app:work_plaza:incidents.reply"
                         ],
                         "operationPolicies": {
                             "reply": {
                                 "permissions": [
-                                    "app:tiny_tickets:tickets.create",
-                                    "app:tiny_tickets:tickets.update"
+                                    "app:work_plaza:incidents.reply"
                                 ],
                                 "scopeTypes": [
-                                    "tenant"
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
                                 ],
                                 "capabilityOnly": true,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
                         "capabilityOnly": true,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 },
                 "requestBody": {
                     "required": false,
@@ -41396,39 +41601,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:overview",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_overview",
+                        "objectType": null,
                         "operations": [
                             "read"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
                             "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -41519,39 +41732,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:product",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_product",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "list"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
-                            "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                            "list": {
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -41627,14 +41848,13 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:product",
                     "authMode": "bearer-or-session",
                     "auditEvent": true,
                     "policy": {
-                        "objectType": "work_plaza_product",
+                        "objectType": null,
                         "operations": [
-                            "update",
-                            "manage"
+                            "update"
                         ],
                         "permissions": [
                             "app:work_plaza:products.manage"
@@ -41645,38 +41865,30 @@
                                     "app:work_plaza:products.manage"
                                 ],
                                 "scopeTypes": [
-                                    "tenant"
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
                                 ],
                                 "capabilityOnly": true,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
-                            },
-                            "manage": {
-                                "permissions": [
-                                    "app:work_plaza:products.manage"
-                                ],
-                                "scopeTypes": [
-                                    "tenant"
-                                ],
-                                "capabilityOnly": true,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
                         "capabilityOnly": true,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 },
                 "requestBody": {
                     "required": false,
@@ -41774,54 +41986,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:product",
                     "authMode": "bearer-or-session",
                     "auditEvent": true,
                     "policy": {
-                        "objectType": "work_plaza_product",
+                        "objectType": null,
                         "operations": [
-                            "remove",
-                            "manage"
+                            "remove"
                         ],
                         "permissions": [
-                            "app:work_plaza:products.manage"
+                            "app:work_plaza:products.remove"
                         ],
                         "operationPolicies": {
                             "remove": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
-                                ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
-                            },
-                            "manage": {
                                 "permissions": [
-                                    "app:work_plaza:products.manage"
+                                    "app:work_plaza:products.remove"
                                 ],
                                 "scopeTypes": [
-                                    "tenant"
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
                                 ],
                                 "capabilityOnly": true,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
                         "capabilityOnly": true,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 },
                 "requestBody": {
                     "required": false,
@@ -41924,39 +42129,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:request",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_request",
+                        "objectType": null,
                         "operations": [
-                            "read"
+                            "list"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
-                            "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                            "list": {
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             },
             "post": {
@@ -42031,45 +42244,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:request",
                     "authMode": "bearer-or-session",
                     "auditEvent": true,
                     "policy": {
-                        "objectType": "work_plaza_request",
+                        "objectType": null,
                         "operations": [
                             "create"
                         ],
                         "permissions": [
-                            "app:tiny_tickets:service_requests.create",
-                            "app:tiny_tickets:service_requests.manage"
+                            "app:work_plaza:request.submit"
                         ],
                         "operationPolicies": {
                             "create": {
                                 "permissions": [
-                                    "app:tiny_tickets:service_requests.create",
-                                    "app:tiny_tickets:service_requests.manage"
+                                    "app:work_plaza:request.submit"
                                 ],
                                 "scopeTypes": [
-                                    "tenant"
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
                                 ],
                                 "capabilityOnly": true,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
                         "capabilityOnly": true,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 },
                 "requestBody": {
                     "required": false,
@@ -42154,39 +42369,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:request",
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "work_plaza_request",
+                        "objectType": null,
                         "operations": [
                             "read"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:portal.read"
+                        ],
                         "operationPolicies": {
                             "read": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                                "permissions": [
+                                    "app:work_plaza:portal.read"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 }
             }
         },
@@ -42272,78 +42495,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:request",
                     "authMode": "bearer-or-session",
                     "auditEvent": true,
                     "policy": {
-                        "objectType": "work_plaza_request",
+                        "objectType": null,
                         "operations": [
-                            "cancel",
-                            "reopen",
-                            "create",
-                            "message"
+                            "action"
                         ],
                         "permissions": [
-                            "app:tiny_tickets:service_requests.create",
-                            "app:tiny_tickets:service_requests.manage"
+                            "app:work_plaza:request.manage"
                         ],
                         "operationPolicies": {
-                            "cancel": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
-                                ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
-                            },
-                            "reopen": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
-                                ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
-                            },
-                            "create": {
+                            "action": {
                                 "permissions": [
-                                    "app:tiny_tickets:service_requests.create",
-                                    "app:tiny_tickets:service_requests.manage"
+                                    "app:work_plaza:request.manage"
                                 ],
                                 "scopeTypes": [
-                                    "tenant"
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
                                 ],
                                 "capabilityOnly": true,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
-                            },
-                            "message": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
-                                ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
                         "capabilityOnly": true,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 },
                 "requestBody": {
                     "required": false,
@@ -42441,39 +42633,47 @@
                 "x-tiny-tickets": {
                     "module": "work_plaza",
                     "appId": "work_plaza",
-                    "source": "WorkPlazaModule.php",
+                    "source": "appmodel:app:work_plaza:request",
                     "authMode": "bearer-or-session",
                     "auditEvent": true,
                     "policy": {
-                        "objectType": "work_plaza_request",
+                        "objectType": null,
                         "operations": [
                             "message"
                         ],
-                        "permissions": [],
+                        "permissions": [
+                            "app:work_plaza:request.manage"
+                        ],
                         "operationPolicies": {
                             "message": {
-                                "permissions": [],
-                                "scopeTypes": [
-                                    "tenant"
+                                "permissions": [
+                                    "app:work_plaza:request.manage"
                                 ],
-                                "capabilityOnly": false,
-                                "overrideRoles": [
-                                    "core:master_administrator"
-                                ]
+                                "scopeTypes": [
+                                    "tenant",
+                                    "team",
+                                    "team_subtree",
+                                    "owner",
+                                    "consuming_team"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": []
                             }
                         },
                         "scopeTypes": [
-                            "tenant"
+                            "tenant",
+                            "team",
+                            "team_subtree",
+                            "owner",
+                            "consuming_team"
                         ],
-                        "capabilityOnly": false,
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
+                        "capabilityOnly": true,
+                        "overrideRoles": []
                     },
                     "appScopes": [],
-                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
-                    "coverage": "policy",
-                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                    "authNote": "AppModel method route; authenticated actor with session CSRF or bearer token; enforced by AppModelMethodRuntime.",
+                    "coverage": "appmodel",
+                    "coverageNote": "Generated directly from AppModel method capability/scope/ownership/condition/obligation contract."
                 },
                 "requestBody": {
                     "required": false,
@@ -120431,7 +120631,6 @@
             "app:tiny_tickets:problems.viewAll",
             "app:tiny_tickets:reports.view",
             "app:tiny_tickets:service_catalog.manage",
-            "app:tiny_tickets:service_catalog.manageOwn",
             "app:tiny_tickets:service_requests.approve",
             "app:tiny_tickets:service_requests.create",
             "app:tiny_tickets:service_requests.createOnBehalf",
@@ -120451,7 +120650,6 @@
             "app:tiny_tickets:views.manage",
             "app:tiny_tickets:vulnerabilities.manage",
             "app:tiny_tickets:vulnerabilities.view",
-            "app:work_plaza:products.manage",
             "core:access_grants.manage",
             "core:admin.auth",
             "core:admin.groups",
@@ -121301,30 +121499,6 @@
                 "landingRoutes": [],
                 "permissions": [
                     "app:doc_drawer:drawer.view"
-                ]
-            },
-            "app:work_plaza:offering_owner": {
-                "id": "app:work_plaza:offering_owner",
-                "label": "Work Plaza Offering Owner",
-                "description": "Maintains the Work Plaza catalogue offerings they own: forms, pricing lines (token or currency), billing cadence, removal mapping and lifecycle. Cannot manage others offerings or reassign ownership; changes go through the shared data approval workflow.",
-                "rank": 29,
-                "color": "primary",
-                "platformScoped": false,
-                "landingRoutes": [],
-                "permissions": [
-                    "app:tiny_tickets:service_catalog.manageOwn"
-                ]
-            },
-            "app:work_plaza:product_manager": {
-                "id": "app:work_plaza:product_manager",
-                "label": "Work Plaza Product Inventory Manager",
-                "description": "Reviews and corrects Work Plaza user product/subscription inventory entries, including quantities and stale or ghost entries left by external product removal.",
-                "rank": 25,
-                "color": "info",
-                "platformScoped": false,
-                "landingRoutes": [],
-                "permissions": [
-                    "app:work_plaza:products.manage"
                 ]
             },
             "core:governance_privacy_officer": {
@@ -144719,1148 +144893,6 @@
                     "visibility": false
                 }
             },
-            "work_plaza_offering": {
-                "appId": "work_plaza",
-                "label": "Work Plaza offering",
-                "operations": [
-                    "read",
-                    "manage",
-                    "own_manage",
-                    "update"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "manage": {
-                        "permissions": [
-                            "app:tiny_tickets:service_catalog.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "own_manage": {
-                        "permissions": [
-                            "app:tiny_tickets:service_catalog.manageOwn"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "update": {
-                        "permissions": [
-                            "app:tiny_tickets:service_catalog.manage",
-                            "app:tiny_tickets:service_catalog.manageOwn"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": {
-                    "app:work_plaza:offering_owner": [
-                        "read",
-                        "own_manage",
-                        "update"
-                    ]
-                },
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "work_plaza_product": {
-                "appId": "work_plaza",
-                "label": "Work Plaza product inventory entry",
-                "operations": [
-                    "read",
-                    "manage",
-                    "update",
-                    "remove"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "manage": {
-                        "permissions": [
-                            "app:work_plaza:products.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "update": {
-                        "permissions": [
-                            "app:work_plaza:products.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "remove": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": {
-                    "app:work_plaza:product_manager": [
-                        "read",
-                        "manage",
-                        "update",
-                        "remove"
-                    ]
-                },
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "work_plaza_request": {
-                "appId": "work_plaza",
-                "label": "Work Plaza service request",
-                "operations": [
-                    "read",
-                    "create",
-                    "message",
-                    "cancel",
-                    "reopen"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "create": {
-                        "permissions": [
-                            "app:tiny_tickets:service_requests.create",
-                            "app:tiny_tickets:service_requests.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "message": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "cancel": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "reopen": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "work_plaza_incident": {
-                "appId": "work_plaza",
-                "label": "Work Plaza portal incident",
-                "operations": [
-                    "read",
-                    "reply"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "reply": {
-                        "permissions": [
-                            "app:tiny_tickets:tickets.create",
-                            "app:tiny_tickets:tickets.update"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "work_plaza_approval": {
-                "appId": "work_plaza",
-                "label": "Work Plaza approval decision",
-                "operations": [
-                    "read",
-                    "decide",
-                    "delegate"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [
-                            "app:tiny_tickets:approvals.view",
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "decide": {
-                        "permissions": [
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage",
-                            "app:tiny_tickets:service_requests.approve"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "delegate": {
-                        "permissions": [
-                            "app:tiny_tickets:approvals.view",
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "work_plaza_feedback": {
-                "appId": "work_plaza",
-                "label": "Work Plaza closure feedback",
-                "operations": [
-                    "read"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "work_plaza_help": {
-                "appId": "work_plaza",
-                "label": "Work Plaza published help article",
-                "operations": [
-                    "read",
-                    "view_body"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "view_body": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "work_plaza_overview": {
-                "appId": "work_plaza",
-                "label": "Work Plaza overview",
-                "operations": [
-                    "read",
-                    "submit_request",
-                    "view_approvals",
-                    "decide_approvals",
-                    "reply_incidents",
-                    "manage_products"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "submit_request": {
-                        "permissions": [
-                            "app:tiny_tickets:service_requests.create",
-                            "app:tiny_tickets:service_requests.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "view_approvals": {
-                        "permissions": [
-                            "app:tiny_tickets:approvals.view",
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "decide_approvals": {
-                        "permissions": [
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage",
-                            "app:tiny_tickets:service_requests.approve"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "reply_incidents": {
-                        "permissions": [
-                            "app:tiny_tickets:tickets.create",
-                            "app:tiny_tickets:tickets.update"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "manage_products": {
-                        "permissions": [
-                            "app:work_plaza:products.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": false,
-                    "visibility": false
-                }
-            },
-            "work_plaza_category": {
-                "appId": "work_plaza",
-                "label": "Work Plaza category",
-                "operations": [
-                    "read"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": false,
-                    "visibility": false
-                }
-            },
-            "work_plaza_admin": {
-                "appId": "work_plaza",
-                "label": "Work Plaza admin mail/profile route",
-                "operations": [
-                    "read",
-                    "manage"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [
-                            "core:admin.tenant",
-                            "core:admin.mail"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "manage": {
-                        "permissions": [
-                            "core:admin.tenant",
-                            "core:admin.mail"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": false,
-                    "visibility": false
-                }
-            },
-            "offering": {
-                "appId": "work_plaza",
-                "label": "Work Plaza offering",
-                "operations": [
-                    "read",
-                    "manage",
-                    "own_manage",
-                    "update"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "manage": {
-                        "permissions": [
-                            "app:tiny_tickets:service_catalog.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "own_manage": {
-                        "permissions": [
-                            "app:tiny_tickets:service_catalog.manageOwn"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "update": {
-                        "permissions": [
-                            "app:tiny_tickets:service_catalog.manage",
-                            "app:tiny_tickets:service_catalog.manageOwn"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": {
-                    "app:work_plaza:offering_owner": [
-                        "read",
-                        "own_manage",
-                        "update"
-                    ]
-                },
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "product": {
-                "appId": "work_plaza",
-                "label": "Work Plaza product inventory entry",
-                "operations": [
-                    "read",
-                    "manage",
-                    "update",
-                    "remove"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "manage": {
-                        "permissions": [
-                            "app:work_plaza:products.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "update": {
-                        "permissions": [
-                            "app:work_plaza:products.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "remove": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": {
-                    "app:work_plaza:product_manager": [
-                        "read",
-                        "manage",
-                        "update",
-                        "remove"
-                    ]
-                },
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "plaza_request": {
-                "appId": "work_plaza",
-                "label": "Work Plaza service request",
-                "operations": [
-                    "read",
-                    "create",
-                    "message",
-                    "cancel",
-                    "reopen"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "create": {
-                        "permissions": [
-                            "app:tiny_tickets:service_requests.create",
-                            "app:tiny_tickets:service_requests.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "message": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "cancel": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "reopen": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "plaza_incident": {
-                "appId": "work_plaza",
-                "label": "Work Plaza portal incident",
-                "operations": [
-                    "read",
-                    "reply"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "reply": {
-                        "permissions": [
-                            "app:tiny_tickets:tickets.create",
-                            "app:tiny_tickets:tickets.update"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "plaza_approval": {
-                "appId": "work_plaza",
-                "label": "Work Plaza approval decision",
-                "operations": [
-                    "read",
-                    "decide",
-                    "delegate"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [
-                            "app:tiny_tickets:approvals.view",
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "decide": {
-                        "permissions": [
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage",
-                            "app:tiny_tickets:service_requests.approve"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "delegate": {
-                        "permissions": [
-                            "app:tiny_tickets:approvals.view",
-                            "app:tiny_tickets:approvals.decide",
-                            "app:tiny_tickets:approvals.manage"
-                        ],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": false,
-                        "capabilityOnly": true,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
-            "plaza_help": {
-                "appId": "work_plaza",
-                "label": "Work Plaza published help article",
-                "operations": [
-                    "read",
-                    "view_body"
-                ],
-                "operationPolicies": {
-                    "read": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    },
-                    "view_body": {
-                        "permissions": [],
-                        "tenantPermissions": null,
-                        "skipTokenCheck": true,
-                        "capabilityOnly": false,
-                        "appScopes": [],
-                        "scopeTypes": [
-                            "tenant"
-                        ],
-                        "overrideRoles": [
-                            "core:master_administrator"
-                        ]
-                    }
-                },
-                "scopeTypes": [
-                    "tenant"
-                ],
-                "roleGrants": [],
-                "overrideRoles": [
-                    "core:master_administrator"
-                ],
-                "hooks": {
-                    "ownership": false,
-                    "acl": false,
-                    "constraints": true,
-                    "visibility": false
-                }
-            },
             "task": {
                 "appId": "tiny_tickets",
                 "label": "Task",
@@ -146048,15 +145080,15 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 932,
+            "totalRoutes": 933,
             "byCoverage": {
-                "appmodel": 65,
+                "appmodel": 87,
                 "auth": 19,
                 "dynamic": 5,
-                "policy": 810,
+                "policy": 789,
                 "public": 33
             },
-            "policyMappedRoutes": 829,
+            "policyMappedRoutes": 808,
             "mappedObjectTypes": [
                 "approval",
                 "asset",
@@ -146205,16 +145237,7 @@
                 "standup",
                 "standup_session",
                 "task",
-                "work_item",
-                "work_plaza_approval",
-                "work_plaza_category",
-                "work_plaza_feedback",
-                "work_plaza_help",
-                "work_plaza_incident",
-                "work_plaza_offering",
-                "work_plaza_overview",
-                "work_plaza_product",
-                "work_plaza_request"
+                "work_item"
             ],
             "uncoveredRoutes": [],
             "routesMissingOperations": [],
@@ -146295,7 +145318,7 @@
                 "tiny_tickets_portal": 18,
                 "user_notifications": 3,
                 "views": 7,
-                "work_plaza": 21,
+                "work_plaza": 22,
                 "workflow": 11
             }
         }

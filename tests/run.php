@@ -10286,7 +10286,9 @@ test('application model JSON is internally consistent and aligned with role cata
     }
     $configRoleIds = $app->itsm->roleIds();
     foreach ($app->rolePackRegistry->roleDefinitions() as $roleId => $role) {
-        if (str_starts_with($roleId, 'app:sale_sail:') && ($role->metadata['assignable'] ?? true) !== false && !in_array($roleId, $configRoleIds, true)) {
+        if ((str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:'))
+            && ($role->metadata['assignable'] ?? true) !== false
+            && !in_array($roleId, $configRoleIds, true)) {
             $configRoleIds[] = $roleId;
         }
     }
@@ -14897,18 +14899,44 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
     ok(in_array($submitted['id'], array_column($payload['data']['items'], 'id'), true), 'HTTP Work Plaza request list is own-scoped');
 });
 
-test('Work Plaza policy descriptors and access maps cover offering ownership, inventory, request actions and approval decisions', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+test('Work Plaza AppModel, role pack, context provider and direct access maps cover ownership, inventory, requests, approvals and team scopes', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $tenantId = $adminCtx->tenant->id;
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($tessaCtx, 'work_plaza', true);
     $registry = $app->authorizationPolicies;
-    foreach (['work_plaza_offering', 'work_plaza_product', 'work_plaza_request', 'work_plaza_incident', 'work_plaza_approval', 'work_plaza_help', 'work_plaza_overview', 'offering', 'product'] as $type) {
-        ok($registry->hasObjectType($type), 'missing Work Plaza policy object type ' . $type);
+    foreach (['work_plaza_offering', 'work_plaza_product', 'work_plaza_request', 'work_plaza_incident', 'work_plaza_approval', 'work_plaza_help', 'work_plaza_overview', 'work_plaza_category', 'work_plaza_admin', 'offering', 'product'] as $type) {
+        ok(!$registry->hasObjectType($type), 'legacy Work Plaza policy type removed: ' . $type);
     }
-    $offeringPolicy = $registry->objectType('work_plaza_offering');
-    ok(isset($offeringPolicy['operations']['own_manage'], $offeringPolicy['roleGrants']['app:work_plaza:offering_owner']), 'offering owner scope lives in policy metadata');
-    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    $model = $app->appModels->get('work_plaza');
+    ok($model !== null, 'Work Plaza AppModel is registered');
+    ok(!$app->modules->get('work_plaza') instanceof \TinyTickets\Contracts\AppModuleInterface, 'Work Plaza has no legacy module');
+    foreach (['app:work_plaza:overview', 'app:work_plaza:offering', 'app:work_plaza:request', 'app:work_plaza:product', 'app:work_plaza:incident', 'app:work_plaza:approval', 'app:work_plaza:feedback', 'app:work_plaza:help'] as $objectId) {
+        ok(isset($model->objects[$objectId]), 'AppModel object declared: ' . $objectId);
+    }
+    ok(isset($model->rolePacks['app:work_plaza:role_pack.core']), 'Work Plaza app-owned role pack declared');
+    foreach (['app:work_plaza:portal_viewer', 'app:work_plaza:portal_requester', 'app:work_plaza:portal_approver', 'app:work_plaza:product_manager', 'app:work_plaza:offering_owner'] as $roleId) {
+        ok($app->rolePackRegistry->hasRole($roleId), 'Work Plaza role pack registers ' . $roleId);
+        ok(!in_array($roleId, $app->itsm->roleIds(), true), 'Work Plaza role removed from core config role list: ' . $roleId);
+    }
+    $productRole = $app->rolePackRegistry->role('app:work_plaza:product_manager');
+    foreach (['tenant', 'team', 'team_subtree', 'owner', 'consuming_team'] as $scope) {
+        ok(in_array($scope, $productRole?->allowedScopes ?? [], true), 'product manager role supports scope ' . $scope);
+    }
+    ok($app->contextProviders->has('app:work_plaza:context.portal'), 'Work Plaza context provider registered');
+    $slots = [];
+    foreach ($model->screens as $screen) {
+        foreach ($screen->slots as $slot) {
+            $slots[$slot->component] = true;
+        }
+    }
+    foreach (['work-plaza-offerings', 'work-plaza-requests', 'work-plaza-products', 'work-plaza-incidents', 'work-plaza-approvals', 'work-plaza-feedback', 'work-plaza-help'] as $component) {
+        ok(isset($slots[$component]), 'AppModel screen declares custom slot ' . $component);
+    }
+    ok(isset($model->screens['app:work_plaza:screen.product_inventory']) && $model->screens['app:work_plaza:screen.product_inventory']->kind === 'list', 'product manager inventory desk uses a generic list screen');
+
+    $groupA = $app->groupService->create($adminCtx, ['name' => 'Plaza Team A ' . $tag, 'code' => 'PA-' . $tag]);
+    $groupB = $app->groupService->create($adminCtx, ['name' => 'Plaza Team B ' . $tag, 'code' => 'PB-' . $tag]);
     $owner = $app->userService->create($adminCtx, [
         'name' => 'Plaza Owner ' . $tag, 'email' => 'plaza.owner.' . strtolower($tag) . '@northwind.example',
         'roles' => ['app:work_plaza:offering_owner'], 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
@@ -14917,45 +14945,69 @@ test('Work Plaza policy descriptors and access maps cover offering ownership, in
     $ownOffering = $app->serviceCatalogService->create($adminCtx, [
         'name' => 'Owned Plaza offering ' . $tag, 'code' => 'plaza-own-' . strtolower($tag),
         'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'ownerId' => $owner->id,
-        'supportGroupId' => $group?->id, 'approvalRequired' => true, 'approverType' => 'manager',
+        'supportGroupId' => $groupA->id, 'approvalRequired' => true, 'approverType' => 'manager',
         'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true, 'col' => 12]],
     ]);
     $otherOffering = $app->serviceCatalogService->create($adminCtx, [
         'name' => 'Other Plaza offering ' . $tag, 'code' => 'plaza-other-' . strtolower($tag),
         'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'ownerId' => $tenantAdmin->id,
-        'supportGroupId' => $group?->id,
+        'supportGroupId' => $groupA->id,
         'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true, 'col' => 12]],
     ]);
-    ok($app->authorization->can($ownerCtx, 'work_plaza_offering', 'own_manage', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($ownOffering, true)), 'offering owner can manage own offering');
-    ok(!$app->authorization->can($ownerCtx, 'work_plaza_offering', 'own_manage', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($otherOffering, true)), 'offering owner cannot manage another offering');
-    ok($app->authorization->can($tessaCtx, 'work_plaza_offering', 'manage', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($otherOffering, true)), 'catalogue manager can manage any offering');
+    $ownOfferingMap = \TinyTickets\Services\WorkPlazaPolicies::accessMap($ownerCtx, 'offering', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($ownOffering, true), \TinyTickets\Services\WorkPlazaPolicies::OFFERING_OPERATIONS);
+    $otherOfferingMap = \TinyTickets\Services\WorkPlazaPolicies::accessMap($ownerCtx, 'offering', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($otherOffering, true), \TinyTickets\Services\WorkPlazaPolicies::OFFERING_OPERATIONS);
+    $adminOfferingMap = \TinyTickets\Services\WorkPlazaPolicies::accessMap($tessaCtx, 'offering', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($otherOffering, true), \TinyTickets\Services\WorkPlazaPolicies::OFFERING_OPERATIONS);
+    ok(($ownOfferingMap['own_manage'] ?? false) === true, 'offering owner can manage own offering');
+    ok(($otherOfferingMap['own_manage'] ?? true) === false, 'offering owner cannot manage another offering');
+    ok(($adminOfferingMap['manage'] ?? false) === true, 'catalogue manager can manage any offering');
     $requesterCatalogue = $app->workPlazaService->catalogueList($requesterCtx);
     $ownRow = firstById($requesterCatalogue['items'], $ownOffering->id);
     ok($ownRow !== null && ($ownRow['access']['read'] ?? false) === true && ($ownRow['access']['own_manage'] ?? true) === false, 'catalogue responses expose standard offering access maps');
 
-    // Inventory visibility and product-manager corrections.
-    $product = new \TinyTickets\Dto\WorkPlazaProductDTO(
-        id: 'prd_policy_' . strtolower($tag), tenantId: $tenantId, userId: $requesterCtx->user->id,
+    // Inventory visibility and scoped product-manager corrections.
+    $productA = new \TinyTickets\Dto\WorkPlazaProductDTO(
+        id: 'prd_policy_a_' . strtolower($tag), tenantId: $tenantId, userId: $requesterCtx->user->id,
         userEmail: $requesterCtx->user->email, userName: $requesterCtx->user->name,
         offeringId: $ownOffering->id, offeringName: $ownOffering->name, productKey: '', status: 'active', quantity: 1,
         pricing: [], billingModel: 'subscription', sourceRequestId: 'srv_policy', sourceRequestReference: 'SR-POLICY',
         activatedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', removalCatalogItemId: null,
+        ownerTeamId: $groupA->id, sharedWith: [$groupB->id],
     );
-    $app->workPlazaInventory->save($product);
+    $productB = new \TinyTickets\Dto\WorkPlazaProductDTO(
+        id: 'prd_policy_b_' . strtolower($tag), tenantId: $tenantId, userId: $tenantAdmin->id,
+        userEmail: $tenantAdmin->email, userName: $tenantAdmin->name,
+        offeringId: $otherOffering->id, offeringName: $otherOffering->name, productKey: '', status: 'active', quantity: 1,
+        pricing: [], billingModel: 'subscription', sourceRequestId: 'srv_policy_b', sourceRequestReference: 'SR-POLICY-B',
+        activatedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', removalCatalogItemId: null,
+        ownerTeamId: $groupB->id,
+    );
+    $app->workPlazaInventory->save($productA);
+    $app->workPlazaInventory->save($productB);
     $requesterProducts = $app->workPlazaService->productList($requesterCtx);
-    $productRow = firstById($requesterProducts['items'], $product->id);
+    $productRow = firstById($requesterProducts['items'], $productA->id);
     ok($productRow !== null && ($productRow['access']['read'] ?? false) === true && ($productRow['access']['manage'] ?? true) === false, 'product rows expose standard inventory access maps');
-    expectHttp(fn () => $app->workPlazaService->managerUpdateProduct($requesterCtx, $product->id, ['quantity' => 3]), 403, 'forbidden');
+    expectHttp(fn () => $app->workPlazaService->managerUpdateProduct($requesterCtx, $productA->id, ['quantity' => 3]), 403, 'forbidden');
     $pm = $app->userService->create($adminCtx, [
         'name' => 'Plaza Product Manager ' . $tag, 'email' => 'plaza.pm.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['app:work_plaza:product_manager'], 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+        'assignments' => [['role' => 'app:work_plaza:product_manager', 'scopeType' => 'team', 'scopeId' => $groupA->id]],
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [$groupA->id],
     ]);
     $pmCtx = $app->auth->contextForUser($app->usersRepo->findById($pm->id));
     $managerList = $app->workPlazaService->productList($pmCtx, ['scope' => 'all']);
-    $managerRow = firstById($managerList['items'], $product->id);
-    ok($managerRow !== null && ($managerRow['access']['manage'] ?? false) === true && ($managerList['access']['manage'] ?? false) === true, 'product manager sees inventory management access map');
-    $updatedProduct = $app->workPlazaService->managerUpdateProduct($pmCtx, $product->id, ['quantity' => 3]);
+    $managerIds = array_column($managerList['items'], 'id');
+    $managerRow = firstById($managerList['items'], $productA->id);
+    ok($managerRow !== null && ($managerRow['access']['manage'] ?? false) === true && ($managerList['access']['manage'] ?? false) === true, 'team-scoped product manager sees managed team inventory access map');
+    ok(!in_array($productB->id, $managerIds, true), 'team-scoped product manager does not see another team inventory');
+    $updatedProduct = $app->workPlazaService->managerUpdateProduct($pmCtx, $productA->id, ['quantity' => 3]);
     same(3, (int) ($updatedProduct['product']['quantity'] ?? 0));
+    expectHttp(fn () => $app->workPlazaService->managerUpdateProduct($pmCtx, $productB->id, ['quantity' => 4]), 403, 'forbidden');
+    $sharedMember = $app->userService->create($adminCtx, [
+        'name' => 'Plaza Shared Member ' . $tag, 'email' => 'plaza.shared.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [$groupB->id],
+    ]);
+    $sharedCtx = $app->auth->contextForUser($app->usersRepo->findById($sharedMember->id));
+    $sharedMap = \TinyTickets\Services\WorkPlazaPolicies::accessMap($sharedCtx, 'product', \TinyTickets\Services\WorkPlazaPolicies::productObject($productA), \TinyTickets\Services\WorkPlazaPolicies::PRODUCT_OPERATIONS);
+    ok(($sharedMap['read'] ?? false) === true && ($sharedMap['manage'] ?? true) === false, 'consuming team member can read a shared product but not manage it');
 
     // Own-scoped request actions and manager approval maps.
     $submitted = $app->workPlazaService->submitRequest($requesterCtx, [
@@ -14990,6 +15042,218 @@ test('Work Plaza policy descriptors and access maps cover offering ownership, in
     $overview = $app->workPlazaService->overview($requesterCtx);
     same(true, $overview['access']['read'] ?? null);
     same($overview['permissions']['canSubmitRequests'], $overview['access']['submit_request'] ?? null);
+});
+
+test('Work Plaza AppModel HTTP runtime drives role-pack portal roles, scoped product managers, approvals, effective access and read-only', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'tiny_tickets', true);
+    $model = $app->appModels->get('work_plaza');
+    ok($model !== null && isset($model->screens['app:work_plaza:screen.offerings']), 'Work Plaza AppModel screens registered');
+    $groupA = $app->groupService->create($adminCtx, ['name' => 'HTTP Plaza Team A ' . $tag, 'code' => 'HA-' . strtoupper($tag)]);
+    $groupB = $app->groupService->create($adminCtx, ['name' => 'HTTP Plaza Team B ' . $tag, 'code' => 'HB-' . strtoupper($tag)]);
+    $offering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'HTTP Plaza offering ' . $tag, 'code' => 'http-plaza-' . strtolower($tag),
+        'description' => 'Offering for Work Plaza AppModel HTTP verification.',
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'supportGroupId' => $groupA->id,
+        'formFields' => [
+            ['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true, 'col' => 12],
+            ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true, 'col' => 12],
+        ],
+        'approvalRequired' => true, 'approverType' => 'manager',
+    ]);
+    $mkUser = static function (string $key, array $roles, array $groupIds = [], array $assignments = []) use ($app, $adminCtx, $tag): \TinyTickets\Dto\UserDTO {
+        $input = [
+            'name' => ucfirst($key) . ' Plaza HTTP ' . $tag,
+            'email' => strtolower($key) . '.plazah.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123', 'active' => true,
+            'groupIds' => $groupIds,
+        ];
+        if ($roles !== []) {
+            $input['roles'] = $roles;
+        }
+        if ($assignments !== []) {
+            $input['assignments'] = $assignments;
+        }
+        return $app->userService->create($adminCtx, $input);
+    };
+    $viewer = $mkUser('viewer', ['app:work_plaza:portal_viewer']);
+    $portalRequester = $mkUser('portalreq', ['app:work_plaza:portal_requester']);
+    $portalApproverA = $mkUser('approvera', ['app:work_plaza:portal_approver', 'app:tiny_tickets:service_request_manager']);
+    $portalApproverB = $mkUser('approverb', ['app:work_plaza:portal_approver', 'app:tiny_tickets:service_request_manager']);
+    $productManager = $mkUser('pm', [], [$groupA->id], [['role' => 'app:work_plaza:product_manager', 'scopeType' => 'team', 'scopeId' => $groupA->id]]);
+    $viewerCtx = $app->auth->contextForUser($app->usersRepo->findById($viewer->id));
+    $portalRequesterCtx = $app->auth->contextForUser($app->usersRepo->findById($portalRequester->id));
+    $approverACtx = $app->auth->contextForUser($app->usersRepo->findById($portalApproverA->id));
+    $approverBCtx = $app->auth->contextForUser($app->usersRepo->findById($portalApproverB->id));
+    $productManagerCtx = $app->auth->contextForUser($app->usersRepo->findById($productManager->id));
+    ok($viewerCtx->can('app:work_plaza:portal.read') && !$viewerCtx->can('app:work_plaza:request.submit'), 'portal viewer has read but not submit capability');
+    ok($portalRequesterCtx->can('app:work_plaza:request.submit') && $portalRequesterCtx->can('app:tiny_tickets:service_requests.create'), 'portal requester role pack grants portal and narrow provider self-service permissions');
+    ok($approverACtx->can('app:work_plaza:approvals.decide'), 'portal approver role pack grants approval decision capability');
+    ok($productManagerCtx->can('app:work_plaza:products.manage'), 'product manager role pack grants inventory management capability');
+
+    $tokens = [];
+    $tokenFor = static function (string $userId) use ($app, $adminCtx, &$tokens): string {
+        return $tokens[$userId] ??= $app->userService->createApiToken($adminCtx, $userId, ['name' => 'Work Plaza AppModel ' . $userId, 'type' => 'full'])['token'];
+    };
+    $call = static function (string $method, string $path, string $userId, ?array $body = null, array $query = []) use ($app, $tokenFor): array {
+        $headers = ['authorization' => 'Bearer ' . $tokenFor($userId), 'accept' => 'application/json'];
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $_SESSION = [];
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '127.0.0.1'));
+        $app->auth->setRequest(null);
+        return [$response->status, is_array($response->data) ? $response->data : []];
+    };
+
+    [$status, $payload] = $call('GET', '/api/plaza/overview', $viewer->id);
+    same(200, $status, 'viewer reads portal overview through AppModel method');
+    ok(isset($payload['data']['counts'], $payload['data']['access']['submit_request']));
+    same(false, $payload['data']['access']['submit_request'], 'viewer overview access denies request submission');
+    [$status, $payload] = $call('POST', '/api/plaza/requests', $viewer->id, ['catalogueItemId' => $offering->id, 'formData' => ['title' => 'Denied', 'description' => 'Viewer cannot submit.']]);
+    same(403, $status, 'portal viewer cannot submit request through AppModel');
+    same('denied_capability_not_granted', $payload['error']['details']['reason'] ?? null);
+    [$status, $payload] = $call('GET', '/api/plaza/catalogue', $viewer->id, null, ['category' => 'hardware']);
+    same(200, $status);
+    $catalogueRow = null;
+    foreach (($payload['data']['items'] ?? []) as $row) { if (($row['id'] ?? '') === $offering->id) { $catalogueRow = $row; break; } }
+    ok($catalogueRow !== null && !array_key_exists('eligibility', $catalogueRow) && !array_key_exists('supportGroupId', $catalogueRow), 'AppModel catalogue route returns portal-safe offering projection');
+
+    [$status, $payload] = $call('POST', '/api/plaza/requests', $portalRequester->id, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'HTTP portal request ' . $tag, 'description' => 'Submitted through Work Plaza AppModel route.'],
+    ]);
+    same(201, $status, 'portal requester submits request through AppModel: ' . json_encode($payload));
+    $requestId = (string) ($payload['data']['id'] ?? '');
+    ok($requestId !== '' && ($payload['data']['approvalPending'] ?? false) === true, 'request creates approval chain');
+    [$status, $payload] = $call('POST', '/api/plaza/requests', $requesterCtx->user->id, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'Legacy role request ' . $tag, 'description' => 'Legacy service requester maps to portal requester role pack.'],
+    ]);
+    same(201, $status, 'legacy service requester maps to Work Plaza portal role pack for AppModel submission');
+    $legacyRequestId = (string) ($payload['data']['id'] ?? '');
+    [$status, $payload] = $call('GET', '/api/plaza/requests/' . $requestId, $requesterCtx->user->id);
+    same(404, $status, 'other requester cannot read another portal request');
+    same('service_request_not_found', $payload['error']['code'] ?? null);
+    [$status, $payload] = $call('GET', '/api/plaza/requests', $portalRequester->id);
+    same(200, $status);
+    ok(in_array($requestId, array_column($payload['data']['items'] ?? [], 'id'), true), 'portal requester lists own request');
+    ok(!in_array($legacyRequestId, array_column($payload['data']['items'] ?? [], 'id'), true), 'portal requester list is own-scoped');
+    [$status, $payload] = $call('GET', '/api/plaza/requests/' . $requestId, $portalRequester->id);
+    same(200, $status);
+    ok(isset($payload['data']['events'], $payload['data']['access']));
+    [$status, $payload] = $call('POST', '/api/plaza/requests/' . $requestId . '/messages', $portalRequester->id, ['body' => 'AppModel follow-up message.']);
+    same(201, $status);
+    $messageTypes = array_column($payload['data']['events'] ?? [], 'type');
+    ok(in_array('service_request_message', $messageTypes, true), 'follow-up message recorded through AppModel action route');
+    // Self-approval four-eyes and approval inbox through AppModel routes.
+    [$status, $payload] = $call('POST', '/api/plaza/requests', $portalApproverA->id, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'Self approval plaintiff ' . $tag, 'description' => 'Request submitted by an approver to verify four-eyes.'],
+    ]);
+    same(201, $status);
+    $selfRequestId = (string) ($payload['data']['id'] ?? '');
+    [$status, $payload] = $call('GET', '/api/plaza/approvals', $portalRequester->id);
+    same(403, $status, 'portal requester cannot view approval inbox through AppModel');
+    same('denied_capability_not_granted', $payload['error']['details']['reason'] ?? null);
+    [$status, $payload] = $call('GET', '/api/plaza/approvals', $portalApproverA->id);
+    same(200, $status);
+    $inboxRow = null;
+    foreach (($payload['data']['items'] ?? []) as $row) {
+        if (($row['request']['id'] ?? '') === $selfRequestId) { $inboxRow = $row; break; }
+    }
+    ok($inboxRow !== null && ($inboxRow['approval']['access']['decide'] ?? false) === true, 'approver inbox projects decide access');
+    $selfApprovalId = (string) ($inboxRow['approval']['id'] ?? '');
+    [$status, $payload] = $call('POST', '/api/plaza/approvals/' . $selfApprovalId . '/decision', $portalApproverA->id, ['action' => 'approve', 'note' => 'Self attempt']);
+    ok(in_array($status, [403, 409], true), 'self approval is blocked while another eligible approver exists: ' . $status . ' ' . json_encode($payload));
+    same('pending', $app->approvalsRepo->find($tenantId, $selfApprovalId)?->status, 'blocked self-approval leaves approval pending');
+    [$status, $payload] = $call('POST', '/api/plaza/approvals/' . $selfApprovalId . '/decision', $portalApproverB->id, ['action' => 'approve', 'note' => 'Peer approval']);
+    same(200, $status, 'peer portal approver decides approval through AppModel: ' . json_encode($payload));
+    same('approved', $payload['data']['approval']['status'] ?? null);
+    same('approved', $payload['data']['request']['status'] ?? null);
+
+    // Scoped product inventory and removal requests through AppModel routes.
+    $productA = new \TinyTickets\Dto\WorkPlazaProductDTO(
+        id: 'prd_http_a_' . $tag, tenantId: $tenantId, userId: $portalRequester->id,
+        userEmail: $portalRequester->email, userName: $portalRequester->name,
+        offeringId: $offering->id, offeringName: $offering->name, productKey: 'http_a', status: 'active', quantity: 1,
+        pricing: [], billingModel: 'subscription', sourceRequestId: $requestId, sourceRequestReference: 'SR-HTTP-A',
+        activatedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', removalCatalogItemId: $offering->id,
+        ownerTeamId: $groupA->id, sharedWith: [],
+    );
+    $productB = new \TinyTickets\Dto\WorkPlazaProductDTO(
+        id: 'prd_http_b_' . $tag, tenantId: $tenantId, userId: $adminCtx->user->id,
+        userEmail: $adminCtx->user->email, userName: $adminCtx->user->name,
+        offeringId: $offering->id, offeringName: $offering->name, productKey: 'http_b', status: 'active', quantity: 1,
+        pricing: [], billingModel: 'subscription', sourceRequestId: 'srv_http_b', sourceRequestReference: 'SR-HTTP-B',
+        activatedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', removalCatalogItemId: $offering->id,
+        ownerTeamId: $groupB->id, sharedWith: [],
+    );
+    $app->workPlazaInventory->save($productA);
+    $app->workPlazaInventory->save($productB);
+    [$status, $payload] = $call('GET', '/api/plaza/products', $portalRequester->id);
+    same(200, $status);
+    $ownProductIds = array_column($payload['data']['items'] ?? [], 'id');
+    ok(in_array($productA->id, $ownProductIds, true) && !in_array($productB->id, $ownProductIds, true), 'own product list through AppModel is own-scoped');
+    [$status, $payload] = $call('PATCH', '/api/plaza/products/' . $productA->id, $portalRequester->id, ['quantity' => 5]);
+    same(403, $status, 'ordinary portal requester cannot adjust inventory through AppModel');
+    [$status, $payload] = $call('GET', '/api/plaza/admin/products', $productManager->id);
+    same(200, $status);
+    $managedIds = array_column($payload['data']['items'] ?? [], 'id');
+    ok(in_array($productA->id, $managedIds, true) && !in_array($productB->id, $managedIds, true), 'team-scoped product manager sees only managed team products through admin list');
+    [$status, $payload] = $call('PATCH', '/api/plaza/products/' . $productA->id, $productManager->id, ['quantity' => 4, 'note' => 'Team adjustment']);
+    same(200, $status, 'team-scoped product manager updates managed team product through AppModel: ' . json_encode($payload));
+    same(4, (int) ($payload['data']['product']['quantity'] ?? 0));
+    [$status, $payload] = $call('PATCH', '/api/plaza/products/' . $productB->id, $productManager->id, ['quantity' => 4]);
+    ok(in_array($status, [403, 404], true), 'team-scoped product manager cannot update another team product through AppModel: ' . $status . ' ' . json_encode($payload));
+    [$status, $payload] = $call('POST', '/api/plaza/products/' . $productA->id . '/removal', $portalRequester->id, ['formData' => ['title' => 'Remove HTTP product', 'description' => 'Remove through AppModel.']]);
+    same(201, $status, 'portal requester submits own product removal through AppModel: ' . json_encode($payload));
+    same('remove', $payload['data']['request']['productAction'] ?? null);
+
+    // Effective-access projection, route metadata, slots and context-aware method parity.
+    $projViewer = $app->effectiveAccess->project($viewerCtx, ['app' => 'work_plaza', 'objectType' => 'app:work_plaza:overview']);
+    same('tiny-tickets-effective-access-v1', $projViewer['schema'] ?? null);
+    $appViewer = $projViewer['apps']['work_plaza'] ?? [];
+    ok(count($appViewer['screens'] ?? []) >= 8, 'effective access projects Work Plaza screens');
+    ok(!empty($appViewer['navigation']), 'effective access projects Work Plaza navigation');
+    ok(!empty($appViewer['tree']), 'effective access projects Work Plaza object tree');
+    ok(!empty($appViewer['screens']['app:work_plaza:screen.offerings']['slots']), 'projected offerings screen carries custom slot descriptors');
+    same(false, $appViewer['objects']['app:work_plaza:request']['methods']['create']['allowed'] ?? true, 'viewer request create denied in projection');
+    same(true, $appViewer['objects']['app:work_plaza:request']['methods']['list']['allowed'] ?? false, 'viewer request list allowed in projection');
+    ok(isset($projViewer['routes']['GET /api/plaza/overview']) && ($projViewer['routes']['GET /api/plaza/overview']['classification'] ?? null) === 'method', 'projection includes generated Work Plaza AppModel route metadata');
+    $projRequester = $app->effectiveAccess->project($portalRequesterCtx, ['app' => 'work_plaza', 'objectType' => 'app:work_plaza:request', 'objectId' => $requestId]);
+    same(true, $projRequester['apps']['work_plaza']['objects']['app:work_plaza:request']['methods']['create']['allowed'] ?? false, 'portal requester create allowed in projection');
+    same(false, $projRequester['apps']['work_plaza']['objects']['app:work_plaza:approval']['methods']['decide']['allowed'] ?? true, 'portal requester approval decision denied in projection');
+    $projApprover = $app->effectiveAccess->project($approverACtx, ['app' => 'work_plaza', 'objectType' => 'app:work_plaza:approval']);
+    same(true, $projApprover['apps']['work_plaza']['objects']['app:work_plaza:approval']['methods']['decide']['allowed'] ?? false, 'portal approver decision allowed in projection');
+    same(true, $projApprover['apps']['work_plaza']['objects']['app:work_plaza:approval']['methods']['list']['allowed'] ?? false, 'portal approver inbox allowed in projection');
+    $projPmA = $app->effectiveAccess->project($productManagerCtx, ['app' => 'work_plaza', 'objectType' => 'app:work_plaza:product', 'objectId' => $productA->id]);
+    same(true, $projPmA['apps']['work_plaza']['objects']['app:work_plaza:product']['methods']['update']['allowed'] ?? false, 'team product manager update allowed for managed team product in projection');
+    $projPmB = $app->effectiveAccess->project($productManagerCtx, ['app' => 'work_plaza', 'objectType' => 'app:work_plaza:product', 'objectId' => $productB->id]);
+    same(false, $projPmB['apps']['work_plaza']['objects']['app:work_plaza:product']['methods']['update']['allowed'] ?? true, 'team product manager update denied for other team product in projection');
+    same('denied_scope_mismatch', $projPmB['apps']['work_plaza']['objects']['app:work_plaza:product']['methods']['update']['reason'] ?? null);
+    $projPmAdmin = $app->effectiveAccess->project($productManagerCtx, ['app' => 'work_plaza', 'objectType' => 'app:work_plaza:product', 'screen' => 'app:work_plaza:screen.product_inventory']);
+    same(true, $projPmAdmin['apps']['work_plaza']['screens']['app:work_plaza:screen.product_inventory']['allowed'] ?? false, 'generic product inventory desk screen allowed for product manager');
+
+    $roConfig = require dirname(__DIR__) . '/config/config.php';
+    $roConfig['data_dir'] = $app->store->directory();
+    $roConfig['app_url'] = 'http://tickets.test';
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $_SESSION = [];
+    $roRead = @$roApp->handle(new \TinyTickets\Core\Request('GET', '/api/plaza/overview', [], ['authorization' => 'Bearer ' . $tokenFor($viewer->id), 'accept' => 'application/json'], '', [], '127.0.0.1'));
+    $roApp->auth->setRequest(null);
+    same(200, $roRead->status, 'read-only Work Plaza overview works through AppModel');
+    $_SESSION = [];
+    $roWrite = @$roApp->handle(new \TinyTickets\Core\Request('POST', '/api/plaza/requests', [], ['authorization' => 'Bearer ' . $tokenFor($portalRequester->id), 'accept' => 'application/json', 'content-type' => 'application/json'], json_encode(['catalogueItemId' => $offering->id, 'formData' => ['title' => 'Blocked', 'description' => 'Read-only blocked']]), [], '127.0.0.1'));
+    $roApp->auth->setRequest(null);
+    same(403, $roWrite->status, 'read-only deployment blocks Work Plaza AppModel mutations');
+    same('read_only', $roWrite->data['error']['code'] ?? null);
 });
 
 test('cross-app grants govern Work Plaza API scopes through tenant consent, defaults, audit and export', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
@@ -15396,7 +15660,8 @@ test('platform shell manifests, auth handler summary and main-app preference wor
         $apps[$appRow['id']] = $appRow;
     }
     ok(isset($apps['tiny_tickets'], $apps['scope_crepe'], $apps['doc_drawer'], $apps['work_plaza']), 'manifest catalogue includes core and workspace apps');
-    ok(in_array('work_plaza', $apps['work_plaza']['manifest']['moduleIds'], true) && in_array('/api/plaza', $apps['work_plaza']['manifest']['apiPrefixes'], true), 'Work Plaza owns its module and API prefix');
+    same([], $apps['work_plaza']['manifest']['moduleIds'], 'Work Plaza is an AppModel app without a legacy module');
+    ok(in_array('/api/plaza', $apps['work_plaza']['manifest']['apiPrefixes'], true), 'Work Plaza owns its API prefix');
     ok(isset($apps['work_plaza']['manifest']['requestedGrants'][0]['scopes']), 'Work Plaza declares requested domain grants');
     same('app', $apps['tiny_tickets']['kind']);
     ok($apps['tiny_tickets']['builtIn'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['canToggle']);

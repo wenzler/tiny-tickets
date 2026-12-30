@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.29.1",
+  "modelVersion": "2026.12.30.1",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -733,25 +733,59 @@
     {
       "id": "app:work_plaza:offering_owner",
       "type": "work_plaza_offering",
-      "scope": "offering/tenant",
+      "scope": "offering/tenant/team/owner/consuming",
       "purpose": "Owns and maintains the Work Plaza catalogue offerings assigned to them, including pricing, forms and removal mapping.",
       "mapsToOrgRoles": [
         "product_owner",
         "service_manager"
       ],
       "label": "Work Plaza Offering Owner",
-      "description": "Maintains the Work Plaza catalogue offerings they own: forms, pricing lines (token or currency), billing cadence, removal mapping and lifecycle. Changes go through data approval."
+      "description": "App-owned Work Plaza role pack capability role: maintains the catalogue offerings they own (forms, pricing lines, billing cadence, removal mapping and lifecycle). Changes go through data approval and the role can be scoped to tenant/team/owner/consuming teams."
     },
     {
       "id": "app:work_plaza:product_manager",
-      "type": "work_plaza_inventory",
-      "scope": "tenant",
-      "purpose": "Administers Work Plaza user product/subscription inventory and reconciles ghost or stale product entries.",
+      "type": "work_plaza_product",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Reviews and corrects Work Plaza user product/subscription inventory within assigned tenant/team/owner/consuming scope and reconciles ghost or stale product entries.",
       "mapsToOrgRoles": [
         "service_operations_manager"
       ],
       "label": "Work Plaza Product Inventory Manager",
-      "description": "Reviews and corrects Work Plaza user product/subscription inventory entries, including quantities and stale or ghost entries."
+      "description": "App-owned Work Plaza role pack capability role: reviews and corrects Work Plaza user product/subscription inventory entries, including quantities and stale or ghost entries, within assigned tenant/team/owner/consuming scope."
+    },
+    {
+      "id": "app:work_plaza:portal_viewer",
+      "type": "work_plaza_request",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Default self-service read access to eligible Work Plaza offerings, own portal records, products and published help; request and approval actions require additional role capabilities.",
+      "mapsToOrgRoles": [
+        "service_requester"
+      ],
+      "label": "Work Plaza Portal Viewer",
+      "description": "App-owned Work Plaza role pack default role mapped from configured actor roles for safe portal read access; does not grant request submission, incident reply or approval authority by itself."
+    },
+    {
+      "id": "app:work_plaza:portal_requester",
+      "type": "work_plaza_request",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Uses the self-service portal: browses offerings, submits and follows own requests, products, incidents, feedback and published help.",
+      "mapsToOrgRoles": [
+        "service_requester"
+      ],
+      "label": "Work Plaza Portal Requester",
+      "description": "App-owned Work Plaza role pack role with portal read, request submit/manage, incident reply and own product removal capabilities plus narrow Tiny Tickets self-service provider permissions."
+    },
+    {
+      "id": "app:work_plaza:portal_approver",
+      "type": "work_plaza_approval",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Uses the portal and decides assigned service-request approval steps from the Work Plaza approval inbox.",
+      "mapsToOrgRoles": [
+        "service_request_manager",
+        "service_manager"
+      ],
+      "label": "Work Plaza Portal Approver",
+      "description": "App-owned Work Plaza role pack role adding approval inbox view/decide capabilities to portal requester capabilities; decisions still follow shared approval chains and four-eyes policy."
     },
     {
       "id": "app:sale_sail:sales_manager",
@@ -1479,7 +1513,7 @@
         "src/Services/WorkPlazaService.php",
         "public/assets/js/pages/categories.js",
         "public/assets/js/pages/service-requests.js",
-        "public/assets/js/pages/work-plaza.js"
+        "public/assets/js/ui/work-plaza-slots.js"
       ],
       "gapIds": []
     },
@@ -3832,7 +3866,7 @@
       "label": "Work Plaza self-service portal and manager approval client",
       "status": "implemented",
       "componentId": "service_requests",
-      "summary": "Work Plaza plugin/app: manifest-declared toggleable app at /plaza and /api/plaza consuming Tiny Tickets through the standalone-ready WorkPlazaApiClientInterface boundary plus its own product inventory; tenant-scoped cross-app grants (defaults/custom consent, audit, 403 app_grant_missing, narrow cmdb:reference for minimal CI labels); category-first landing from data-managed catalogue categories (icon/colour/order, no all-offerings preload); server-filtered/paginated eligible offerings/search and dynamic request forms with CI pickers, token/currency one-time or recurring pricing, subscription/product inventory hooks, removal requests and ghost tolerance; own-scoped requests/incidents with public replies/expected dates/follow-up messages; manager approval inbox through shared approvals; own feedback links; published end_user Help; dedicated offering_owner/product_manager roles; portal-safe projections exclude internal notes/staff internals.",
+      "summary": "Work Plaza plugin/app ported in place to the framework AppModel (#142): `WorkPlazaAppModel` declares portal/catalogue offerings, products/subscriptions, service-request portal projections, approval inbox/decisions, incidents, feedback, help, queries, screens/custom slots and an app-owned `app:work_plaza:role_pack.core` role pack (portal viewer/requester/approver, product manager, offering owner and derived tenant admin with tenant/team/owner/consuming scopes); `WorkPlazaContextProvider` supplies active catalogue/workspace/requester/approval-step and product ownership context; `WorkPlazaAppProvider` binds AppModel methods to WorkPlazaService/Inventory and contributes ownership migration; framework-projected custom slots cover the category/dynamic request portal, own requests/incidents/products, approvals, feedback and help, while `/plaza/admin/products` uses a generic framework list screen. Legacy WorkPlazaModule/WorkPlazaController, policy descriptors, frontend module/page/sidebar metadata and Work Plaza dataSource convenience methods are removed. The app keeps its manifest toggle and API prefix /api/plaza, consumes Tiny Tickets through the standalone-ready WorkPlazaApiClientInterface boundary plus its own product inventory (canonical ownerId/ownerTeamId/sharedWith with offline framework migration), enforces tenant-scoped cross-app grants (defaults/custom consent, audit, 403 app_grant_missing, narrow cmdb:reference for minimal CI labels), server-filtered/paginated eligible offerings/search and dynamic request forms with CI pickers, token/currency one-time or recurring pricing, subscription/product inventory hooks, scoped product-manager corrections, removal requests and ghost tolerance; own-scoped requests/incidents with public replies/expected dates/follow-up messages; manager approval inbox through shared approvals/four-eyes; own feedback links; published end_user Help; portal-safe projections exclude internal notes/staff internals and legacy page/route/sidebar sources.",
       "roles": [
         "service_manager",
         "product_owner",
@@ -3844,9 +3878,19 @@
       ],
       "sourcePaths": [
         "docs/work-plaza.md",
+        "src/Apps/WorkPlazaAppModel.php",
+        "src/Apps/WorkPlazaAppProvider.php",
         "src/Services/WorkPlazaService.php",
-        "src/Modules/WorkPlazaModule.php",
-        "public/assets/js/pages/work-plaza.js"
+        "src/Services/WorkPlazaInventoryService.php",
+        "src/Services/WorkPlazaPolicies.php",
+        "src/Services/Context/WorkPlazaContextProvider.php",
+        "src/Dto/WorkPlazaProductDTO.php",
+        "src/Services/LocalWorkPlazaApiClient.php",
+        "src/Services/TinyTicketsPortalApi.php",
+        "public/assets/js/ui/work-plaza-slots.js",
+        "public/assets/js/ui/work-plaza-widgets.js",
+        "tests/run.php",
+        "tests/dom/work-plaza.test.mjs"
       ],
       "issues": [
         "#4"
@@ -7280,8 +7324,8 @@
     },
     {
       "id": "gap_framework_redesign_m17",
-      "title": "Framework redesign (AppModel, scoped capability RBAC, context-aware bounded ABAC/ReBAC, cache, framework-owned UI) is partly implemented: framework steps #133-#140/#152 and Sale Sail port #141 are done; remaining app ports #142-#150 and closure #151 are pending",
-      "description": "Design finalized in docs/framework-redesign.md (DEC-101). Implementation is tracked step-by-step in GitHub milestone 17 as #133-#140 (AppModel contracts/validation, capability RBAC and app-owned role packs, team hierarchy/ownership, EvaluationContext/context providers/role slots, method/query/field/route/OpenAPI runtime, context-aware effective access and removal of provisional gatekeeping, framework UI runtime, offline migrations), #141-#150 (port Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets and core admin/platform objects in place with no compatibility adapter), and #151 closure/removal of legacy module/frontend/UI paths and full verification; #152 adds bounded relationship/attribute evaluation obligations/query pushdown and versioned resolved-access/query caching with dependency invalidation (DEC-102). #133 AppModel contracts/registries/startup validation is implemented (src/Model/, AppModelContributorInterface, AppModelRegistry, complex Skywriter-shaped fixture + invalid descriptor matrix); #134 scoped capability RBAC, core capability families and app-owned role packs are implemented (config/itsm/capabilities.json, CapabilityRegistry, RolePackRegistry, CapabilityRoleResolverInterface, CapabilityAssignmentDTO, CapabilityRbacService evaluate/allows/effectiveCapabilities with token/actor/scope/validity/version/resolver ceilings, obligations and versioned dependencies, CapabilityAssignmentService write/revoke invalidation signals, app role packs in AppModel registration); #135 shared team hierarchy, ownership/sharing and bounded relation resolvers are implemented (GroupDTO kind/parent/manager/deputy with data-driven team_kinds, TeamHierarchyService/TeamContextDTO, OwnershipService owner/ownerTeam/sharedWith capability ceilings, capability RBAC target-aware team_subtree/owner/consuming context, ScopedResourceService relation/ownership scopes, standard/app RelationResolverInterface registry/service with depth/cycle bounds, reverse indexes and tenant/epoch invalidation signals, team/user/grant canonical-write invalidations, transfer-clone-delete group hierarchy remapping); #136 EvaluationContext, standard/app context providers, typed attributes/declarative conditions, app-owned contextual role slots, typed policy hooks and obligation/precedence policy evaluation are implemented (config/itsm/attributes.json, AttributeRegistry, EvaluationContext, EvaluationContextRequestDTO, ContextProviderInterface/Registry, standard tenant/principal/team/app/object/operation/workflow/environment providers, ObjectContextLoaderRegistry, redacted DomainAuditService context snapshots, PolicyConditionEvaluator with context reference operands/dependencies, RoleSlotDefinition eligibility/workspace/delegation extensions, RoleSlotAssignmentDTO/RoleSlotService occupancy/incompatibility/four-eyes/decision rights, PolicyHookInterface, PolicyEvaluationService obligations/explanation/dependencies, CapabilityRbacService evaluateInContext); #137 generic AppModel method runtime, query/input/field enforcement, lifecycle hooks, versioned invalidation signals and generated route/policy/OpenAPI contracts are implemented (AppModelMethodRuntime, AppModelQueryCompiler, AppModelInputValidator, AppModelRecordStore, AppModelIdempotencyService, AppModelRouteCompiler, InvalidationSignalService, RoutePolicyCatalog/OpenAPI integration); #138 context-aware effective-access/query projection (`EffectiveAccessService`, `GET /api/auth/effective-access`, `tiny-tickets-effective-access-v1`, cache/fingerprint/ETag/304/scoped invalidation/redacted audit, endpoint parity tests) is implemented and the provisional UiGatekeeping*/access.ui/core/gatekeeping.js layer was deleted with no fallback; #152 versioned resolved-access/query cache with dependency invalidation is implemented (`AccessCacheInterface`, `InMemoryAccessCache`, `AccessCacheService`, request memoization, snapshot-versioned layers `effective_access`/`method_decision`/`query_scope`, reverse-index targeted invalidation, TTL/validUntil expiry, bypass parity, Fiber single-flight, shared/remote invalidation signals and query hidden-row/count safety tests); #139 framework-owned browser UI runtime is implemented (public/assets/js/framework/ runtime/method client/effective access client/slots, projected screen route registration, generic list/detail/form/action/custom-slot screens, context/URL switch re-evaluation, validation/read-only/denied/empty/error states and framework-ui DOM fixture tests); #140 offline migration tooling is implemented (`bin/migrate-framework-model`, `FrameworkModelMigrationService`, `FrameworkMigrationContributorInterface`, declarative ownership documents, `config/itsm/framework-migrations.json`, strict current-generation `UserDTO`/`GroupDTO`/`ResourceOwnership` readers, dry-run/idempotent/rollback validation across JSON/SQLite/TenantStorageRouter); #141 Sale Sail port is implemented as the first in-place AppModel app: `SaleSailAppModel` declares objects/methods/queries/screens/custom slots/capabilities/context/relations and app-owned role pack `app:sale_sail:role_pack.core`, `SaleSailAppProvider` binds runtime handlers/explicit auth routes and framework migration ownership declarations, `SaleSailContextProvider` supplies manager/member/owner/sharing context, `FrameworkCapabilityAssignmentResolver` merges persisted role assignments and role-pack `capabilityRoleMappings`, canonical `ownerId`/`ownerTeamId`/`sharedWith` ownership replaces and removes legacy `teamId`, legacy `SaleSailModule`/`SaleSailController`/`SaleSailPolicies::policy()` and frontend module/page/sidebar sources/metadata were deleted, framework generic screens render Sale Sail metadata, and bespoke widgets register as restricted custom slots in `public/assets/js/ui/sale-sail-slots.js`; PHP/DOM tests cover AppModel HTTP runtime/effective-access parity, scoped role-pack boundaries, four-eyes, mail sharing, read-only, isolation, transfer/clone/delete and projected screens/slots. Remaining app port/closure steps #142-#151 are still pending. Existing unported apps still use pre-redesign modules until their port steps.",
+      "title": "Framework redesign (AppModel, scoped capability RBAC, context-aware bounded ABAC/ReBAC, cache, framework-owned UI) is partly implemented: framework steps #133-#140/#152 plus Sale Sail (#141) and Work Plaza (#142) ports are done; remaining app ports #143-#150 and closure #151 are pending",
+      "description": "Design finalized in docs/framework-redesign.md (DEC-101). Implementation is tracked step-by-step in GitHub milestone 17 as #133-#140 (AppModel contracts/validation, capability RBAC and app-owned role packs, team hierarchy/ownership, EvaluationContext/context providers/role slots, method/query/field/route/OpenAPI runtime, context-aware effective access and removal of provisional gatekeeping, framework UI runtime, offline migrations), #141-#150 (port Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets and core admin/platform objects in place with no compatibility adapter), and #151 closure/removal of legacy module/frontend/UI paths and full verification; #152 adds bounded relationship/attribute evaluation obligations/query pushdown and versioned resolved-access/query caching with dependency invalidation (DEC-102). #133 AppModel contracts/registries/startup validation is implemented (src/Model/, AppModelContributorInterface, AppModelRegistry, complex Skywriter-shaped fixture + invalid descriptor matrix); #134 scoped capability RBAC, core capability families and app-owned role packs are implemented (config/itsm/capabilities.json, CapabilityRegistry, RolePackRegistry, CapabilityRoleResolverInterface, CapabilityAssignmentDTO, CapabilityRbacService evaluate/allows/effectiveCapabilities with token/actor/scope/validity/version/resolver ceilings, obligations and versioned dependencies, CapabilityAssignmentService write/revoke invalidation signals, app role packs in AppModel registration); #135 shared team hierarchy, ownership/sharing and bounded relation resolvers are implemented (GroupDTO kind/parent/manager/deputy with data-driven team_kinds, TeamHierarchyService/TeamContextDTO, OwnershipService owner/ownerTeam/sharedWith capability ceilings, capability RBAC target-aware team_subtree/owner/consuming context, ScopedResourceService relation/ownership scopes, standard/app RelationResolverInterface registry/service with depth/cycle bounds, reverse indexes and tenant/epoch invalidation signals, team/user/grant canonical-write invalidations, transfer-clone-delete group hierarchy remapping); #136 EvaluationContext, standard/app context providers, typed attributes/declarative conditions, app-owned contextual role slots, typed policy hooks and obligation/precedence policy evaluation are implemented (config/itsm/attributes.json, AttributeRegistry, EvaluationContext, EvaluationContextRequestDTO, ContextProviderInterface/Registry, standard tenant/principal/team/app/object/operation/workflow/environment providers, ObjectContextLoaderRegistry, redacted DomainAuditService context snapshots, PolicyConditionEvaluator with context reference operands/dependencies, RoleSlotDefinition eligibility/workspace/delegation extensions, RoleSlotAssignmentDTO/RoleSlotService occupancy/incompatibility/four-eyes/decision rights, PolicyHookInterface, PolicyEvaluationService obligations/explanation/dependencies, CapabilityRbacService evaluateInContext); #137 generic AppModel method runtime, query/input/field enforcement, lifecycle hooks, versioned invalidation signals and generated route/policy/OpenAPI contracts are implemented (AppModelMethodRuntime, AppModelQueryCompiler, AppModelInputValidator, AppModelRecordStore, AppModelIdempotencyService, AppModelRouteCompiler, InvalidationSignalService, RoutePolicyCatalog/OpenAPI integration); #138 context-aware effective-access/query projection (`EffectiveAccessService`, `GET /api/auth/effective-access`, `tiny-tickets-effective-access-v1`, cache/fingerprint/ETag/304/scoped invalidation/redacted audit, endpoint parity tests) is implemented and the provisional UiGatekeeping*/access.ui/core/gatekeeping.js layer was deleted with no fallback; #152 versioned resolved-access/query cache with dependency invalidation is implemented (`AccessCacheInterface`, `InMemoryAccessCache`, `AccessCacheService`, request memoization, snapshot-versioned layers `effective_access`/`method_decision`/`query_scope`, reverse-index targeted invalidation, TTL/validUntil expiry, bypass parity, Fiber single-flight, shared/remote invalidation signals and query hidden-row/count safety tests); #139 framework-owned browser UI runtime is implemented (public/assets/js/framework/ runtime/method client/effective access client/slots, projected screen route registration, generic list/detail/form/action/custom-slot screens, context/URL switch re-evaluation, validation/read-only/denied/empty/error states and framework-ui DOM fixture tests); #140 offline migration tooling is implemented (`bin/migrate-framework-model`, `FrameworkModelMigrationService`, `FrameworkMigrationContributorInterface`, declarative ownership documents, `config/itsm/framework-migrations.json`, strict current-generation `UserDTO`/`GroupDTO`/`ResourceOwnership` readers, dry-run/idempotent/rollback validation across JSON/SQLite/TenantStorageRouter); #141 Sale Sail port is implemented as the first in-place AppModel app: `SaleSailAppModel` declares objects/methods/queries/screens/custom slots/capabilities/context/relations and app-owned role pack `app:sale_sail:role_pack.core`, `SaleSailAppProvider` binds runtime handlers/explicit auth routes and framework migration ownership declarations, `SaleSailContextProvider` supplies manager/member/owner/sharing context, `FrameworkCapabilityAssignmentResolver` merges persisted role assignments and role-pack `capabilityRoleMappings`, canonical `ownerId`/`ownerTeamId`/`sharedWith` ownership replaces and removes legacy `teamId`, legacy `SaleSailModule`/`SaleSailController`/`SaleSailPolicies::policy()` and frontend module/page/sidebar sources/metadata were deleted, framework generic screens render Sale Sail metadata, and bespoke widgets register as restricted custom slots in `public/assets/js/ui/sale-sail-slots.js`; PHP/DOM tests cover AppModel HTTP runtime/effective-access parity, scoped role-pack boundaries, four-eyes, mail sharing, read-only, isolation, transfer/clone/delete and projected screens/slots. #142 Work Plaza port is implemented as the second in-place AppModel app: `WorkPlazaAppModel` declares overview, offerings/catalogue, products/subscriptions, service-request portal projections, approvals, incidents, feedback and help objects/methods/queries/screens/custom slots/capabilities/context attributes/relations and app-owned role pack `app:work_plaza:role_pack.core` (portal viewer/requester/approver, product_manager, offering_owner and derived tenant_admin with tenant/team/owner/consuming scopes); `WorkPlazaContextProvider` supplies active catalogue/category/offering/workspace/requester/approval-step and product ownership/team context; `WorkPlazaAppProvider` binds AppModel methods to the existing WorkPlazaService/WorkPlazaInventoryService provider boundary, contributes metadata/transfer and framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`); `FrameworkCapabilityAssignmentResolver` supports app-scoped role mappings and default portal roles; legacy `WorkPlazaModule`/`WorkPlazaController`, `WorkPlazaPolicies::policy()` descriptors, frontend `modules/work-plaza.js`/`pages/work-plaza.js`, Work Plaza sidebar branch and old dataSource convenience calls were deleted; framework generic screens/nav and restricted custom slots (`public/assets/js/ui/work-plaza-slots.js`) render the portal, with a generic product-inventory list screen for `/plaza/admin/products`; effective-access projection supports provider-backed external target objects; PHP/DOM tests cover role-pack portal roles, team/owner/consuming product scopes, self-approval four-eyes, mail/grant boundaries, read-only, dynamic CI/request forms, custom slots, isolation, transfer/clone/delete and projected generic screens. Remaining app port/closure steps #143-#151 are still pending. Existing unported apps still use pre-redesign modules until their port steps.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",

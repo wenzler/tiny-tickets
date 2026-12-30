@@ -72,6 +72,11 @@ final class AuthService
                     }
                 }
             }
+            foreach ($this->rolePacks->mappedCapabilitiesForRole($roleId) as $permission) {
+                if (!in_array($permission, $permissions, true)) {
+                    $permissions[] = $permission;
+                }
+            }
         }
         return $permissions;
     }

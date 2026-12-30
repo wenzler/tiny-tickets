@@ -61,10 +61,7 @@ final class WorkPlazaService
 
     private function productAccessMap(AuthContextDTO $ctx, WorkPlazaProductDTO $product): array
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->accessMap($ctx, 'work_plaza_product', WorkPlazaPolicies::productObject($product), WorkPlazaPolicies::PRODUCT_OPERATIONS);
-        }
-        return ['read' => true, 'manage' => $this->allows($ctx, 'app:work_plaza:products.manage'), 'update' => $this->allows($ctx, 'app:work_plaza:products.manage'), 'remove' => false];
+        return WorkPlazaPolicies::accessMap($ctx, 'work_plaza_product', WorkPlazaPolicies::productObject($product), WorkPlazaPolicies::PRODUCT_OPERATIONS);
     }
 
     /** @return array<string, mixed> */
@@ -224,7 +221,9 @@ final class WorkPlazaService
     {
         $canManage = $this->allows($ctx, 'app:work_plaza:products.manage') || $ctx->isMasterAdmin();
         $scopeAll = ($params['scope'] ?? '') === 'all' && $canManage;
-        $products = $scopeAll ? $this->inventory->allForTenant($ctx->tenant->id) : $this->inventory->forUser($ctx);
+        $products = $scopeAll
+            ? array_values(array_filter($this->inventory->allForTenant($ctx->tenant->id), static fn (WorkPlazaProductDTO $product): bool => WorkPlazaPolicies::productVisible($ctx, WorkPlazaPolicies::productObject($product))))
+            : $this->inventory->forUser($ctx);
         $removalCache = [];
         $items = [];
         foreach ($products as $product) {
@@ -265,7 +264,8 @@ final class WorkPlazaService
     public function removeProduct(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $product = $this->inventory->find($ctx->tenant->id, $id);
-        if ($product === null || ($product->userId !== $ctx->user->id && strcasecmp($product->userEmail, $ctx->user->email) !== 0)) {
+        $object = $product !== null ? WorkPlazaPolicies::productObject($product) : [];
+        if ($product === null || !WorkPlazaPolicies::productOwns($ctx, $object)) {
             throw HttpException::notFound('Product inventory item not found.', 'work_plaza_product_not_found');
         }
         if ($product->status !== 'active') {

@@ -444,7 +444,7 @@ export class FrameworkRuntime {
   }
 
   async renderList({ app, appId, object, screen, projection, client, shell, navCtx, slots }) {
-    const listMethod = object.methods?.list || null;
+    const listMethod = (screen?.operation && object.methods?.[screen.operation]) || object.methods?.list || null;
     if (!listMethod || listMethod.allowed !== true) {
       shell.contentEl.innerHTML = `<div class="tt-card" data-framework-denied data-framework-reason="${escapeHtml(listMethod?.reason || 'method_unavailable')}"><div class="tt-card-body tt-error-page"><h2 class="h5 fw-bold mb-2">${escapeHtml(text('framework.deniedTitle', 'Access denied'))}</h2><p class="text-body-secondary mb-0">${escapeHtml(listMethod?.reason || 'method_unavailable')}</p></div></div>`;
       return;
@@ -765,7 +765,7 @@ export class FrameworkRuntime {
         slot: Object.freeze({ ...slot }),
         objectId,
         routeParams,
-        query: routeQuery,
+        routeQuery,
         app: Object.freeze({ id: app.id, label: app.label, modelVersion: app.modelVersion }),
         object: Object.freeze({ id: object.id, label: object.label, fields: Object.freeze({ ...(object.fields || {}) }), access: Object.freeze({ ...(object.access || {}) }) }),
         screen: Object.freeze({ ...screen }),

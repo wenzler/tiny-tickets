@@ -3,48 +3,84 @@
  * Catalogue browsing, item-specific request forms, own requests/incidents,
  * approval inbox, feedback links and published help articles.
  */
-import { dataSource } from '../data/index.js';
-import { humanizeKey } from '../ui/formatters.js';
+import { humanizeKey } from './formatters.js';
 import { store } from '../core/store.js';
 import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { FormRenderer } from '../ui/form-renderer.js';
-import { openModal } from '../ui/modal.js';
+import { registerFrameworkSlot } from '../framework/slots.js';
+import { FormRenderer } from './form-renderer.js';
+import { openModal } from './modal.js';
 import { escapeHtml, badge, toast, formatDateTime, confirmDialog } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderWorkPlazaSidebar } from '../ui/plugin-sidebar.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { workPlazaRequestStatusBadge } from '../ui/decorators/work-plaza.js';
-import { incidentPriorityBadge, incidentStatusBadge } from '../ui/decorators/incidents.js';
-import { workflowStatusBadge } from '../ui/decorators/operations.js';
-import { metaLabel } from '../ui/meta.js';
-import { pricingLinesForItem, formatPricingLine } from '../ui/pricing.js';
-import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
-import { initDataTable } from '../ui/table.js';
+import { renderDecoration } from './decoration.js';
+import { workPlazaRequestStatusBadge } from './decorators/work-plaza.js';
+import { incidentPriorityBadge, incidentStatusBadge } from './decorators/incidents.js';
+import { workflowStatusBadge } from './decorators/operations.js';
+import { metaLabel } from './meta.js';
+import { renderEmptyState, renderAlert, renderChip } from './components.js';
+import { initDataTable } from './table.js';
 import { t, tOptional } from '../i18n/messages.js';
-import { TABS, VISIBILITY_LABELS, pricingChipsHtml, productCardHtml, requestCardHtml, incidentCardHtml, feedbackCardHtml, timelineHtml, formDataRowsHtml } from '../ui/work-plaza-widgets.js';
-import { workPlazaPath, workPlazaTabFromPath } from '../modules/work-plaza.js';
+import { pricingChipsHtml, productCardHtml, requestCardHtml, incidentCardHtml, feedbackCardHtml, timelineHtml, formDataRowsHtml } from './work-plaza-widgets.js';
 
-export async function renderWorkPlazaPage(navCtx) {
-  const path = navCtx.path || '/plaza';
-  const legacyTab = TABS.includes(String(navCtx.query?.tab || '')) ? String(navCtx.query.tab) : '';
-  if (path === '/plaza' && legacyTab && legacyTab !== 'offerings') {
-    const q = new URLSearchParams();
-    if (navCtx.query?.category) q.set('category', String(navCtx.query.category));
-    if (navCtx.query?.search) q.set('search', String(navCtx.query.search));
-    if (navCtx.query?.scope) q.set('scope', String(navCtx.query.scope));
-    const qs = q.toString();
-    window.location.hash = `#${workPlazaPath(legacyTab)}${qs ? '?' + qs : ''}`;
-    return;
-  }
-  const tab = workPlazaTabFromPath(path);
-  const shell = renderShell({
-    path,
-    title: t('pages.workPlaza.title'),
-    subtitle: t('pages.workPlaza.subtitle'),
-    actionsHtml: '',
-    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.workPlaza.loading'))}</div></div>`,
-  });
+
+const WORK_PLAZA_TAB_ROUTES = {
+  offerings: '/plaza',
+  requests: '/plaza/requests',
+  products: '/plaza/products',
+  incidents: '/plaza/incidents',
+  approvals: '/plaza/approvals',
+  feedback: '/plaza/feedback',
+  help: '/plaza/help',
+};
+
+function workPlazaPath(tab = 'offerings') {
+  return WORK_PLAZA_TAB_ROUTES[tab] || WORK_PLAZA_TAB_ROUTES.offerings;
+}
+
+function unwrapApi(payload) {
+  return payload && typeof payload === 'object' && Object.prototype.hasOwnProperty.call(payload, 'data') ? payload.data : payload;
+}
+
+function workPlazaApi(api) {
+  const call = async (objectId, operation, options = {}) => unwrapApi(await api.methodClient.invoke('work_plaza', objectId, operation, options));
+  return {
+    getOverview: () => call('app:work_plaza:overview', 'read'),
+    listCategories: () => call('app:work_plaza:offering', 'categories'),
+    listCatalogue: (params = {}) => call('app:work_plaza:offering', 'list', { query: params }),
+    listCis: (params = {}) => call('app:work_plaza:offering', 'ci_references', { query: params }),
+    listRequests: () => call('app:work_plaza:request', 'list'),
+    getRequest: (id) => call('app:work_plaza:request', 'read', { params: { id } }),
+    createRequest: (body) => call('app:work_plaza:request', 'create', { body }),
+    actionRequest: (id, body) => call('app:work_plaza:request', 'action', { params: { id }, body }),
+    messageRequest: (id, body) => call('app:work_plaza:request', 'message', { params: { id }, body }),
+    listIncidents: () => call('app:work_plaza:incident', 'list'),
+    getIncident: (id) => call('app:work_plaza:incident', 'read', { params: { id } }),
+    replyIncident: (id, body) => call('app:work_plaza:incident', 'reply', { params: { id }, body }),
+    listApprovals: () => call('app:work_plaza:approval', 'list'),
+    decideApproval: (id, body) => call('app:work_plaza:approval', 'decide', { params: { id }, body }),
+    listProducts: (params = {}) => call('app:work_plaza:product', 'list', { query: params }),
+    removeProduct: (id, body) => call('app:work_plaza:product', 'remove', { params: { id }, body }),
+    updateProduct: (id, body) => call('app:work_plaza:product', 'update', { params: { id }, body }),
+    listFeedback: () => call('app:work_plaza:feedback', 'list'),
+    listHelp: (params = {}) => call('app:work_plaza:help', 'list', { query: params }),
+    getHelp: (id) => call('app:work_plaza:help', 'read', { params: { id } }),
+  };
+}
+
+async function renderWorkPlazaScreen(api, activeTab, root, contentEl) {
+  const tab = activeTab;
+  const path = workPlazaPath(tab);
+  const query = api?.routeQuery || {};
+  const navCtx = { path, query, params: api?.routeParams || {}, isCurrent: () => true };
+  const shell = {
+    contentEl,
+    root,
+    setHeader(meta = {}) {
+      const titleEl = document.querySelector('[data-framework-title]');
+      if (titleEl && meta.title) titleEl.textContent = meta.title;
+      const subEl = document.querySelector('[data-framework-subtitle]');
+      if (subEl && meta.subtitle) subEl.textContent = meta.subtitle;
+    },
+  };
+  const apiClient = workPlazaApi(api);
 
   let overview = null;
   let offerings = [];
@@ -169,7 +205,7 @@ export async function renderWorkPlazaPage(navCtx) {
     offeringState.search = search;
     offeringState.offset = 0;
     try {
-      const data = await dataSource.listPlazaCatalogue({ category, search, limit: offeringState.limit, offset: 0 });
+      const data = await apiClient.listCatalogue({ category, search, limit: offeringState.limit, offset: 0 });
       offeringState.items = Array.isArray(data.items) ? data.items : [];
       offeringState.total = Number(data.total || offeringState.items.length);
     } catch (error) {
@@ -260,7 +296,7 @@ export async function renderWorkPlazaPage(navCtx) {
       values,
       formId: `plaza-removal-form-${product.id}`,
       onSubmit: async (formData) => {
-        const created = await dataSource.removePlazaProduct(product.id, { formData });
+        const created = await apiClient.removeProduct(product.id, { formData });
         modal.hide();
         toast(t('pages.workPlaza.removalRequestToast', { reference: created.request?.reference || t('pages.workPlaza.submittedFallback') }), { type: 'success', title: t('pages.workPlaza.removalRequestedTitle') });
         window.location.hash = plazaHref({ tab: 'requests' });
@@ -355,7 +391,7 @@ export async function renderWorkPlazaPage(navCtx) {
     let ciReferences = [];
     if (fields.some((field) => field.type === 'ci-select' || field.type === 'ci-multiselect')) {
       try {
-        const refs = await dataSource.listPlazaCis({ limit: 100 });
+        const refs = await apiClient.listCis({ limit: 100 });
         ciReferences = Array.isArray(refs?.items) ? refs.items : [];
       } catch (error) {
         ciReferences = [];
@@ -377,7 +413,7 @@ export async function renderWorkPlazaPage(navCtx) {
       values: {},
       formId: `plaza-offering-form-${item.id}`,
       onSubmit: async (values) => {
-        const created = await dataSource.createPlazaRequest({ catalogueItemId: item.id, formData: values });
+        const created = await apiClient.createRequest({ catalogueItemId: item.id, formData: values });
         modal.hide();
         toast(t(created.approvalPending ? 'pages.workPlaza.requestSubmittedApprovalToast' : 'pages.workPlaza.requestSubmittedToast', { reference: created.reference || t('pages.workPlaza.requestLabel') }), { type: 'success', title: t('pages.workPlaza.requestSubmittedTitle') });
         window.location.hash = plazaHref({ tab: 'requests' });
@@ -391,7 +427,7 @@ export async function renderWorkPlazaPage(navCtx) {
   async function openRequestDetail(id) {
     let request;
     try {
-      request = await dataSource.getPlazaRequest(id);
+      request = await apiClient.getRequest(id);
     } catch (error) {
       toast(error.message || t('pages.workPlaza.unableLoadRequest'), { type: 'danger' });
       return;
@@ -425,7 +461,7 @@ export async function renderWorkPlazaPage(navCtx) {
         if (body.trim().length < 3) { errorEl.textContent = t('pages.workPlaza.enterMessageError'); errorEl.classList.remove('d-none'); return; }
         send.disabled = true;
         try {
-          await dataSource.messagePlazaRequest(request.id, { body });
+          await apiClient.messageRequest(request.id, { body });
           modal.hide();
           toast(t('pages.workPlaza.followUpSentToast'), { type: 'success' });
           await reloadCurrent();
@@ -443,7 +479,7 @@ export async function renderWorkPlazaPage(navCtx) {
         if (action === 'cancel' && !reason) return;
         actionBtn.disabled = true;
         try {
-          await dataSource.actionPlazaRequest(request.id, { action, reason: reason || '' });
+          await apiClient.actionRequest(request.id, { action, reason: reason || '' });
           modal.hide();
           toast(t(action === 'cancel' ? 'pages.workPlaza.requestCancelledToast' : 'pages.workPlaza.requestReopenedToast'), { type: 'success' });
           await reloadCurrent();
@@ -459,7 +495,7 @@ export async function renderWorkPlazaPage(navCtx) {
   async function openIncidentDetail(id) {
     let incident;
     try {
-      incident = await dataSource.getPlazaIncident(id);
+      incident = await apiClient.getIncident(id);
     } catch (error) {
       toast(error.message || t('pages.workPlaza.unableOpenIncident'), { type: 'danger' });
       return;
@@ -492,7 +528,7 @@ export async function renderWorkPlazaPage(navCtx) {
       send.disabled = true;
       try {
         const before = incident.status;
-        const updated = await dataSource.replyPlazaIncident(incident.id, { body });
+        const updated = await apiClient.replyIncident(incident.id, { body });
         modal.hide();
         toast(t(['resolved', 'closed'].includes(before) && !['resolved', 'closed'].includes(updated.status) ? 'pages.workPlaza.replyReopenedToast' : 'pages.workPlaza.replySentToast'), { type: 'success' });
         await reloadCurrent();
@@ -526,7 +562,7 @@ export async function renderWorkPlazaPage(navCtx) {
       if (reject && note.length < 3) { errorEl.textContent = t('pages.workPlaza.rejectionReasonRequiredError'); errorEl.classList.remove('d-none'); return; }
       save.disabled = true;
       try {
-        await dataSource.decidePlazaApproval(approval.id, { action, note });
+        await apiClient.decideApproval(approval.id, { action, note });
         modal.hide();
         toast(t(reject ? 'pages.workPlaza.requestRejectedToast' : 'pages.workPlaza.requestApprovedToast', { reference: request.reference || t('pages.workPlaza.serviceRequestFallback') }), { type: 'success', title: t('pages.workPlaza.decisionRecordedTitle') });
         await reloadCurrent();
@@ -541,7 +577,7 @@ export async function renderWorkPlazaPage(navCtx) {
 
   async function openHelpModal(id) {
     try {
-      const article = await dataSource.getPlazaHelp(id);
+      const article = await apiClient.getHelp(id);
       const modal = openModal({
         title: article.title,
         size: 'modal-lg',
@@ -559,8 +595,7 @@ export async function renderWorkPlazaPage(navCtx) {
 
   async function reloadCurrent() {
     try {
-      overview = await dataSource.getPlazaOverview();
-      renderWorkPlazaSidebar(shell, tab, path);
+      overview = await apiClient.getOverview();
       await renderTab(tab);
     } catch (error) {
       toast(error.message || t('pages.workPlaza.unableRefresh'), { type: 'danger' });
@@ -571,7 +606,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const canSubmit = canOperation('work_plaza_overview', 'submit_request', overview);
     if (activeTab === 'offerings') {
       try {
-        const data = await dataSource.listPlazaCategories();
+        const data = await apiClient.listCategories();
         categories = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
       } catch (error) {
         categories = [];
@@ -586,7 +621,7 @@ export async function renderWorkPlazaPage(navCtx) {
       return;
     }
     if (activeTab === 'requests') {
-      const data = await dataSource.listPlazaRequests();
+      const data = await apiClient.listRequests();
       requests = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="requests">
         <h2 class="tt-section-title"><i class="bi bi-cart-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.myRequestsHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(requests.length))}` })}</h2>
@@ -603,7 +638,7 @@ export async function renderWorkPlazaPage(navCtx) {
     if (activeTab === 'products') {
       const canManageProducts = canOperation('work_plaza_overview', 'manage_products', overview);
       productScope = canManageProducts && navCtx.query?.scope === 'all' ? 'all' : 'own';
-      const data = await dataSource.listPlazaProducts(productScope === 'all' ? { scope: 'all' } : {});
+      const data = await apiClient.listProducts(productScope === 'all' ? { scope: 'all' } : {});
       products = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="products">
         <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
@@ -617,7 +652,7 @@ export async function renderWorkPlazaPage(navCtx) {
       return;
     }
     if (activeTab === 'incidents') {
-      const data = await dataSource.listPlazaIncidents();
+      const data = await apiClient.listIncidents();
       incidents = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="incidents">
         <h2 class="tt-section-title"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.myIncidentsHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(incidents.length))}` })}</h2>
@@ -636,7 +671,7 @@ export async function renderWorkPlazaPage(navCtx) {
         shell.contentEl.innerHTML = `<div data-work-plaza-tab="approvals">${renderEmptyState({ title: t('pages.workPlaza.approvalsUnavailable') })}</div>`;
         return;
       }
-      const data = await dataSource.listPlazaApprovals();
+      const data = await apiClient.listApprovals();
       approvals = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="approvals">
         <h2 class="tt-section-title"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.approvalInboxHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(approvals.length))}` })}</h2>
@@ -647,7 +682,7 @@ export async function renderWorkPlazaPage(navCtx) {
       return;
     }
     if (activeTab === 'feedback') {
-      const data = await dataSource.listPlazaFeedback();
+      const data = await apiClient.listFeedback();
       feedback = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="feedback">
         <h2 class="tt-section-title"><i class="bi bi-chat-heart me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.feedbackHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(feedback.length))}` })}</h2>
@@ -661,7 +696,7 @@ export async function renderWorkPlazaPage(navCtx) {
       });
       return;
     }
-    const data = await dataSource.listPlazaHelp();
+    const data = await apiClient.listHelp();
     helpArticles = Array.isArray(data.items) ? data.items : [];
     shell.contentEl.innerHTML = `<div data-work-plaza-tab="help">
       <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><h2 class="tt-section-title mb-0"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.helpArticlesHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(helpArticles.length))}` })}</h2></div>
@@ -671,9 +706,8 @@ export async function renderWorkPlazaPage(navCtx) {
   }
 
   try {
-    overview = await dataSource.getPlazaOverview();
+    overview = await apiClient.getOverview();
     if (!navCtx.isCurrent()) return;
-    renderWorkPlazaSidebar(shell, tab, path);
     shell.setHeader({
       title: t('pages.workPlaza.title'),
       subtitle: t('pages.workPlaza.portalSubtitle', { tenant: overview.portal.tenantName }),
@@ -681,10 +715,9 @@ export async function renderWorkPlazaPage(navCtx) {
     });
     await renderTab(tab);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path, title: t('pages.workPlaza.unableLoadTitle'), notFoundLabel: t('pages.workPlaza.notFoundLabel') });
+    shell.contentEl.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `${escapeHtml(error?.message || t('pages.workPlaza.unableLoadTitle'))}` });
     return;
   }
-  if (!navCtx.isCurrent()) return;
 
   shell.contentEl.addEventListener('click', async (event) => {
     const removeProduct = event.target.closest('[data-plaza-remove-product]');
@@ -699,7 +732,7 @@ export async function renderWorkPlazaPage(navCtx) {
       if (!product) return;
       if (!(await confirmDialog({ title: t('pages.workPlaza.markRemovedConfirmTitle'), message: t('pages.workPlaza.markRemovedConfirmMessage', { product: product.offeringName || t('pages.workPlaza.thisProductFallback'), user: product.userName || t('pages.workPlaza.thisUserFallback') }), confirmLabel: t('pages.workPlaza.markRemovedConfirmLabel'), variant: 'danger' }))) return;
       try {
-        await dataSource.updatePlazaProduct(product.id, { status: 'removed', note: t('pages.workPlaza.markRemovedNote') });
+        await apiClient.updateProduct(product.id, { status: 'removed', note: t('pages.workPlaza.markRemovedNote') });
         toast(t('pages.workPlaza.productMarkedRemovedToast'), { type: 'success' });
         await reloadCurrent();
       } catch (error) {
@@ -712,7 +745,7 @@ export async function renderWorkPlazaPage(navCtx) {
       loadMore.disabled = true;
       const nextOffset = offeringState.items.length;
       try {
-        const data = await dataSource.listPlazaCatalogue({ category: offeringState.category, search: offeringState.search, limit: offeringState.limit, offset: nextOffset });
+        const data = await apiClient.listCatalogue({ category: offeringState.category, search: offeringState.search, limit: offeringState.limit, offset: nextOffset });
         const incoming = Array.isArray(data.items) ? data.items : [];
         offeringState.items = [...offeringState.items, ...incoming];
         offeringState.total = Number(data.total || offeringState.total);
@@ -765,3 +798,37 @@ export async function renderWorkPlazaPage(navCtx) {
     openHelpModal(help.dataset.plazaHelpOpen);
   });
 }
+
+function mountWorkPlazaSlot(api, tab) {
+  const root = document.createElement('div');
+  root.className = 'tt-work-plaza-widget';
+  const contentEl = document.createElement('div');
+  contentEl.innerHTML = `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.workPlaza.loading'))}</div></div>`;
+  root.appendChild(contentEl);
+  setTimeout(() => {
+    void renderWorkPlazaScreen(api, tab, root, contentEl).catch((error) => {
+      contentEl.innerHTML = renderAlert({ tone: 'danger', icon: null, role: 'alert', contentHtml: escapeHtml(error?.message || t('pages.workPlaza.unableLoadTitle')) });
+    });
+  }, 0);
+  return root;
+}
+
+export async function workPlazaOfferingsSlot(api) { return mountWorkPlazaSlot(api, 'offerings'); }
+export async function workPlazaRequestsSlot(api) { return mountWorkPlazaSlot(api, 'requests'); }
+export async function workPlazaProductsSlot(api) { return mountWorkPlazaSlot(api, 'products'); }
+export async function workPlazaIncidentsSlot(api) { return mountWorkPlazaSlot(api, 'incidents'); }
+export async function workPlazaApprovalsSlot(api) { return mountWorkPlazaSlot(api, 'approvals'); }
+export async function workPlazaFeedbackSlot(api) { return mountWorkPlazaSlot(api, 'feedback'); }
+export async function workPlazaHelpSlot(api) { return mountWorkPlazaSlot(api, 'help'); }
+
+export function registerWorkPlazaSlots() {
+  registerFrameworkSlot('work-plaza-offerings', workPlazaOfferingsSlot);
+  registerFrameworkSlot('work-plaza-requests', workPlazaRequestsSlot);
+  registerFrameworkSlot('work-plaza-products', workPlazaProductsSlot);
+  registerFrameworkSlot('work-plaza-incidents', workPlazaIncidentsSlot);
+  registerFrameworkSlot('work-plaza-approvals', workPlazaApprovalsSlot);
+  registerFrameworkSlot('work-plaza-feedback', workPlazaFeedbackSlot);
+  registerFrameworkSlot('work-plaza-help', workPlazaHelpSlot);
+}
+
+registerWorkPlazaSlots();

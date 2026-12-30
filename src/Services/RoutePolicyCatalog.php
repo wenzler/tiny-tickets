@@ -478,28 +478,6 @@ final class RoutePolicyCatalog
             } else {
                 $candidates = ['skywriter'];
             }
-        } elseif (str_starts_with($path, '/api/plaza')) {
-            if (str_contains($path, '/products')) {
-                $candidates = ['work_plaza_product'];
-            } elseif (str_contains($path, '/requests')) {
-                $candidates = ['work_plaza_request'];
-            } elseif (str_contains($path, '/incidents')) {
-                $candidates = ['work_plaza_incident'];
-            } elseif (str_contains($path, '/approvals')) {
-                $candidates = ['work_plaza_approval'];
-            } elseif (str_contains($path, '/feedback')) {
-                $candidates = ['work_plaza_feedback'];
-            } elseif (str_contains($path, '/help')) {
-                $candidates = ['work_plaza_help'];
-            } elseif (str_contains($path, '/categories')) {
-                $candidates = ['work_plaza_category'];
-            } elseif (str_contains($path, '/admin')) {
-                $candidates = ['work_plaza_admin'];
-            } elseif (str_contains($path, '/catalogue') || str_contains($path, '/offerings')) {
-                $candidates = ['work_plaza_offering'];
-            } else {
-                $candidates = ['work_plaza_overview'];
-            }
         } elseif (str_starts_with($path, '/api/data-admin')) {
             $candidates = ['data_admin_catalog'];
         } elseif (str_starts_with($path, '/api/data-changes')) {
@@ -666,12 +644,6 @@ final class RoutePolicyCatalog
             'GET /api/sale-sail/agent/mail/queues' => ['queue'],
             'POST /api/sale-sail/agent/mail/messages/{id}/ack' => ['ack'],
             'POST /api/sale-sail/agent/mail/messages/{id}/fail' => ['fail'],
-            'POST /api/plaza/incidents/{id}/replies' => ['reply'],
-            'POST /api/plaza/approvals/{id}/decision' => ['decide'],
-            'POST /api/plaza/requests/{id}/action' => ['cancel', 'reopen', 'create', 'message'],
-            'POST /api/plaza/requests/{id}/messages' => ['message'],
-            'POST /api/plaza/products/{id}/removal' => ['remove', 'manage'],
-            'PATCH /api/plaza/products/{id}' => ['update', 'manage'],
             'POST /api/projects/{id}/standup' => ['prepare'],
             'POST /api/projects/{id}/standup/order' => ['set_order'],
             'POST /api/projects/{id}/standup/session' => ['moderate'],

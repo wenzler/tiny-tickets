@@ -268,7 +268,6 @@ use TinyTickets\Services\ReportingService;
 use TinyTickets\Services\ServiceProfileService;
 use TinyTickets\Modules\ProjectModule;
 use TinyTickets\Modules\DrawerModule;
-use TinyTickets\Modules\WorkPlazaModule;
 use TinyTickets\Data\Json\JsonDrawerRepository;
 use TinyTickets\Services\DrawerAccessService;
 use TinyTickets\Services\DrawerBuiltinConnectorService;

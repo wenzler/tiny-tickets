@@ -475,7 +475,6 @@
     {
       "id": "work_plaza",
       "kind": "app",
-      "moduleId": "work_plaza",
       "label": "Work Plaza",
       "brand": "Work Plaza",
       "version": "1.0.0",
@@ -520,22 +519,13 @@
             ]
           }
         ],
-        "moduleIds": [
-          "work_plaza"
-        ],
-        "frontendModules": [
-          "work-plaza"
-        ],
+        "moduleIds": [],
         "apiPrefixes": [
           "/api/plaza"
         ]
       },
-      "moduleIds": [
-        "work_plaza"
-      ],
-      "frontendModules": [
-        "work-plaza"
-      ],
+      "moduleIds": [],
+      "frontendModules": [],
       "apiPrefixes": [
         "/api/plaza"
       ],

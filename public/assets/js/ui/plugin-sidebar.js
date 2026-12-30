@@ -7,7 +7,6 @@
 import { store } from '../core/store.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { activePluginForPath, appEnabled } from '../modules/index.js';
-import { WORK_PLAZA_TAB_ROUTES, workPlazaPath } from '../modules/work-plaza.js';
 import { applyResolvedNavActive } from '../config/navigation.js';
 import { hasCapability, canOperation } from '../core/authorization.js';
 import { t, tOptional } from '../i18n/messages.js';
@@ -425,35 +424,6 @@ export function renderDrawerSidebar(shell, payload = {}) {
  * Populate a plugin sidebar for error pages so it never stays on the loading
  * placeholder. Uses cached metadata project/drawer lists for a complete tree.
  */
-function workPlazaSidebarBodyHtml({ active = 'offerings', path = '' } = {}) {
-  const links = [
-    { key: 'offerings', label: t('ui.pluginSidebar.offerings'), icon: 'bi-shop-window' },
-    { key: 'requests', label: t('ui.pluginSidebar.myRequests'), icon: 'bi-cart-check' },
-    { key: 'products', label: t('ui.pluginSidebar.myProducts'), icon: 'bi-box-seam' },
-    { key: 'incidents', label: t('pages.tickets.titleMine'), icon: 'bi-ticket-perforated' },
-    { key: 'approvals', label: t('ui.pluginSidebar.approvals'), icon: 'bi-check2-square' },
-    { key: 'feedback', label: t('ui.pluginSidebar.feedback'), icon: 'bi-chat-heart' },
-    { key: 'help', label: t('ui.pluginSidebar.help'), icon: 'bi-question-circle' },
-  ].map((link) => ({
-    ...link,
-    href: `#${workPlazaPath(link.key)}`,
-    match: workPlazaPath(link.key),
-  }));
-  const activePath = path || workPlazaPath(active);
-  const resolved = applyResolvedNavActive(links, activePath);
-  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('ui.pluginSidebar.workPlazaNavigation'))}" data-work-plaza-sidebar>
-    <div class="tt-tree-group">
-      <div class="tt-tree-label"><i class="bi bi-compass" aria-hidden="true"></i>${escapeHtml(t('ui.pluginSidebar.selfService'))}</div>
-      <div class="tt-tree-links">${resolved.map((link) => `<a class="tt-tree-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''} data-work-plaza-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('')}</div>
-    </div>
-  </nav>`;
-}
-
-export function renderWorkPlazaSidebar(shell, active = 'offerings', path = '') {
-  if (!shell?.sidebarBodyEl) return;
-  shell.sidebarBodyEl.innerHTML = workPlazaSidebarBodyHtml({ active, path });
-}
-
 const SKYWRITER_FALLBACK_GROUPS = [
   { key: 'fleet', labelKey: 'pages.skywriter.nav.fleet', icon: 'bi-hdd-rack', links: [
     { key: 'overview', href: '#/skywriter', labelKey: 'pages.skywriter.nav.overview', icon: 'bi-speedometer2' },
@@ -570,10 +540,6 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   if (id === 'governance') {
     const active = path.startsWith('/governance/audit') ? 'audit' : (path.startsWith('/governance/compliance') ? 'compliance' : (path.startsWith('/governance/services') ? 'services' : (path.startsWith('/governance/privacy') ? 'privacy' : 'lifecycle')));
     renderGovernanceSidebar(shell, active);
-    return true;
-  }
-  if (id === 'work_plaza') {
-    renderWorkPlazaSidebar(shell, 'offerings', path);
     return true;
   }
   if (id === 'skywriter') {

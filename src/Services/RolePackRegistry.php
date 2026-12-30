@@ -167,6 +167,42 @@ final class RolePackRegistry
         return $ids;
     }
 
+    /**
+     * Capability ids inherited by a legacy/config role through app role-pack
+     * capabilityRoleMappings (or defaultRoleMapping). Used to align flattened
+     * AuthContext permissions with AppModel capability-role mappings.
+     *
+     * @return string[]
+     */
+    public function mappedCapabilitiesForRole(string $roleId): array
+    {
+        $roleId = trim($roleId);
+        if ($roleId === '') {
+            return [];
+        }
+        $out = [];
+        foreach ($this->packs as $pack) {
+            $mappings = $pack->metadata['capabilityRoleMappings'] ?? [];
+            if (!is_array($mappings)) {
+                $mappings = [];
+            }
+            if (isset($pack->metadata['defaultRoleMapping'])) {
+                $mappings['*'] = $pack->metadata['defaultRoleMapping'];
+            }
+            foreach (['*', $roleId] as $source) {
+                $target = $mappings[$source] ?? null;
+                $targetRole = is_string($target) ? trim($target) : (is_array($target) ? trim((string) ($target['roleId'] ?? $target['role'] ?? '')) : '');
+                if ($targetRole === '' || !isset($this->roles[$targetRole])) {
+                    continue;
+                }
+                foreach ($this->roles[$targetRole]['role']->capabilities as $capabilityId) {
+                    $out[$capabilityId] = true;
+                }
+            }
+        }
+        return array_keys($out);
+    }
+
     public function snapshotVersion(): string
     {
         return hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));

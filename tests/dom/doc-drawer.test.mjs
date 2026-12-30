@@ -812,8 +812,8 @@ test('Doc Drawer upload modal lists allowed file types, OpenDocument support and
 
 
 test('Doc Drawer signed snapshot manifests render PDF, audit and cryptographic signatures and support verify, create and signing actions', async () => {
-  const originalCrypto = globalThis.crypto;
-  globalThis.crypto = webcrypto;
+  const originalCryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true, writable: true });
   localStorage.clear();
   const hash = 'a'.repeat(64);
   const pdfSha = 'b'.repeat(64);
@@ -923,7 +923,11 @@ test('Doc Drawer signed snapshot manifests render PDF, audit and cryptographic s
   modal.querySelector('[data-drawer-modal-submit]').click();
   await waitFor(() => calls.revoke.length === 1);
   assert.deepEqual(calls.revoke[0], { id: 'dman_1', payload: { reason: 'Superseded snapshot' } });
-  globalThis.crypto = originalCrypto;
+  if (originalCryptoDescriptor) {
+    Object.defineProperty(globalThis, 'crypto', originalCryptoDescriptor);
+  } else {
+    delete globalThis.crypto;
+  }
 });
 
 test('Doc Drawer snapshot manifest without PDF distinguishes audit-only signatures and attaches a PDF snapshot', async () => {

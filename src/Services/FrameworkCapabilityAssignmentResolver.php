@@ -49,12 +49,13 @@ final class FrameworkCapabilityAssignmentResolver
             return $out;
         }
         $actorKind = $context->actorKind();
-        $mappings = $this->roleMappings();
+        $appId = is_array($context->app ?? null) && is_string($context->app['app_id'] ?? null) ? $context->app['app_id'] : null;
+        [$mappings, $defaults] = $this->roleMappings($appId);
         foreach ($user->assignments as $assignment) {
             if (!$assignment instanceof RoleAssignmentDTO) {
                 continue;
             }
-            $target = $this->targetRole($assignment, $mappings);
+            $target = $this->targetRole($assignment, $mappings, $defaults);
             if ($target === null) {
                 continue;
             }
@@ -106,7 +107,8 @@ final class FrameworkCapabilityAssignmentResolver
      * @param array<string,mixed> $mappings
      * @return array{0:string,1:string,2:?string}|null
      */
-    private function targetRole(RoleAssignmentDTO $assignment, array $mappings): ?array
+    /** @param array<string,mixed> $mappings @param array<string,mixed>|null $defaultMapping */
+    private function targetRole(RoleAssignmentDTO $assignment, array $mappings, ?array $defaultMapping = null): ?array
     {
         $mapping = $mappings[$assignment->role] ?? null;
         if (is_string($mapping) && trim($mapping) !== '') {
@@ -123,24 +125,44 @@ final class FrameworkCapabilityAssignmentResolver
         if ($this->rolePacks->hasRole($assignment->role)) {
             return [$assignment->role, $assignment->scopeType, $assignment->scopeId];
         }
+        if ($defaultMapping !== null) {
+            $roleId = trim((string) ($defaultMapping['roleId'] ?? $defaultMapping['role'] ?? ''));
+            if ($roleId !== '') {
+                $scopeType = strtolower(trim((string) ($defaultMapping['scopeType'] ?? 'tenant')));
+                $scopeId = $scopeType === 'tenant' ? null : $assignment->scopeId;
+                return [$roleId, $scopeType, $scopeId];
+            }
+        }
         return null;
     }
 
-    /** @return array<string,mixed> */
-    private function roleMappings(): array
+    /** @return array{0:array<string,mixed>,1:array<string,mixed>|null} */
+    private function roleMappings(?string $appId = null): array
     {
         $out = [];
+        $default = null;
         foreach ($this->rolePacks->packs() as $pack) {
-            $raw = $pack->metadata['capabilityRoleMappings'] ?? $pack->metadata['legacyRoleMappings'] ?? null;
-            if (!is_array($raw)) {
-                continue;
-            }
-            foreach ($raw as $legacyRole => $target) {
-                if (is_string($legacyRole) && trim($legacyRole) !== '' && (is_string($target) || is_array($target))) {
-                    $out[trim($legacyRole)] = $target;
+            if ($appId !== null && $appId !== '') {
+                $prefix = 'app:' . $appId . ':';
+                if (!str_starts_with($pack->id, $prefix)) {
+                    continue;
                 }
             }
+            $raw = $pack->metadata['capabilityRoleMappings'] ?? $pack->metadata['legacyRoleMappings'] ?? null;
+            if (is_array($raw)) {
+                foreach ($raw as $legacyRole => $target) {
+                    if (is_string($legacyRole) && trim($legacyRole) !== '' && trim($legacyRole) !== '*' && (is_string($target) || is_array($target))) {
+                        $out[trim($legacyRole)] = $target;
+                    }
+                }
+            }
+            if (isset($pack->metadata['defaultRoleMapping']) && (is_string($pack->metadata['defaultRoleMapping']) || is_array($pack->metadata['defaultRoleMapping']))) {
+                $rawDefault = $pack->metadata['defaultRoleMapping'];
+                $default = is_string($rawDefault)
+                    ? ['roleId' => $rawDefault, 'scopeType' => 'tenant']
+                    : $rawDefault;
+            }
         }
-        return $out;
+        return [$out, $default];
     }
 }

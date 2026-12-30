@@ -54,6 +54,11 @@ final class MetaService
                         }
                     }
                 }
+                foreach ($this->rolePacks->mappedCapabilitiesForRole((string) $roleId) as $permission) {
+                    if (!in_array($permission, $permissions, true)) {
+                        $permissions[] = $permission;
+                    }
+                }
             }
             foreach ($permissions as $permission) {
                 if (!in_array($permission, $out, true)) {

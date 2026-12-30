@@ -8,20 +8,175 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderWorkPlazaPage } = await import('../../public/assets/js/pages/work-plaza.js');
+const { createFrameworkRuntime } = await import('../../public/assets/js/framework/index.js');
+const { clearFrameworkSlots, hasFrameworkSlot } = await import('../../public/assets/js/framework/slots.js');
+const { registerWorkPlazaSlots } = await import('../../public/assets/js/ui/work-plaza-slots.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { renderWorkPlazaSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
-const workPlazaModule = (await import('../../public/assets/js/modules/work-plaza.js')).default;
+const { hydratePluginSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
 
-const originalMethods = {};
-function stubDataSource(methods) {
-  for (const [name, impl] of Object.entries(methods)) {
-    if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
-    dataSource[name] = impl;
+const endpointHandlers = {};
+const originalCallAppMethod = dataSource.callAppMethod;
+
+function field(name, extra = {}) {
+  return { name, type: 'string', source: 'stored', readable: true, writable: false, redacted: false, projected: true, deniedWrite: false, ...extra };
+}
+
+function queryContract({ filters = {}, search = [], sorts = [], maxLimit = 100, defaultLimit = 50 } = {}) {
+  return {
+    filters: Object.fromEntries(Object.entries(filters).map(([name, fieldName]) => [name, { field: fieldName, operators: ['eq', 'in'] }])),
+    search, sorts, defaultSort: null, defaultOrder: 'desc', defaultLimit, maxLimit,
+    scopeKinds: ['tenant', 'team', 'team_subtree', 'owner', 'consuming_team'], scopeValues: {}, expands: [],
+  };
+}
+
+function method(operation, httpMethod, path, query = null) {
+  return {
+    id: operation, operation, httpMethod, path, classification: 'method', allowed: true, reason: 'allowed',
+    query, fields: { fields: {}, readableFields: [], writableFields: [], redactedFields: [], deniedWriteFields: [], projectedFields: [] },
+    obligations: [], requiresApproval: false, fourEyes: false, auditRequired: false, action: null, ui: {},
+  };
+}
+
+function makeProjection() {
+  const fields = { id: field('id') };
+  const screenDefs = [
+    ['offerings', 'app:work_plaza:offering', '/plaza', 'Work Plaza', 'work-plaza-offerings', 'list', 'offerings'],
+    ['requests', 'app:work_plaza:request', '/plaza/requests', 'My requests', 'work-plaza-requests', 'list', 'requests'],
+    ['products', 'app:work_plaza:product', '/plaza/products', 'My products', 'work-plaza-products', 'list', 'products'],
+    ['incidents', 'app:work_plaza:incident', '/plaza/incidents', 'My incidents', 'work-plaza-incidents', 'list', 'incidents'],
+    ['approvals', 'app:work_plaza:approval', '/plaza/approvals', 'Approvals', 'work-plaza-approvals', 'list', 'approvals'],
+    ['feedback', 'app:work_plaza:feedback', '/plaza/feedback', 'Feedback', 'work-plaza-feedback', 'list', 'feedback'],
+    ['help', 'app:work_plaza:help', '/plaza/help', 'Help', 'work-plaza-help', 'list', 'help'],
+  ];
+  const screens = {};
+  for (const [key, object, route, title, component, operation, navKey] of screenDefs) {
+    const id = `app:work_plaza:screen.${key}`;
+    screens[id] = {
+      id, object, kind: 'custom', title, subtitle: '', form: null, template: null,
+      slots: [{ id: `${key}_portal`, region: 'main', component, kind: 'custom', label: title, metadata: {} }],
+      metadata: { route, operation }, route, operation, allowed: true, reason: 'allowed',
+      navigation: { group: 'portal', key: navKey, label: title, icon: 'bi-shop-window', order: 10 },
+    };
   }
+  screens['app:work_plaza:screen.product_inventory'] = {
+    id: 'app:work_plaza:screen.product_inventory', object: 'app:work_plaza:product', kind: 'list', title: 'Product inventory', subtitle: '', form: null, template: null, slots: [],
+    metadata: { route: '/plaza/admin/products', operation: 'manage_list' }, route: '/plaza/admin/products', operation: 'manage_list', allowed: true, reason: 'allowed', navigation: null,
+  };
+  const requestQuery = queryContract();
+  const offeringListQuery = queryContract({ filters: { category: 'category' }, search: ['name', 'description', 'category'] });
+  const ciQuery = queryContract({ filters: { type: 'type' }, search: ['name', 'ciNumber'], maxLimit: 100 });
+  const productQuery = queryContract({ filters: { scope: 'scope' }, search: ['offeringName'] });
+  const helpQuery = queryContract({ search: ['title', 'summary', 'body', 'tags'] });
+  return {
+    schema: 'tiny-tickets-effective-access-v1', schemaVersion: 1, contextFingerprint: 'fp-plaza', etag: 'etag-plaza',
+    actor: { id: 'usr_demo', kind: 'user', actorless: false, tenantId: 'ten_1', tenantSlug: 'northwind', teamIds: [], memberTeamIds: [], managerTeamIds: [], managedTeamIds: [], teamSubtreeIds: [], activeTeamId: null },
+    context: { app: 'work_plaza', workspaceId: null, workspaceType: null, objectType: null, objectId: null, screen: null, operation: null, activeTeamId: null, scope: {}, hasQuery: false, hasInput: false, fingerprint: 'fp-plaza' },
+    cache: { key: 'cache-plaza', hit: false, epoch: 1, ttlSeconds: 60, dependencies: [], versions: {} },
+    apps: {
+      work_plaza: {
+        id: 'work_plaza', label: 'Work Plaza', brand: 'Work Plaza', icon: 'bi-shop-window', enabled: true, schemaVersion: 1, modelVersion: '2026.12',
+        landing: { screen: 'app:work_plaza:screen.offerings', route: '/plaza' },
+        tree: [
+          { id: 'app:work_plaza:offering', label: 'Catalogue offering', icon: 'bi-grid-3x3-gap', scope: 'tenant', children: [] },
+          { id: 'app:work_plaza:request', label: 'Service request', icon: 'bi-cart-check', scope: 'tenant', children: [] },
+          { id: 'app:work_plaza:product', label: 'Product subscription', icon: 'bi-box-seam', scope: 'tenant', children: [] },
+        ],
+        navigation: [{ id: 'portal', label: 'Self-service', labelKey: '', icon: 'bi-compass', links: screenDefs.map(([key, , route, title]) => ({
+          screen: `app:work_plaza:screen.${key}`, key, route, href: `#${route}`, label: title, labelKey: '', icon: 'bi-shop-window',
+        })) }],
+        objects: {
+          'app:work_plaza:overview': { id: 'app:work_plaza:overview', label: 'Work Plaza overview', fields, access: { read: true }, methods: { read: method('read', 'GET', '/api/plaza/overview') }, actions: [] },
+          'app:work_plaza:offering': { id: 'app:work_plaza:offering', label: 'Catalogue offering', fields, access: { list: true, read: true }, methods: {
+            list: method('list', 'GET', '/api/plaza/catalogue', offeringListQuery),
+            read: method('read', 'GET', '/api/plaza/catalogue/{id}'),
+            categories: method('categories', 'GET', '/api/plaza/categories'),
+            ci_references: method('ci_references', 'GET', '/api/plaza/cis', ciQuery),
+          }, actions: [] },
+          'app:work_plaza:request': { id: 'app:work_plaza:request', label: 'Service request', fields, access: { list: true, read: true, create: true }, methods: {
+            list: method('list', 'GET', '/api/plaza/requests', requestQuery),
+            create: method('create', 'POST', '/api/plaza/requests'),
+            read: method('read', 'GET', '/api/plaza/requests/{id}'),
+            action: method('action', 'POST', '/api/plaza/requests/{id}/action'),
+            message: method('message', 'POST', '/api/plaza/requests/{id}/messages'),
+          }, actions: [] },
+          'app:work_plaza:product': { id: 'app:work_plaza:product', label: 'Product subscription', fields: { id: field('id'), offeringName: field('offeringName'), status: field('status'), quantity: field('quantity', { type: 'integer' }) }, access: { list: true, read: true }, methods: {
+            list: method('list', 'GET', '/api/plaza/products', productQuery),
+            manage_list: method('manage_list', 'GET', '/api/plaza/admin/products', productQuery),
+            remove: method('remove', 'POST', '/api/plaza/products/{id}/removal'),
+            update: method('update', 'PATCH', '/api/plaza/products/{id}'),
+          }, actions: [] },
+          'app:work_plaza:incident': { id: 'app:work_plaza:incident', label: 'Portal incident', fields, access: { list: true, read: true }, methods: {
+            list: method('list', 'GET', '/api/plaza/incidents', requestQuery),
+            read: method('read', 'GET', '/api/plaza/incidents/{id}'),
+            reply: method('reply', 'POST', '/api/plaza/incidents/{id}/replies'),
+          }, actions: [] },
+          'app:work_plaza:approval': { id: 'app:work_plaza:approval', label: 'Approval decision', fields, access: { list: true, read: true }, methods: {
+            list: method('list', 'GET', '/api/plaza/approvals', requestQuery),
+            decide: method('decide', 'POST', '/api/plaza/approvals/{id}/decision'),
+          }, actions: [] },
+          'app:work_plaza:feedback': { id: 'app:work_plaza:feedback', label: 'Closure feedback', fields, access: { list: true }, methods: {
+            list: method('list', 'GET', '/api/plaza/feedback', requestQuery),
+          }, actions: [] },
+          'app:work_plaza:help': { id: 'app:work_plaza:help', label: 'Help article', fields, access: { list: true, read: true }, methods: {
+            list: method('list', 'GET', '/api/plaza/help', helpQuery),
+            read: method('read', 'GET', '/api/plaza/help/{id}'),
+          }, actions: [] },
+        },
+        screens,
+      },
+    },
+    routes: {},
+  };
+}
+
+let runtime = null;
+let router = null;
+
+function stubDataSource(methods) {
+  Object.assign(endpointHandlers, methods);
+}
+
+function resetEndpointHandlers() {
+  for (const key of Object.keys(endpointHandlers)) delete endpointHandlers[key];
+}
+
+async function dispatchPlazaCall(args = {}) {
+  const httpMethod = args.httpMethod || 'GET';
+  const path = args.path || '';
+  const query = args.query || {};
+  const body = args.body || {};
+  const method = String(httpMethod || 'GET').toUpperCase();
+  const h = (name, ...callArgs) => {
+    if (typeof endpointHandlers[name] === 'function') return endpointHandlers[name](...callArgs);
+    return undefined;
+  };
+  const match = (pattern) => path.match(pattern);
+  let result;
+  if (method === 'GET' && path === '/api/plaza/overview') result = await h('getPlazaOverview');
+  else if (method === 'GET' && path === '/api/plaza/categories') result = await h('listPlazaCategories');
+  else if (method === 'GET' && path === '/api/plaza/catalogue') result = await h('listPlazaCatalogue', query);
+  else if (method === 'GET' && path === '/api/plaza/cis') result = await h('listPlazaCis', query);
+  else if (method === 'GET' && path === '/api/plaza/requests') result = await h('listPlazaRequests');
+  else if (method === 'POST' && path === '/api/plaza/requests') result = await h('createPlazaRequest', body);
+  else if (method === 'GET' && path === '/api/plaza/products') result = await h('listPlazaProducts', query);
+  else if (method === 'GET' && path === '/api/plaza/admin/products') result = await h('listPlazaAdminProducts', query);
+  else if (method === 'GET' && path === '/api/plaza/incidents') result = await h('listPlazaIncidents');
+  else if (method === 'GET' && path === '/api/plaza/approvals') result = await h('listPlazaApprovals');
+  else if (method === 'GET' && path === '/api/plaza/feedback') result = await h('listPlazaFeedback');
+  else if (method === 'GET' && path === '/api/plaza/help') result = await h('listPlazaHelp', query);
+  else if (method === 'GET' && (match(/^\/api\/plaza\/requests\/([^/]+)$/) || [])[1]) result = await h('getPlazaRequest', decodeURIComponent(match(/^\/api\/plaza\/requests\/([^/]+)$/)[1]));
+  else if (method === 'POST' && (match(/^\/api\/plaza\/requests\/([^/]+)\/action$/) || [])[1]) result = await h('actionPlazaRequest', decodeURIComponent(match(/^\/api\/plaza\/requests\/([^/]+)\/action$/)[1]), body);
+  else if (method === 'POST' && (match(/^\/api\/plaza\/requests\/([^/]+)\/messages$/) || [])[1]) result = await h('messagePlazaRequest', decodeURIComponent(match(/^\/api\/plaza\/requests\/([^/]+)\/messages$/)[1]), body);
+  else if (method === 'GET' && (match(/^\/api\/plaza\/incidents\/([^/]+)$/) || [])[1]) result = await h('getPlazaIncident', decodeURIComponent(match(/^\/api\/plaza\/incidents\/([^/]+)$/)[1]));
+  else if (method === 'POST' && (match(/^\/api\/plaza\/incidents\/([^/]+)\/replies$/) || [])[1]) result = await h('replyPlazaIncident', decodeURIComponent(match(/^\/api\/plaza\/incidents\/([^/]+)\/replies$/)[1]), body);
+  else if (method === 'POST' && (match(/^\/api\/plaza\/approvals\/([^/]+)\/decision$/) || [])[1]) result = await h('decidePlazaApproval', decodeURIComponent(match(/^\/api\/plaza\/approvals\/([^/]+)\/decision$/)[1]), body);
+  else if (method === 'POST' && (match(/^\/api\/plaza\/products\/([^/]+)\/removal$/) || [])[1]) result = await h('removePlazaProduct', decodeURIComponent(match(/^\/api\/plaza\/products\/([^/]+)\/removal$/)[1]), body);
+  else if (method === 'PATCH' && (match(/^\/api\/plaza\/products\/([^/]+)$/) || [])[1]) result = await h('updatePlazaProduct', decodeURIComponent(match(/^\/api\/plaza\/products\/([^/]+)$/)[1]), body);
+  else if (method === 'GET' && (match(/^\/api\/plaza\/help\/([^/]+)$/) || [])[1]) result = await h('getPlazaHelp', decodeURIComponent(match(/^\/api\/plaza\/help\/([^/]+)$/)[1]));
+  return { data: result === undefined ? {} : result };
 }
 
 function baseMeta() {
@@ -49,6 +204,18 @@ function overview(overrides = {}) {
   };
 }
 
+async function renderWorkPlazaPage(navCtx = {}) {
+  const path = navCtx.path || '/plaza';
+  const query = navCtx.query || {};
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  }
+  const qs = params.toString();
+  window.location.hash = `#${path}${qs ? `?${qs}` : ''}`;
+  await runtime.handleRoute({ path, query, params: navCtx.params || {}, isCurrent: () => true });
+}
+
 beforeEach(() => {
   dom.window.close();
   dom = createDom();
@@ -58,38 +225,47 @@ beforeEach(() => {
   store.state.permissions = ['*'];
   store.state.tenant = { id: 'ten_1', name: 'Northwind Demo', slug: 'northwind-demo', timezone: 'UTC', brandColor: '#4f8cff' };
   store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
+  clearFrameworkSlots();
+  registerWorkPlazaSlots();
+  resetEndpointHandlers();
+  dataSource.getEffectiveAccess = async () => makeProjection();
+  dataSource.callAppMethod = async (args) => dispatchPlazaCall(args);
+  runtime = createFrameworkRuntime({ dataSource });
 });
 
 afterEach(() => {
-  for (const [name, impl] of Object.entries(originalMethods)) {
-    dataSource[name] = impl;
-    delete originalMethods[name];
-  }
+  resetEndpointHandlers();
+  dataSource.callAppMethod = originalCallAppMethod;
+  delete dataSource.getEffectiveAccess;
+  clearFrameworkSlots();
 });
 
-test('Work Plaza is a manifest plugin app with its own frontend module and sidebar tree', async () => {
+test('Work Plaza is an AppModel app without legacy module, page or sidebar metadata and registers framework custom slots', async () => {
   const manifest = pluginsJson.apps.find((app) => app.id === 'work_plaza');
   assert.ok(manifest, 'work_plaza manifest app exists');
   assert.equal(manifest.kind, 'app');
-  assert.deepEqual(manifest.moduleIds, ['work_plaza']);
-  assert.deepEqual(manifest.apiPrefixes, ['/api/plaza']);
   assert.equal(manifest.entryRoute, '/plaza');
-  assert.equal(workPlazaModule.id, 'work_plaza');
-  assert.equal(workPlazaModule.plugin, 'work_plaza');
-  assert.ok(workPlazaModule.routes.some((route) => route.path === '/plaza'));
-  assert.ok(workPlazaModule.routes.some((route) => route.path === '/plaza/help'));
-  assert.equal(activePluginForPath('/plaza/help', baseMeta()), 'work_plaza');
+  assert.deepEqual(manifest.moduleIds, []);
+  assert.deepEqual(manifest.frontendModules, []);
+  assert.equal(manifest.moduleId, undefined);
+  assert.equal(manifest.manifest.moduleIds.length, 0);
+  assert.equal(manifest.manifest.frontendModules, undefined);
+  assert.deepEqual(manifest.apiPrefixes, ['/api/plaza']);
+  assert.equal(activePluginForPath('/plaza/help', baseMeta()), null, 'Work Plaza routes come from the projected AppModel, not a frontend module');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/work-plaza.js', import.meta.url)), false, 'legacy frontend module descriptor deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/pages/work-plaza.js', import.meta.url)), false, 'legacy page shell deleted');
+  for (const id of ['work-plaza-offerings', 'work-plaza-requests', 'work-plaza-products', 'work-plaza-incidents', 'work-plaza-approvals', 'work-plaza-feedback', 'work-plaza-help']) {
+    assert.equal(hasFrameworkSlot(id), true, `Work Plaza custom slot registered: ${id}`);
+  }
   const shell = renderShell({ path: '/plaza', title: 'Work Plaza', subtitle: '', contentHtml: '' });
-  assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Work Plaza');
-  assert.ok(document.querySelector('.tt-app-rail a[href="#/plaza"]'));
-  renderWorkPlazaSidebar(shell, 'requests');
-  const sidebar = document.querySelector('.tt-sidebar');
-  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null);
-  assert.ok(sidebar.querySelector('[data-work-plaza-nav="requests"].active'));
-  assert.ok(sidebar.querySelector('a[href="#/plaza/approvals"]'));
-  renderWorkPlazaSidebar(shell, 'offerings', '/plaza/help');
-  assert.ok(sidebar.querySelector('[data-work-plaza-nav="help"].active'), 'plugin sidebar active state uses the central path resolver');
-  renderWorkPlazaSidebar(shell, 'requests');
+  assert.equal(hydratePluginSidebar(shell, '/plaza/help', 'work_plaza'), false, 'legacy Work Plaza sidebar branch removed');
+  assert.equal(document.querySelector('[data-work-plaza-sidebar]'), null);
+
+  stubDataSource({ getPlazaOverview: async () => overview(), listPlazaHelp: async () => ({ items: [], counts: { total: 0 } }) });
+  await renderWorkPlazaPage({ path: '/plaza/help', query: {} });
+  assert.ok(document.querySelector('[data-framework-shell][data-framework-app="work_plaza"]'));
+  assert.ok(document.querySelector('[data-framework-nav="requests"]'));
+  assert.ok(document.querySelector('[data-framework-tree-node="app:work_plaza:product"]'));
 });
 
 test('Work Plaza starts with category tiles, fetches offerings only after a category/search and submits the dynamic request form', async () => {
@@ -146,7 +322,7 @@ test('Work Plaza starts with category tiles, fetches offerings only after a cate
   modal.querySelector('input[name="title"]').value = 'New starter laptop';
   modal.querySelector('textarea[name="description"]').value = 'Please prepare a laptop for the new starter.';
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await waitFor(() => created.length === 1);
+  await waitFor(() => created.length === 1 && window.location.hash === '#/plaza/requests');
   assert.equal(created[0].catalogueItemId, 'cat_laptop');
   assert.equal(created[0].formData.title, 'New starter laptop');
   assert.equal(created[0].formData.description, 'Please prepare a laptop for the new starter.');
@@ -262,7 +438,10 @@ test('Work Plaza approval inbox rejects with a reason and calls decision API; fe
   await waitFor(() => !document.querySelector('.modal.show'));
 
   await renderWorkPlazaPage({ path: '/plaza/feedback', query: {}, params: {}, isCurrent: () => true });
-  const feedbackCards = await waitFor(() => document.querySelectorAll('[data-plaza-feedback-card]'));
+  const feedbackCards = await waitFor(() => {
+    const cards = document.querySelectorAll('[data-plaza-feedback-card]');
+    return cards.length === 2 && document.querySelector('#plaza-feedback-table')?.closest('.bootstrap-table') ? cards : null;
+  });
   assert.ok(document.querySelector('#plaza-feedback-table')?.closest('.bootstrap-table'), 'Work Plaza feedback uses Bootstrap Table');
   assert.equal(feedbackCards.length, 2);
   assert.ok(document.querySelector('[data-plaza-feedback-card="fbk_1"] a[href="#/feedback?token=abc123"]'));
@@ -365,7 +544,7 @@ test('Work Plaza My products lists subscriptions, formats token/currency pricing
   assert.match(card.textContent, /Activated from SR-000101/);
   const priceText = Array.from(card.querySelectorAll('[data-plaza-price]')).map((el) => el.textContent.trim());
   assert.deepEqual(priceText, ['4 tokens / seat / month', '18 GBP / seat / month']);
-  assert.match(document.querySelector('[data-work-plaza-sidebar] [data-work-plaza-nav="products"]').textContent, /My products/);
+  assert.match(document.querySelector('[data-framework-nav="products"]').textContent, /My products/);
 
   card.querySelector('[data-plaza-remove-product="prd_1"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -373,7 +552,7 @@ test('Work Plaza My products lists subscriptions, formats token/currency pricing
   assert.equal(modal.querySelector('input[name="title"]').value, 'Remove Office license');
   assert.match(modal.querySelector('textarea[name="description"]').value, /3 x Office license/);
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await waitFor(() => removed.length === 1);
+  await waitFor(() => removed.length === 1 && window.location.hash === '#/plaza/requests');
   assert.equal(removed[0].id, 'prd_1');
   assert.equal(removed[0].payload.formData.title, 'Remove Office license');
   assert.equal(window.location.hash, '#/plaza/requests');
@@ -414,6 +593,23 @@ test('Work Plaza product inventory managers can inspect all products and reconci
   assert.equal(updates[0].id, 'prd_ghost');
   assert.equal(updates[0].payload.status, 'removed');
   assert.match(updates[0].payload.note, /product inventory manager/i);
+});
+
+test('Work Plaza product inventory desk uses the generic framework list screen and projected method path', async () => {
+  stubDataSource({
+    listPlazaAdminProducts: async () => ({ rows: [
+      { id: 'prd_inv_1', offeringName: 'Office license', status: 'active', quantity: 4 },
+      { id: 'prd_inv_2', offeringName: 'Virtual machine', status: 'removed', quantity: 1 },
+    ], total: 2 }),
+  });
+  await renderWorkPlazaPage({ path: '/plaza/admin/products', query: {} });
+  await waitFor(() => document.querySelector('[data-framework-table]'));
+  const headers = Array.from(document.querySelectorAll('[data-framework-table] th')).map((th) => th.textContent.trim());
+  assert.ok(headers.some((header) => /Offering name/i.test(header)) || headers.some((header) => /Product/i.test(header)) || headers.length >= 3);
+  assert.match(document.querySelector('[data-framework-table] tbody').textContent, /Office license/);
+  assert.match(document.querySelector('[data-framework-table] tbody').textContent, /Virtual machine/);
+  assert.ok(document.querySelector('[data-framework-screen][data-screen-id="app:work_plaza:screen.product_inventory"]'));
+  assert.ok(document.querySelector('[data-framework-nav="offerings"]'), 'portal navigation remains projected alongside the desk screen');
 });
 
 test('Work Plaza controls consume server access maps over legacy permissions', async () => {
