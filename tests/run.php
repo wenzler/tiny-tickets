@@ -10279,7 +10279,7 @@ test('application model JSON is internally consistent and aligned with role cata
     }
     $configRoleIds = $app->itsm->roleIds();
     foreach ($app->rolePackRegistry->roleDefinitions() as $roleId => $role) {
-        if ((str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:'))
+        if ((str_starts_with($roleId, 'app:scope_crepe:') || str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:'))
             && ($role->metadata['assignable'] ?? true) !== false
             && !in_array($roleId, $configRoleIds, true)) {
             $configRoleIds[] = $roleId;
@@ -10468,15 +10468,23 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     ok($app->workspacePlugins->isEnabled($tessaCtx->tenant->id, 'scope_crepe'));
     $disabled = $app->workspacePlugins->setEnabled($tessaCtx, 'scope_crepe', false);
     ok(!in_array('scope_crepe', $disabled['enabled'], true));
-    $disabledMeta = $app->modules->get('projects')->contributeMeta($tessaCtx, ['base' => 1], $app);
+    $scopeMetaProvider = null;
+    foreach ($app->appRuntime->all() as $provider) {
+        if ($provider instanceof \TinyTickets\Contracts\AppMetaContributorInterface && $provider->appId() === 'scope_crepe') {
+            $scopeMetaProvider = $provider;
+            break;
+        }
+    }
+    ok($scopeMetaProvider !== null, 'Scope Crepe AppMeta contributor registered');
+    $disabledMeta = $scopeMetaProvider->contributeMeta($tessaCtx, ['base' => 1], $app);
     ok(!isset($disabledMeta['projectTypes']), 'disabled plugin hides project metadata');
     $pluginMeta = $app->workspacePlugins->contributeMeta($tessaCtx, []);
     ok(!in_array('scope_crepe', $pluginMeta['workspacePlugins']['enabled'], true));
     $app->workspacePlugins->setEnabled($tessaCtx, 'scope_crepe', true);
-    ok(isset($app->modules->get('projects')->contributeMeta($tessaCtx, [], $app)['projectTypes']), 'enabled plugin contributes project metadata');
+    ok(isset($scopeMetaProvider->contributeMeta($tessaCtx, [], $app)['projectTypes']), 'enabled plugin contributes project metadata');
 
-    // Dedicated project roles and cleanup of broad project permissions.
-    ok(in_array('app:scope_crepe:project_product_owner', $app->itsm->roleIds(), true), 'app:scope_crepe:project_product_owner role exists');
+    // Dedicated project roles live in the app-owned role pack and broad project permissions stay absent.
+    ok($app->rolePackRegistry->hasRole('app:scope_crepe:project_product_owner'), 'app:scope_crepe:project_product_owner role exists in the app role pack');
     ok(!in_array('app:scope_crepe:projects.view', $app->itsm->permissionsForRole('app:tiny_tickets:service_requester'), true), 'service requester has no app:scope_crepe:projects.view');
     ok(!in_array('app:scope_crepe:projects.view', $app->itsm->permissionsForRole('product_owner'), true), 'organization product_owner has no project permissions');
 
@@ -24725,18 +24733,24 @@ test('Scope Crepe policy descriptors, access maps and previews align with enforc
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $registry = $app->authorizationPolicies;
     foreach (['project', 'work_item', 'sprint', 'standup', 'standup_session', 'ceremony', 'ceremony_record', 'prince2_governance', 'prince2_product', 'prince2_register', 'prince2_decision', 'project_access_preview', 'portfolio_roadmap', 'portfolio_report'] as $type) {
-        ok($registry->hasObjectType($type), 'missing Scope Crepe policy object type ' . $type);
+        ok(!$registry->hasObjectType($type), 'legacy Scope Crepe policy descriptor removed: ' . $type);
     }
-    $projectPolicy = $registry->objectType('project');
-    foreach (['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner', 'app:scope_crepe:project_coordinator', 'app:scope_crepe:project_member'] as $role) {
-        ok(isset($projectPolicy['roleGrants'][$role]), 'project role grants live in the policy descriptor: ' . $role);
+    $model = $app->appModels->get('scope_crepe');
+    ok($model !== null && isset($model->rolePacks['app:scope_crepe:role_pack.core']), 'Scope Crepe AppModel owns the app role pack');
+    foreach (['project_manager', 'project_product_owner', 'project_coordinator', 'project_member'] as $roleKey) {
+        $roleId = 'app:scope_crepe:' . $roleKey;
+        $role = $app->rolePackRegistry->role($roleId);
+        ok($role !== null, 'project role capability definition exists: ' . $roleId);
+        ok(in_array('app:scope_crepe:projects.view', $role->capabilities, true), 'project role can view: ' . $roleId);
     }
-    ok(in_array('manage', $projectPolicy['roleGrants']['app:scope_crepe:project_manager'], true));
-    ok(in_array('ceremony', $projectPolicy['roleGrants']['app:scope_crepe:project_coordinator'], true));
-    ok(!in_array('ceremony', $projectPolicy['roleGrants']['app:scope_crepe:project_member'], true));
-    ok(!in_array('manage', $projectPolicy['roleGrants']['app:scope_crepe:project_member'], true));
+    ok(in_array('app:scope_crepe:projects.manage', $app->rolePackRegistry->role('app:scope_crepe:project_manager')->capabilities, true));
+    ok(in_array('app:scope_crepe:projects.ceremonies', $app->rolePackRegistry->role('app:scope_crepe:project_coordinator')->capabilities, true));
+    ok(!in_array('app:scope_crepe:projects.ceremonies', $app->rolePackRegistry->role('app:scope_crepe:project_member')->capabilities, true));
+    ok(!in_array('app:scope_crepe:projects.manage', $app->rolePackRegistry->role('app:scope_crepe:project_member')->capabilities, true));
+    ok(isset($model->roleSlots['app:scope_crepe:slot.executive']), 'PRINCE2 executive role slot declared on the AppModel');
+    $projectRoleGrants = $app->projectAccess->roleGrants();
     foreach (['manage', 'update', 'archive', 'restore', 'access_manage', 'preview', 'create'] as $operation) {
-        ok(isset($projectPolicy['operations'][$operation]), 'project policy operation missing: ' . $operation);
+        ok(isset($projectRoleGrants['app:scope_crepe:project_manager']) && in_array($operation, $projectRoleGrants['app:scope_crepe:project_manager'], true), 'project manager operation grant missing: ' . $operation);
     }
 
     $project = $app->projectService->create($tessaCtx, [
@@ -24784,12 +24798,12 @@ test('Scope Crepe policy descriptors, access maps and previews align with enforc
     $roleOptionIds = array_column($updated['roleOptions'], 'value');
     same(['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner', 'app:scope_crepe:project_coordinator', 'app:scope_crepe:project_member'], $roleOptionIds);
 
-    $meta = $app->modules->get('projects')->contributeMeta($tessaCtx, [], $app);
+    $meta = $app->metaService->build($tessaCtx);
     ok(isset($meta['projectRoles']) && count($meta['projectRoles']) === 4, 'project metadata exposes policy role metadata');
     same(true, $meta['projectPermissions']['accessMap']['create'] ?? null, 'project create capability is exposed as access metadata');
     $pmMetaProject = firstById($meta['projects'], $project->id);
     ok($pmMetaProject !== null && ($pmMetaProject['access']['manage'] ?? false) === true, 'project option metadata carries standard access map');
-    $memberMeta = $app->modules->get('projects')->contributeMeta($memberCtx, [], $app);
+    $memberMeta = $app->metaService->build($memberCtx);
     $memberMetaProject = firstById($memberMeta['projects'], $project->id);
     ok($memberMetaProject !== null && ($memberMetaProject['access']['work'] ?? false) === true && ($memberMetaProject['access']['manage'] ?? null) === false, 'project option metadata reflects scoped member access');
     ok(!array_key_exists('projectRoles', $memberMeta), 'non-managers do not receive project role metadata');
@@ -24959,6 +24973,185 @@ test('Scope Crepe policy descriptors, access maps and previews align with enforc
     $roApp = new \TinyTickets\App($roConfig);
     $roCtx = $roApp->auth->contextForUser($roApp->usersRepo->findById($tenantAdmin->id));
     expectHttp(fn () => $roApp->projectAccess->updateAccess($roCtx, $otherProject->id, ['entries' => []]), 403, 'read_only');
+});
+
+test('Scope Crepe AppModel port projects delivery, PRINCE2 role slots, context and effective access without legacy module artifacts', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'scope_crepe', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $root = dirname(__DIR__);
+
+    // Legacy backend artifacts are removed and the AppModel owns the app surface.
+    ok($app->modules->get('projects') === null, 'legacy ProjectModule removed from module registry');
+    foreach (['src/Modules/ProjectModule.php', 'src/Controllers/ProjectController.php', 'src/Controllers/Prince2Controller.php'] as $legacyFile) {
+        ok(!is_file($root . '/' . $legacyFile), 'legacy project backend file deleted: ' . $legacyFile);
+    }
+    ok(!in_array('app:scope_crepe:project_manager', $app->itsm->roleIds(), true), 'Scope Crepe roles removed from config role catalogue');
+    $model = $app->appModels->get('scope_crepe');
+    ok($model !== null, 'Scope Crepe declared as framework AppModel');
+    same(12, count($model->objects), 'Scope Crepe AppModel declares 12 objects');
+    same(48, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Scope Crepe AppModel declares 48 method routes');
+    same(22, count($model->screens), 'Scope Crepe AppModel declares 22 screens');
+    same(7, count($model->roleSlots), 'Scope Crepe AppModel declares 7 PRINCE2 role slots');
+    ok(isset($model->rolePacks['app:scope_crepe:role_pack.core']), 'Scope Crepe role pack declared');
+    foreach (['executive', 'senior_user', 'senior_supplier', 'project_manager', 'team_manager', 'project_assurance', 'change_authority'] as $slotKey) {
+        $slot = $model->roleSlots['app:scope_crepe:slot.' . $slotKey] ?? null;
+        ok($slot !== null, 'PRINCE2 role slot declared: ' . $slotKey);
+        ok($slot->metadata['roleKey'] === $slotKey, 'PRINCE2 role slot preserves role key metadata: ' . $slotKey);
+    }
+    ok($model->roleSlots['app:scope_crepe:slot.executive']->incompatibleWith !== [], 'executive slot declares incompatibilities');
+    foreach (['project', 'work_item', 'sprint', 'standup', 'ceremony', 'ceremony_record', 'prince2_governance', 'prince2_product', 'prince2_register', 'prince2_decision'] as $type) {
+        ok(!$app->authorizationPolicies->hasObjectType($type), 'legacy Scope Crepe route-policy descriptor removed: ' . $type);
+    }
+
+    // HTTP runtime + effective-access parity for portfolio, member scope and ACL-only contributors.
+    $callHttp = function (string $method, string $path, string $bearer, ?array $body = null, array $query = []) use ($app): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json'];
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '127.0.0.1'));
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    $adminToken = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Scope Crepe AppModel admin ' . $tag, 'type' => 'full'])['token'];
+    [$status, $created] = $callHttp('POST', '/api/projects', $adminToken, [
+        'key' => 'AM' . $tag, 'name' => 'AppModel Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+    ]);
+    same(201, $status, 'AppModel POST /api/projects creates project: ' . json_encode($created));
+    $projectId = (string) ($created['data']['id'] ?? '');
+    ok($projectId !== '', 'created project id returned');
+    $otherProject = $app->projectService->create($tessaCtx, [
+        'key' => 'AO' . $tag, 'name' => 'AppModel Other ' . $tag, 'type' => 'kanban', 'status' => 'active',
+    ]);
+    [$status, $listPayload] = $callHttp('GET', '/api/projects', $adminToken);
+    same(200, $status);
+    ok(in_array($projectId, array_column($listPayload['data']['projects'] ?? [], 'id'), true), 'AppModel project list includes created project');
+
+    $member = $app->userService->create($adminCtx, [
+        'name' => 'Mina AppModel ' . $tag, 'email' => 'mina.appmodel.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $projectId]],
+    ]);
+    $memberCtx = $app->auth->contextForUser($app->usersRepo->findById($member->id));
+    $memberToken = $app->userService->createApiToken($adminCtx, $member->id, ['name' => 'Scope Crepe member ' . $tag, 'type' => 'full'])['token'];
+    [$status, $backlog] = $callHttp('GET', '/api/projects/' . $projectId . '/backlog', $memberToken);
+    same(200, $status, 'project member reaches scoped backlog through AppModel: ' . json_encode($backlog));
+    [$status, $denied] = $callHttp('GET', '/api/projects/' . $otherProject->id . '/backlog', $memberToken);
+    same(403, $status, 'project member denied other project backlog');
+    same('forbidden', $denied['error']['code'] ?? null);
+    [$status, $workItem] = $callHttp('POST', '/api/projects/' . $projectId . '/work-items', $memberToken, [
+        'title' => 'AppModel HTTP story ' . $tag, 'type' => 'story', 'status' => 'backlog', 'priority' => 'medium',
+    ]);
+    same(201, $status, 'project member creates work item through AppModel: ' . json_encode($workItem));
+    same('AppModel HTTP story ' . $tag, $workItem['data']['title'] ?? null);
+    [$status, $deniedWork] = $callHttp('POST', '/api/projects/' . $otherProject->id . '/work-items', $memberToken, [
+        'title' => 'Out-of-scope story', 'type' => 'story', 'status' => 'backlog',
+    ]);
+    same(403, $status, 'project member cannot create work item in another project');
+    same('forbidden', $deniedWork['error']['code'] ?? null);
+
+    $aclManager = $app->userService->create($adminCtx, [
+        'name' => 'Ace ACL ' . $tag, 'email' => 'ace.acl.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $app->projectAccess->updateAccess($tessaCtx, $projectId, ['entries' => [
+        ['principalType' => 'user', 'principalId' => $aclManager->id, 'role' => 'app:scope_crepe:project_manager'],
+    ]]);
+    $aclManagerCtx = $app->auth->contextForUser($app->usersRepo->findById($aclManager->id));
+    $aclToken = $app->userService->createApiToken($adminCtx, $aclManager->id, ['name' => 'Scope Crepe ACL ' . $tag, 'type' => 'full'])['token'];
+    [$status, $aclShow] = $callHttp('GET', '/api/projects/' . $projectId, $aclToken);
+    same(200, $status, 'ACL-only project manager reaches project through contributor capability assignment: ' . json_encode($aclShow));
+    [$status, $aclUpdated] = $callHttp('PATCH', '/api/projects/' . $projectId, $aclToken, ['name' => 'ACL renamed ' . $tag]);
+    same(200, $status, 'ACL-only project manager updates project through AppModel: ' . json_encode($aclUpdated));
+    same('ACL renamed ' . $tag, $aclUpdated['data']['name'] ?? null);
+
+    $adminProjection = $app->effectiveAccess->project($tessaCtx, ['app' => 'scope_crepe', 'objectType' => 'app:scope_crepe:project']);
+    same('tiny-tickets-effective-access-v1', $adminProjection['schema'] ?? null);
+    $appProjection = $adminProjection['apps']['scope_crepe'] ?? [];
+    ok(count($appProjection['screens'] ?? []) >= 22, 'effective access projects all Scope Crepe screens');
+    ok(!empty($appProjection['navigation']), 'effective access projects Scope Crepe navigation');
+    ok(!empty($appProjection['tree']), 'effective access projects Scope Crepe object tree');
+    same('projects-portfolio', $appProjection['screens']['app:scope_crepe:screen.portfolio']['slots'][0]['component'] ?? null);
+    same('project-prince2', $appProjection['screens']['app:scope_crepe:screen.project_prince2']['slots'][0]['component'] ?? null);
+    same(true, $appProjection['objects']['app:scope_crepe:project']['methods']['list']['allowed'] ?? false);
+    same(true, $appProjection['objects']['app:scope_crepe:project']['methods']['forecast_series']['allowed'] ?? false);
+    ok(isset($adminProjection['routes']['GET /api/projects/{id}/forecast-series']), 'projection includes generated forecast-series route metadata');
+    $memberProjection = $app->effectiveAccess->project($memberCtx, ['app' => 'scope_crepe', 'objectType' => 'app:scope_crepe:project', 'objectId' => $projectId]);
+    $memberProject = $memberProjection['apps']['scope_crepe']['objects']['app:scope_crepe:project'] ?? [];
+    same(true, $memberProject['methods']['read']['allowed'] ?? false, 'member project read is allowed in projection');
+    same(false, $memberProject['methods']['create']['allowed'] ?? true, 'member project create is denied in projection');
+    $aclProjection = $app->effectiveAccess->project($aclManagerCtx, ['app' => 'scope_crepe', 'objectType' => 'app:scope_crepe:project', 'objectId' => $projectId]);
+    same(true, $aclProjection['apps']['scope_crepe']['objects']['app:scope_crepe:project']['methods']['update']['allowed'] ?? false, 'ACL manager update is allowed in projection');
+
+    // PRINCE2 role-slot validation, contextual attributes and HTTP board decision rights.
+    $princeId = $app->projectService->create($tessaCtx, [
+        'key' => 'AP' . $tag, 'name' => 'AppModel PRINCE2 ' . $tag, 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id], 'governanceFramework' => 'prince2',
+    ])->id;
+    $boardUser = $app->userService->create($adminCtx, [
+        'name' => 'Bea Board ' . $tag, 'email' => 'bea.board.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $princeId]],
+    ]);
+    $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($boardUser->id));
+    $boardToken = $app->userService->createApiToken($adminCtx, $boardUser->id, ['name' => 'Scope Crepe board ' . $tag, 'type' => 'full'])['token'];
+    $incompatible = expectHttp(fn () => $app->prince2Service->updateSettings($tessaCtx, $princeId, [
+        'roles' => ['executive' => $boardUser->id, 'project_manager' => $boardUser->id],
+    ]), 422, 'validation_failed');
+    ok(isset($incompatible->details['fields']['roles.executive']) || isset($incompatible->details['fields']['roles.project_manager']), 'incompatible PRINCE2 role slots reject same principal');
+    $workspace = $app->prince2Service->updateSettings($tessaCtx, $princeId, [
+        'roles' => [
+            'executive' => $boardUser->id, 'senior_user' => null, 'senior_supplier' => null,
+            'project_manager' => $tenantAdmin->id, 'team_manager' => null, 'project_assurance' => null,
+            'change_authority' => $boardUser->id,
+        ],
+    ]);
+    same(true, $app->prince2Service->workspace($boardCtx, $princeId)['permissions']['isBoardMember'] ?? false, 'PRINCE2 board slot grants board membership');
+    $attributeContext = $app->evaluationContexts->resolve(new \TinyTickets\Dto\EvaluationContextRequestDTO(
+        auth: $boardCtx,
+        operation: 'read',
+        appId: 'scope_crepe',
+        workspaceId: $princeId,
+        workspaceType: 'project',
+        objectType: 'app:scope_crepe:project',
+        objectId: $princeId,
+        object: ['projectId' => $princeId],
+    ));
+    same('prince2', $attributeContext->attribute('app:scope_crepe:attr.project.governance_framework'));
+    same([$tenantAdmin->id], $attributeContext->attribute('app:scope_crepe:attr.project.member_ids'));
+    same([$princeId], $attributeContext->attribute('app:scope_crepe:attr.actor.project_ids'));
+    ok(in_array('executive', $attributeContext->attribute('app:scope_crepe:attr.prince2.board_roles'), true), 'context provider exposes assigned board roles');
+    ok(in_array('change_authority', $attributeContext->attribute('app:scope_crepe:attr.prince2.roles'), true), 'context provider exposes all assigned PRINCE2 roles');
+    $decision = $app->prince2Service->createDecision($tessaCtx, $princeId, [
+        'type' => 'exception', 'title' => 'AppModel exception ' . $tag, 'context' => 'Board decision through AppModel.', 'stage' => 'Delivery',
+    ])['decision'];
+    [$status, $decided] = $callHttp('POST', '/api/projects/' . $princeId . '/prince2/decisions/' . $decision['id'] . '/decide', $boardToken, [
+        'action' => 'approve', 'rationale' => 'Approved through AppModel slot decision right.',
+    ]);
+    same(200, $status, 'board role slot decides PRINCE2 exception through AppModel: ' . json_encode($decided));
+    same('approved', $decided['data']['decision']['status'] ?? null);
+    $outsider = $app->userService->create($adminCtx, [
+        'name' => 'Owen Outsider ' . $tag, 'email' => 'owen.outsider.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $otherProject->id]],
+    ]);
+    $outsiderToken = $app->userService->createApiToken($adminCtx, $outsider->id, ['name' => 'Scope Crepe outsider ' . $tag, 'type' => 'full'])['token'];
+    $stageGate = $app->prince2Service->createDecision($tessaCtx, $princeId, [
+        'type' => 'stage_gate', 'title' => 'AppModel stage gate ' . $tag, 'context' => 'Outsider must not decide.',
+    ])['decision'];
+    [$status, $deniedDecision] = $callHttp('POST', '/api/projects/' . $princeId . '/prince2/decisions/' . $stageGate['id'] . '/decide', $outsiderToken, [
+        'action' => 'approve', 'rationale' => 'Should be denied.',
+    ]);
+    same(403, $status, 'outsider denied PRINCE2 decision through AppModel');
+    same('forbidden', $deniedDecision['error']['code'] ?? null);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    expectHttp(fn () => $app->prince2Service->workspace($ctxB, $princeId), 404, 'project_not_found');
 });
 
 test('offline Scope Crepe project grant migration normalizes project ACL documents with dry-run and idempotency', function () use ($root): void {
@@ -25725,7 +25918,11 @@ test('final authorization cutover audit verifies route coverage, standard fronte
     $coverage = $spec['x-tiny-tickets-authorization']['routeCoverage'] ?? [];
     same([], $coverage['uncoveredRoutes'] ?? null, 'every registered module route has policy metadata or explicit public/auth/dynamic classification');
     same([], $coverage['routesMissingOperations'] ?? null, 'every policy-mapped route resolves to at least one core operation');
-    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 480, 'route coverage maps the module API surface to core policies');
+    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 450, 'route coverage maps the remaining module API surface to core policies');
+    $appModelMapped = (int) ($coverage['byCoverage']['appmodel'] ?? 0);
+    $legacyMapped = (int) ($coverage['byCoverage']['policy'] ?? 0);
+    ok($legacyMapped + $appModelMapped >= 850, 'policy and framework AppModel route coverage together map the module API surface');
+    ok($appModelMapped >= 400, 'framework AppModel routes are covered by generated route contracts');
     $catalog = $app->authorizationPolicies->catalogMetadata();
     foreach (($coverage['mappedObjectTypes'] ?? []) as $objectType) {
         ok(isset($catalog['objectTypes'][$objectType]), 'route metadata references registered policy type ' . $objectType);

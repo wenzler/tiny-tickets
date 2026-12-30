@@ -260,7 +260,6 @@
     {
       "id": "scope_crepe",
       "kind": "app",
-      "moduleId": "projects",
       "label": "Scope Crepe",
       "brand": "Scope Crepe",
       "version": "1.0.0",
@@ -302,12 +301,7 @@
             ]
           }
         ],
-        "moduleIds": [
-          "projects"
-        ],
-        "frontendModules": [
-          "projects"
-        ],
+        "moduleIds": [],
         "apiPrefixes": [
           "/api/projects",
           "/api/work-items",
@@ -316,12 +310,8 @@
       },
       "builtIn": true,
       "alwaysEnabled": false,
-      "moduleIds": [
-        "projects"
-      ],
-      "frontendModules": [
-        "projects"
-      ],
+      "moduleIds": [],
+      "frontendModules": [],
       "apiPrefixes": [
         "/api/projects",
         "/api/work-items",

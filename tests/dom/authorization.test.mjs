@@ -22,7 +22,9 @@ const {
   visibleObjects,
 } = await import('../../public/assets/js/core/authorization.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { renderWorkItemDetailPage } = await import('../../public/assets/js/pages/work-item-detail.js');
+const { renderWorkItemDetailPage } = await import('../../public/assets/js/ui/projects/work-item-detail.js');
+const { PROJECT_DATA_CALLS, setProjectDataContext, clearProjectDataContext } = await import('../../public/assets/js/ui/projects/data.js');
+const { clearProjectSlotContext } = await import('../../public/assets/js/ui/projects/shell.js');
 const { renderTicketDetailPage } = await import('../../public/assets/js/pages/ticket-detail.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
 const { appendWorkflowPanel } = await import('../../public/assets/js/ui/workflow-panel.js');
@@ -41,6 +43,32 @@ function stubDataSource(methods) {
     if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
     dataSource[name] = impl;
   }
+}
+
+function directProjectApi() {
+  const objects = {};
+  for (const [name, call] of Object.entries(PROJECT_DATA_CALLS)) {
+    objects[name] = { id: name, methods: { [name]: { operation: name, httpMethod: call.verb, path: '/api' + call.path } } };
+  }
+  return {
+    methodClient: {
+      projection: { apps: { scope_crepe: { objects } } },
+      invoke: async (_appId, _objectId, operation, options = {}) => {
+        const call = PROJECT_DATA_CALLS[operation];
+        const params = Object.values(options.params || {});
+        let paramIndex = 0;
+        const args = [];
+        for (const arg of call.args || []) {
+          if (arg === 'params') args.push(options.query || {});
+          else if (arg === 'payload') args.push(options.body === undefined ? {} : options.body);
+          else args.push(params[paramIndex++]);
+        }
+        const impl = dataSource[operation];
+        if (typeof impl !== 'function') throw new Error('Missing Scope Crepe test data-source stub: ' + operation);
+        return { data: await impl(...args) };
+      },
+    },
+  };
 }
 
 function baseMeta(overrides = {}) {
@@ -134,13 +162,18 @@ beforeEach(() => {
   store.state.access = null;
   store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['core:tenant_administrator'], assignments: [] };
   store.state.tenant = { id: 'ten_1', name: 'Northwind Test', slug: 'northwind-test', timezone: 'UTC' };
+  clearProjectSlotContext();
+  setProjectDataContext(directProjectApi());
 });
 
 afterEach(() => {
   for (const [name, impl] of Object.entries(originalMethods)) {
-    dataSource[name] = impl;
+    if (impl === undefined) delete dataSource[name];
+    else dataSource[name] = impl;
     delete originalMethods[name];
   }
+  clearProjectDataContext();
+  clearProjectSlotContext();
 });
 
 test('shared authorization helper consumes the security catalog and denies missing or mismatched object metadata by default', () => {

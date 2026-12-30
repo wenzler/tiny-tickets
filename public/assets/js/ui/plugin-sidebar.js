@@ -118,12 +118,6 @@ export function renderAppRail(path, meta = store.state.meta, forcedPluginId = ''
 
 function canUsePrimaryAction(action, meta) {
   if (!action) return false;
-  if (action.id === 'new-project') {
-    const projectPermissions = meta?.projectPermissions;
-    if (projectPermissions) {
-      return canOperation('project', 'create', projectPermissions, { capabilityFallback: ['app:scope_crepe:projects.manage'] });
-    }
-  }
   if (action.id === 'new-document' && meta?.drawerPermissions) {
     return canOperation('drawer', 'edit_any', meta.drawerPermissions, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] });
   }
@@ -187,18 +181,6 @@ export function pluginSidebarPlaceholderHtml(plugin = null) {
   </div>`;
 }
 
-function normalizedProjects(projects) {
-  return (Array.isArray(projects) ? projects : []).map((project) => ({
-    id: String(project.id || ''),
-    key: project.key || '',
-    name: project.name || project.label || '',
-  })).filter((project) => project.id !== '');
-}
-
-function projectLink(href, label, iconName, active) {
-  return `<a class="tt-tree-link${active ? ' active' : ''}" href="${href}"${active ? ' aria-current="page"' : ''}><i class="bi ${iconName}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></a>`;
-}
-
 function treeRootSwitcherHtml({ icon, key, name, items, ariaLabel }) {
   const menu = items.length
     ? items.map((item) => `<a class="tt-tree-link${item.current ? ' is-current' : ''}" href="${item.href}"${item.current ? ' aria-current="true"' : ''}><span class="tt-tree-mini-key">${escapeHtml(item.key || '')}</span><span>${escapeHtml(item.name || '')}</span></a>`).join('')
@@ -212,130 +194,6 @@ function treeRootSwitcherHtml({ icon, key, name, items, ariaLabel }) {
     <div class="tt-tree-switcher-menu">${menu}</div>
   </details>`;
 }
-
-/**
- * Render the project tree body for the plugin sidebar. Pages call
- * renderProjectSidebar() once the project has loaded.
- */
-export function projectSidebarBodyHtml({
-  project, active = 'overview', sprint = null, ceremonyId = '', projects = [], recordCount = null,
-}) {
-  const id = encodeURIComponent(project.id);
-  const base = `#/projects/${id}`;
-  const supportsSprints = project.type === 'scrum';
-  const switcherItems = [
-    { id: project.id, key: project.key || '', name: project.name || '', current: true, href: `#/projects/${id}` },
-    ...normalizedProjects(projects).filter((p) => p.id !== project.id).map((p) => ({ ...p, current: false, href: `#/projects/${encodeURIComponent(p.id)}` })),
-  ];
-  const sprintBase = (ceremony) => `${base}/ceremonies?ceremonyId=${encodeURIComponent(ceremony)}${sprint?.id ? `&sprintId=${encodeURIComponent(sprint.id)}` : ''}`;
-  const projectLinks = [
-    { key: 'overview', href: base, label: t('shell.overview'), icon: 'bi-speedometer2' },
-    { key: 'roadmap', href: `#/roadmap?projectId=${id}`, label: t('ui.pluginSidebar.roadmap'), icon: 'bi-signpost-split' },
-    { key: 'backlog', href: `${base}/backlog`, label: t('ui.pluginSidebar.backlogAndEpics'), icon: 'bi-list-task' },
-  ];
-  if (!supportsSprints) projectLinks.push({ key: 'board', href: `${base}/board`, label: t('ui.pluginSidebar.board'), icon: 'bi-kanban' });
-  if (project.governanceFramework === 'prince2') projectLinks.push({ key: 'prince2', href: `${base}/prince2`, label: t('ui.pluginSidebar.prince2Governance'), icon: 'bi-shield-check' });
-  let ceremonyLinks = [];
-  if (supportsSprints) {
-    if (sprint) {
-      ceremonyLinks = [
-        { key: 'sprint-items', href: `#/sprints/${encodeURIComponent(sprint.id)}/review`, label: t('ui.pluginSidebar.items'), icon: 'bi-list-check' },
-        { key: 'board', href: `${base}/board`, label: t('ui.pluginSidebar.board'), icon: 'bi-kanban' },
-      ];
-    }
-    const specialActive = (ceremonyKey, pageKey) => active === pageKey || (active === 'ceremonies' && ceremonyId === ceremonyKey);
-    ceremonyLinks.push(
-      { href: sprintBase('sprint_planning'), label: t('ui.pluginSidebar.planning'), icon: 'bi-calendar2-range', active: active === 'planning' || specialActive('sprint_planning', '__none') },
-      { href: `${base}/standup`, label: t('ui.pluginSidebar.standup'), icon: 'bi-people', active: active === 'standup' },
-      { href: sprintBase('sprint_review'), label: t('ui.pluginSidebar.review'), icon: 'bi-clipboard-check', active: specialActive('sprint_review', '__none') },
-      { href: sprintBase('retrospective'), label: t('ui.pluginSidebar.retrospective'), icon: 'bi-arrow-repeat', active: specialActive('retrospective', '__none') },
-    );
-  } else if (project.type === 'kanban') {
-    ceremonyLinks = [
-      { href: `${base}/standup`, label: t('ui.pluginSidebar.standup'), icon: 'bi-people', active: active === 'standup' },
-      { href: sprintBase('flow_review'), label: t('ui.pluginSidebar.flowReview'), icon: 'bi-graph-up-arrow', active: active === 'ceremonies' && ceremonyId === 'flow_review' },
-      { href: sprintBase('retrospective'), label: t('ui.pluginSidebar.retrospective'), icon: 'bi-arrow-repeat', active: active === 'ceremonies' && ceremonyId === 'retrospective' },
-    ];
-  } else {
-    ceremonyLinks = [
-      { href: `${base}/standup`, label: t('ui.pluginSidebar.standup'), icon: 'bi-people', active: active === 'standup' },
-      { href: sprintBase('phase_gate'), label: t('ui.pluginSidebar.phaseGate'), icon: 'bi-shield-check', active: active === 'ceremonies' && ceremonyId === 'phase_gate' },
-      { href: sprintBase('lessons_learned'), label: t('ui.pluginSidebar.lessonsLearned'), icon: 'bi-journal-text', active: active === 'ceremonies' && ceremonyId === 'lessons_learned' },
-    ];
-  }
-  const ceremonyLinkHtml = (link) => projectLink(link.href, link.label, link.icon, Boolean(link.active ?? (active === link.key)));
-  const recordsHref = `${base}/ceremonies/records`;
-  const recordsLabel = t('ui.pluginSidebar.ceremonyRecords') + (recordCount !== null ? ` (${recordCount})` : '');
-  const projectGroup = projectLinks.map((link) => projectLink(link.href, link.label, link.icon, active === link.key)).join('')
-    + (supportsSprints ? projectLink(`${base}/planning`, t('ui.pluginSidebar.sprints'), 'bi-calendar2-range', active === 'planning') : '');
-
-  let sprintBranch = '';
-  if (supportsSprints && sprint) {
-    const itemLink = ceremonyLinks.filter((link) => ['sprint-items', 'board'].includes(link.key)).map(ceremonyLinkHtml).join('');
-    const ceremonyBranch = ceremonyLinks.filter((link) => !['sprint-items', 'board'].includes(link.key)).map(ceremonyLinkHtml).join('')
-      + projectLink(recordsHref, recordsLabel, 'bi-archive', active === 'records');
-    sprintBranch = `<details class="tt-tree-details" open>
-      <summary class="tt-tree-label">${escapeHtml(t('ui.pluginSidebar.sprint'))}</summary>
-      <div class="tt-tree-sprint-name">${escapeHtml(sprint.name || t('ui.pluginSidebar.currentSprint'))}</div>
-      <div class="tt-tree-links tt-tree-links-nested">${itemLink}</div>
-      <details class="tt-tree-details tt-tree-details-nested" open>
-        <summary class="tt-tree-label">${escapeHtml(t('ui.pluginSidebar.ceremonies'))}</summary>
-        <div class="tt-tree-links tt-tree-links-nested">${ceremonyBranch}</div>
-      </details>
-    </details>`;
-  } else {
-    const leafLinks = ceremonyLinks.map(ceremonyLinkHtml).join('');
-    sprintBranch = `<details class="tt-tree-details" open>
-      <summary class="tt-tree-label">${escapeHtml(t('ui.pluginSidebar.ceremonies'))}</summary>
-      <div class="tt-tree-links">${leafLinks}${projectLink(recordsHref, recordsLabel, 'bi-archive', active === 'records')}</div>
-    </details>`;
-  }
-  const recordsInSprint = '';
-  const navName = project.name || project.key || t('ui.pluginSidebar.project');
-  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('ui.pluginSidebar.projectNavigation', { name: navName }))}">
-    ${treeRootSwitcherHtml({ icon: 'bi-folder2-open', key: project.key || '', name: project.name || '', items: switcherItems, ariaLabel: t('ui.pluginSidebar.switchProject') })}
-    <div class="tt-tree-group">
-      <div class="tt-tree-label"><i class="bi bi-folder2-open" aria-hidden="true"></i>${escapeHtml(t('ui.pluginSidebar.project'))}</div>
-      <div class="tt-tree-links">${projectGroup}</div>
-    </div>
-    ${sprintBranch}
-    ${recordsInSprint ? `<div class="tt-tree-records">${recordsInSprint}</div>` : ''}
-  </nav>`;
-}
-
-export function portfolioSidebarBodyHtml({ projects = [], active = 'projects', selectedProject = null } = {}) {
-  if (selectedProject) {
-    return projectSidebarBodyHtml({ project: selectedProject, active, projects });
-  }
-  const list = normalizedProjects(projects);
-  const activeClass = active === 'projects' ? ' active' : '';
-  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('ui.pluginSidebar.projectsNavigation'))}">
-    <div class="tt-tree-group">
-      <div class="tt-tree-label"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>${escapeHtml(t('ui.pluginSidebar.portfolio'))}</div>
-      <div class="tt-tree-links">
-        <a class="tt-tree-link${activeClass}" href="#/projects"><i class="bi bi-kanban" aria-hidden="true"></i><span>${escapeHtml(t('nav.projects'))}</span></a>
-        <a class="tt-tree-link${active === 'roadmap' ? ' active' : ''}" href="#/portfolio/roadmap"><i class="bi bi-signpost-split" aria-hidden="true"></i><span>${escapeHtml(t('ui.pluginSidebar.portfolioRoadmap'))}</span></a>
-        <a class="tt-tree-link${active === 'report' ? ' active' : ''}" href="#/portfolio/report"><i class="bi bi-clipboard-data" aria-hidden="true"></i><span>${escapeHtml(t('ui.pluginSidebar.deliveryReport'))}</span></a>
-      </div>
-    </div>
-    <details class="tt-tree-details" open>
-      <summary class="tt-tree-label">${escapeHtml(t('nav.projects'))} <span class="tt-chip">${escapeHtml(String(list.length))}</span></summary>
-      <div class="tt-tree-links">${list.map((p) => `<a class="tt-tree-link" href="#/projects/${encodeURIComponent(p.id)}"><span class="tt-tree-mini-key">${escapeHtml(p.key || '')}</span><span>${escapeHtml(p.name)}</span></a>`).join('') || `<span class="small text-body-secondary">${escapeHtml(t('ui.pluginSidebar.noProjectsYet'))}</span>`}</div>
-    </details>
-  </nav>`;
-}
-
-export function renderProjectSidebar(shell, project, active = 'overview', options = {}) {
-  if (!shell?.sidebarBodyEl) return;
-  const projects = options.projects || store.state.meta?.projects || [];
-  shell.sidebarBodyEl.innerHTML = projectSidebarBodyHtml({ ...options, project, active, projects });
-}
-
-export function renderPortfolioSidebar(shell, projects = [], options = {}) {
-  if (!shell?.sidebarBodyEl) return;
-  shell.sidebarBodyEl.innerHTML = portfolioSidebarBodyHtml({ projects, ...options });
-}
-
 
 function drawerTreeHtml(nodes, activeNodeId, depth = 0) {
   if (!Array.isArray(nodes) || !nodes.length) return '';
@@ -464,12 +322,6 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   if (!id) return false;
   if (!appEnabled(id, meta)) {
     shell.sidebarBodyEl.innerHTML = `<div class="tt-sidebar-loading-note p-3 text-body-secondary" data-plugin-sidebar-unavailable>${escapeHtml(t('errors.code.plugin_disabled'))}</div>`;
-    return true;
-  }
-  if (id === 'scope_crepe') {
-    const projects = Array.isArray(meta.projects) ? meta.projects : [];
-    const portfolioActive = path.startsWith('/portfolio/report') ? 'report' : (path.startsWith('/portfolio/roadmap') || path.startsWith('/roadmap') ? 'roadmap' : 'projects');
-    renderPortfolioSidebar(shell, projects, { active: portfolioActive });
     return true;
   }
   if (id === 'doc_drawer') {

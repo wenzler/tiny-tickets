@@ -2819,15 +2819,15 @@
       "name": "Scope Crepe project delivery workspace plugin",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Tenant-configurable workspace plugin for methodology-driven project delivery: projects, work items, epics, sprints, boards, roadmap, live standup preparation/facilitation, ceremony panels and immutable ceremony records, project-scoped roles and one-way incident/problem pointers, shown through an app rail that swaps the sidebar per plugin.",
+      "responsibility": "Tenant-configurable workspace app for methodology-driven project delivery ported in place to the framework AppModel (#145): projects, work items, epics, sprints, boards, roadmap, live standup preparation/facilitation, ceremony panels and immutable ceremony records, project-scoped capability role pack and contextual PRINCE2 role slots, delivery charts and portfolio report, PRINCE2 v7 governance overlay and one-way incident/problem pointers through framework-projected screens and custom slots.",
       "owns": [
-        "project plugin enablement per tenant",
+        "project app enablement per tenant",
         "projects/work items/sprints/standups/ceremony sessions",
-        "project-local secondary navigation tree",
-        "project-scoped role assignments and access checks",
+        "Scope Crepe AppModel objects, methods, screens, role pack and PRINCE2 role slots",
+        "project-scoped capability assignments and ACL row access checks",
         "methodology ceremony definitions and panels",
-        "project-local roadmap and work-item breadcrumbs",
-        "Option B app rail with swapped plugin context sidebar",
+        "project-local and portfolio roadmap plus delivery report access maps",
+        "framework-projected navigation tree, object tree and custom slot shells",
         "immutable ceremony records/artifacts with export and action items"
       ],
       "doesNotOwn": [
@@ -2866,6 +2866,11 @@
           "name": "WorkspacePluginService",
           "contractVersion": "1",
           "source": "src/Services/WorkspacePluginService.php"
+        },
+        {
+          "name": "ScopeCrepeAppModel/ScopeCrepeAppProvider",
+          "contractVersion": "1",
+          "source": "src/Apps/ScopeCrepeAppProvider.php"
         }
       ],
       "interfaces": [
@@ -2894,15 +2899,21 @@
         "docs/project-management.md"
       ],
       "sourcePaths": [
-        "src/Modules/ProjectModule.php",
+        "src/Apps/ScopeCrepeAppModel.php",
+        "src/Apps/ScopeCrepeAppProvider.php",
+        "src/Services/Context/ScopeCrepeContextProvider.php",
         "src/Services/ProjectService.php",
         "src/Services/WorkItemService.php",
         "src/Services/SprintService.php",
         "src/Services/StandupService.php",
         "src/Services/CeremonyService.php",
         "src/Services/ProjectAccessService.php",
+        "src/Services/ProjectPolicies.php",
+        "src/Services/Prince2Service.php",
         "src/Services/WorkspacePluginService.php",
-        "public/assets/js/pages/project-ceremonies.js"
+        "public/assets/js/ui/projects/slots.js",
+        "public/assets/js/ui/projects/data.js",
+        "public/assets/js/ui/projects/shell.js"
       ]
     },
     {
@@ -5303,7 +5314,7 @@
       "label": "Tenant-configurable project delivery plugin (Scope Crepe)",
       "status": "implemented",
       "componentId": "project_delivery",
-      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate and cost currency (project override with installation fallback) for currency-aware cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, PRINCE2 v7 tailorable governance overlay (mapped board/management roles, principles/tailoring, six tolerance thresholds with live escalation, management products/reports, quality/risk/issue/change/lessons/benefit registers, process ceremonies, immutable stage-gate/exception/board decisions), and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers. Project-local Access ACLs add user, support-group and AD/LDAP directory-group entries mapped to project roles, compose with Users-page scoped assignments, preview effective access, warn on manager coverage gaps, enforce project-only permissions without global role overreach and transfer/clone/purge safely. Portfolio visibility adds project-local roadmap defaults plus a portfolio roadmap route under Projects with project/methodology/project-status/epic-status filters, explicit cross-project blocked-by/depends-on work-item links with cycle/access validation, dependency view and blocked flags, and a delivery report rollup grouped by project currency with ceremony/decision/action records, PRINCE2 summaries, linked incident/problem risks and blockers, print and JSON/CSV export.",
+      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate and cost currency (project override with installation fallback) for currency-aware cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, PRINCE2 v7 tailorable governance overlay (mapped board/management roles, principles/tailoring, six tolerance thresholds with live escalation, management products/reports, quality/risk/issue/change/lessons/benefit registers, process ceremonies, immutable stage-gate/exception/board decisions), and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers. Project-local Access ACLs add user, support-group and AD/LDAP directory-group entries mapped to project roles, compose with Users-page scoped assignments, preview effective access, warn on manager coverage gaps, enforce project-only permissions without global role overreach and transfer/clone/purge safely. Portfolio visibility adds project-local roadmap defaults plus a portfolio roadmap route under Projects with project/methodology/project-status/epic-status filters, explicit cross-project blocked-by/depends-on work-item links with cycle/access validation, dependency view and blocked flags, and a delivery report rollup grouped by project currency with ceremony/decision/action records, PRINCE2 summaries, linked incident/problem risks and blockers, print and JSON/CSV export. Framework AppModel port #145 declares 12 objects/48 method routes/22 screens, an app-owned Scope Crepe role pack with project roles plus a derived non-assignable tenant administrator, seven contextual PRINCE2 role slots (executive, senior user, senior supplier, project manager, team manager, project assurance, change authority) with eligibility/incompatibility/decision rights, and a Scope Crepe context provider; framework-projected screens and custom slots in ui/projects replace the legacy ProjectModule, controllers, policy descriptors, config roles, frontend module/pages/sidebar and dataSource convenience methods while ProjectAccessService and service validation keep project/ACL row scope, read-only, isolation, transfer/delete and provider boundaries.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5316,13 +5327,17 @@
         "projects_workspace"
       ],
       "sourcePaths": [
-        "src/Services/WorkspacePluginService.php",
+        "src/Apps/ScopeCrepeAppModel.php",
+        "src/Apps/ScopeCrepeAppProvider.php",
+        "src/Services/Context/ScopeCrepeContextProvider.php",
         "src/Services/ProjectAccessService.php",
+        "src/Services/ProjectPolicies.php",
         "src/Services/StandupService.php",
         "src/Services/CeremonyService.php",
         "config/itsm/projects.json",
         "src/Services/ProjectInsightsService.php",
-        "src/Services/Prince2Service.php"
+        "src/Services/Prince2Service.php",
+        "public/assets/js/ui/projects/slots.js"
       ]
     },
     {
@@ -10763,6 +10778,31 @@
       "roles": [
         "service_manager",
         "service_operations_manager"
+      ]
+    },
+    {
+      "id": "DEC-105",
+      "title": "Port Scope Crepe projects, ceremonies and PRINCE2 delivery to the framework AppModel",
+      "status": "accepted",
+      "date": "2026-12-30",
+      "context": "Scope Crepe still relied on the legacy ProjectModule routes, ProjectController/Prince2Controller, route-policy descriptors, config roles, frontend module/pages/sidebar branches and dataSource convenience methods, duplicating framework routing, capability RBAC and effective-access projection for project delivery and PRINCE2 governance.",
+      "decision": "Declare ScopeCrepeAppModel with 12 objects, 48 method routes, 22 screens/custom slots, an app-owned app:scope_crepe:role_pack.core (project manager/product owner/coordinator/member plus derived non-assignable tenant administrator with capabilityRoleMappings), seven contextual PRINCE2 role slots and a ScopeCrepeContextProvider in #145. Bind methods through ScopeCrepeAppProvider, merge project ACL rows as capability assignments through CapabilityAssignmentContributorInterface, keep ProjectAccessService/ProjectPolicies as direct service-layer role matrix and project/ACL row scope decisions, delete ProjectModule, ProjectController, Prince2Controller, legacy policy descriptors, config roles/permissions, modules/projects.js, pages/project*.js, roadmap/portfolio-report/sprint-review/work-item-detail page shells, project sidebar helpers and project dataSource methods, and move rich screens into public/assets/js/ui/projects with projected slots/data/shell adapters.",
+      "consequences": "Scope Crepe uses one AppModel/effective-access surface with generated routes, OpenAPI and framework-projected navigation/screens while service validation, project/ACL scoping, PRINCE2 slot eligibility/incompatibility/decision rights, read-only, tenant isolation, transfer/clone/delete and provider contracts remain intact; no compatibility adapter remains.",
+      "rationale": "A single declarative AppModel and effective-access projection remove duplicated legacy routes, roles, policies, pages and sidebar code while preserving project-domain constraints in ProjectAccessService and existing service validation.",
+      "alternatives": [
+        "Keep the legacy ProjectModule routes, controllers, policy descriptors and frontend pages as a compatibility layer",
+        "Port only backend routes while retaining bespoke project sidebar/pages and dataSource methods"
+      ],
+      "components": [
+        "project_delivery"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
       ]
     }
   ]

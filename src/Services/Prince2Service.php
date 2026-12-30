@@ -13,6 +13,8 @@ use TinyTickets\Contracts\WorkItemRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\ProjectDTO;
+use TinyTickets\Dto\RoleSlotAssignmentDTO;
+use TinyTickets\Model\EvaluationContext;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
@@ -30,6 +32,12 @@ final class Prince2Service
 {
     public const FILE = 'prince2_governance.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
+    private ?RoleSlotService $roleSlots = null;
+
+    public function setRoleSlotService(?RoleSlotService $roleSlots): void
+    {
+        $this->roleSlots = $roleSlots;
+    }
 
     public function __construct(
         private readonly StorageInterface $store,
@@ -100,6 +108,8 @@ final class Prince2Service
                 'description' => (string) ($role['description'] ?? ''),
                 'responsibilities' => array_values(array_map('strval', is_array($role['responsibilities'] ?? null) ? $role['responsibilities'] : [])),
                 'isBoard' => (bool) ($role['board'] ?? false),
+                'slotId' => 'app:scope_crepe:slot.' . $roleId,
+                'stage' => $this->roleSlotStage($roleId),
                 'userId' => $userId,
                 'userName' => $userId !== null ? ($userNames[$userId] ?? null) : null,
                 'assigned' => $userId !== null,
@@ -196,6 +206,58 @@ final class Prince2Service
                 'isBoardMember' => $assignedBoardRoles !== [],
             ],
             'access' => $workspaceAccess,
+        ];
+    }
+
+    /**
+     * Context-provider projection of PRINCE2 roles/tailoring/tolerances for one actor.
+     *
+     * @return array<string, mixed>
+     */
+    public function contextView(AuthContextDTO $ctx, ProjectDTO $project): array
+    {
+        if ($project->governanceFramework !== 'prince2') {
+            return ['assignedRoles' => [], 'assignedBoardRoles' => [], 'stage' => 'delivery', 'tailoringSize' => 'medium', 'toleranceStatus' => 'within', 'toleranceExceeded' => false];
+        }
+        $doc = $this->documentFor($ctx->tenant->id, $project);
+        $config = $this->catalog->prince2Config();
+        $boardRoles = $this->boardRoleIds($config);
+        $assigned = [];
+        foreach (($config['roles'] ?? []) as $role) {
+            if (!is_array($role) || !isset($role['id'])) {
+                continue;
+            }
+            $roleKey = (string) $role['id'];
+            if (($doc['roles'][$roleKey] ?? null) === $ctx->user->id) {
+                $assigned[] = $roleKey;
+            }
+        }
+        $assignedBoard = array_values(array_intersect($assigned, $boardRoles));
+        $tolerances = [];
+        try {
+            $tolerances = $this->toleranceStatuses($ctx, $project, $doc);
+        } catch (\Throwable) {
+            $tolerances = [];
+        }
+        $statuses = array_column($tolerances, 'status');
+        $status = in_array('exceeded', $statuses, true) ? 'exceeded' : (in_array('warning', $statuses, true) ? 'warning' : 'within');
+        $stage = 'delivery';
+        foreach (array_reverse($doc['decisions']) as $decision) {
+            if (is_array($decision) && is_string($decision['stage'] ?? null) && trim($decision['stage']) !== '') {
+                $stage = trim($decision['stage']);
+                break;
+            }
+        }
+        if ($stage === 'delivery' && $project->currentPhase !== null && $project->currentPhase !== '') {
+            $stage = $project->currentPhase;
+        }
+        return [
+            'assignedRoles' => $assigned,
+            'assignedBoardRoles' => $assignedBoard,
+            'stage' => $stage,
+            'tailoringSize' => (string) ($doc['tailoring']['size'] ?? 'medium'),
+            'toleranceStatus' => $status,
+            'toleranceExceeded' => $status === 'exceeded',
         ];
     }
 
@@ -364,6 +426,9 @@ final class Prince2Service
                     }
                 }
             }
+        }
+        if ($errors === []) {
+            $this->validateRoleSlotAssignments($project, $doc, $errors);
         }
         if ($errors !== []) {
             throw HttpException::validation($errors);
@@ -642,7 +707,10 @@ final class Prince2Service
             throw HttpException::validation(['rationale' => 'Enter a reason when rejecting a PRINCE2 decision.']);
         }
         $isException = ($decision['type'] ?? '') === 'exception' || ($decision['toleranceStatus'] ?? '') === 'exceeded';
-        $isBoardMember = $this->assignedBoardRoles($ctx, $project, $doc) !== [];
+        $isBoardMember = $this->hasSlotDecisionRight($ctx, $project, $doc, 'app:scope_crepe:prince2.board.decide');
+        if (!$isBoardMember) {
+            $isBoardMember = $this->assignedBoardRoles($ctx, $project, $doc) !== [];
+        }
         $canDecide = $this->access->canPrince2Decision($ctx, $project, $isBoardMember, $isException);
         if ($isException) {
             if (!$canDecide) {
@@ -1374,6 +1442,114 @@ final class Prince2Service
         if ($project->archived) {
             throw HttpException::conflict('Archived projects are read-only.', 'project_archived');
         }
+    }
+
+    private function roleSlotStage(string $roleKey): string
+    {
+        $stages = [
+            'executive' => 'directing', 'senior_user' => 'directing', 'senior_supplier' => 'directing',
+            'project_manager' => 'managing', 'team_manager' => 'delivering',
+            'project_assurance' => 'controlling', 'change_authority' => 'controlling',
+        ];
+        return $stages[$roleKey] ?? 'delivery';
+    }
+
+    /** @param array<string,mixed> $doc @return array<int,RoleSlotAssignmentDTO> */
+    private function roleSlotAssignments(ProjectDTO $project, array $doc): array
+    {
+        $out = [];
+        foreach (($this->catalog->prince2Config()['roles'] ?? []) as $role) {
+            if (!is_array($role) || !isset($role['id'])) {
+                continue;
+            }
+            $roleId = (string) $role['id'];
+            $userId = $doc['roles'][$roleId] ?? null;
+            if (!is_string($userId) || trim($userId) === '') {
+                continue;
+            }
+            $out[] = new RoleSlotAssignmentDTO(
+                tenantId: $project->tenantId,
+                slotId: 'app:scope_crepe:slot.' . $roleId,
+                objectType: 'app:scope_crepe:project',
+                objectId: $project->id,
+                principalId: $userId,
+                principalKind: 'user',
+                active: true,
+                metadata: ['roleKey' => $roleId],
+                id: 'prince2:' . $project->id . ':' . $roleId . ':' . $userId,
+            );
+        }
+        return $out;
+    }
+
+    private function slotContext(string $actorId, ProjectDTO $project, array $doc): EvaluationContext
+    {
+        $user = $this->users->findById($actorId);
+        $attributes = [
+            'app:scope_crepe:attr.project.id' => $project->id,
+            'app:scope_crepe:attr.project.type' => $project->type,
+            'app:scope_crepe:attr.project.status' => $project->status,
+            'app:scope_crepe:attr.project.archived' => $project->archived,
+            'app:scope_crepe:attr.project.governance_framework' => $project->governanceFramework,
+        ];
+        $roles = [];
+        if ($user !== null) {
+            $roles = array_values(array_map('strval', $user->roles));
+            foreach (($this->catalog->prince2Config()['roles'] ?? []) as $role) {
+                if (is_array($role) && isset($role['id']) && ($doc['roles'][(string) $role['id']] ?? null) === $actorId) {
+                    $roles[] = (string) $role['id'];
+                }
+            }
+        }
+        return new EvaluationContext(
+            tenantId: $project->tenantId,
+            actor: ['id' => $actorId, 'kind' => 'user', 'roles' => array_values(array_unique($roles))],
+            app: ['app_id' => 'scope_crepe', 'enabled' => true, 'workspace_id' => $project->id, 'workspace_type' => 'project'],
+            object: [
+                'type' => 'app:scope_crepe:project', 'id' => $project->id, 'tenantId' => $project->tenantId,
+                'state' => $project->status, 'archived' => $project->archived, 'scope' => 'tenant',
+            ],
+            environment: ['read_only' => false],
+            scope: ['type' => 'project', 'id' => $project->id],
+            attributes: $attributes,
+        );
+    }
+
+    /** @param array<string,mixed> $doc @param array<string,string> $errors */
+    private function validateRoleSlotAssignments(ProjectDTO $project, array $doc, array &$errors): void
+    {
+        if ($this->roleSlots === null) {
+            return;
+        }
+        $assignments = $this->roleSlotAssignments($project, $doc);
+        foreach ($assignments as $assignment) {
+            $others = array_values(array_filter($assignments, static fn (RoleSlotAssignmentDTO $other): bool => $other->id !== $assignment->id));
+            try {
+                $this->roleSlots->validateAssignment($assignment, $this->slotContext($assignment->principalId, $project, $doc), $others);
+            } catch (\Throwable $e) {
+                $roleKey = (string) ($assignment->metadata['roleKey'] ?? $assignment->slotId);
+                $errors['roles.' . $roleKey] = $e->getMessage();
+            }
+        }
+    }
+
+    /** @param array<string,mixed> $doc */
+    private function hasSlotDecisionRight(AuthContextDTO $ctx, ProjectDTO $project, array $doc, string $decisionRight): bool
+    {
+        if ($this->roleSlots === null) {
+            return false;
+        }
+        $assignments = $this->roleSlotAssignments($project, $doc);
+        $context = $this->slotContext($ctx->actorId(), $project, $doc);
+        foreach ($this->roleSlots->definitions() as $slot) {
+            if ($slot->objectType !== 'app:scope_crepe:project' || !in_array($decisionRight, $slot->decisionRights, true)) {
+                continue;
+            }
+            if ($this->roleSlots->evaluateDecisionRight($context, $decisionRight, $assignments, ['slot_id' => $slot->id])->allowed) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @return string[] */

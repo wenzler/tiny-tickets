@@ -8,23 +8,27 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderProjectsPage } = await import('../../public/assets/js/pages/projects.js');
-const { renderProjectOverviewPage } = await import('../../public/assets/js/pages/project-overview.js');
-const { renderProjectBacklogPage } = await import('../../public/assets/js/pages/project-backlog.js');
-const { renderProjectBoardPage } = await import('../../public/assets/js/pages/project-board.js');
-const { renderProjectPlanningPage } = await import('../../public/assets/js/pages/project-planning.js');
-const { renderProjectStandupPage } = await import('../../public/assets/js/pages/project-standup.js');
-const { renderSprintReviewPage } = await import('../../public/assets/js/pages/sprint-review.js');
-const { renderRoadmapPage, renderPortfolioRoadmapPage } = await import('../../public/assets/js/pages/roadmap.js');
-const { renderPortfolioReportPage } = await import('../../public/assets/js/pages/portfolio-report.js');
-const { renderWorkItemDetailPage } = await import('../../public/assets/js/pages/work-item-detail.js');
-const { renderProjectCeremoniesPage } = await import('../../public/assets/js/pages/project-ceremonies.js');
-const { renderProjectCeremonyRecordsPage } = await import('../../public/assets/js/pages/project-ceremony-records.js');
-const { renderProjectPrince2Page } = await import('../../public/assets/js/pages/project-prince2.js');
+const { PROJECT_DATA_CALLS, setProjectDataContext, clearProjectDataContext } = await import('../../public/assets/js/ui/projects/data.js');
+const { clearProjectSlotContext } = await import('../../public/assets/js/ui/projects/shell.js');
+const { hasFrameworkSlot, clearFrameworkSlots } = await import('../../public/assets/js/framework/slots.js');
+const { registerProjectSlots } = await import('../../public/assets/js/ui/projects/slots.js');
+const { renderProjectsPage } = await import('../../public/assets/js/ui/projects/projects.js');
+const { renderProjectOverviewPage } = await import('../../public/assets/js/ui/projects/project-overview.js');
+const { renderProjectBacklogPage } = await import('../../public/assets/js/ui/projects/project-backlog.js');
+const { renderProjectBoardPage } = await import('../../public/assets/js/ui/projects/project-board.js');
+const { renderProjectPlanningPage } = await import('../../public/assets/js/ui/projects/project-planning.js');
+const { renderProjectStandupPage } = await import('../../public/assets/js/ui/projects/project-standup.js');
+const { renderSprintReviewPage } = await import('../../public/assets/js/ui/projects/sprint-review.js');
+const { renderRoadmapPage, renderPortfolioRoadmapPage } = await import('../../public/assets/js/ui/projects/roadmap.js');
+const { renderPortfolioReportPage } = await import('../../public/assets/js/ui/projects/portfolio-report.js');
+const { renderWorkItemDetailPage } = await import('../../public/assets/js/ui/projects/work-item-detail.js');
+const { renderProjectCeremoniesPage } = await import('../../public/assets/js/ui/projects/project-ceremonies.js');
+const { renderProjectCeremonyRecordsPage } = await import('../../public/assets/js/ui/projects/project-ceremony-records.js');
+const { renderProjectPrince2Page } = await import('../../public/assets/js/ui/projects/project-prince2.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { brandForPath } = await import('../../public/assets/js/modules/index.js');
-const projectsModule = (await import('../../public/assets/js/modules/projects.js')).default;
+const { brandForPath, activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 const { openProjectAccessModal } = await import('../../public/assets/js/ui/project-access-modal.js');
+const projectsManifest = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8')).apps.find((app) => app.id === 'scope_crepe');
 
 const readForm = (name) => JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'));
 const projectsConfig = JSON.parse(fs.readFileSync(new URL('../../config/itsm/projects.json', import.meta.url), 'utf8'));
@@ -41,6 +45,32 @@ function stubDataSource(methods) {
     if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
     dataSource[name] = impl;
   }
+}
+
+function directProjectApi() {
+  const objects = {};
+  for (const [name, call] of Object.entries(PROJECT_DATA_CALLS)) {
+    objects[name] = { id: name, methods: { [name]: { operation: name, httpMethod: call.verb, path: '/api' + call.path } } };
+  }
+  return {
+    methodClient: {
+      projection: { apps: { scope_crepe: { objects } } },
+      invoke: async (_appId, _objectId, operation, options = {}) => {
+        const call = PROJECT_DATA_CALLS[operation];
+        const params = Object.values(options.params || {});
+        let paramIndex = 0;
+        const args = [];
+        for (const arg of call.args || []) {
+          if (arg === 'params') args.push(options.query || {});
+          else if (arg === 'payload') args.push(options.body === undefined ? {} : options.body);
+          else args.push(params[paramIndex++]);
+        }
+        const impl = dataSource[operation];
+        if (typeof impl !== 'function') throw new Error('Missing Scope Crepe test data-source stub: ' + operation);
+        return { data: await impl(...args) };
+      },
+    },
+  };
 }
 
 function baseMeta() {
@@ -146,34 +176,47 @@ beforeEach(() => {
   resetDomState(dom, store);
   store.state.meta = baseMeta();
   store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator' };
+  clearProjectSlotContext();
+  setProjectDataContext(directProjectApi());
 });
 
 afterEach(() => {
   for (const [name, impl] of Object.entries(originalMethods)) {
-    dataSource[name] = impl;
+    if (impl === undefined) delete dataSource[name];
+    else dataSource[name] = impl;
     delete originalMethods[name];
   }
+  clearProjectDataContext();
+  clearProjectSlotContext();
 });
 
-test('projects module routes load their exported page functions and nav entries', async () => {
-  assert.equal(projectsModule.id, 'projects');
-  assert.equal(projectsModule.routes.length, 14);
-  assert.equal(projectsModule.plugin, 'scope_crepe');
-  assert.equal(projectsModule.brand, 'Scope Crepe');
-  for (const route of projectsModule.routes) {
-    const mod = await route.load();
-    assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
-    assert.deepEqual(route.permissions, ['app:scope_crepe:projects.view']);
+test('Scope Crepe manifest uses the framework AppModel with projected slots and no legacy module, pages or dataSource methods', async () => {
+  clearFrameworkSlots();
+  registerProjectSlots();
+  for (const id of ['projects-portfolio', 'projects-roadmap', 'projects-portfolio-report', 'project-overview', 'project-backlog', 'project-board', 'project-planning', 'project-standup', 'project-ceremonies', 'project-ceremony-records', 'project-prince2', 'sprint-review', 'work-item-detail']) {
+    assert.equal(hasFrameworkSlot(id), true, `Scope Crepe slot registered: ${id}`);
   }
-  assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies'));
-  assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies/records'));
-  assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/prince2'));
-  assert.ok(projectsModule.routes.some((r) => r.path === '/portfolio/roadmap'));
-  assert.ok(projectsModule.routes.some((r) => r.path === '/portfolio/report'));
-  assert.ok(projectsModule.nav.some((n) => n.item.route === '/projects' && n.item.anyPermission.includes('app:scope_crepe:projects.view')));
-  assert.equal(projectsModule.nav.some((n) => n.item.route === '/roadmap'), false, 'roadmap lives in the project-local tree');
-  for (const method of ['listProjects', 'getProject', 'createProject', 'updateProject', 'archiveProject', 'restoreProject', 'getProjectForecast', 'getProjectBoard', 'getProjectBacklog', 'createWorkItem', 'getWorkItem', 'updateWorkItem', 'moveWorkItem', 'addWorkItemComment', 'deleteWorkItem', 'listProjectSprints', 'getPlanning', 'createSprint', 'updateSprint', 'startSprint', 'completeSprint', 'getSprintReview', 'deleteSprint', 'getStandupBoard', 'saveStandup', 'setStandupOrder', 'standupSession', 'getCeremonies', 'ceremonyAction', 'getCeremonyRecords', 'getCeremonyRecord', 'getRoadmap', 'getPortfolioReport']) {
-    assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
+  assert.ok(projectsManifest, 'scope_crepe manifest present');
+  assert.equal(projectsManifest.kind, 'app');
+  assert.equal(projectsManifest.builtIn, true);
+  assert.equal(projectsManifest.label, 'Scope Crepe');
+  assert.equal(projectsManifest.entryRoute, '/projects');
+  assert.deepEqual(projectsManifest.moduleIds, []);
+  assert.deepEqual(projectsManifest.frontendModules, []);
+  assert.equal(projectsManifest.moduleId, undefined);
+  assert.deepEqual(projectsManifest.manifest.moduleIds, []);
+  assert.equal(projectsManifest.manifest.frontendModules, undefined);
+  assert.match(projectsManifest.runtimeProvider, /ScopeCrepeAppProvider$/);
+  for (const path of ['/projects', '/projects/prj_1/board', '/projects/prj_1/prince2', '/portfolio/roadmap', '/portfolio/report']) {
+    assert.equal(activePluginForPath(path, baseMeta()), null, `Scope Crepe path comes from the AppModel, not a legacy frontend module: ${path}`);
+  }
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/projects.js', import.meta.url)), false, 'legacy Scope Crepe frontend module descriptor deleted');
+  for (const page of ['projects', 'project-overview', 'project-backlog', 'project-board', 'project-planning', 'project-standup', 'project-ceremonies', 'project-ceremony-records', 'project-prince2', 'roadmap', 'portfolio-report', 'sprint-review', 'work-item-detail']) {
+    assert.equal(fs.existsSync(new URL(`../../public/assets/js/pages/${page}.js`, import.meta.url)), false, `legacy page shell deleted: ${page}`);
+  }
+  for (const method of ['listProjects', 'createProject', 'updateProject', 'createWorkItem', 'createSprint', 'saveStandup', 'ceremonyAction', 'getPrince2Governance', 'decidePrince2Decision']) {
+    assert.equal(typeof dataSource[method], 'undefined', `legacy dataSource.${method} removed`);
+    assert.ok(PROJECT_DATA_CALLS[method], `projected data call exists for ${method}`);
   }
 });
 
@@ -416,20 +459,6 @@ test('Kanban board renders WIP columns, warns over limit and moves items via the
   assert.match(board.textContent, /2 \/ 1/);
   assert.match(document.querySelector('[data-page-body]').textContent, /3 in backlog\/not on board/);
   assert.ok(board.querySelector('.tt-board-column.is-over-limit[data-column="in_progress"]'));
-  const tree = document.querySelector('.tt-project-tree');
-  assert.ok(tree, 'project-local tree rendered');
-  assert.match(tree.textContent, /Project/);
-  assert.match(tree.textContent, /Backlog & Epics/);
-  assert.match(tree.textContent, /Ceremonies/);
-  assert.ok(tree.querySelector('a[href="#/roadmap?projectId=prj_2"]'));
-  assert.ok(tree.querySelector('a[href="#/projects/prj_2/standup"]'));
-  const rail = document.querySelector('.tt-app-rail');
-  assert.ok(rail, 'slim app rail rendered when a workspace plugin is enabled');
-  assert.ok(rail.querySelector('a[href="#/projects"]'));
-  assert.ok(rail.querySelector('a[href="#/dashboard"]'));
-  assert.ok(rail.querySelector('.tt-app-rail-link.active[href="#/projects"]'));
-  assert.equal(document.querySelector('#tt-sidebar .tt-nav-link'), null, 'Tiny Tickets entries are hidden inside the plugin sidebar');
-
   const select = board.querySelector('[data-move-item="wi_1"]');
   select.value = 'review';
   select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -547,7 +576,6 @@ test('daily standup shows private prep notes, team-decided order, focused curren
   assert.match(body.textContent, /Speak order/);
   assert.match(body.textContent, /What did you complete\?/);
   assert.ok(body.querySelector('.tt-order-row.is-current[data-order-user="usr_milo"]'));
-  assert.ok(document.querySelector('#tt-sidebar .tt-project-tree'), 'project tree lives in the swapped plugin sidebar');
   assert.match(body.textContent, /01:30/);
 
   const dateInput = body.querySelector('#standup-date');
@@ -742,8 +770,7 @@ test('project overview renders delivery insight charts, accessible tables, range
   await renderProjectOverviewPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-insight-chart="burnup"] .tt-chart-svg'));
-  assert.equal(typeof dataSource.getProjectForecastSeries, 'function');
-  assert.equal(typeof dataSource.getSprintBurndown, 'function');
+  assert.ok(PROJECT_DATA_CALLS.getProjectForecastSeries && PROJECT_DATA_CALLS.getSprintBurndown);
   const insights = body.querySelector('[data-insights-body]');
   assert.match(insights.textContent, /Projected completion range/);
   assert.match(insights.textContent, /10 Feb 2026 - 20 Feb 2026/);
@@ -770,6 +797,7 @@ test('project overview renders delivery insight charts, accessible tables, range
   assert.equal(calls[1].params.from, '2026-02-01');
   assert.equal(calls[1].params.to, '2026-02-03');
   assert.equal(calls[1].params.interval, 'week');
+  await waitFor(() => body.querySelector('[data-insights-form]'));
 
   // Insufficient history shows a clear state and empty chart blocks rather than fabricated projections.
   payload = insufficientPayload;
@@ -844,6 +872,7 @@ test('sprint review renders burndown chart, scope-change markers, table fallback
   burndown.querySelector('[data-burndown-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => calls.length === 2);
   assert.deepEqual(calls[1].params, { from: '2026-02-01', to: '2026-02-05', interval: 'week' });
+  await waitFor(() => body.querySelector('[data-burndown-form]'));
 
   // Insufficient history renders an empty state instead of a fabricated line.
   payload = emptyPayload;
@@ -1015,8 +1044,6 @@ test('PRINCE2 governance page renders tailoring, roles, tolerances, processes, p
   assert.equal(root.querySelector('[data-prince2-tolerance="benefit"]').dataset.toleranceStatus, 'exceeded');
   assert.match(root.querySelector('[data-prince2-tolerance="cost"]').textContent, /Baseline 2000/);
   assert.ok(root.querySelector('a[href="#/projects/prj_1/ceremonies?ceremonyId=pr2_starting_up_a_project"]'), 'process ceremony link');
-  const sidebar = document.querySelector('#tt-sidebar');
-  assert.ok(sidebar.querySelector('a[href="#/projects/prj_1/prince2"]'), 'PRINCE2 governance sidebar link');
   assert.ok(root.querySelector('#prince2-products-table').closest('.bootstrap-table'), 'product register uses bootstrap-table');
   assert.ok(root.querySelector('#prince2-registers-table').closest('.bootstrap-table'), 'register list uses bootstrap-table');
   assert.match(root.querySelector('[data-prince2-product="p2prod_1"]').textContent, /Portal PID/);
@@ -1395,14 +1422,13 @@ test('work item detail renders planning fields, child links, comments and timeli
 });
 
 
-test('topbar Scope Crepe brand resolves only for enabled project plugin routes', async () => {
-  const metaOn = { ...baseMeta(), workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', brand: 'Scope Crepe', enabled: true } }, enabled: ['scope_crepe'], canManage: true } };
-  const metaOff = { ...baseMeta(), workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', brand: 'Scope Crepe', enabled: false } }, enabled: [], canManage: true } };
-  assert.equal(brandForPath('/projects/prj_1', metaOn), 'Scope Crepe');
-  assert.equal(brandForPath('/projects/prj_1/ceremonies', metaOn), 'Scope Crepe');
-  assert.equal(brandForPath('/tickets', metaOn), null);
-  assert.equal(brandForPath('/projects/prj_1', metaOff), null);
-  assert.equal(brandForPath('/projects/prj_1', baseMeta()), 'Scope Crepe');
+test('Scope Crepe brand and navigation come from the framework projection rather than a legacy frontend module', async () => {
+  assert.equal(brandForPath('/projects/prj_1', baseMeta()), null);
+  assert.equal(brandForPath('/projects/prj_1/ceremonies', baseMeta()), null);
+  assert.equal(brandForPath('/tickets', baseMeta()), null);
+  assert.equal(activePluginForPath('/projects', baseMeta()), null);
+  assert.equal(projectsManifest.brand, 'Scope Crepe');
+  assert.equal(projectsManifest.railIcon, 'bi-kanban-fill');
 });
 
 test('ceremony panel renders methodology steps, saves votes/checklists and refines work items into the session', async () => {
@@ -1450,7 +1476,6 @@ test('ceremony panel renders methodology steps, saves votes/checklists and refin
   assert.match(body.textContent, /Step 3 of 4/);
   assert.match(body.textContent, /Refine one-liners into sprint-ready items/);
   assert.match(body.textContent, /Sprint 1/);
-  assert.ok(document.querySelector('.tt-project-tree a[href="#/projects/prj_1/ceremonies?ceremonyId=retrospective&sprintId=spr_1"]'));
   const refineForm = body.querySelector('[data-ceremony-item="wi_b"]');
   refineForm.querySelector('[name="title"]').value = 'Refined portal status story';
   refineForm.querySelector('[name="storyPoints"]').value = '8';
@@ -1530,9 +1555,9 @@ test('ceremony panel renders methodology steps, saves votes/checklists and refin
 });
 
 
-test('Option B sidebar swaps context: TT route shows TT nav, plugin route shows app rail and project sidebar', async () => {
+test('legacy Scope Crepe plugin sidebar branch is removed and Tiny Tickets navigation is unaffected', async () => {
   renderShell({ path: '/tickets', title: 'Incidents', contentHtml: '' });
-  let rail = document.querySelector('.tt-app-rail');
+  const rail = document.querySelector('.tt-app-rail');
   assert.ok(rail, 'app rail is present when plugins are enabled');
   assert.ok(rail.querySelector('.tt-app-rail-link.active[href="#/dashboard"]'));
   assert.ok(document.querySelector('#tt-sidebar .tt-nav-section'), 'Tiny Tickets sidebar entries are visible on TT routes');
@@ -1540,20 +1565,8 @@ test('Option B sidebar swaps context: TT route shows TT nav, plugin route shows 
   assert.match(document.querySelector('.tt-topbar-context').textContent, /Tiny Tickets/);
 
   renderShell({ path: '/projects/prj_1/board', title: 'Board', contentHtml: '' });
-  rail = document.querySelector('.tt-app-rail');
-  assert.ok(rail.querySelector('.tt-app-rail-link.active[href="#/projects"]'));
-  assert.equal(document.querySelector('#tt-sidebar .tt-nav-link'), null);
-  assert.ok(document.querySelector('#tt-sidebar [data-plugin-sidebar-body]'));
-  assert.match(document.querySelector('.tt-topbar-context').textContent, /Scope Crepe/);
-  const newProject = document.querySelector('#tt-sidebar [data-plugin-primary-action="new-project"]');
-  assert.ok(newProject, 'Scope Crepe sidebar has a primary New project action like Tiny Tickets New incident');
-  assert.equal(newProject.getAttribute('href'), '#/projects?new=1');
-  assert.match(newProject.textContent, /New project/);
-
-  store.state.meta = { ...baseMeta(), projectPermissions: { canCreate: false, accessMap: { create: false } } };
-  renderShell({ path: '/projects', title: 'Projects', contentHtml: '' });
-  assert.equal(document.querySelector('#tt-sidebar [data-plugin-primary-action="new-project"]'), null, 'New project hidden when tenant-wide create permission is absent');
-  store.state.meta = baseMeta();
+  assert.equal(document.querySelector('#tt-sidebar .tt-project-tree'), null, 'legacy project sidebar tree removed');
+  assert.equal(document.querySelector('#tt-sidebar [data-plugin-primary-action="new-project"]'), null, 'legacy project sidebar primary action removed');
 });
 
 test('Scope Crepe sidebar New project action opens the project modal via #/projects?new=1', async () => {
@@ -1627,9 +1640,6 @@ test('ceremony records page renders read-only artifacts, filters, sidebar tree a
   assert.equal(body.querySelectorAll('.tt-record-item').length, 2);
   assert.ok(body.querySelector('.tt-record-item.active[data-record-id="cer_1"]'));
   assert.equal(body.querySelector('[data-artifact-step="document"]').classList.contains('is-empty'), true);
-  const tree = document.querySelector('#tt-sidebar .tt-project-tree');
-  assert.ok(tree);
-  assert.ok(tree.querySelector('.tt-tree-link.active[href="#/projects/prj_1/ceremonies/records"]'));
   assert.ok(body.querySelector('[data-action="export-record-json"]'));
   assert.ok(body.querySelector('[data-action="export-record-md"]'));
   body.querySelector('[data-action="print-record"]').click();
@@ -1648,11 +1658,7 @@ test('bad project URL renders a 404 page with hydrated Scope Crepe navigation an
   });
   await renderProjectOverviewPage({ params: { id: 'prj_7eae2443e84xxxxx' }, path: '/projects/prj_7eae2443e84xxxxx', query: {}, isCurrent: () => true });
   assert.equal(document.querySelector('[data-page-title]').textContent, 'Project not found');
-  assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Scope Crepe');
-  const sidebar = document.querySelector('.tt-sidebar');
-  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null, 'project navigation does not stay in loading limbo');
-  assert.doesNotMatch(sidebar.textContent, /Loading project navigation/);
-  assert.ok(sidebar.querySelector('a[href="#/projects"]'));
+  assert.equal(document.querySelector('.tt-project-tree'), null, 'legacy project sidebar is not hydrated');
   const card = document.querySelector('[data-error-page]');
   assert.ok(card);
   assert.equal(card.dataset.errorCode, '404');

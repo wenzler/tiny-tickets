@@ -2,23 +2,22 @@
  * Project detail: delivery stats, active sprint, cost forecast, configured
  * methodology, team and quick links into backlog, board, planning and standup.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, toast, confirmDialog, badge } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { projectDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, toast, confirmDialog, badge } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
 import {
   projectHeaderHtml, projectTypeBadge, progressBarHtml, formatMoney, formatDate, formatHours, emptyBlock,
-} from '../ui/project-widgets.js';
-import { lineChartHtml, barChartHtml } from '../ui/delivery-charts.js';
-import { openProjectAccessModal } from '../ui/project-access-modal.js';
-import { renderStatCard, infoRow as detailRow, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { metaLabel, ceremonyLabel } from '../ui/meta.js';
-import { t } from '../i18n/messages.js';
-import { catalogProjectDefinitionOfDone, catalogProjectPlanningTechniques, catalogProjectWaterfallPhases } from '../ui/catalog-labels.js';
+} from '../project-widgets.js';
+import { lineChartHtml, barChartHtml } from '../delivery-charts.js';
+import { openProjectAccessModal } from '../project-access-modal.js';
+import { renderStatCard, infoRow as detailRow, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { metaLabel, ceremonyLabel } from '../meta.js';
+import { t } from '../../i18n/messages.js';
+import { catalogProjectDefinitionOfDone, catalogProjectPlanningTechniques, catalogProjectWaterfallPhases } from '../catalog-labels.js';
 
 
 
@@ -277,8 +276,6 @@ export async function renderProjectOverviewPage(navCtx) {
   overviewLinks.push([t('pages.projectOverview.linkRecordsLabel'), `#/projects/${encodeURIComponent(project.id)}/ceremonies/records`, t('pages.projectOverview.linkRecordsDesc'), 'bi-archive', t('pages.projectOverview.linkRecordsCta')]);
   if (project.capabilities?.roadmap) overviewLinks.push([t('pages.projectOverview.linkRoadmapLabel'), `#/roadmap?projectId=${encodeURIComponent(project.id)}`, t('pages.projectOverview.linkRoadmapDesc'), 'bi-signpost-split', t('pages.projectOverview.linkRoadmapCta')]);
   if (project.governanceFramework === 'prince2') overviewLinks.push([t('pages.projectOverview.linkPrince2Label'), `#/projects/${encodeURIComponent(project.id)}/prince2`, t('pages.projectOverview.linkPrince2Desc'), 'bi-shield-check', t('pages.projectOverview.linkPrince2Cta')]);
-
-  renderProjectSidebar(shell, project, 'overview', { sprint: active ? { id: active.id, name: active.name } : null, recordCount: project.ceremonyRecordCount ?? null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview')}
     ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: escapeHtml(t('pages.projectOverview.archivedBanner')) }) : ''}
     <div class="tt-pm-stat-grid mb-4">

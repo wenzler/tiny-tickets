@@ -266,7 +266,6 @@ use TinyTickets\Archive\WorkPlazaArchiveProvider;
 use TinyTickets\Services\ProblemService;
 use TinyTickets\Services\ReportingService;
 use TinyTickets\Services\ServiceProfileService;
-use TinyTickets\Modules\ProjectModule;
 use TinyTickets\Modules\DrawerModule;
 use TinyTickets\Data\Json\JsonDrawerRepository;
 use TinyTickets\Services\DrawerAccessService;
@@ -957,7 +956,8 @@ final class App
         $this->frameworkCapabilityAssignments = new FrameworkCapabilityAssignmentResolver(
             $this->capabilityAssignments,
             $this->rolePackRegistry,
-            $this->usersRepo
+            $this->usersRepo,
+            array_values(array_filter($this->appRuntime->all(), static fn (object $provider): bool => $provider instanceof \TinyTickets\Contracts\CapabilityAssignmentContributorInterface))
         );
         $this->auth->setRolePackRegistry($this->rolePackRegistry);
         $this->userService->setRolePackRegistry($this->rolePackRegistry);
@@ -971,6 +971,9 @@ final class App
         $this->objectContextLoaders = new ObjectContextLoaderRegistry();
         $this->policyConditionEvaluator = new PolicyConditionEvaluator($this->attributeRegistry);
         $this->roleSlots = new RoleSlotService($this->appModels, $this->attributeRegistry, $this->policyConditionEvaluator, $this->capabilityRegistry);
+        if (isset($this->prince2Service) && method_exists($this->prince2Service, 'setRoleSlotService')) {
+            $this->prince2Service->setRoleSlotService($this->roleSlots);
+        }
         $this->contextProviders = new ContextProviderRegistry($this->attributeRegistry, $this->appModels);
         $this->contextProviders->register(new TenantContextProvider());
         $this->contextProviders->register(new PrincipalContextProvider($this->capabilityRbac));
@@ -1219,7 +1222,8 @@ final class App
         $this->frameworkCapabilityAssignments = new FrameworkCapabilityAssignmentResolver(
             $this->capabilityAssignments,
             $this->rolePackRegistry,
-            $this->usersRepo
+            $this->usersRepo,
+            array_values(array_filter($this->appRuntime->all(), static fn (object $provider): bool => $provider instanceof \TinyTickets\Contracts\CapabilityAssignmentContributorInterface))
         );
         $this->auth->setRolePackRegistry($this->rolePackRegistry);
         $this->userService->setRolePackRegistry($this->rolePackRegistry);

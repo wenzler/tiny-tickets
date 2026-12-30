@@ -19,10 +19,11 @@ use TinyTickets\Support\Ids;
 /**
  * Project-scoped permission adapter for Scope Crepe.
  *
- * Core policy descriptors in ProjectPolicies define the project role matrix
- * and object operations. This service maps stored project role assignments and
- * project_access.json ACL entries into standard core authorization operations
- * and exposes object access maps for API responses and previews.
+ * ProjectAccessService maps stored project role assignments and
+ * project_access.json ACL entries into scope_crepe AppModel capability decisions
+ * and exposes object access maps for API responses and previews. AppModel
+ * role-pack capabilities own the role definitions; project/ACL row scope stays
+ * here as the domain constraint layer.
  */
 final class ProjectAccessService
 {
@@ -47,9 +48,7 @@ final class ProjectAccessService
     /** @return array<string, string[]> */
     public function roleGrants(): array
     {
-        $policy = $this->authorization?->registry()->objectType('project');
-        $grants = is_array($policy['roleGrants'] ?? null) ? $policy['roleGrants'] : null;
-        return $grants !== null && $grants !== [] ? $grants : ProjectPolicies::roleOperationGrants();
+        return ProjectPolicies::roleOperationGrants();
     }
 
     /** @return array<string, string> */
@@ -117,25 +116,148 @@ final class ProjectAccessService
 
     private function decideProjectOperation(AuthContextDTO $ctx, string $operation, string|ProjectDTO|null $project): bool
     {
-        if ($this->authorization !== null) {
-            $object = $operation === 'create' && $project === null
-                ? null
-                : $this->projectObjectFor($ctx, $project);
-            return $this->authorization->can($ctx, 'project', $operation, $object);
+        if (!$this->tokenAllowsOperation($ctx, $operation)) {
+            return false;
         }
         $projectId = $project instanceof ProjectDTO ? $project->id : (is_string($project) ? $project : null);
-        if ($operation === 'create') {
-            return $ctx->tenantCan(ProjectPolicies::operationPermission('manage'));
+        if ($operation === 'create' && ($projectId === null || $projectId === '')) {
+            return $this->tenantAllowsCapability($ctx, 'app:scope_crepe:projects.manage');
         }
         $projectIdText = $projectId ?? '';
         if ($projectIdText === '') {
-            $permission = ProjectPolicies::operationPermission($operation);
-            return $permission !== '' && $ctx->tenantCan($permission);
+            $core = $this->corePermissionsForContext($ctx, '');
+            $map = ProjectPolicies::projectOperationMap($core, false);
+            return (bool) ($map[$operation] ?? false);
         }
-        $archived = $project instanceof ProjectDTO ? $project->archived : (bool) (($this->projects?->find($ctx->tenant->id, $projectIdText))?->archived ?? false);
+        $dto = $project instanceof ProjectDTO ? $project : $this->projects?->find($ctx->tenant->id, $projectIdText);
+        $archived = $dto?->archived ?? false;
         $core = $this->corePermissionsForContext($ctx, $projectIdText);
-        $map = ProjectPolicies::projectOperationMap($core, $archived);
+        $map = ProjectPolicies::projectOperationMap($core, false);
+        if ($archived) {
+            // Legacy policy constraints deny edit/archive/access management on
+            // archived projects while the manage capability itself remains
+            // visible to break-glass/restore callers; row access maps redact
+            // archived mutation actions explicitly.
+            $map['update'] = false;
+            $map['archive'] = false;
+            $map['access_manage'] = false;
+        }
         return (bool) ($map[$operation] ?? false);
+    }
+
+    private function tokenAllowsOperation(AuthContextDTO $ctx, string $operation): bool
+    {
+        if ($ctx->tokenAbilities === null || in_array('*', $ctx->tokenAbilities, true)) {
+            return true;
+        }
+        $permissions = match ($operation) {
+            'view' => ['app:scope_crepe:projects.view'],
+            'work' => ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'],
+            'ceremony' => ['app:scope_crepe:projects.ceremonies', 'app:scope_crepe:projects.manage'],
+            'manage', 'create', 'update', 'archive', 'restore', 'access_manage', 'preview' => ['app:scope_crepe:projects.manage'],
+            default => ['app:scope_crepe:projects.view', 'app:scope_crepe:projects.work', 'app:scope_crepe:projects.ceremonies', 'app:scope_crepe:projects.manage'],
+        };
+        foreach ($permissions as $permission) {
+            if ($ctx->tokenAllows($permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function tenantAllowsCapability(AuthContextDTO $ctx, string $permission): bool
+    {
+        if (!$ctx->tokenAllows($permission)) {
+            return false;
+        }
+        if ($ctx->tenantCan($permission)) {
+            return true;
+        }
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
+            if (!in_array($assignment->scopeType, [RoleAssignmentDTO::SCOPE_TENANT, RoleAssignmentDTO::SCOPE_ALL_TENANTS], true)) {
+                continue;
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT
+                && $assignment->scopeId !== null && $assignment->scopeId !== ''
+                && $assignment->scopeId !== $ctx->tenant->id) {
+                continue;
+            }
+            if ($this->roleAllowsPermission($ctx, $assignment->role, $permission)) {
+                return true;
+            }
+        }
+        return $ctx->isMasterAdmin() && $ctx->tokenAllows($permission);
+    }
+
+    /** @return string[] */
+    public function projectRolesForContext(AuthContextDTO $ctx, string $projectId): array
+    {
+        $roleGrants = $this->roleGrants();
+        $roles = [];
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
+            if (!isset($roleGrants[$assignment->role])) {
+                continue;
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT
+                || $assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS
+                || ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PROJECT && $assignment->scopeId === $projectId)) {
+                $roles[$assignment->role] = true;
+            }
+        }
+        if ($ctx->user !== null) {
+            foreach ($this->aclEntriesForProject($ctx->tenant->id, $projectId) as $entry) {
+                $role = (string) ($entry['role'] ?? '');
+                if (isset($roleGrants[$role]) && $this->principalMatchesUser($ctx->user, $entry)) {
+                    $roles[$role] = true;
+                }
+            }
+        }
+        return array_keys($roles);
+    }
+
+    /**
+     * ACL-derived capability assignments projected for the AppModel runtime.
+     * Project/ACL row scope remains enforced by ProjectAccessService; the
+     * projected assignment only lets the coarse AppModel method edge reach it.
+     *
+     * @return array<int, array{principalId:string,principalKind:string,roleId:string,scopeType:string,scopeId:?string,tenantId:string,id:string}>
+     */
+    public function capabilityAssignmentsForUser(string $tenantId, UserDTO $user): array
+    {
+        if ($this->store === null) {
+            return [];
+        }
+        $roleGrants = $this->roleGrants();
+        $doc = $this->store->readTenant($tenantId, self::ACCESS_FILE, self::ACCESS_DOC);
+        $out = [];
+        foreach (($doc['items'] ?? []) as $item) {
+            if (!is_array($item) || ($item['tenantId'] ?? null) !== $tenantId || !is_string($item['projectId'] ?? null)) {
+                continue;
+            }
+            foreach ((is_array($item['entries'] ?? null) ? $item['entries'] : []) as $entry) {
+                if (!is_array($entry) || !$this->principalMatchesUser($user, $entry)) {
+                    continue;
+                }
+                $role = (string) ($entry['role'] ?? '');
+                if (!isset($roleGrants[$role])) {
+                    continue;
+                }
+                $key = $item['projectId'] . ':' . $role;
+                if (isset($out[$key])) {
+                    continue;
+                }
+                $out[$key] = [
+                    'principalId' => $user->id,
+                    'principalKind' => 'user',
+                    'roleId' => $role,
+                    'scopeType' => 'tenant',
+                    'scopeId' => null,
+                    'tenantId' => $tenantId,
+                    'id' => 'project-acl:' . $item['projectId'] . ':' . $user->id . ':' . $role,
+                ];
+            }
+        }
+        return array_values($out);
     }
 
     public function canView(AuthContextDTO $ctx, ?string $projectId = null): bool
@@ -398,69 +520,25 @@ final class ProjectAccessService
         return $core;
     }
 
-    /** @return array<string, mixed>|null */
-    private function projectObjectFor(AuthContextDTO $ctx, string|ProjectDTO|null $project): ?array
-    {
-        if ($project === null) {
-            return null;
-        }
-        $dto = $project instanceof ProjectDTO ? $project : $this->projects?->find($ctx->tenant->id, $project);
-        $projectId = $dto?->id ?? ($project instanceof ProjectDTO ? $project->id : (string) $project);
-        if ($projectId === '') {
-            return null;
-        }
-        $archived = $dto?->archived ?? false;
-        $core = $this->corePermissionsForContext($ctx, $projectId);
-        // ACL hook effective grants remain capability-based; archived read-only
-        // state is enforced by object constraints and response maps.
-        $effective = ProjectPolicies::projectOperationMap($core, false);
-        $base = $dto !== null ? $dto : [
-            'id' => $projectId,
-            'tenantId' => $ctx->tenant->id,
-            'archived' => $archived,
-        ];
-        return ProjectPolicies::projectObject($base, $effective);
-    }
-
     /** @return array<string, bool> */
     public function projectAccessMap(AuthContextDTO $ctx, ProjectDTO|string $project): array
     {
         $dto = $project instanceof ProjectDTO ? $project : $this->projects?->find($ctx->tenant->id, $project);
         $projectId = $dto?->id ?? ($project instanceof ProjectDTO ? $project->id : (string) $project);
         $archived = $dto?->archived ?? false;
-        if ($this->authorization !== null) {
-            $object = $this->projectObjectFor($ctx, $dto ?? $project);
-            $map = $object !== null
-                ? $this->authorization->accessMap($ctx, 'project', $object, ProjectPolicies::PROJECT_OPERATIONS)
-                : array_fill_keys(ProjectPolicies::PROJECT_OPERATIONS, false);
-            if ($archived) {
-                $map['work'] = false;
-                $map['ceremony'] = false;
-                $map['manage'] = false;
-                $map['update'] = false;
-                $map['archive'] = false;
-                $map['access_manage'] = false;
-            }
-            return $map;
-        }
         $core = $this->corePermissionsForContext($ctx, $projectId);
-        return ProjectPolicies::projectOperationMap($core, $archived);
+        return $this->applyTokenAbilities($ctx, ProjectPolicies::projectOperationMap($core, $archived), 'project');
     }
 
     /** @return array<string, bool> */
     public function previewAccessMap(AuthContextDTO $ctx, ProjectDTO $project): array
     {
         $core = $this->corePermissionsForContext($ctx, $project->id);
-        $ops = ProjectPolicies::projectOperationMap($core, $project->archived);
-        $effective = [
-            'read' => $core['manage'] ?? false,
-            'manage' => (bool) ($core['manage'] ?? false) && !$project->archived,
+        $manage = (bool) ($core['manage'] ?? false) && $this->tokenAllowsOperation($ctx, 'manage');
+        return [
+            'read' => $manage,
+            'manage' => $manage && !$project->archived,
         ];
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::projectObject($project, $effective);
-        return $this->authorization->accessMap($ctx, 'project_access_preview', $object, ProjectPolicies::ACCESS_PREVIEW_OPERATIONS);
     }
 
     /** @return array<string, bool> */
@@ -469,12 +547,7 @@ final class ProjectAccessService
         $projectId = $project?->id ?? $item->projectId;
         $core = $this->corePermissionsForContext($ctx, $projectId);
         $archivedProject = $project?->archived ?? false;
-        $effective = ProjectPolicies::workItemOperationMap($core, $item->archived, $archivedProject);
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::workItemObject($item, $project, $effective);
-        return $this->authorization->accessMap($ctx, 'work_item', $object, ProjectPolicies::WORK_ITEM_OPERATIONS);
+        return $this->applyTokenAbilities($ctx, ProjectPolicies::workItemOperationMap($core, $item->archived, $archivedProject), 'work_item');
     }
 
     /** @return array<string, bool> */
@@ -483,24 +556,14 @@ final class ProjectAccessService
         $projectId = $project?->id ?? $sprint->projectId;
         $core = $this->corePermissionsForContext($ctx, $projectId);
         $archivedProject = $project?->archived ?? false;
-        $effective = ProjectPolicies::sprintOperationMap($core, $sprint, $archivedProject);
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::sprintObject($sprint, $project, $effective);
-        return $this->authorization->accessMap($ctx, 'sprint', $object, ProjectPolicies::SPRINT_OPERATIONS);
+        return $this->applyTokenAbilities($ctx, ProjectPolicies::sprintOperationMap($core, $sprint, $archivedProject), 'sprint');
     }
 
     /** @return array<string, bool> */
     public function standupAccessMap(AuthContextDTO $ctx, ProjectDTO $project): array
     {
         $core = $this->corePermissionsForContext($ctx, $project->id);
-        $effective = ProjectPolicies::standupOperationMap($core, $project->archived);
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::standupObject($project, $effective);
-        return $this->authorization->accessMap($ctx, 'standup', $object, ProjectPolicies::STANDUP_OPERATIONS);
+        return $this->applyTokenAbilities($ctx, ProjectPolicies::standupOperationMap($core, $project->archived), 'standup');
     }
 
     /** @return array<string, bool> */
@@ -508,24 +571,14 @@ final class ProjectAccessService
     {
         $core = $this->corePermissionsForContext($ctx, $project->id);
         $work = ((bool) ($core['work'] ?? false) || (bool) ($core['manage'] ?? false)) && !$project->archived;
-        $effective = ['read' => (bool) ($core['view'] ?? false), 'manage' => $work];
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::standupObject($project, $effective);
-        return $this->authorization->accessMap($ctx, 'standup_session', $object, ProjectPolicies::STANDUP_SESSION_OPERATIONS);
+        return $this->applyTokenAbilities($ctx, ['read' => (bool) ($core['view'] ?? false), 'manage' => $work], 'standup_session');
     }
 
     /** @return array<string, bool> */
     public function ceremonyAccessMap(AuthContextDTO $ctx, ProjectDTO $project, ?string $ceremonyId = null, bool $isRecord = false): array
     {
         $core = $this->corePermissionsForContext($ctx, $project->id);
-        $effective = ProjectPolicies::ceremonyOperationMap($core, $project->archived, $isRecord);
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::ceremonyObject($project, $ceremonyId, $isRecord, $effective);
-        return $this->authorization->accessMap($ctx, 'ceremony', $object, ProjectPolicies::CEREMONY_OPERATIONS);
+        return $this->applyTokenAbilities($ctx, ProjectPolicies::ceremonyOperationMap($core, $project->archived, $isRecord), 'ceremony');
     }
 
     /** @return array<string, bool> */
@@ -533,24 +586,14 @@ final class ProjectAccessService
     {
         $core = $this->corePermissionsForContext($ctx, $project->id);
         $view = (bool) ($core['view'] ?? false);
-        $effective = ['read' => $view, 'edit' => false, 'export' => $view];
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::ceremonyObject($project, $recordId, true, $effective);
-        return $this->authorization->accessMap($ctx, 'ceremony_record', $object, ProjectPolicies::CEREMONY_RECORD_OPERATIONS);
+        return ['read' => $view, 'edit' => false, 'export' => $view];
     }
 
     /** @return array<string, bool> */
     public function prince2WorkspaceAccessMap(AuthContextDTO $ctx, ProjectDTO $project, bool $assignedBoardRole = false): array
     {
         $core = $this->corePermissionsForContext($ctx, $project->id);
-        $effective = ProjectPolicies::prince2OperationMap($core, $project->archived, $assignedBoardRole);
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::prince2Object($ctx->tenant->id, $project, $assignedBoardRole, $effective);
-        return $this->authorization->accessMap($ctx, 'prince2_governance', $object, ProjectPolicies::PRINCE2_OPERATIONS);
+        return $this->applyTokenAbilities($ctx, ProjectPolicies::prince2OperationMap($core, $project->archived, $assignedBoardRole), 'prince2_governance');
     }
 
     /** @return array<string, bool> */
@@ -558,18 +601,16 @@ final class ProjectAccessService
     {
         $core = $this->corePermissionsForContext($ctx, $project->id);
         $work = ((bool) ($core['work'] ?? false) || (bool) ($core['manage'] ?? false)) && !$project->archived;
-        $effective = [
+        $locked = $objectType === 'prince2_register'
+            ? in_array($status, ['closed', 'realised'], true)
+            : $status === 'closed';
+        $writable = $work && !$locked;
+        return $this->applyTokenAbilities($ctx, [
             'read' => (bool) ($core['view'] ?? false),
             'create' => $work,
-            'update' => $work,
-            'delete' => $work,
-        ];
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $safeType = in_array($objectType, ['prince2_product', 'prince2_register'], true) ? $objectType : 'prince2_product';
-        $object = ProjectPolicies::prince2ItemObject($id, $ctx->tenant->id, $project->id, $project->archived, $status, $effective);
-        return $this->authorization->accessMap($ctx, $safeType, $object, ProjectPolicies::PRINCE2_ITEM_OPERATIONS);
+            'update' => $writable,
+            'delete' => $writable,
+        ], 'prince2_item');
     }
 
     /** @return array<string, bool> */
@@ -577,25 +618,17 @@ final class ProjectAccessService
     {
         $core = $this->corePermissionsForContext($ctx, $project->id);
         $work = ((bool) ($core['work'] ?? false) || (bool) ($core['manage'] ?? false)) && !$project->archived;
-        $effective = [
+        return $this->applyTokenAbilities($ctx, [
             'read' => (bool) ($core['view'] ?? false),
             'create' => $work,
             'decide' => $work && $canDecide && !$project->archived,
-        ];
-        if ($this->authorization === null) {
-            return $effective;
-        }
-        $object = ProjectPolicies::prince2DecisionObject($id, $ctx->tenant->id, $project->id, $project->archived, $isException, $canDecide, $effective);
-        return $this->authorization->accessMap($ctx, 'prince2_decision', $object, ProjectPolicies::PRINCE2_DECISION_OPERATIONS);
+        ], 'prince2_decision');
     }
 
     public function canPrince2Decision(AuthContextDTO $ctx, ProjectDTO $project, bool $isBoardMember, bool $isException): bool
     {
         $manage = $this->canManage($ctx, $project->id) && !$project->archived;
         $canDecide = $isBoardMember || (!$isException && $manage);
-        if ($this->authorization === null) {
-            return $canDecide;
-        }
         $map = $this->prince2DecisionAccessMap($ctx, $project, 'decision', $isException, $canDecide);
         return (bool) ($map['decide'] ?? false);
     }
@@ -603,12 +636,68 @@ final class ProjectAccessService
     /** @return array<string, bool> */
     public function portfolioAccessMap(AuthContextDTO $ctx, string $objectType = 'portfolio_roadmap'): array
     {
-        $type = $objectType === 'portfolio_report' ? 'portfolio_report' : 'portfolio_roadmap';
-        if ($this->authorization === null) {
-            return ['read' => $this->canViewAny($ctx), 'create_epic' => false];
+        unset($objectType);
+        return [
+            'read' => $ctx->canAny(['app:scope_crepe:projects.view', 'app:scope_crepe:projects.manage']) && $this->tokenAllowsOperation($ctx, 'view'),
+            'create_epic' => $ctx->canAny(['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage']) && $this->tokenAllowsOperation($ctx, 'work'),
+        ];
+    }
+
+    /** @param array<string,bool> $map @return array<string,bool> */
+    private function applyTokenAbilities(AuthContextDTO $ctx, array $map, string $objectType): array
+    {
+        if ($ctx->tokenAbilities === null || in_array('*', $ctx->tokenAbilities, true)) {
+            return $map;
         }
-        $object = ProjectPolicies::portfolioObject($ctx->tenant->id);
-        return $this->authorization->accessMap($ctx, $type, $object, ProjectPolicies::PORTFOLIO_OPERATIONS);
+        foreach ($map as $operation => $allowed) {
+            if (!$allowed) {
+                continue;
+            }
+            if (!$this->tokenAllowsMapOperation($ctx, $objectType, (string) $operation)) {
+                $map[$operation] = false;
+            }
+        }
+        return $map;
+    }
+
+    private function tokenAllowsMapOperation(AuthContextDTO $ctx, string $objectType, string $operation): bool
+    {
+        $view = ['app:scope_crepe:projects.view'];
+        $work = ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'];
+        $ceremony = ['app:scope_crepe:projects.ceremonies', 'app:scope_crepe:projects.manage'];
+        $manage = ['app:scope_crepe:projects.manage'];
+        $permissions = match ($objectType) {
+            'project' => match ($operation) {
+                'view' => $view,
+                'work' => $work,
+                'ceremony' => $ceremony,
+                'manage', 'create', 'update', 'archive', 'restore', 'access_manage', 'preview' => $manage,
+                default => $view,
+            },
+            'work_item' => in_array($operation, ['read', 'dependency_reference'], true) ? $view : $work,
+            'sprint' => $operation === 'read' ? $view : $ceremony,
+            'standup', 'standup_session' => $operation === 'read' ? $view : $work,
+            'ceremony' => $operation === 'read' ? $view : $work,
+            'ceremony_record' => $view,
+            'prince2_governance' => match ($operation) {
+                'read' => $view,
+                'manage' => $manage,
+                'decide' => array_merge($view, $manage),
+                default => $work,
+            },
+            'prince2_item' => $operation === 'read' ? $view : $work,
+            'prince2_decision' => match ($operation) {
+                'read', 'decide' => array_merge($view, $manage),
+                default => $work,
+            },
+            default => array_merge($view, $work, $ceremony, $manage),
+        };
+        foreach ($permissions as $permission) {
+            if ($ctx->tokenAllows($permission)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @return array<string, bool> */

@@ -3,20 +3,19 @@
  * links, sub-tasks, comments and timeline. Edits, status moves, comments and
  * deletion use the work item API endpoints.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { projectDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
 import {
   workItemTypeBadge, workItemStatusBadge, workItemPriorityBadge, workItemFormValues, formatDate, formatHours, emptyBlock,
-} from '../ui/project-widgets.js';
-import { infoRow, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { metaLabel } from '../ui/meta.js';
-import { t } from '../i18n/messages.js';
+} from '../project-widgets.js';
+import { infoRow, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { metaLabel } from '../meta.js';
+import { t } from '../../i18n/messages.js';
 
 
 export async function renderWorkItemDetailPage(navCtx) {
@@ -79,7 +78,6 @@ export async function renderWorkItemDetailPage(navCtx) {
   if (item.epic) crumbs.push(`<a href="#/work-items/${encodeURIComponent(item.epic.id)}">${escapeHtml(item.epic.reference)} - ${escapeHtml(item.epic.title)}</a>`);
   crumbs.push(`<span class="tt-mono">${escapeHtml(item.reference)}</span>`);
   if (project) {
-    renderProjectSidebar(shell, project, item.sprint ? 'sprint-items' : 'backlog', { sprint: item.sprint ? { id: item.sprint.id, name: item.sprint.name } : null });
   }
   shell.contentEl.innerHTML = `<div class="tt-breadcrumb">${crumbs.join('<span aria-hidden="true">/</span>')}</div>
     <div class="row g-4">

@@ -17,7 +17,6 @@ import admin from './admin.js';
 import assets from './assets.js';
 import categories from './categories.js';
 import privacy from './privacy.js';
-import projects from './projects.js';
 import docDrawer from './doc-drawer.js';
 import platform from './platform.js';
 import routing from './routing.js';
@@ -41,7 +40,6 @@ export const MODULES = [
   assets,
   categories,
   privacy,
-  projects,
   docDrawer,
   platform,
   routing,

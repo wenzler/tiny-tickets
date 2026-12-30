@@ -55,6 +55,23 @@ final class AppModelRouteCompiler
                 }
             }
         }
+        // Register more-specific static routes before dynamic segments so
+        // `/api/projects/roadmap` and nested `/api/projects/{id}/standup`
+        // routes are not captured by `/api/projects/{id}`.
+        $specificity = static function (string $path): int {
+            $score = 0;
+            foreach (array_filter(explode('/', $path), static fn (string $part): bool => $part !== '') as $part) {
+                $score += str_starts_with($part, '{') ? 1 : 10;
+            }
+            return $score;
+        };
+        usort($out, static function (array $a, array $b) use ($specificity): int {
+            $spec = $specificity((string) $b['method']->path) <=> $specificity((string) $a['method']->path);
+            if ($spec !== 0) {
+                return $spec;
+            }
+            return strcmp((string) $a['method']->path, (string) $b['method']->path);
+        });
         return $out;
     }
 

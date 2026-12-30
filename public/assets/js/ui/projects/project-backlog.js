@@ -2,19 +2,18 @@
  * Project backlog: epics, prioritised work items and sprint buckets. Supports
  * client-side type/status/keyword filtering and data-driven create/edit forms.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { projectDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
 import {
   projectHeaderHtml, workItemRowHtml, workItemFormValues, emptyBlock, workItemStatusBadge,
-} from '../ui/project-widgets.js';
-import { renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+} from '../project-widgets.js';
+import { renderFilterBar, renderAlert, renderChip } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 const WORK_ITEM_TYPE_KEYS = {
   epic: 'domain.workItem.type.epic',
@@ -79,7 +78,6 @@ export async function renderProjectBacklogPage(navCtx) {
   </section>`;
 
   const activeSprint = (data.sprints || []).find((s) => s.status === 'active') || null;
-  renderProjectSidebar(shell, project, 'backlog', { sprint: activeSprint ? { id: activeSprint.id, name: activeSprint.name } : null });
   const workItemTypes = data.capabilities?.workItemTypes || ['epic', 'story', 'task', 'bug', 'subtask'];
   const typeOptions = workItemTypes.map((type) => {
     const key = WORK_ITEM_TYPE_KEYS[type];

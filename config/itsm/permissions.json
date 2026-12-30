@@ -14,10 +14,6 @@
       "app:sale_sail:reports.view",
       "app:sale_sail:transfer",
       "app:sale_sail:view",
-      "app:scope_crepe:projects.ceremonies",
-      "app:scope_crepe:projects.manage",
-      "app:scope_crepe:projects.view",
-      "app:scope_crepe:projects.work",
       "app:tiny_tickets:approvals.decide",
       "app:tiny_tickets:approvals.manage",
       "app:tiny_tickets:approvals.request",
@@ -325,26 +321,6 @@
       "app:tiny_tickets:vulnerabilities.manage",
       "app:tiny_tickets:views.manage",
       "app:tiny_tickets:reports.view"
-    ],
-    "app:scope_crepe:project_manager": [
-      "app:scope_crepe:projects.ceremonies",
-      "app:scope_crepe:projects.manage",
-      "app:scope_crepe:projects.view",
-      "app:scope_crepe:projects.work"
-    ],
-    "app:scope_crepe:project_product_owner": [
-      "app:scope_crepe:projects.ceremonies",
-      "app:scope_crepe:projects.view",
-      "app:scope_crepe:projects.work"
-    ],
-    "app:scope_crepe:project_coordinator": [
-      "app:scope_crepe:projects.ceremonies",
-      "app:scope_crepe:projects.view",
-      "app:scope_crepe:projects.work"
-    ],
-    "app:scope_crepe:project_member": [
-      "app:scope_crepe:projects.view",
-      "app:scope_crepe:projects.work"
     ],
     "app:doc_drawer:drawer_reader": [
       "app:doc_drawer:drawer.view"

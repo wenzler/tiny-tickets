@@ -4,21 +4,20 @@
  * panel shows the current speaker's notes with a pace timer. Other people's
  * notes are never rendered until that speaker's turn begins.
  */
-import { dataSource } from '../data/index.js';
-import { formatClock } from '../ui/formatters.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, toast, badge } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { projectHeaderHtml, formatDate, emptyBlock } from '../ui/project-widgets.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { standupStatusBadge } from '../ui/decorators/projects.js';
-import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
-import { catalogProjectStandupChecklist } from '../ui/catalog-labels.js';
+import { projectDataSource as dataSource } from './data.js';
+import { formatClock } from '../formatters.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, toast, badge } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { projectHeaderHtml, formatDate, emptyBlock } from '../project-widgets.js';
+import { renderDecoration } from '../decoration.js';
+import { standupStatusBadge } from '../decorators/projects.js';
+import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
+import { catalogProjectStandupChecklist } from '../catalog-labels.js';
 
 function notesHtml(notes, { own = false } = {}) {
   if (!notes) return '';
@@ -80,8 +79,6 @@ export async function renderProjectStandupPage(navCtx) {
         <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-order-remove="${escapeHtml(row.userId)}" aria-label="${escapeHtml(t('pages.projectStandup.removeFromOrderAria', { name: row.name }))}" title="${escapeHtml(t('pages.projectStandup.removeTitle'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}
       </span>
     </li>`).join('') : emptyBlock('bi-list-ol', t('pages.projectStandup.noOrderTitle'), canSetOrder ? t('pages.projectStandup.noOrderAdopt') : t('pages.projectStandup.noOrderTeam'));
-
-  renderProjectSidebar(shell, project, 'standup', { sprint: navCtx.query?.sprintId ? { id: navCtx.query.sprintId, name: '' } : null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'standup')}
     ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: escapeHtml(t('pages.projectStandup.archivedReadOnly')) }) : ''}
     ${renderFilterBar({ ariaLabel: t('pages.projectStandup.standupDateAria'), filtersHtml: `      <div class="tt-filter"><label for="standup-date">${escapeHtml(t('pages.projectStandup.standupDateLabel'))}</label><input class="form-control" type="date" id="standup-date" value="${escapeHtml(date)}"></div>

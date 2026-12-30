@@ -5,22 +5,21 @@
  * decisions, action items and refined work items are persisted. Completed
  * sessions become immutable ceremony records shown read-only on the records page.
  */
-import { dataSource } from '../data/index.js';
-import { formatClock } from '../ui/formatters.js';
-import { renderShell } from '../ui/shell.js';
-import { canOperation } from '../core/authorization.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
+import { projectDataSource as dataSource } from './data.js';
+import { formatClock } from '../formatters.js';
+import { renderShell } from './shell.js';
+import { canOperation } from '../../core/authorization.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
 import {
   projectHeaderHtml, emptyBlock, workItemStatusBadge, formatDate,
-} from '../ui/project-widgets.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { ceremonyKindBadge } from '../ui/decorators/projects.js';
-import { metaLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
-import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
-import { catalogCeremonyDefinition, catalogCeremonyDefinitions } from '../ui/catalog-labels.js';
+} from '../project-widgets.js';
+import { renderDecoration } from '../decoration.js';
+import { ceremonyKindBadge } from '../decorators/projects.js';
+import { metaLabel, ceremonyStepNotesLabel } from '../meta.js';
+import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
+import { catalogCeremonyDefinition, catalogCeremonyDefinitions } from '../catalog-labels.js';
 
 export async function renderProjectCeremoniesPage(navCtx) {
   const id = navCtx.params.id;
@@ -66,11 +65,6 @@ export async function renderProjectCeremoniesPage(navCtx) {
     subtitle: definition.description || t('pages.projectCeremonies.subtitle'),
     actionsHtml: `<a class="btn btn-outline-secondary" href="${recordsHref}"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonies.ceremonyRecords'))}${typeof data.recordCount === 'number' ? ` (${escapeHtml(String(data.recordCount))})` : ''}</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/planning"><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonies.sprintPlanning'))}</a> ${definition.id === 'standup' ? `<a class="btn btn-primary" href="#/projects/${encodeURIComponent(project.id)}/standup"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonies.openLiveStandup'))}</a>` : ''}`,
     contentHtml: '',
-  });
-  renderProjectSidebar(shell, project, 'ceremonies', {
-    ceremonyId: definition.id || '',
-    sprint: sprintContext,
-    recordCount: typeof data.recordCount === 'number' ? data.recordCount : null,
   });
 
   const definitions = catalogCeremonyDefinitions(data.definitions || []);

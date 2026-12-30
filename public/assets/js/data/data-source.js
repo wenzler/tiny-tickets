@@ -700,56 +700,6 @@ export class HttpDataSource {
   async getPublicKnowledgeFeedback(token) { return (await this.http.get(`/public/knowledge-feedback/${encodeURIComponent(token)}`)).data; }
   async submitPublicKnowledgeFeedback(token, payload) { return (await this.http.post(`/public/knowledge-feedback/${encodeURIComponent(token)}`, payload)).data; }
 
-  // --- Projects, work items, sprints and standups --------------------------
-  async listProjects(params = {}) { return (await this.http.get('/projects', params)).data; }
-  async getProject(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}`)).data; }
-  async createProject(payload) { return (await this.http.post('/projects', payload)).data; }
-  async updateProject(id, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(id)}`, payload)).data; }
-  async archiveProject(id) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/archive`, {})).data; }
-  async restoreProject(id) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/restore`, {})).data; }
-  async getProjectAccess(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/access`)).data; }
-  async updateProjectAccess(id, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(id)}/access`, payload)).data; }
-  async getProjectForecast(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/forecast`)).data; }
-  async getProjectForecastSeries(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/forecast-series`, params)).data; }
-  async getProjectBoard(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/board`)).data; }
-  async getProjectBacklog(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/backlog`)).data; }
-  async listWorkItems(params = {}) { return (await this.http.get('/work-items', params)).data; }
-  async createWorkItem(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/work-items`, payload)).data; }
-  async getWorkItem(id) { return (await this.http.get(`/work-items/${encodeURIComponent(id)}`)).data; }
-  async updateWorkItem(id, payload) { return (await this.http.patch(`/work-items/${encodeURIComponent(id)}`, payload)).data; }
-  async moveWorkItem(id, payload) { return (await this.http.post(`/work-items/${encodeURIComponent(id)}/move`, payload)).data; }
-  async addWorkItemComment(id, payload) { return (await this.http.post(`/work-items/${encodeURIComponent(id)}/comments`, payload)).data; }
-  async deleteWorkItem(id) { return (await this.http.delete(`/work-items/${encodeURIComponent(id)}`)).data; }
-  async listProjectSprints(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/sprints`)).data; }
-  async getPlanning(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/planning`)).data; }
-  async createSprint(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/sprints`, payload)).data; }
-  async updateSprint(id, payload) { return (await this.http.patch(`/sprints/${encodeURIComponent(id)}`, payload)).data; }
-  async startSprint(id) { return (await this.http.post(`/sprints/${encodeURIComponent(id)}/start`, {})).data; }
-  async completeSprint(id, payload) { return (await this.http.post(`/sprints/${encodeURIComponent(id)}/complete`, payload)).data; }
-  async getSprintReview(id) { return (await this.http.get(`/sprints/${encodeURIComponent(id)}/review`)).data; }
-  async getSprintBurndown(id, params = {}) { return (await this.http.get(`/sprints/${encodeURIComponent(id)}/burndown`, params)).data; }
-  async deleteSprint(id) { return (await this.http.delete(`/sprints/${encodeURIComponent(id)}`)).data; }
-  async getStandupBoard(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/standup`, params)).data; }
-  async saveStandup(id, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/standup`, payload)).data; }
-  async setStandupOrder(id, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/standup/order`, payload)).data; }
-  async standupSession(id, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/standup/session`, payload)).data; }
-  async getCeremonies(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies`, params)).data; }
-  async ceremonyAction(id, ceremonyId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/ceremonies/${encodeURIComponent(ceremonyId)}`, payload)).data; }
-  async getCeremonyRecords(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies/records`, params)).data; }
-  async getCeremonyRecord(id, recordId) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies/records/${encodeURIComponent(recordId)}`)).data; }
-  async getRoadmap(params = {}) { return (await this.http.get('/projects/roadmap', params)).data; }
-  async getPortfolioReport(params = {}) { return (await this.http.get('/projects/report', params)).data; }
-  async getPrince2Governance(projectId) { return (await this.http.get(`/projects/${encodeURIComponent(projectId)}/prince2`)).data; }
-  async updatePrince2Settings(projectId, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(projectId)}/prince2`, payload)).data; }
-  async createPrince2Product(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/prince2/products`, payload)).data; }
-  async updatePrince2Product(projectId, productId, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(projectId)}/prince2/products/${encodeURIComponent(productId)}`, payload)).data; }
-  async deletePrince2Product(projectId, productId) { return (await this.http.delete(`/projects/${encodeURIComponent(projectId)}/prince2/products/${encodeURIComponent(productId)}`)).data; }
-  async createPrince2RegisterEntry(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/prince2/registers`, payload)).data; }
-  async updatePrince2RegisterEntry(projectId, registerId, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(projectId)}/prince2/registers/${encodeURIComponent(registerId)}`, payload)).data; }
-  async deletePrince2RegisterEntry(projectId, registerId) { return (await this.http.delete(`/projects/${encodeURIComponent(projectId)}/prince2/registers/${encodeURIComponent(registerId)}`)).data; }
-  async createPrince2Decision(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/prince2/decisions`, payload)).data; }
-  async decidePrince2Decision(projectId, decisionId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/prince2/decisions/${encodeURIComponent(decisionId)}/decide`, payload)).data; }
-
   // --- SLA calendars, policy and alerts -----------------------------------
   async listSlaCalendars(params = {}) { return (await this.http.get('/sla-calendars', params)).data; }
   async createSlaCalendar(payload) { return (await this.http.post('/sla-calendars', payload)).data; }

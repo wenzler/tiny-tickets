@@ -2,18 +2,17 @@
  * Delivery board: status columns respecting methodology capabilities and
  * Kanban WIP limits, with quick status moves and drag/drop where available.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
-import { projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours } from '../ui/project-widgets.js';
-import { metaLabel } from '../ui/meta.js';
-import { renderAlert, renderChip, renderLinkChip } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { projectDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours } from '../project-widgets.js';
+import { metaLabel } from '../meta.js';
+import { renderAlert, renderChip, renderLinkChip } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 function boardCard(item, canWork, allStatuses, currentColumnId) {
   const meta = [];
@@ -85,8 +84,6 @@ export async function renderProjectBoardPage(navCtx) {
     </div>
     ${(data.columns || []).flatMap((c) => c.items || []).length === 0 ? `<div class="tt-card mt-3"><div class="tt-card-body">${emptyBlock('bi-kanban', t('pages.projectBoard.boardEmptyTitle'), canWork ? t('pages.projectBoard.boardEmptyMessageCanWork') : t('pages.projectBoard.boardEmptyMessageOther'))}</div></div>` : ''}`;
   }
-
-  renderProjectSidebar(shell, project, 'board', { sprint: data.activeSprint ? { id: data.activeSprint.id, name: data.activeSprint.name } : null });
   const boardKindLabel = data.capabilities?.sprints ? t('pages.projectBoard.boardKindScrum') : (project.type === 'kanban' ? t('pages.projectBoard.boardKindKanban') : t('pages.projectBoard.boardKindWaterfall'));
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'board')}
     ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: escapeHtml(t('pages.projectBoard.archivedReadOnly')) }) : ''}

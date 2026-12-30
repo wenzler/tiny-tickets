@@ -3,21 +3,20 @@
  * principles, roles, tolerances, management products, registers, process
  * ceremonies and auditable board/stage/exception decisions.
  */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { openModal } from '../ui/modal.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
-import { initDataTable } from '../ui/table.js';
-import { projectHeaderHtml, emptyBlock, formatDate } from '../ui/project-widgets.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { prince2StatusBadge } from '../ui/decorators/projects.js';
-import { priorityBadge } from '../ui/decorators/operations.js';
-import { metaLabel } from '../ui/meta.js';
-import { renderAlert, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { projectDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { openModal } from '../modal.js';
+import { renderPluginLoadError } from './page-error.js';
+import { initDataTable } from '../table.js';
+import { projectHeaderHtml, emptyBlock, formatDate } from '../project-widgets.js';
+import { renderDecoration } from '../decoration.js';
+import { prince2StatusBadge } from '../decorators/projects.js';
+import { priorityBadge } from '../decorators/operations.js';
+import { metaLabel } from '../meta.js';
+import { renderAlert, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 function label(value) {
   return String(value || '').replace(/_/g, ' ');
@@ -68,7 +67,6 @@ export async function renderProjectPrince2Page(navCtx) {
     actionsHtml: `<a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(data.project.id)}"><i class="bi bi-speedometer2 me-1" aria-hidden="true"></i>${escapeHtml(t('shell.overview'))}</a>`,
     contentHtml: '',
   });
-  renderProjectSidebar(shell, data.project, 'prince2', {});
 
   function configLabel(list, idValue, fallback = '') {
     const found = (list || []).find((item) => String(item.id ?? item) === String(idValue));

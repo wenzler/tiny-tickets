@@ -2,22 +2,21 @@
  * Sprint review: increment metrics, committed vs completed work, review
  * checklist, retrospective prompts, notes and carry-over handling on completion.
  */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { projectDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
 import {
   projectHeaderHtml, workItemRowHtml, progressBarHtml, formatDate, formatHours, formatMoney, emptyBlock,
-} from '../ui/project-widgets.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { sprintStatusBadge } from '../ui/decorators/projects.js';
-import { lineChartHtml } from '../ui/delivery-charts.js';
-import { renderStatCard, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
-import { catalogProjectRetrospectivePrompts, catalogProjectSprintReviewChecklist } from '../ui/catalog-labels.js';
+} from '../project-widgets.js';
+import { renderDecoration } from '../decoration.js';
+import { sprintStatusBadge } from '../decorators/projects.js';
+import { lineChartHtml } from '../delivery-charts.js';
+import { renderStatCard, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
+import { catalogProjectRetrospectivePrompts, catalogProjectSprintReviewChecklist } from '../catalog-labels.js';
 
 function burndownNumber(value) {
   if (value === null || value === undefined || value === '') return '';
@@ -164,8 +163,6 @@ export async function renderSprintReviewPage(navCtx) {
         <button type="button" class="btn btn-success" data-action="complete-sprint"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.sprintReview.completeSprintButton'))}</button>
       </div>
     </section>` : '';
-
-  renderProjectSidebar(shell, { ...review.project, description: '' }, 'sprint-items', { sprint: { id: review.id, name: review.name } });
   shell.contentEl.innerHTML = `${projectHeaderHtml({ ...review.project, description: '' }, 'planning')}
     <div class="tt-pm-review-head mb-4">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-1">

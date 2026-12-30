@@ -7,6 +7,7 @@ namespace TinyTickets\Services;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Dto\CapabilityAssignmentDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
+use TinyTickets\Contracts\CapabilityAssignmentContributorInterface;
 use TinyTickets\Model\EvaluationContext;
 
 /**
@@ -18,10 +19,12 @@ use TinyTickets\Model\EvaluationContext;
  */
 final class FrameworkCapabilityAssignmentResolver
 {
+    /** @param array<int, CapabilityAssignmentContributorInterface> $contributors */
     public function __construct(
         private readonly CapabilityAssignmentService $assignments,
         private readonly RolePackRegistry $rolePacks,
         private readonly ?UserRepositoryInterface $users = null,
+        private readonly array $contributors = [],
     ) {
     }
 
@@ -29,8 +32,9 @@ final class FrameworkCapabilityAssignmentResolver
     public function resolve(EvaluationContext $context): array
     {
         $out = $this->assignments->assignmentsForPrincipal($context->actorId(), $context->tenantId);
+        $contributorRows = $this->contributorAssignments($context);
         if ($this->users === null) {
-            return $out;
+            return array_values(array_merge($out, $contributorRows));
         }
         $userId = isset($context->actor['user_id']) && is_scalar($context->actor['user_id'])
             ? trim((string) $context->actor['user_id'])
@@ -42,11 +46,11 @@ final class FrameworkCapabilityAssignmentResolver
             }
         }
         if ($userId === '') {
-            return $out;
+            return array_values(array_merge($out, $contributorRows));
         }
         $user = $this->users->findById($userId);
         if ($user === null) {
-            return $out;
+            return array_values(array_merge($out, $contributorRows));
         }
         $actorKind = $context->actorKind();
         $appId = is_array($context->app ?? null) && is_string($context->app['app_id'] ?? null) ? $context->app['app_id'] : null;
@@ -111,6 +115,50 @@ final class FrameworkCapabilityAssignmentResolver
                     metadata: ['source' => 'role-assignment-platform-tenant-projection', 'legacyRole' => $assignment->role],
                     id: 'role:' . $userId . ':' . $assignment->key() . ':' . $roleId . ':tenant',
                 );
+            }
+        }
+        foreach ($contributorRows as $row) {
+            $out[] = $row;
+        }
+        return array_values($out);
+    }
+
+    /** @return array<int, CapabilityAssignmentDTO> */
+    private function contributorAssignments(EvaluationContext $context): array
+    {
+        if ($this->contributors === []) {
+            return [];
+        }
+        $appId = is_array($context->app ?? null) && is_string($context->app['app_id'] ?? null) ? $context->app['app_id'] : null;
+        $out = [];
+        $seen = [];
+        foreach ($this->contributors as $contributor) {
+            if (!$contributor instanceof CapabilityAssignmentContributorInterface) {
+                continue;
+            }
+            if ($appId !== null && $appId !== '' && $contributor->appId() !== $appId) {
+                continue;
+            }
+            try {
+                $rows = $contributor->capabilityAssignments($context);
+            } catch (\Throwable) {
+                continue;
+            }
+            foreach (is_array($rows) ? $rows : [] as $raw) {
+                try {
+                    $row = $raw instanceof CapabilityAssignmentDTO ? $raw : CapabilityAssignmentDTO::fromArray(is_array($raw) ? $raw : []);
+                } catch (\Throwable) {
+                    continue;
+                }
+                if ($row->tenantId !== null && $row->tenantId !== '' && $row->tenantId !== $context->tenantId) {
+                    continue;
+                }
+                $key = $row->id !== '' ? $row->id : ($row->principalId . ':' . $row->roleId . ':' . $row->scopeType . ':' . ($row->scopeId ?? ''));
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $out[] = $row;
             }
         }
         return $out;

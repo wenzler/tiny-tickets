@@ -11,7 +11,7 @@ const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { mainAppHash } = await import('../../public/assets/js/core/main-app.js');
 const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { projectSidebarBodyHtml, drawerSidebarBodyHtml, pluginSidebarFootHtml } = await import('../../public/assets/js/ui/plugin-sidebar.js');
+const { drawerSidebarBodyHtml, pluginSidebarFootHtml } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -667,26 +667,14 @@ test('shared admin stays in Setup, TT sidebar drops duplicates and Setup overvie
   assert.equal(body.querySelector('.tt-plugin-foot-links'), null);
 });
 
-test('project and drawer sidebar roots use switcher dropdowns without redundant footer/all links', () => {
-  const foot = pluginSidebarFootHtml({ id: 'scope_crepe', sidebarNote: 'Project delivery workspace' });
+test('drawer sidebar roots use switcher dropdowns without redundant footer/all links and legacy project sidebar helpers are removed', async () => {
+  const sidebar = await import('../../public/assets/js/ui/plugin-sidebar.js');
+  assert.equal(sidebar.projectSidebarBodyHtml, undefined, 'legacy project sidebar helper removed');
+  assert.equal(sidebar.renderProjectSidebar, undefined, 'legacy project sidebar renderer removed');
+  assert.equal(sidebar.portfolioSidebarBodyHtml, undefined, 'legacy portfolio sidebar helper removed');
+  const foot = pluginSidebarFootHtml({ id: 'doc_drawer', sidebarNote: 'Documentation workspace' });
   assert.equal(foot.includes('tt-plugin-foot-links'), false);
   assert.doesNotMatch(foot, /All projects|All drawers|Setup &/);
-
-  const projectHost = document.createElement('div');
-  projectHost.innerHTML = projectSidebarBodyHtml({
-    project: { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', type: 'scrum' },
-    active: 'overview',
-    projects: [
-      { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform' },
-      { id: 'prj_2', key: 'OPS', name: 'Operations Flow' },
-    ],
-  });
-  const projectSwitcher = projectHost.querySelector('[data-tree-root-switcher]');
-  assert.ok(projectSwitcher, 'project root switcher rendered');
-  assert.ok(projectSwitcher.querySelector('a[href="#/projects/prj_1"].is-current'));
-  assert.ok(projectSwitcher.querySelector('a[href="#/projects/prj_2"]'));
-  assert.doesNotMatch(projectHost.textContent, /All projects|Other projects/);
-  assert.ok(projectHost.querySelector('.tt-tree-links a[href="#/projects/prj_1"]'), 'overview remains in project tree');
 
   const drawerHost = document.createElement('div');
   drawerHost.innerHTML = drawerSidebarBodyHtml({
@@ -703,7 +691,6 @@ test('project and drawer sidebar roots use switcher dropdowns without redundant 
   assert.doesNotMatch(drawerHost.textContent, /All drawers/);
   assert.ok(drawerHost.querySelector('.tt-drawer-side-tree a[href="#/drawer/pages/pg_1"]'));
 });
-
 
 test('Administration sprocket is hidden for non-admin users', () => {
   store.state.permissions = ['app:tiny_tickets:tickets.create', 'tickets.viewOwn'];

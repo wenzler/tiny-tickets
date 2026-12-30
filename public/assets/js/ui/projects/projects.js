@@ -2,19 +2,18 @@
  * Project portfolio: filter Scrum, Kanban and Waterfall projects, see delivery
  * progress and create projects with the data-driven project form.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
-import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../ui/project-widgets.js';
-import { metaLabel } from '../ui/meta.js';
-import { renderFilterBar, renderChip } from '../ui/components.js';
-import { initDataTable } from '../ui/table.js';
-import { t } from '../i18n/messages.js';
+import { projectDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../project-widgets.js';
+import { metaLabel } from '../meta.js';
+import { renderFilterBar, renderChip } from '../components.js';
+import { initDataTable } from '../table.js';
+import { t } from '../../i18n/messages.js';
 
 function projectCard(p) {
   const stats = p.stats || {};
@@ -104,7 +103,6 @@ export async function renderProjectsPage(navCtx) {
 
   const projects = data.projects || [];
   const counts = data.counts || {};
-  renderPortfolioSidebar(shell, projects, { active: 'projects' });
   const projectTypeOptions = ['scrum', 'kanban', 'waterfall'].map((typeName) => `<option value="${typeName}"${type === typeName ? ' selected' : ''}>${escapeHtml(t(`domain.project.type.${typeName}`))}</option>`).join('');
   const filters = `<div class="d-flex flex-wrap gap-2 mb-3" data-portfolio-links>
       <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/roadmap"><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projects.portfolioRoadmap'))}</a>
@@ -168,7 +166,7 @@ export async function renderProjectsPage(navCtx) {
     if (next.status) q.set('status', next.status);
     if (next.search) q.set('search', next.search);
     window.location.hash = `#/projects${q.toString() ? '?' + q.toString() : ''}`;
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    window.dispatchEvent(new (window.HashChangeEvent || window.Event)('hashchange'));
   };
 
   shell.contentEl.addEventListener('change', (event) => {

@@ -4,18 +4,17 @@
  * summaries and linked incident/problem risks and blockers for accessible
  * projects. Print-friendly and exportable as JSON or CSV.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
-import { renderStatCard, renderFilterBar, renderLinkChip } from '../ui/components.js';
+import { projectDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
+import { renderStatCard, renderFilterBar, renderLinkChip } from '../components.js';
 import {
   projectTypeBadge, projectStatusBadge, progressBarHtml, formatMoney, formatHours, formatDate, emptyBlock,
-} from '../ui/project-widgets.js';
-import { ceremonyLabel } from '../ui/meta.js';
-import { t } from '../i18n/messages.js';
+} from '../project-widgets.js';
+import { ceremonyLabel } from '../meta.js';
+import { t } from '../../i18n/messages.js';
 
 function reportDownload(filename, content, type) {
   const blob = new Blob([content], { type });
@@ -181,7 +180,6 @@ export async function renderPortfolioReportPage(navCtx) {
   const rows = data.projects || [];
   const totals = data.totals || {};
   const currencyTotals = data.currencyTotals || [];
-  renderPortfolioSidebar(shell, projects, { active: 'report' });
 
   const typeOptions = (store.list('projectTypes') || []).length
     ? store.list('projectTypes')

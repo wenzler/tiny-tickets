@@ -28,6 +28,7 @@ import { createFrameworkRuntime } from './framework/index.js';
 import './ui/sale-sail-slots.js';
 import './ui/work-plaza-slots.js';
 import './ui/skywriter-slots.js';
+import './ui/projects/slots.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 

@@ -3,7 +3,7 @@
  * directory-group entries mapped to project roles, with effective access
  * preview, coverage warnings and audit history.
  */
-import { dataSource } from '../data/index.js';
+import { projectDataSource as dataSource } from './projects/data.js';
 import { store } from '../core/store.js';
 import { canOperation } from '../core/authorization.js';
 import { t } from '../i18n/messages.js';

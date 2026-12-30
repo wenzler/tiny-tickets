@@ -3,22 +3,21 @@
  * pull-in, planning techniques (including Hands of Five and Planning Poker),
  * definition of done and links to the active sprint review.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { projectDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
 import {
   projectHeaderHtml, workItemRowHtml, formatDate, emptyBlock, progressBarHtml,
-} from '../ui/project-widgets.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { sprintStatusBadge } from '../ui/decorators/projects.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
-import { catalogProjectDefinitionOfDone, catalogProjectPlanningTechniques } from '../ui/catalog-labels.js';
+} from '../project-widgets.js';
+import { renderDecoration } from '../decoration.js';
+import { sprintStatusBadge } from '../decorators/projects.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
+import { catalogProjectDefinitionOfDone, catalogProjectPlanningTechniques } from '../catalog-labels.js';
 
 export async function renderProjectPlanningPage(navCtx) {
   const reloadPage = () => renderProjectPlanningPage(navCtx);
@@ -97,8 +96,6 @@ export async function renderProjectPlanningPage(navCtx) {
       actionsHtml: `<select class="form-select form-select-sm" data-push-item="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('pages.projectPlanning.addToSprintAria', { reference: item.reference }))}"${!canWork || !sprintTargets.length ? ' disabled' : ''}>${options}</select>`,
     });
   }).join('') : emptyBlock('bi-inbox', t('pages.projectPlanning.backlogEmptyTitle'), t('pages.projectPlanning.backlogEmptyMessage'));
-
-  renderProjectSidebar(shell, project, 'planning', { sprint: active ? { id: active.id, name: active.name } : null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'planning')}
     ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: escapeHtml(t('pages.projectPlanning.archivedReadOnly')) }) : ''}
     <div class="row g-4">

@@ -3,22 +3,21 @@
  * frozen with a definition snapshot, notes, checklists, votes, decisions,
  * action items and refined work items, and can be printed or exported.
  */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
+import { projectDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
 import {
   projectHeaderHtml, emptyBlock, formatDate,
-} from '../ui/project-widgets.js';
-import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { ceremonyKindBadge } from '../ui/decorators/projects.js';
-import { ceremonyLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
-import { formatShortDateTimeUtc } from '../ui/formatters.js';
-import { renderFilterBar, renderChip, renderLinkChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
-import { catalogCeremonyRecord } from '../ui/catalog-labels.js';
+} from '../project-widgets.js';
+import { renderDecoration } from '../decoration.js';
+import { ceremonyKindBadge } from '../decorators/projects.js';
+import { ceremonyLabel, ceremonyStepNotesLabel } from '../meta.js';
+import { formatShortDateTimeUtc } from '../formatters.js';
+import { renderFilterBar, renderChip, renderLinkChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
+import { catalogCeremonyRecord } from '../catalog-labels.js';
 
 function recordDownload(filename, content, type) {
   const blob = new Blob([content], { type });
@@ -194,10 +193,6 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
     subtitle: t('pages.projectCeremonyRecords.subtitle'),
     actionsHtml: `<a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies${filterSprintId ? `?sprintId=${encodeURIComponent(filterSprintId)}` : ''}"><i class="bi bi-easel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonyRecords.openCeremonyPanel'))}</a>`,
     contentHtml: '',
-  });
-  renderProjectSidebar(shell, project, 'records', {
-    sprint: selectedSprint,
-    recordCount: typeof data.total === 'number' ? data.total : records.length,
   });
 
   const listHtml = records.length ? `<div class="tt-record-list">${records.map((record) => {

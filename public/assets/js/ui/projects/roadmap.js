@@ -3,21 +3,20 @@
  * explicit blocked-by/depends-on links across accessible projects and epic
  * creation. Dates are display-only; no scheduling engine is applied.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, toast, badge } from '../core/dom.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderPortfolioSidebar, renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { projectDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, toast, badge } from '../../core/dom.js';
+import { renderPluginLoadError } from './page-error.js';
 import {
   workItemStatusBadge, workItemPriorityBadge, progressBarHtml, formatDate, emptyBlock,
-} from '../ui/project-widgets.js';
-import { metaLabel } from '../ui/meta.js';
-import { renderFilterBar, renderChip, renderLinkChip, renderCardHead } from '../ui/components.js';
-import { initDataTable } from '../ui/table.js';
-import { t } from '../i18n/messages.js';
+} from '../project-widgets.js';
+import { metaLabel } from '../meta.js';
+import { renderFilterBar, renderChip, renderLinkChip, renderCardHead } from '../components.js';
+import { initDataTable } from '../table.js';
+import { t } from '../../i18n/messages.js';
 
 function toMs(value) {
   if (!value) return null;
@@ -170,9 +169,6 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
       : '';
   }
 
-  if (portfolio) renderPortfolioSidebar(shell, allProjects, { active: 'roadmap' });
-  else if (selectedProject) renderProjectSidebar(shell, selectedProject, 'roadmap', { projects: allProjects });
-  else renderPortfolioSidebar(shell, allProjects, { active: 'roadmap' });
 
   const roadmapRowHtml = (epic) => {
     const deps = epic.dependsOn || [];

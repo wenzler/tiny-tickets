@@ -6,6 +6,14 @@ namespace TinyTickets\Apps;
 
 use TinyTickets\App;
 use TinyTickets\Archive\ScopeCrepeArchiveProvider;
+use TinyTickets\Contracts\AppMetaContributorInterface;
+use TinyTickets\Contracts\CapabilityAssignmentContributorInterface;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Response;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Model\EvaluationContext;
+use TinyTickets\Model\PolicyDecisionResult;
+use TinyTickets\Services\Context\ScopeCrepeContextProvider;
 use TinyTickets\Data\Json\JsonCeremonySessionRepository;
 use TinyTickets\Data\Json\JsonProjectHistoryRepository;
 use TinyTickets\Data\Json\JsonProjectRepository;
@@ -24,9 +32,12 @@ use TinyTickets\Services\StandupService;
 use TinyTickets\Services\WorkItemService;
 use TinyTickets\Support\ProjectCatalog;
 
-/** Scope Crepe project delivery app runtime ownership. */
-final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
+/** Scope Crepe project delivery app runtime ownership and AppModel bindings. */
+final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider implements \TinyTickets\Contracts\AppModelContributorInterface, AppMetaContributorInterface, CapabilityAssignmentContributorInterface
 {
+    private ?App $app = null;
+    private ?ScopeCrepeContextProvider $contextProvider = null;
+
     public function appId(): string
     {
         return 'scope_crepe';
@@ -76,11 +87,42 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
 
     public function modules(): array
     {
-        return [new \TinyTickets\Modules\ProjectModule()];
+        return [];
+    }
+
+    public function contextProviders(): array
+    {
+        return $this->contextProvider !== null ? [$this->contextProvider] : [];
+    }
+
+    public function appModel(): array
+    {
+        return ScopeCrepeAppModel::definition(
+            fn (string $objectId, string $operation, string $kind): mixed => $this->methodBinding($objectId, $operation, $kind)
+        );
+    }
+
+    public function capabilityAssignments(EvaluationContext $context): array
+    {
+        if ($this->app === null || $context->actorKind() !== 'user') {
+            return [];
+        }
+        $user = $this->app->usersRepo->findById($context->actorId());
+        if ($user === null) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->app->projectAccess->capabilityAssignmentsForUser($context->tenantId, $user) as $row) {
+            $roleId = (string) $row['roleId'];
+            $row['rolePackVersion'] = $this->app->rolePackRegistry->versionForRole($roleId);
+            $out[] = $row;
+        }
+        return $out;
     }
 
     public function registerRepositories(App $app): void
     {
+        $this->app = $app;
         $app->projectsRepo = new JsonProjectRepository($app->store);
         $app->workItemsRepo = new JsonWorkItemRepository($app->store);
         $app->sprintsRepo = new JsonSprintRepository($app->store);
@@ -93,11 +135,13 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
 
     public function registerSupportServices(App $app): void
     {
+        $this->app = $app;
         $app->projectAccess = new ProjectAccessService($app->projectsRepo, $app->store, $app->usersRepo, $app->groupsRepo, $app->authorization, $app->readOnly);
     }
 
     public function registerServices(App $app): void
     {
+        $this->app = $app;
         $projectCatalog = new ProjectCatalog($app->itsm);
         $app->projectInsights = new ProjectInsightsService($app->projectsRepo, $app->sprintsRepo, $app->workItemsRepo, $app->projectHistoryRepo, $projectCatalog, $app->projectAccess);
         $app->prince2Service = new Prince2Service($app->store, $app->projectsRepo, $app->workItemsRepo, $app->sprintsRepo, $app->appContracts->require('tiny_tickets.references', \TinyTickets\Contracts\TinyTicketsContractInterface::class), $app->usersRepo, $app->projectInsights, $app->projectAccess, $projectCatalog);
@@ -107,6 +151,87 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
         $app->standupService = new StandupService($app->standupsRepo, $app->standupSessionsRepo, $app->projectsRepo, $app->usersRepo, $projectCatalog, $app->projectAccess);
         $app->ceremonyService = new CeremonyService($app->ceremonySessionsRepo, $app->projectsRepo, $app->sprintsRepo, $app->usersRepo, $app->workItemService, $projectCatalog, $app->projectAccess);
         $app->scopeCrepeProviderApi = new \TinyTickets\Services\ScopeCrepeProviderApi($app->projectService, $app->workItemService, $app->appGrants, $app->authorization);
+        $this->contextProvider = new ScopeCrepeContextProvider($app->projectAccess, $app->projectsRepo, $app->workItemsRepo, $app->sprintsRepo, $app->ceremonySessionsRepo, $app->prince2Service, $app->teamHierarchy);
+    }
+
+    private function methodBinding(string $objectId, string $operation, string $kind): mixed
+    {
+        if ($this->app === null) {
+            return 'scope_crepe.method.' . $kind;
+        }
+        return function (array $params, Request $request, EvaluationContext $context, PolicyDecisionResult $decision) use ($objectId, $operation, $kind): Response {
+            $model = $this->app->appModels->get('scope_crepe');
+            $object = $model?->objects[$objectId] ?? null;
+            $method = $object?->methods[$operation] ?? null;
+            if ($object !== null && $method !== null && $method->query !== null) {
+                $this->app->appModelQueryCompiler->compileQuery($object, $method, $context, $request->query);
+            }
+            $ctx = $this->app->auth->requireContext();
+            return $this->dispatchMethodKind($kind, $ctx, $request, $params);
+        };
+    }
+
+    private function dispatchMethodKind(string $kind, AuthContextDTO $ctx, Request $request, array $params): Response
+    {
+        $app = $this->app;
+        $id = (string) ($params['id'] ?? '');
+        $input = $request->json();
+        $query = $request->query;
+        $data = static fn (mixed $value, int $status = 200): Response => Response::json(['data' => $value], $status);
+        return match ($kind) {
+            'project.overview' => $data($app->projectService->overview($ctx, $query)),
+            'project.create' => $data($app->projectService->show($ctx, $app->projectService->create($ctx, $input)->id), 201),
+            'project.show' => $data($app->projectService->show($ctx, $id)),
+            'project.update' => $data($app->projectService->show($ctx, $app->projectService->update($ctx, $id, $input)->id)),
+            'project.access' => $data($app->projectAccess->listAccess($ctx, $id)),
+            'project.update_access' => $data($app->projectAccess->updateAccess($ctx, $id, $input)),
+            'project.archive' => $data($app->projectService->show($ctx, $app->projectService->archive($ctx, $id)->id)),
+            'project.restore' => $data($app->projectService->show($ctx, $app->projectService->restore($ctx, $id)->id)),
+            'project.forecast' => $data($app->projectService->forecast($ctx, $id)),
+            'project.forecast_series' => $data($app->projectInsights->forecastSeries($ctx, $id, $query)),
+            'project.board' => $data($app->workItemService->board($ctx, $id)),
+            'project.backlog' => $data($app->workItemService->backlog($ctx, $id)),
+            'roadmap.list' => $data($app->workItemService->roadmap($ctx, $query)),
+            'report.list' => $data($app->projectService->portfolioReport($ctx, $query)),
+            'work_item.list' => $data($app->workItemService->list($ctx, $query)),
+            'work_item.create' => $data($app->workItemService->show($ctx, $app->workItemService->create($ctx, $id, $input)->id), 201),
+            'work_item.show' => $data($app->workItemService->show($ctx, $id)),
+            'work_item.update' => $data($app->workItemService->show($ctx, $app->workItemService->update($ctx, $id, $input)->id)),
+            'work_item.move' => $data($app->workItemService->show($ctx, $app->workItemService->move($ctx, $id, $input)->id)),
+            'work_item.comment' => $data($app->workItemService->show($ctx, $app->workItemService->addComment($ctx, $id, $input)->id), 201),
+            'work_item.delete' => $data(['deleted' => $app->workItemService->delete($ctx, $id)]),
+            'sprint.list' => $data($app->sprintService->listForProject($ctx, $id)),
+            'sprint.planning' => $data($app->sprintService->planning($ctx, $id)),
+            'sprint.create' => $data($app->sprintService->review($ctx, $app->sprintService->create($ctx, $id, $input)->id), 201),
+            'sprint.review' => $data($app->sprintService->review($ctx, $id)),
+            'sprint.update' => $data($app->sprintService->review($ctx, $app->sprintService->update($ctx, $id, $input)->id)),
+            'sprint.start' => $data($app->sprintService->review($ctx, $app->sprintService->start($ctx, $id)->id)),
+            'sprint.complete' => $data($app->sprintService->review($ctx, $app->sprintService->complete($ctx, $id, $input)->id)),
+            'sprint.burndown' => $data($app->projectInsights->sprintBurndown($ctx, $id, $query)),
+            'sprint.delete' => (static function () use ($app, $ctx, $id, $data): Response { $app->sprintService->delete($ctx, $id); return $data(['deleted' => true]); })(),
+            'standup.read' => $data($app->standupService->board($ctx, $id, $query)),
+            'standup.save' => (static function () use ($app, $ctx, $id, $input, $data): Response {
+                $row = $app->standupService->save($ctx, $id, $input);
+                return $data(['id' => $row->id, 'date' => $row->date, 'userId' => $row->userId, 'updatedAt' => $row->updatedAt], 201);
+            })(),
+            'standup.set_order' => $data($app->standupService->setOrder($ctx, $id, $input)),
+            'standup.session' => $data($app->standupService->sessionAction($ctx, $id, $input)),
+            'ceremony.read' => $data($app->ceremonyService->overview($ctx, $id, $query)),
+            'ceremony.action' => $data($app->ceremonyService->action($ctx, $id, (string) ($params['ceremonyId'] ?? ''), $input)),
+            'ceremony_record.list' => $data($app->ceremonyService->records($ctx, $id, $query)),
+            'ceremony_record.read' => $data($app->ceremonyService->record($ctx, $id, (string) ($params['recordId'] ?? ''))),
+            'prince2.read' => $data($app->prince2Service->workspace($ctx, $id)),
+            'prince2.update' => $data($app->prince2Service->updateSettings($ctx, $id, $input)),
+            'prince2_product.create' => $data($app->prince2Service->createProduct($ctx, $id, $input), 201),
+            'prince2_product.update' => $data($app->prince2Service->updateProduct($ctx, $id, (string) ($params['productId'] ?? ''), $input)),
+            'prince2_product.delete' => $data($app->prince2Service->deleteProduct($ctx, $id, (string) ($params['productId'] ?? ''))),
+            'prince2_register.create' => $data($app->prince2Service->createRegisterEntry($ctx, $id, $input), 201),
+            'prince2_register.update' => $data($app->prince2Service->updateRegisterEntry($ctx, $id, (string) ($params['registerId'] ?? ''), $input)),
+            'prince2_register.delete' => $data($app->prince2Service->deleteRegisterEntry($ctx, $id, (string) ($params['registerId'] ?? ''))),
+            'prince2_decision.create' => $data($app->prince2Service->createDecision($ctx, $id, $input), 201),
+            'prince2_decision.decide' => $data($app->prince2Service->decideDecision($ctx, $id, (string) ($params['decisionId'] ?? ''), $input)),
+            default => throw new \RuntimeException('Unknown Scope Crepe AppModel handler: ' . $kind),
+        };
     }
 
     public function archiveProviders(App $app): array
@@ -519,6 +644,171 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
             'scope_crepe:sprint' => $maps['sprint'] ?? [],
             'sprint' => $maps['sprint'] ?? [],
         ];
+    }
+
+    /**
+     * Expose the project-management catalogs and the option lists used by the
+     * project, work-item, sprint and standup forms.
+     */
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        if (!$app->workspacePlugins->isEnabled($ctx->tenant->id, \TinyTickets\Services\WorkspacePluginService::PROJECTS)) {
+            return $meta;
+        }
+        if (!$app->projectAccess->canViewAny($ctx)) {
+            return $meta;
+        }
+        $catalog = new ProjectCatalog($app->itsm);
+        $meta['projectTypes'] = $catalog->projectTypes();
+        $meta['projectStatuses'] = $catalog->projectStatuses();
+        $meta['workItemTypes'] = $catalog->workItemTypes();
+        $meta['workItemStatuses'] = $catalog->workItemStatuses();
+        $meta['waterfallPhases'] = $catalog->waterfallPhases();
+        $meta['sprintStatuses'] = $catalog->sprintStatuses();
+        $meta['planningTechniques'] = $catalog->planningTechniques();
+        $meta['sprintReviewChecklist'] = $catalog->sprintReviewChecklist();
+        $meta['retrospectivePrompts'] = $catalog->retrospectivePrompts();
+        $meta['standupChecklist'] = $catalog->standupChecklist();
+        $meta['definitionOfDone'] = $catalog->definitionOfDone();
+        $meta['costForecast'] = $catalog->costForecast();
+        $meta['projectCurrencies'] = $catalog->currencies();
+        $meta['projectDefaultCurrency'] = $catalog->costForecast()['currency'];
+        $meta['prince2'] = $catalog->prince2Config();
+
+        $tenantId = $ctx->tenant->id;
+        $projects = [];
+        $canManageAnyProject = false;
+        foreach ($app->projectsRepo->forTenant($tenantId) as $project) {
+            if (!$project->archived && $app->projectAccess->canView($ctx, $project->id)) {
+                $projects[$project->id] = $project;
+                if ($app->projectAccess->canManage($ctx, $project->id)) {
+                    $canManageAnyProject = true;
+                }
+            }
+        }
+
+        // User picker options are scoped to project work/management. Project
+        // creators/managers get all active users for lead/member selection;
+        // project members only see users attached to their accessible projects.
+        $activeUsers = [];
+        foreach ($app->usersRepo->forTenant($tenantId) as $user) {
+            if ($user->active) {
+                $activeUsers[$user->id] = $user;
+            }
+        }
+        $userIds = [];
+        if ($app->projectAccess->canCreate($ctx) || $canManageAnyProject) {
+            $userIds = array_keys($activeUsers);
+        } else {
+            $userIds[$ctx->user->id] = $ctx->user->id;
+            foreach ($projects as $project) {
+                foreach (array_merge([$project->leadId], $project->memberIds) as $id) {
+                    if (is_string($id) && $id !== '') {
+                        $userIds[$id] = $id;
+                    }
+                }
+                foreach ($app->projectAccess->aclEntriesForProject($tenantId, $project->id) as $entry) {
+                    $type = (string) ($entry['principalType'] ?? '');
+                    $principalId = (string) ($entry['principalId'] ?? '');
+                    if ($principalId === '') {
+                        continue;
+                    }
+                    if ($type === 'user') {
+                        $userIds[$principalId] = $principalId;
+                    } elseif ($type === 'group') {
+                        foreach ($activeUsers as $userId => $user) {
+                            if (in_array($principalId, $user->groupIds, true)) {
+                                $userIds[$userId] = $userId;
+                            }
+                        }
+                    } elseif ($type === 'directory_group') {
+                        foreach ($activeUsers as $userId => $user) {
+                            if ($app->projectAccess->directoryGroupMatches($user->directoryGroups, $principalId)) {
+                                $userIds[$userId] = $userId;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        $users = [];
+        foreach ($userIds as $id) {
+            $user = $activeUsers[$id] ?? null;
+            if ($user !== null) {
+                $users[] = ['id' => $user->id, 'label' => $user->name, 'name' => $user->name, 'active' => $user->active];
+            }
+        }
+        usort($users, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+        $meta['projectUsers'] = $users;
+        $epics = [];
+        $parents = [];
+        $sprints = [];
+        $workItemOptions = [];
+        foreach ($app->workItemsRepo->forTenant($tenantId) as $item) {
+            if ($item->archived || !isset($projects[$item->projectId])) {
+                continue;
+            }
+            $workItemOptions[] = [
+                'id' => $item->id,
+                'label' => $item->reference . ' - ' . $item->title,
+                'projectId' => $item->projectId,
+                'projectName' => $projects[$item->projectId]->name,
+                'active' => true,
+            ];
+            if ($item->type === 'epic') {
+                $epics[] = [
+                    'id' => $item->id,
+                    'label' => $item->reference . ' - ' . $item->title,
+                    'projectId' => $item->projectId,
+                    'active' => true,
+                ];
+            } elseif (in_array($item->type, ['story', 'task', 'bug'], true)) {
+                $parents[] = [
+                    'id' => $item->id,
+                    'label' => $item->reference . ' - ' . $item->title,
+                    'projectId' => $item->projectId,
+                    'active' => true,
+                ];
+            }
+        }
+        foreach ($app->sprintsRepo->forTenant($tenantId) as $sprint) {
+            if ($sprint->archived || $sprint->status === 'completed' || !isset($projects[$sprint->projectId])) {
+                continue;
+            }
+            $sprints[] = [
+                'id' => $sprint->id,
+                'label' => sprintf('%s - %s (%s)', $projects[$sprint->projectId]->key, $sprint->name, $sprint->status),
+                'projectId' => $sprint->projectId,
+                'active' => true,
+            ];
+        }
+        $meta['projectEpics'] = $epics;
+        $meta['parentItems'] = $parents;
+        $meta['projectSprints'] = $sprints;
+        $meta['projects'] = array_values(array_map(static fn ($p): array => [
+            'id' => $p->id,
+            'label' => $p->key . ' - ' . $p->name,
+            'key' => $p->key,
+            'name' => $p->name,
+            'access' => $app->projectAccess->projectAccessMap($ctx, $p),
+        ], $projects));
+        $meta['projectWorkItems'] = $workItemOptions;
+        $meta['projectCeremonyDefinitions'] = $catalog->ceremonyDefinitions();
+        $canCreateProject = $app->projectAccess->canCreate($ctx);
+        $meta['projectPermissions'] = [
+            'canCreate' => $canCreateProject,
+            'accessMap' => ['create' => $canCreateProject],
+        ];
+        if ($canManageAnyProject || $canCreateProject) {
+            $meta['projectRoles'] = array_map(static fn (array $role): array => [
+                'id' => $role['value'],
+                'value' => $role['value'],
+                'label' => $role['label'],
+                'operations' => $role['operations'],
+            ], $app->projectAccess->roleOptions());
+        }
+
+        return $meta;
     }
 
 }

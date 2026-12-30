@@ -19,7 +19,6 @@ final class WorkspacePluginService
     private const CATALOG = [
         self::PROJECTS => [
             'id' => self::PROJECTS,
-            'moduleId' => 'projects',
             'label' => 'Scope Crepe',
             'brand' => 'Scope Crepe',
             'description' => 'Project delivery workspace: projects, backlogs, sprints, boards, roadmap, standups and ceremonies.',
