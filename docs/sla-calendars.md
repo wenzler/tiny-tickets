@@ -71,7 +71,7 @@ php bin/sla-check --tenant=northwind-tech
 
 ## UI
 
-- **SLA & calendars** (`#/sla`, module `slm`, `public/assets/js/pages/sla.js`) lists business calendars with intervals/timezone/holiday/assignment details, the tenant policy summary, escalation alert log and a link to the CI criticality x environment matrix in Data management.
+- **SLA & calendars** (`#/sla`, framework-projected `TinyTicketsServiceDeskAppModel` screen `public/assets/js/ui/tiny-tickets/sla.js`) lists business calendars with intervals/timezone/holiday/assignment details, the tenant policy summary, escalation alert log and a link to the CI criticality x environment matrix in Data management.
 - Data-driven forms `config/forms/sla_calendar.json` and `config/forms/sla_policy.json` handle create/edit modals; dataSource methods are `listSlaCalendars`, `createSlaCalendar`, `updateSlaCalendar`, `deleteSlaCalendar`, `getSlaPolicy`, `updateSlaPolicy`, `listSlaAlerts`.
 - Ticket detail displays effective policy source, calendar/timezone, pause history alongside response/resolution clocks; service request detail modal and change detail show their SLA clocks, targets, state, near-breach/paused flags and pause history.
 

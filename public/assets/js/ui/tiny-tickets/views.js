@@ -4,23 +4,23 @@
  * one grouped page. Shared/private views; tenant shared default and per-user
  * default selection.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { metaLabel } from '../ui/meta.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { incidentStatusBadge, incidentPriorityBadge } from '../ui/decorators/incidents.js';
-import { changeStatusBadge, changeRiskBadge } from '../ui/decorators/changes.js';
-import { problemStatusBadge } from '../ui/decorators/problems.js';
-import { serviceRequestStatusBadge } from '../ui/decorators/service-requests.js';
-import { knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
-import { assetLifecycleBadge, assetCriticalityBadge } from '../ui/decorators/assets.js';
-import { renderEmptyState, renderAlert, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openModal } from '../modal.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { metaLabel } from '../meta.js';
+import { renderDecoration } from '../decoration.js';
+import { incidentStatusBadge, incidentPriorityBadge } from '../decorators/incidents.js';
+import { changeStatusBadge, changeRiskBadge } from '../decorators/changes.js';
+import { problemStatusBadge } from '../decorators/problems.js';
+import { serviceRequestStatusBadge } from '../decorators/service-requests.js';
+import { knowledgeStatusBadge } from '../decorators/knowledge.js';
+import { assetLifecycleBadge, assetCriticalityBadge } from '../decorators/assets.js';
+import { renderEmptyState, renderAlert, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 const ENTITY_OPTIONS = [
   ['tickets', 'Incidents'], ['changes', 'Changes'], ['problems', 'Problems'],

@@ -3,7 +3,7 @@
  * pages (incidents, changes, problems, service requests and PIRs). The panel is
  * rendered from the server access maps and refreshes in place after actions.
  */
-import { dataSource } from '../data/index.js';
+import { serviceDeskDataSource as dataSource } from './tiny-tickets/data.js';
 import { store } from '../core/store.js';
 import { canOperation, hasCapability } from '../core/authorization.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';

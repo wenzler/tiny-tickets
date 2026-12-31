@@ -4,14 +4,14 @@
  * policy (pause statuses, service-request and change targets, near-breach
  * threshold) and the idempotent escalation alert log.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { renderEmptyState, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { renderEmptyState, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 const DAY_LABEL_KEYS = ['pages.sla.daySun', 'pages.sla.dayMon', 'pages.sla.dayTue', 'pages.sla.dayWed', 'pages.sla.dayThu', 'pages.sla.dayFri', 'pages.sla.daySat'];
 const PRIORITIES = ['critical', 'high', 'medium', 'low'];

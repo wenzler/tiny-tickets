@@ -65,7 +65,6 @@ final class CoreAppRuntimeProvider extends AbstractAppRuntimeProvider
             new \TinyTickets\Modules\IntegrationModule(),
             new \TinyTickets\Modules\ControlModule(),
             new \TinyTickets\Modules\DataAdminModule(),
-            new \TinyTickets\Modules\WorkflowModule(),
             new \TinyTickets\Modules\UserNotificationModule(),
             new \TinyTickets\Modules\PlatformModule(),
             new \TinyTickets\Modules\FederationModule(),
@@ -73,7 +72,6 @@ final class CoreAppRuntimeProvider extends AbstractAppRuntimeProvider
             new \TinyTickets\Modules\IdentityFederationModule(),
             new \TinyTickets\Modules\I18nModule(),
             new \TinyTickets\Modules\AdminModule(),
-            new \TinyTickets\Modules\AttachmentModule(),
         ];
     }
 

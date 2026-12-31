@@ -649,9 +649,8 @@ test('shared admin stays in Setup, TT sidebar drops duplicates and Setup overvie
     assert.equal(ttSidebar.querySelector(`a[href="#${path}"]`), null, `${path} belongs to Setup shared administration`);
   }
   assert.equal(ttSidebar.querySelector('a[href^="#/admin"]'), null, 'TT sidebar contains no /admin links');
-  assert.ok(ttSidebar.querySelector('a[href="#/data/routing"]'), 'Tiny Tickets routing lives in Data management');
-  assert.ok(ttSidebar.querySelector('a[href="#/data/support-queues"]'), 'Tiny Tickets support queues live in Data management');
-  assert.match(ttSidebar.textContent, /Routing rules/);
+  assert.equal(ttSidebar.querySelector('a[href="#/data/routing"]'), null, 'moved routing screen is framework-projected, not a legacy module link');
+  assert.equal(ttSidebar.querySelector('a[href="#/data/support-queues"]'), null, 'moved support-queue screen is framework-projected, not a legacy module link');
   assert.doesNotMatch(ttSidebar.textContent, /Support groups|Mail queues|Email log/);
 
   renderShell({ path: '/admin/overview', title: 'Administration', subtitle: '', contentHtml: '' });

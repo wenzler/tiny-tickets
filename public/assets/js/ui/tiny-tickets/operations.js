@@ -2,17 +2,17 @@
  * Cross-service operations dashboard: incident trends, major/escalation
  * priorities, SLA risk, support workload and service health for visible services.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, formatDateTime } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { reportsTreeHtml } from '../ui/reports-tree.js';
-import { initDataTable } from '../ui/table.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { priorityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
-import { renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, formatDateTime } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { reportsTreeHtml } from '../reports-tree.js';
+import { initDataTable } from '../table.js';
+import { renderDecoration } from '../decoration.js';
+import { priorityBadge, severityBadge, workflowStatusBadge } from '../decorators/operations.js';
+import { renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 function label(v) { return String(v || '').replace(/_/g, ' '); }
 function text(v, fallback = '-') { return v === null || v === undefined || v === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(v)); }
 function hrefFor(type, id) {

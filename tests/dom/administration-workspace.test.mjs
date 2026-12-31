@@ -12,9 +12,9 @@ const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
 const { renderCategoriesPage } = await import('../../public/assets/js/pages/categories.js');
 const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
-const { renderServicesPage } = await import('../../public/assets/js/pages/services.js');
+const { renderServicesPage } = await import('../../public/assets/js/ui/tiny-tickets/services.js');
 const { renderKpiReportPage } = await import('../../public/assets/js/pages/report-kpis.js');
-const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
+const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const { renderI18nPage } = await import('../../public/assets/js/pages/i18n.js');
 const { NAV_SECTIONS, resolveActiveNavItem } = await import('../../public/assets/js/config/navigation.js');
@@ -88,8 +88,8 @@ test('Tiny Tickets sidebar is grouped by service desk, service management, data 
   assert.equal(sidebar.querySelector('a[href^="#/admin"]'), null, 'no Administration links in Tiny Tickets sidebar');
   assert.equal(sidebar.querySelector('a[href="#/operations"]'), null, 'Operations moved into Reports');
   assert.equal(sidebar.querySelector('a[href="#/improvement"]'), null, 'Improvement moved into Reports');
-  assert.ok(sidebar.querySelector('a[href="#/data/routing"]'));
-  assert.ok(sidebar.querySelector('a[href="#/data/support-queues"]'));
+  assert.equal(sidebar.querySelector('a[href="#/data/routing"]'), null, 'routing screen moved to framework projection');
+  assert.equal(sidebar.querySelector('a[href="#/data/support-queues"]'), null, 'support-queue screen moved to framework projection');
   assert.ok(sidebar.querySelector('a[href="#/data/groups"]'));
 });
 
@@ -97,10 +97,7 @@ test('shared nav resolver activates exactly the most specific sidebar item for D
   store.state.permissions = ['*'];
   const cases = [
     ['/data', '#/data'],
-    ['/data/routing', '#/data/routing'],
-    ['/data/support-queues', '#/data/support-queues'],
     ['/data/groups', '#/data/groups'],
-    ['/tickets/abc123', '#/tickets'],
     ['/changes/abc123', '#/changes'],
     ['/change-templates', '#/changes'],
     ['/change-calendar', '#/changes'],
@@ -112,7 +109,7 @@ test('shared nav resolver activates exactly the most specific sidebar item for D
     assert.equal(active[0].getAttribute('href'), expectedHref, `${path} activates ${expectedHref}`);
     assert.equal(active[0].getAttribute('aria-current'), 'page');
   }
-  renderShell({ path: '/data/routing', title: 'Routing', subtitle: '', contentHtml: '' });
+  renderShell({ path: '/data/groups', title: 'Teams', subtitle: '', contentHtml: '' });
   assert.equal(document.querySelector('.tt-sidebar a[href="#/data"]').classList.contains('active'), false, '/data is not active on nested route');
   renderShell({ path: '/unrelated/path', title: 'None', subtitle: '', contentHtml: '' });
   assert.equal(document.querySelectorAll('.tt-sidebar .tt-nav-link.active').length, 0, 'unrelated path has no active nav item');
@@ -742,11 +739,11 @@ test('visual request form fields editor builds catalogue fields and writes JSON 
   assert.equal(created[0].formFields[1].options.length, 2);
 });
 
-test('Service requester sidebar shows only own submissions entry points and no KCS/change workspaces', () => {
+test('Service requester legacy sidebar no longer carries moved service-desk framework screens', () => {
   store.state.permissions = ['app:tiny_tickets:tickets.create', 'app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.viewOwn'];
   renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
   const sidebar = document.querySelector('.tt-sidebar');
-  assert.ok(sidebar.querySelector('a[href="#/service-requests"]'));
+  assert.equal(sidebar.querySelector('a[href="#/service-requests"]'), null, 'service requests moved to framework-projected screens');
   assert.equal(sidebar.querySelector('a[href="#/knowledge"]'), null, 'requesters do not see the KCS workspace');
   assert.equal(sidebar.querySelector('a[href="#/changes"]'), null, 'requesters do not see change overview navigation');
   assert.equal(sidebar.querySelector('a[href="#/reports"]'), null, 'requesters do not see reports');

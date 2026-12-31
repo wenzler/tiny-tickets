@@ -2,7 +2,7 @@
  * Incident knowledge panel: shows linked published articles and deterministic
  * resolution suggestions, letting staff link/unlink an article on the ticket.
  */
-import { dataSource } from '../data/index.js';
+import { serviceDeskDataSource as dataSource } from './tiny-tickets/data.js';
 import { canOperation } from '../core/authorization.js';
 import { escapeHtml, toast } from '../core/dom.js';
 import { renderAlert, renderCardHead, renderChip } from './components.js';

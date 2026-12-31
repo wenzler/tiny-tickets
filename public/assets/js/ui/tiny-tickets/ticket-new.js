@@ -3,19 +3,21 @@
  * by FormRenderer; the page only supplies context and a side panel explaining
  * the priority matrix, SLA targets and email privacy behaviour.
  */
-import { dataSource } from '../data/index.js';
-import { formatTargetMinutes as formatTarget } from '../ui/formatters.js';
-import { store } from '../core/store.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { formatTargetMinutes as formatTarget } from '../formatters.js';
+import { store } from '../../core/store.js';
 
-import { attachRequesterAutocomplete } from '../ui/requester-autocomplete.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderAlert, renderCardHead } from '../ui/components.js';
-import { createFormScreen, mountFormScreen } from '../ui/form-screen.js';
-import { bindNewTicketKnowledgeSuggestions } from '../ui/knowledge-panel.js';
-import { t } from '../i18n/messages.js';
+import { attachRequesterAutocomplete } from '../requester-autocomplete.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { renderAlert, renderCardHead } from '../components.js';
+import { createFormScreen, mountFormScreen } from '../form-screen.js';
+import { renderShell } from './shell.js';
+import { bindNewTicketKnowledgeSuggestions } from '../knowledge-panel.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderTicketNewPage(navCtx) {
   const screen = createFormScreen({
+    shellRenderer: renderShell,
     path: '/tickets',
     title: t('pages.ticketNew.title'),
     subtitle: t('pages.ticketNew.subtitle'),

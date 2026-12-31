@@ -1,13 +1,13 @@
 /** Tiny Tickets support queue settings: routing strategy + mail account/inbound binding. */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { openModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { renderListScreen } from '../ui/list-screen.js';
-import { t } from '../i18n/messages.js';
-import { renderChip } from '../ui/components.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { openModal } from '../modal.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { renderListScreen } from '../list-screen.js';
+import { t } from '../../i18n/messages.js';
+import { renderChip } from '../components.js';
 
 export async function renderSupportQueuesPage(navCtx) {
   let data;
@@ -45,6 +45,7 @@ export async function renderSupportQueuesPage(navCtx) {
     { field: 'id', title: '', align: 'right', sortable: false, width: 72, formatter: (v, r) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-queue" data-queue-id="${escapeHtml(r.id)}" title="${escapeHtml(t('pages.supportQueues.editTitle'))}" aria-label="${escapeHtml(t('pages.supportQueues.editAria', { name: r.name }))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` },
   ];
   const { shell, setRows } = await renderListScreen('support-queues', navCtx, {
+    shellRenderer: renderShell,
     params: { tenant: store.state.tenant.name },
     data: rows,
     columns,

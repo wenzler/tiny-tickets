@@ -2,11 +2,11 @@
  * Public tokenised knowledge article feedback page. No sign-in is required;
  * the HMAC link authorises one helpfulness response per token.
  */
-import { dataSource } from '../data/index.js';
-import { renderPublicLayout } from '../ui/shell.js';
-import { escapeHtml, setButtonLoading } from '../core/dom.js';
-import { renderAlert } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { dataSource } from '../../data/index.js';
+import { renderPublicLayout } from '../shell.js';
+import { escapeHtml, setButtonLoading } from '../../core/dom.js';
+import { renderAlert } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 function publicCard({ title, message, body = '' }) {
   return `<div class="tt-public-card">

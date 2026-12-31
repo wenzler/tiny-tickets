@@ -267,6 +267,11 @@ function policyRegistry(string $root): AuthorizationPolicyRegistry
         $appId = $moduleApp[$moduleId] ?? 'core';
         $registry->registerContributor($instance, $appId);
     }
+    foreach (appRuntimeProvidersForRoot($root) as $provider) {
+        if ($provider instanceof AuthorizationPolicyContributorInterface) {
+            $registry->registerContributor($provider, $provider->appId());
+        }
+    }
     return $registry;
 }
 

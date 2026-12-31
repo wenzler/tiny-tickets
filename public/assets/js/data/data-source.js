@@ -232,59 +232,6 @@ export class HttpDataSource {
     return template;
   }
 
-  // --- Incidents ----------------------------------------------------------
-  async listTickets(params = {}) {
-    return this.http.get('/tickets', params);
-  }
-
-  async getTicket(id) {
-    return (await this.http.get(`/tickets/${encodeURIComponent(id)}`)).data;
-  }
-
-  async createTicket(payload) {
-    return (await this.http.post('/tickets', payload)).data;
-  }
-
-  async updateTicket(id, payload) {
-    return (await this.http.patch(`/tickets/${encodeURIComponent(id)}`, payload)).data;
-  }
-
-  async addComment(id, payload) {
-    return (await this.http.post(`/tickets/${encodeURIComponent(id)}/comments`, payload)).data;
-  }
-
-  async getMajorIncident(ticketId) {
-    return (await this.http.get(`/tickets/${encodeURIComponent(ticketId)}/major-incident`)).data;
-  }
-
-  async declareMajorIncident(ticketId, payload = {}) {
-    return (await this.http.post(`/tickets/${encodeURIComponent(ticketId)}/major-incident/declare`, payload)).data;
-  }
-
-  async undeclareMajorIncident(ticketId) {
-    return (await this.http.post(`/tickets/${encodeURIComponent(ticketId)}/major-incident/undeclare`, {})).data;
-  }
-
-  async updateMajorIncident(ticketId, payload) {
-    return (await this.http.patch(`/tickets/${encodeURIComponent(ticketId)}/major-incident`, payload)).data;
-  }
-
-  async addMajorIncidentUpdate(ticketId, payload) {
-    return (await this.http.post(`/tickets/${encodeURIComponent(ticketId)}/major-incident/updates`, payload)).data;
-  }
-
-  async linkMajorIncidentChild(ticketId, childTicketId) {
-    return (await this.http.post(`/tickets/${encodeURIComponent(ticketId)}/major-incident/children`, { ticketId: childTicketId })).data;
-  }
-
-  async unlinkMajorIncidentChild(ticketId, childTicketId) {
-    return (await this.http.delete(`/tickets/${encodeURIComponent(ticketId)}/major-incident/children/${encodeURIComponent(childTicketId)}`)).data;
-  }
-
-  async getDashboard() {
-    return (await this.http.get('/tickets/dashboard')).data;
-  }
-
   // --- Configuration items (assets / CMDB) --------------------------------
   async listAssets() {
     return this.http.get('/assets');
@@ -385,15 +332,6 @@ export class HttpDataSource {
   async createImprovementAction(payload) { return (await this.http.post('/improvement-actions', payload)).data; }
   async updateImprovementAction(id, payload) { return (await this.http.patch(`/improvement-actions/${encodeURIComponent(id)}`, payload)).data; }
   async deleteImprovementAction(id) { return (await this.http.delete(`/improvement-actions/${encodeURIComponent(id)}`)).data; }
-
-  // --- Saved cross-entity views --------------------------------------------
-  async listViews() { return (await this.http.get('/views')).data; }
-  async getView(id) { return (await this.http.get(`/views/${encodeURIComponent(id)}`)).data; }
-  async getViewResults(id) { return (await this.http.get(`/views/${encodeURIComponent(id)}/results`)).data; }
-  async createView(payload) { return (await this.http.post('/views', payload)).data; }
-  async updateView(id, payload) { return (await this.http.patch(`/views/${encodeURIComponent(id)}`, payload)).data; }
-  async deleteView(id) { return (await this.http.delete(`/views/${encodeURIComponent(id)}`)).data; }
-  async setDefaultView(id, isDefault = true) { return (await this.http.post(`/views/${encodeURIComponent(id)}/default`, { default: isDefault })).data; }
 
   // --- Customers, contacts, sites and contracts ---------------------------
   async listCustomerOrganisations() { return (await this.http.get('/customers/organisations')).data; }
@@ -526,35 +464,6 @@ export class HttpDataSource {
     return (await this.http.patch('/notifications/settings', payload)).data;
   }
 
-  async listSupportQueues() {
-    return (await this.http.get('/support-queues')).data;
-  }
-
-  async updateSupportQueue(id, payload) {
-    return (await this.http.patch(`/support-queues/${encodeURIComponent(id)}`, payload)).data;
-  }
-
-  // --- Routing rules -------------------------------------------------------
-  async listRoutingRules() {
-    return this.http.get('/routing-rules');
-  }
-
-  async createRoutingRule(payload) {
-    return (await this.http.post('/routing-rules', payload)).data;
-  }
-
-  async updateRoutingRule(id, payload) {
-    return (await this.http.patch(`/routing-rules/${encodeURIComponent(id)}`, payload)).data;
-  }
-
-  async deleteRoutingRule(id) {
-    return (await this.http.delete(`/routing-rules/${encodeURIComponent(id)}`)).data;
-  }
-
-  async testRouting(payload) {
-    return (await this.http.post('/routing-rules/test', payload)).data;
-  }
-
   // --- Tenants -------------------------------------------------------------
   async listTenants() {
     return this.http.get('/tenants');
@@ -618,44 +527,11 @@ export class HttpDataSource {
   async updateProblem(id, payload) { return (await this.http.patch(`/problems/${encodeURIComponent(id)}`, payload)).data; }
   async transitionProblem(id, payload) { return (await this.http.post(`/problems/${encodeURIComponent(id)}/transition`, payload)).data; }
 
-  // --- Service catalogue ---------------------------------------------------
-  async getServiceCatalog(params = {}, manage = false) {
-    return (await this.http.get('/service-catalog', { ...params, ...(manage ? { manage: '1' } : {}) })).data;
-  }
-  async createServiceCatalogItem(payload) { return (await this.http.post('/service-catalog', payload)).data; }
-  async updateServiceCatalogItem(id, payload) { return (await this.http.patch(`/service-catalog/${encodeURIComponent(id)}`, payload)).data; }
-  async deactivateServiceCatalogItem(id) { return (await this.http.delete(`/service-catalog/${encodeURIComponent(id)}`)).data; }
-
-  // --- Service requests ----------------------------------------------------
-  async listServiceRequests(params = {}) { return (await this.http.get('/service-requests', params)).data; }
-  async getServiceRequest(id) { return (await this.http.get(`/service-requests/${encodeURIComponent(id)}`)).data; }
-  async createServiceRequest(payload) { return (await this.http.post('/service-requests', payload)).data; }
-  async actionServiceRequest(id, payload) { return (await this.http.post(`/service-requests/${encodeURIComponent(id)}/action`, payload)).data; }
-
-  // --- Knowledge -----------------------------------------------------------
-  async listKnowledge(params = {}) { return (await this.http.get('/knowledge', params)).data; }
-  async getKnowledge(id) { return (await this.http.get(`/knowledge/${encodeURIComponent(id)}`)).data; }
-  async createKnowledge(payload) { return (await this.http.post('/knowledge', payload)).data; }
-  async updateKnowledge(id, payload) { return (await this.http.patch(`/knowledge/${encodeURIComponent(id)}`, payload)).data; }
-  async actionKnowledge(id, payload) { return (await this.http.post(`/knowledge/${encodeURIComponent(id)}/action`, payload)).data; }
-  async getKnowledgeSuggestions(params = {}) { return (await this.http.get('/knowledge/suggestions', params)).data; }
-  async submitKnowledgeFeedback(id, payload) { return (await this.http.post(`/knowledge/${encodeURIComponent(id)}/feedback`, payload)).data; }
-  async getKnowledgeFeedback(id) { return (await this.http.get(`/knowledge/${encodeURIComponent(id)}/feedback`)).data; }
-  async listKnowledgeVersions(id) { return (await this.http.get(`/knowledge/${encodeURIComponent(id)}/versions`)).data; }
-  async restoreKnowledgeVersion(id, version) { return (await this.http.post(`/knowledge/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/restore`, {})).data; }
+  // --- Knowledge (public tokenised feedback routes) -----------------------
   async getPublicKnowledgeFeedback(token) { return (await this.http.get(`/public/knowledge-feedback/${encodeURIComponent(token)}`)).data; }
   async submitPublicKnowledgeFeedback(token, payload) { return (await this.http.post(`/public/knowledge-feedback/${encodeURIComponent(token)}`, payload)).data; }
 
-  // --- SLA calendars, policy and alerts -----------------------------------
-  async listSlaCalendars(params = {}) { return (await this.http.get('/sla-calendars', params)).data; }
-  async createSlaCalendar(payload) { return (await this.http.post('/sla-calendars', payload)).data; }
-  async updateSlaCalendar(id, payload) { return (await this.http.patch(`/sla-calendars/${encodeURIComponent(id)}`, payload)).data; }
-  async deleteSlaCalendar(id) { return (await this.http.delete(`/sla-calendars/${encodeURIComponent(id)}`)).data; }
-  async getSlaPolicy() { return (await this.http.get('/sla-policy')).data; }
-  async updateSlaPolicy(payload) { return (await this.http.patch('/sla-policy', payload)).data; }
-  async listSlaAlerts(params = {}) { return (await this.http.get('/sla-alerts', params)).data; }
-
-  // --- Reporting, SLA levels, categories, change calendar ------------------
+  // --- Reporting, categories, change calendar ------------------------------
   async getServiceOwnerReport(serviceId = '') { return (await this.http.get('/reports/service-owner', serviceId ? { serviceId } : {})).data; }
 
   // --- Reporting read models / KPI reports --------------------------------
@@ -664,11 +540,6 @@ export class HttpDataSource {
   kpiReportExportUrl(params = {}) { return this.http.buildUrl('/reports/kpis/export', { ...params, format: 'csv' }); }
   async listWorkspacePlugins() { return (await this.http.get('/workspace/plugins')).data; }
   async updateWorkspacePlugin(id, enabled) { return (await this.http.patch(`/workspace/plugins/${encodeURIComponent(id)}`, { enabled })).data; }
-  async listServiceProfiles() { return (await this.http.get('/services')).data; }
-  async getServiceProfile(id) { return (await this.http.get(`/services/${encodeURIComponent(id)}/profile`)).data; }
-  async getOperationsDashboard() { return (await this.http.get('/operations/dashboard')).data; }
-  async listSlaLevels() { return (await this.http.get('/sla-levels')).data; }
-  async updateSlaLevel(id, payload) { return (await this.http.patch(`/sla-levels/${encodeURIComponent(id)}`, payload)).data; }
   async listCategories(objectType) { return (await this.http.get('/categories', { objectType })).data; }
   async createCategory(payload) { return (await this.http.post('/categories', payload)).data; }
   async updateCategory(id, payload) { return (await this.http.patch(`/categories/${encodeURIComponent(id)}`, payload)).data; }
@@ -685,30 +556,6 @@ export class HttpDataSource {
   async approveDataChange(id, payload = {}) { return (await this.http.post(`/data-changes/${encodeURIComponent(id)}/approve`, payload)).data; }
   async rejectDataChange(id, payload = {}) { return (await this.http.post(`/data-changes/${encodeURIComponent(id)}/reject`, payload)).data; }
   async getChangeCalendar(from, to) { return (await this.http.get('/changes/calendar', { from, to })).data; }
-
-  // --- Attachments ---------------------------------------------------------
-  async listAttachments(entityType, entityId) { return (await this.http.get('/attachments', { entityType, entityId })).data; }
-  async uploadAttachment(entityType, entityId, file, description = '') {
-    const fd = new FormData();
-    fd.append('entityType', entityType);
-    fd.append('entityId', entityId);
-    if (description) fd.append('description', description);
-    fd.append('file', file, file.name || 'attachment');
-    return (await this.http.upload('/attachments', fd)).data;
-  }
-  async deleteAttachment(id) { return (await this.http.delete(`/attachments/${encodeURIComponent(id)}`)).data; }
-  async downloadAttachment(id) { return this.http.download(`/attachments/${encodeURIComponent(id)}/download`); }
-  async listAttachmentAudit(params = {}) { return (await this.http.get('/attachments/audit', params)).data; }
-
-  async listTasks(params = {}) { return (await this.http.get('/tasks', params)).data; }
-  async createTask(payload) { return (await this.http.post('/tasks', payload)).data; }
-  async updateTask(id, payload) { return (await this.http.patch(`/tasks/${encodeURIComponent(id)}`, payload)).data; }
-  async completeTask(id) { return (await this.http.post(`/tasks/${encodeURIComponent(id)}/complete`, {})).data; }
-  async deleteTask(id) { return (await this.http.delete(`/tasks/${encodeURIComponent(id)}`)).data; }
-  async listApprovals(params = {}) { return (await this.http.get('/approvals', params)).data; }
-  async createApproval(payload) { return (await this.http.post('/approvals', payload)).data; }
-  async decideApproval(id, payload) { return (await this.http.post(`/approvals/${encodeURIComponent(id)}/decide`, payload)).data; }
-  async cancelApproval(id, payload = {}) { return (await this.http.post(`/approvals/${encodeURIComponent(id)}/cancel`, payload)).data; }
 
   // --- Privacy (public trust-centre routes) -------------------------------
   async unsubscribe(token) {

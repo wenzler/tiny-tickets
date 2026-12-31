@@ -931,6 +931,11 @@ final class App
                 );
             }
         }
+        foreach ($this->appRuntime->all() as $provider) {
+            if ($provider instanceof AuthorizationPolicyContributorInterface) {
+                $this->authorizationPolicies->registerContributor($provider, $provider->appId());
+            }
+        }
         $this->capabilityRegistry = new CapabilityRegistry($this->itsm);
         $this->rolePackRegistry = new RolePackRegistry($this->capabilityRegistry);
         $this->capabilityRbac = new CapabilityRbacService($this->capabilityRegistry, $this->rolePackRegistry);
@@ -1345,7 +1350,8 @@ final class App
                     || $request->path === '/api/auth/mfa/verify'
                     || $request->path === '/api/privacy/requests'
                     || $request->path === '/api/privacy/requests/verify'
-                    || $request->path === '/api/privacy/unsubscribe');
+                    || $request->path === '/api/privacy/unsubscribe'
+                    || preg_match('#^/api/public/knowledge-feedback/[^/]+$#', $request->path) === 1);
             if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true) && !$this->auth->isBearerRequest($request) && !$publicTokenPost) {
                 $provided = $request->header('x-csrf-token');
                 if (!is_string($provided) || !is_string($newSessionToken) || !hash_equals($newSessionToken, $provided)) {

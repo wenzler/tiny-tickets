@@ -10,7 +10,7 @@ const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderMailPage } = await import('../../public/assets/js/pages/mail.js');
 const { renderGroupsPage } = await import('../../public/assets/js/pages/groups.js');
-const { renderSupportQueuesPage } = await import('../../public/assets/js/pages/support-queues.js');
+const { renderSupportQueuesPage } = await import('../../public/assets/js/ui/tiny-tickets/support-queues.js');
 const { renderNotificationSettingsPage } = await import('../../public/assets/js/pages/notification-settings.js');
 
 const originalMethods = {};

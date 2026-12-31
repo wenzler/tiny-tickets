@@ -7,8 +7,8 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderKnowledgePage } = await import('../../public/assets/js/pages/knowledge.js');
-const { renderKnowledgeFeedbackPage } = await import('../../public/assets/js/pages/knowledge-feedback.js');
+const { renderKnowledgePage } = await import('../../public/assets/js/ui/tiny-tickets/knowledge.js');
+const { renderKnowledgeFeedbackPage } = await import('../../public/assets/js/ui/tiny-tickets/knowledge-feedback.js');
 const { renderTicketKnowledgePanel } = await import('../../public/assets/js/ui/knowledge-panel.js');
 
 const originalMethods = {};

@@ -8,8 +8,8 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderTicketDetailPage } = await import('../../public/assets/js/pages/ticket-detail.js');
-const { renderDashboardPage } = await import('../../public/assets/js/pages/dashboard.js');
+const { renderTicketDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/ticket-detail.js');
+const { renderDashboardPage } = await import('../../public/assets/js/ui/tiny-tickets/dashboard.js');
 
 const commandForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/major_incident_command.json', import.meta.url), 'utf8'));
 const updateForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/major_incident_update.json', import.meta.url), 'utf8'));

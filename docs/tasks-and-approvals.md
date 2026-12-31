@@ -58,7 +58,7 @@ Granted to tenant administrators and the relevant coordinators/managers plus `ap
 - a **Request approval** modal for chain name, mode, due date and one or more step rows (user/role/group principal selectors populated from metadata); the requester cannot opt out of self-approval policy.
 - A read-only workflow panel is unavailable to users without workflow view permissions or parent access.
 
-Forms: `config/forms/task.json` and `config/forms/approval_request.json` (auto-discovered by `FormRegistry`); metadata options (`taskStatuses`, `approvalModes`, `workflowParentTypes`, `taskPermissions`, `approvalPermissions`) are contributed by `WorkflowModule`.
+Forms: `config/forms/task.json` and `config/forms/approval_request.json` (auto-discovered by `FormRegistry`); metadata options (`taskStatuses`, `approvalModes`, `workflowParentTypes`, `taskPermissions`, `approvalPermissions`) are contributed by `TinyTicketsAppProvider` (`AppMetaContributorInterface`, #148).
 
 ## Lifecycle, transfer and demo
 

@@ -1,5 +1,6 @@
 /** Manager KPI report: bounded reporting read model with date/filter controls and CSV export. */
 import { dataSource } from '../data/index.js';
+import { tinyTicketsDataSource } from '../ui/tiny-tickets/data.js';
 import { humanizeKey } from '../ui/formatters.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
@@ -124,7 +125,7 @@ export async function renderKpiReportPage(navCtx) {
   try {
     const [kpiData, profiles, subsData, runsData] = await Promise.all([
       dataSource.getKpiReport(params),
-      dataSource.listServiceProfiles().catch(() => ({ items: [] })),
+      tinyTicketsDataSource.listServiceProfiles().catch(() => ({ items: [] })),
       dataSource.getReportSubscriptionsOverview().catch(() => ({ items: [] })),
       dataSource.listReportRuns({ limit: 25 }).catch(() => ({ items: [], total: 0 })),
     ]);

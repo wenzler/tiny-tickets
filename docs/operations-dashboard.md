@@ -25,7 +25,7 @@ Major incident command/comms workflow (#10) is available on incident detail and 
 
 ## UI
 
-`public/assets/js/pages/operations.js` renders KPI cards, top risks, reliability summary, support workload bars, priority incidents table, service health table and active change pipeline. Links open ticket/change/service profile records. Nav entry **Operations** (`#/operations`) appears for roles with operational/asset/report visibility permissions.
+`public/assets/js/ui/tiny-tickets/operations.js` (framework-projected AppModel screen `/reports/operations`) renders KPI cards, top risks, reliability summary, support workload bars, priority incidents table, service health table and active change pipeline. Links open ticket/change/service profile records. The operations dashboard route is reachable from the Reports workspace for roles with operational/asset/report visibility permissions.
 
 ## Implementation
 

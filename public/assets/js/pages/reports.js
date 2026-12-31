@@ -1,4 +1,5 @@
 import { dataSource } from '../data/index.js';
+import { tinyTicketsDataSource } from '../ui/tiny-tickets/data.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge } from '../core/dom.js';
@@ -16,7 +17,7 @@ export async function renderReportsPage(navCtx) {
   let r;
   let profileData = { items: [] };
   try {
-    const [report, profiles] = await Promise.all([dataSource.getServiceOwnerReport(serviceId), dataSource.listServiceProfiles().catch(() => ({ items: [] }))]);
+    const [report, profiles] = await Promise.all([dataSource.getServiceOwnerReport(serviceId), tinyTicketsDataSource.listServiceProfiles().catch(() => ({ items: [] }))]);
     r = report;
     profileData = profiles || { items: [] };
   } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, t('pages.reports.unableLoad')); return; }

@@ -3,18 +3,18 @@
  * created. Rules are managed through config/forms/routing_rule.json and can be
  * dry-run with the template-driven "Test routing" dialog.
  */
-import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { initDataTable } from '../ui/table.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { FormRenderer } from '../ui/form-renderer.js';
-import { toRuleRow } from '../transformers/view-models.js';
-import { metaLabel } from '../ui/meta.js';
-import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { t } from '../i18n/messages.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { initDataTable } from '../table.js';
+import { openFormModal, openModal } from '../modal.js';
+import { FormRenderer } from '../form-renderer.js';
+import { toRuleRow } from '../../transformers/view-models.js';
+import { metaLabel } from '../meta.js';
+import { escapeHtml, badge, confirmDialog, toast } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderRoutingPage(navCtx) {
   const groups = store.list('groups');

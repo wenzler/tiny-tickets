@@ -3,20 +3,20 @@
  * operations, product-area/portfolio roles. Composes live CMDB, SLA, incident,
  * change, problem, request, knowledge, CSAT, vulnerability and improvement data.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, formatDateTime, toast } from '../core/dom.js';
-import { openFormModal } from '../ui/modal.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { initDataTable } from '../ui/table.js';
-import { infoRow, renderEmptyState, renderCardHead } from '../ui/components.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { criticalityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
-import { improvementActionStatusBadge, improvementPirStatusBadge } from '../ui/decorators/improvement.js';
-import { metaLabel } from '../ui/meta.js';
-import { t } from '../i18n/messages.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, formatDateTime, toast } from '../../core/dom.js';
+import { openFormModal } from '../modal.js';
+import { pageErrorHtml } from '../page-error.js';
+import { initDataTable } from '../table.js';
+import { infoRow, renderEmptyState, renderCardHead } from '../components.js';
+import { renderDecoration } from '../decoration.js';
+import { criticalityBadge, severityBadge, workflowStatusBadge } from '../decorators/operations.js';
+import { improvementActionStatusBadge, improvementPirStatusBadge } from '../decorators/improvement.js';
+import { metaLabel } from '../meta.js';
+import { t } from '../../i18n/messages.js';
 
 function text(value, fallback = '-') {
   return value === null || value === undefined || value === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(value));

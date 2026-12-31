@@ -2621,8 +2621,8 @@ test('service requests are own-scoped for requesters, queue-bound for support ag
     $coordBCtx = $app->auth->contextForUser($coordinatorB);
 
     // Role/permission cleanup: base Support Agent exists, redundant service_request_user removed, requesters are minimal.
-    ok(in_array('app:tiny_tickets:support_agent', $app->itsm->roleIds(), true), 'support_agent role exists');
-    ok(!in_array('app:tiny_tickets:service_request_user', $app->itsm->roleIds(), true), 'redundant service_request_user role removed');
+    ok($app->rolePackRegistry->hasRole('app:tiny_tickets:support_agent'), 'support_agent app role exists');
+    ok(!$app->rolePackRegistry->hasRole('app:tiny_tickets:service_request_user'), 'redundant service_request_user role removed');
     ok($agentCtx->can('app:tiny_tickets:tickets.viewGroup') && $agentCtx->can('app:tiny_tickets:service_requests.viewGroup'), 'support agent is queue-scoped for incidents and service requests');
     ok(!$agentCtx->can('app:tiny_tickets:service_requests.viewAll') && !$agentCtx->can('app:tiny_tickets:reports.view'), 'support agent is not tenant-wide and has no reports');
     ok(!$requesterCtx->can('app:tiny_tickets:knowledge.viewPublished') && !$requesterCtx->can('app:tiny_tickets:changes.viewBasic'), 'requester has no KCS workspace or change overview permission');
@@ -2817,7 +2817,7 @@ echo "\nModule registries, form discovery and per-domain config fragments\n";
 
 test('management modules register routes/meta through the shared registry and forms auto-discover from per-type JSON files', function () use ($app, &$adminCtx): void {
     // Backend module registry has all management sub-systems, rejects duplicates and exposes modules by id.
-    foreach (['core', 'incidents', 'changes', 'problems', 'service_requests', 'knowledge', 'slm', 'admin', 'assets', 'categories'] as $id) {
+    foreach (['core', 'changes', 'problems', 'slm', 'admin', 'assets', 'categories'] as $id) {
         ok($app->modules->get($id) !== null, 'missing module ' . $id);
     }
     $duplicateRejected = false;
@@ -10279,17 +10279,23 @@ test('application model JSON is internally consistent and aligned with role cata
             ok(str_starts_with((string) ($gap['description'] ?? ''), 'Implemented'), 'resolved gap description states implemented outcome: ' . $gap['id']);
         }
     }
+    $catalogRoleIds = $app->itsm->roleIds();
+    foreach (array_keys($app->rolePackRegistry->roleDefinitions()) as $roleId) {
+        if (!in_array($roleId, $catalogRoleIds, true)) {
+            $catalogRoleIds[] = $roleId;
+        }
+    }
     foreach ($model['organizationModel']['roles'] as $role) {
         foreach ($role['capabilitiesNeeded'] as $capId) ok(isset($capIds[$capId]), 'role capability missing: ' . $role['id'] . ' -> ' . $capId);
         foreach ($role['gapIds'] as $gapId) {
             ok(isset($gapIds[$gapId]), 'role gap missing: ' . $role['id'] . ' -> ' . $gapId);
             ok(($gapStatus[$gapId] ?? '') !== 'resolved', 'role gap list must not retain resolved gap: ' . $role['id'] . ' -> ' . $gapId);
         }
-        foreach ($role['existingAppRoleHints'] as $sysRole) ok(in_array($sysRole, $app->itsm->roleIds(), true), 'role hint not in app role catalogue: ' . $sysRole);
+        foreach ($role['existingAppRoleHints'] as $sysRole) ok(in_array($sysRole, $catalogRoleIds, true), 'role hint not in app role catalogue: ' . $sysRole);
     }
     $configRoleIds = $app->itsm->roleIds();
     foreach ($app->rolePackRegistry->roleDefinitions() as $roleId => $role) {
-        if ((str_starts_with($roleId, 'app:doc_drawer:') || str_starts_with($roleId, 'app:scope_crepe:') || str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:') || str_starts_with($roleId, 'app:governance:'))
+        if ((str_starts_with($roleId, 'app:doc_drawer:') || str_starts_with($roleId, 'app:scope_crepe:') || str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:') || str_starts_with($roleId, 'app:governance:') || str_starts_with($roleId, 'app:tiny_tickets:'))
             && ($role->metadata['assignable'] ?? true) !== false
             && !in_array($roleId, $configRoleIds, true)) {
             $configRoleIds[] = $roleId;
@@ -15679,15 +15685,20 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     same('app', $apps['tiny_tickets']['kind']);
     ok($apps['tiny_tickets']['builtIn'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['canToggle']);
     same(1, $apps['tiny_tickets']['manifest']['manifestVersion']);
-    ok(in_array('incidents', $apps['tiny_tickets']['manifest']['moduleIds'], true));
-    ok(in_array('routing_rules', $apps['tiny_tickets']['manifest']['moduleIds'], true));
+    foreach (['incidents', 'service_requests', 'knowledge', 'views', 'routing_rules', 'support_queues', 'service_catalog'] as $portedModule) {
+        ok(!in_array($portedModule, $apps['tiny_tickets']['manifest']['moduleIds'], true), 'ported service-desk module removed from manifest: ' . $portedModule);
+        same(null, $app->modules->get($portedModule), 'ported service-desk legacy module removed: ' . $portedModule);
+    }
     ok(in_array('/api/tickets', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
+    ok(in_array('/api/tasks', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
+    ok(in_array('/api/approvals', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
+    ok(in_array('/api/attachments', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
     ok(in_array('releases', $apps['tiny_tickets']['manifest']['moduleIds'], true));
     foreach (['/api/releases', '/api/sla-calendars', '/api/sla-policy', '/api/sla-alerts'] as $ttPrefix) {
         ok(in_array($ttPrefix, $apps['tiny_tickets']['manifest']['apiPrefixes'], true), 'TT manifest owns ' . $ttPrefix);
     }
-    ok($app->modules->get('routing_rules') !== null, 'TT routing rules module registered separately from kernel admin');
-    same('tiny_tickets', $app->pluginCatalog->appForModule('routing_rules'));
+    ok($app->modules->get('slm') !== null, 'reporting/SLM module remains until the reporting port');
+    same('tiny_tickets', $app->pluginCatalog->appForModule('slm'));
     $appModuleContracts = $app->modules->appModules();
     foreach ($app->modules->all() as $module) {
         if ($app->pluginCatalog->appForModule($module->id()) !== null) {
@@ -26050,6 +26061,319 @@ test('Governance AppModel port drives lifecycle, compliance, privacy, audit, dos
     same(true, $meta['governance']['access']['lifecycle']['manage'] ?? null);
 });
 
+test('Tiny Tickets service-desk AppModel port drives incidents, workflow, requests, catalogue, routing, SLA, knowledge, views and attachments without legacy artifacts', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $root = dirname(__DIR__);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'tiny_tickets', true);
+    $group = $app->groupService->create($adminCtx, ['name' => 'Desk Queue ' . $tag, 'code' => 'DQ-' . $tag]);
+
+    $model = $app->appModels->get('tiny_tickets');
+    ok($model !== null, 'Tiny Tickets declared as framework AppModel');
+    same(17, count($model->objects), 'Tiny Tickets service-desk AppModel declares 17 objects');
+    same(74, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Tiny Tickets AppModel declares 74 authenticated method routes');
+    same(13, count($model->screens), 'Tiny Tickets AppModel declares 13 screens');
+    same(2, count($model->routes), 'Tiny Tickets AppModel declares 2 explicit public knowledge-feedback routes');
+    ok(isset($model->rolePacks['app:tiny_tickets:role_pack.service_desk']), 'Tiny Tickets app role pack declared');
+    foreach (['service_requester', 'support_agent', 'incident_manager', 'incident_coordinator', 'service_request_manager', 'service_request_coordinator', 'knowledge_manager', 'knowledge_coordinator', 'knowledge_user', 'data_admin', 'data_manager', 'configuration_manager', 'monitoring_ingestor', 'ci_discovery', 'tenant_admin', 'workflow_partner'] as $roleKey) {
+        ok($app->rolePackRegistry->hasRole('app:tiny_tickets:' . $roleKey), 'Tiny Tickets app role registered: ' . $roleKey);
+    }
+    ok($app->rolePackRegistry->hasRole('app:tiny_tickets:support_agent'), 'Tiny Tickets service-desk role comes from the app-owned role pack');
+    foreach (['incidents', 'workflow', 'service_requests', 'service_catalog', 'support_queues', 'routing_rules', 'knowledge', 'views', 'attachments'] as $legacyModule) {
+        ok($app->modules->get($legacyModule) === null, 'legacy service-desk module removed: ' . $legacyModule);
+    }
+    foreach ([
+        'src/Modules/IncidentModule.php', 'src/Modules/WorkflowModule.php', 'src/Modules/ServiceRequestModule.php',
+        'src/Modules/ServiceCatalogModule.php', 'src/Modules/SupportQueueModule.php', 'src/Modules/RoutingRuleModule.php',
+        'src/Modules/KnowledgeModule.php', 'src/Modules/ViewModule.php', 'src/Modules/AttachmentModule.php',
+        'src/Controllers/TicketController.php', 'src/Controllers/WorkflowController.php', 'src/Controllers/ServiceRequestController.php',
+        'public/assets/js/modules/incidents.js', 'public/assets/js/modules/service-requests.js',
+        'public/assets/js/modules/knowledge.js', 'public/assets/js/modules/views.js',
+        'public/assets/js/modules/routing.js', 'public/assets/js/modules/support-queues.js',
+        'public/assets/js/pages/tickets.js', 'public/assets/js/pages/ticket-detail.js', 'public/assets/js/pages/dashboard.js',
+    ] as $legacyFile) {
+        ok(!is_file($root . '/' . $legacyFile), 'legacy service-desk file deleted: ' . $legacyFile);
+    }
+    foreach (['incident', 'major_incident', 'service_request', 'task', 'approval', 'knowledge_article', 'saved_view'] as $policyType) {
+        ok($app->authorizationPolicies->hasObjectType($policyType), 'domain service-desk policy descriptor remains for services: ' . $policyType);
+    }
+
+    $callHttp = function (string $method, string $path, ?string $bearer = null, ?array $body = null, array $query = [], array $files = [], array $form = []) use ($app): array {
+        $_SESSION = [];
+        $headers = ['accept' => 'application/json'];
+        if ($bearer !== null && $bearer !== '') {
+            $headers['authorization'] = 'Bearer ' . $bearer;
+        }
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '127.0.0.1', null, null, null, '', $form, $files));
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data, $response->headers];
+    };
+    $mkUser = static function (string $key, string $role, array $extra = []) use ($app, $adminCtx, $tag): array {
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' Desk ' . $tag,
+            'email' => strtolower($key) . '.desk.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => [['role' => $role, 'scopeType' => 'tenant', 'scopeId' => null]],
+        ], $extra));
+        $ctx = $app->auth->contextForUser($app->usersRepo->findById($user->id));
+        $token = $app->userService->createApiToken($adminCtx, $user->id, ['name' => $key . ' desk ' . $tag, 'type' => 'full'])['token'];
+        return [$user, $ctx, $token];
+    };
+    [$requester, $requesterCtx, $requesterToken] = $mkUser('requester', 'app:tiny_tickets:service_requester');
+    [$agent, $agentCtx, $agentToken] = $mkUser('agent', 'app:tiny_tickets:support_agent', ['groupIds' => [$group->id]]);
+    [$manager, $managerCtx, $managerToken] = $mkUser('manager', 'app:tiny_tickets:incident_manager');
+    [$dataAdmin, $dataAdminCtx, $dataAdminToken] = $mkUser('dataadmin', 'app:tiny_tickets:data_admin');
+    [$dataManager, $dataManagerCtx, $dataManagerToken] = $mkUser('datamanager', 'app:tiny_tickets:data_manager');
+    [$tenantAdminUser, $tenantAdminCtx, $tenantAdminToken] = $mkUser('tenantadmin', 'core:tenant_administrator');
+    [$knowledgeManager, $knowledgeCtx, $knowledgeToken] = $mkUser('knowledge', 'app:tiny_tickets:knowledge_manager');
+    [$outsider, $outsiderCtx, $outsiderToken] = $mkUser('outsider', 'app:tiny_tickets:service_requester');
+
+    // Incidents: requester create/read own, agent update/comment, manager major incident + dashboard.
+    [$status, $created] = $callHttp('POST', '/api/tickets', $requesterToken, [
+        'title' => 'AppModel incident ' . $tag, 'description' => 'Incident created through the Tiny Tickets service-desk AppModel.',
+        'category' => 'software', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => $requester->email, 'notifyRequester' => false,
+    ]);
+    same(201, $status, 'requester creates incident through AppModel: ' . json_encode($created));
+    $ticketId = (string) ($created['data']['id'] ?? '');
+    ok($ticketId !== '', 'incident id returned');
+    [$status] = $callHttp('GET', '/api/tickets/' . $ticketId, $requesterToken);
+    same(200, $status, 'requester reads own incident through AppModel');
+    [$status] = $callHttp('GET', '/api/tickets/' . $ticketId, $outsiderToken);
+    same(404, $status, 'unrelated requester cannot read incident through AppModel');
+    [$status, $assigned] = $callHttp('PATCH', '/api/tickets/' . $ticketId, $managerToken, ['assigneeId' => $agent->id]);
+    same(200, $status, 'manager assigns incident to support agent through AppModel: ' . json_encode($assigned));
+    [$status, $requesterUpdate] = $callHttp('PATCH', '/api/tickets/' . $ticketId, $requesterToken, ['status' => 'in_progress']);
+    same(403, $status, 'requester lacks tickets.update capability on AppModel route');
+    [$status, $updated] = $callHttp('PATCH', '/api/tickets/' . $ticketId, $agentToken, ['status' => 'in_progress']);
+    same(200, $status, 'support agent updates incident through AppModel: ' . json_encode($updated));
+    [$status, $comment] = $callHttp('POST', '/api/tickets/' . $ticketId . '/comments', $agentToken, ['body' => 'Working the incident through AppModel.', 'visibility' => 'internal']);
+    same(201, $status, 'support agent comments through AppModel: ' . json_encode($comment));
+    [$status, $tickets] = $callHttp('GET', '/api/tickets', $agentToken, null, ['status' => 'in_progress', 'search' => 'AppModel incident ' . $tag]);
+    same(200, $status, 'ticket list through AppModel');
+    ok(in_array($ticketId, array_column($tickets['rows'] ?? [], 'id'), true), 'created incident appears in filtered list');
+    [$status, $dashboard] = $callHttp('GET', '/api/tickets/dashboard', $agentToken);
+    same(200, $status, 'dashboard through AppModel');
+    ok(isset($dashboard['data']['stats']), 'dashboard payload returns stats');
+    [$status, $declared] = $callHttp('POST', '/api/tickets/' . $ticketId . '/major-incident/declare', $managerToken, ['stakeholderSummary' => 'Board notified for ' . $tag]);
+    same(200, $status, 'manager declares major incident through AppModel: ' . json_encode($declared));
+    [$status, $panel] = $callHttp('GET', '/api/tickets/' . $ticketId . '/major-incident', $agentToken);
+    same(200, $status, 'major incident panel through AppModel');
+    ok(($panel['data']['ticket']['majorIncident'] ?? false) === true || ($panel['data']['majorIncident'] ?? false) === true, 'major panel reflects declaration');
+    [$status] = $callHttp('POST', '/api/tickets/' . $ticketId . '/major-incident/updates', $agentToken, ['title' => 'Status', 'body' => 'Stable', 'visibility' => 'internal']);
+    ok(in_array($status, [200, 201, 403], true), 'major update route handled through AppModel');
+
+    // Shared tasks and approvals.
+    [$status, $task] = $callHttp('POST', '/api/tasks', $agentToken, [
+        'parentType' => 'ticket', 'parentId' => $ticketId, 'title' => 'AppModel follow-up task ' . $tag,
+        'description' => 'Task created through Tiny Tickets AppModel.', 'assigneeId' => $agent->id,
+    ]);
+    same(201, $status, 'support agent creates task through AppModel: ' . json_encode($task));
+    $taskId = (string) ($task['data']['task']['id'] ?? $task['data']['id'] ?? '');
+    ok($taskId !== '', 'task id returned');
+    [$status, $taskList] = $callHttp('GET', '/api/tasks', $agentToken, null, ['parentType' => 'ticket', 'parentId' => $ticketId]);
+    same(200, $status, 'task list through AppModel');
+    ok(in_array($taskId, array_column($taskList['data']['tasks'] ?? [], 'id'), true), 'created task appears in parent task list');
+    [$status] = $callHttp('POST', '/api/tasks/' . $taskId . '/complete', $agentToken, []);
+    same(200, $status, 'task completion through AppModel');
+    [$status, $approval] = $callHttp('POST', '/api/approvals', $managerToken, [
+        'parentType' => 'ticket', 'parentId' => $ticketId, 'chainName' => 'AppModel approval ' . $tag, 'mode' => 'single',
+        'steps' => [['name' => 'Agent sign-off', 'approverType' => 'user', 'approverId' => $agent->id]],
+    ]);
+    same(201, $status, 'manager creates approval chain through AppModel: ' . json_encode($approval));
+    $approvalId = (string) ($approval['data']['approval']['id'] ?? $approval['data']['id'] ?? '');
+    [$status, $approvalList] = $callHttp('GET', '/api/approvals', $agentToken, null, ['parentType' => 'ticket', 'parentId' => $ticketId]);
+    same(200, $status, 'approval list through AppModel');
+    ok(in_array($approvalId, array_column($approvalList['data']['approvals'] ?? [], 'id'), true), 'approval appears in parent list');
+    [$status, $decided] = $callHttp('POST', '/api/approvals/' . $approvalId . '/decide', $agentToken, ['action' => 'approve', 'note' => 'Approved ' . $tag]);
+    same(200, $status, 'assigned approver decides through AppModel: ' . json_encode($decided));
+
+    // Service catalogue and requests.
+    $catalogPayload = [
+        'name' => 'Desk Offering ' . $tag, 'code' => 'desk-offering-' . strtolower($tag), 'description' => 'Catalogue item created through AppModel.',
+        'category' => 'service', 'visibility' => 'public', 'active' => true, 'supportGroupId' => $group->id, 'defaultPriority' => 'medium',
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
+    ];
+    [$status, $pendingCatalog] = $callHttp('POST', '/api/service-catalog', $dataAdminToken, $catalogPayload);
+    same(202, $status, 'data admin submission still passes maker-checker through AppModel: ' . json_encode($pendingCatalog));
+    ok(($pendingCatalog['data']['pending'] ?? false) === true, 'data admin catalogue create is staged');
+    [$status, $catalogItem] = $callHttp('POST', '/api/service-catalog', $dataManagerToken, $catalogPayload);
+    same(201, $status, 'data manager creates catalogue item through AppModel: ' . json_encode($catalogItem));
+    $catalogItemId = (string) ($catalogItem['data']['id'] ?? '');
+    [$status, $catalog] = $callHttp('GET', '/api/service-catalog', $requesterToken, null, ['search' => 'Desk Offering ' . $tag]);
+    same(200, $status, 'catalogue list through AppModel');
+    ok(in_array($catalogItemId, array_column($catalog['data']['items'] ?? [], 'id'), true), 'public offering visible to requester');
+    [$status, $request] = $callHttp('POST', '/api/service-requests', $requesterToken, [
+        'catalogueItemId' => $catalogItemId,
+        'formData' => ['title' => 'Request summary ' . $tag, 'description' => 'Request details for AppModel port verification.'],
+    ]);
+    same(201, $status, 'requester creates service request through AppModel: ' . json_encode($request));
+    $requestId = (string) ($request['data']['id'] ?? '');
+    [$status, $requestList] = $callHttp('GET', '/api/service-requests', $requesterToken, null, ['openedBy' => 'me']);
+    same(200, $status, 'service request list through AppModel');
+    ok(in_array($requestId, array_column($requestList['data']['items'] ?? [], 'id'), true), 'own request visible in requester list');
+    [$status, $started] = $callHttp('POST', '/api/service-requests/' . $requestId . '/action', $agentToken, ['action' => 'start']);
+    same(200, $status, 'support agent starts service request through AppModel: ' . json_encode($started));
+
+    // Routing rules, support queues, SLA levels/calendars/policy/alerts.
+    [$status, $rule] = $callHttp('POST', '/api/routing-rules', $dataManagerToken, [
+        'name' => 'AppModel route ' . $tag, 'description' => 'Routing rule through AppModel.', 'order' => 50, 'active' => true,
+        'match' => 'all', 'keywords' => ['appmodel' . strtolower($tag)], 'groupId' => $group->id, 'strategy' => 'group_default',
+    ]);
+    same(201, $status, 'data admin creates routing rule through AppModel: ' . json_encode($rule));
+    $ruleId = (string) ($rule['data']['id'] ?? '');
+    [$status, $rules] = $callHttp('GET', '/api/routing-rules', $dataManagerToken);
+    same(200, $status, 'routing rule list through AppModel');
+    ok(in_array($ruleId, array_column($rules['rows'] ?? [], 'id'), true), 'routing rule appears in list');
+    [$status] = $callHttp('POST', '/api/routing-rules/test', $dataManagerToken, ['title' => 'appmodel' . strtolower($tag)]);
+    same(200, $status, 'routing rule test through AppModel');
+    [$status, $queues] = $callHttp('GET', '/api/support-queues', $dataManagerToken);
+    same(200, $status, 'support queue list through AppModel');
+    [$status] = $callHttp('PATCH', '/api/support-queues/' . $group->id, $dataManagerToken, ['routingStrategy' => 'round_robin']);
+    same(200, $status, 'support queue update through AppModel');
+    [$status, $levels] = $callHttp('GET', '/api/sla-levels', $dataManagerToken);
+    same(200, $status, 'SLA level list through AppModel');
+    ok(count($levels['data']['levels'] ?? []) >= 1, 'SLA matrix levels returned');
+    [$status, $calendars] = $callHttp('GET', '/api/sla-calendars', $dataManagerToken);
+    same(200, $status, 'SLA calendars through AppModel');
+    [$status, $policy] = $callHttp('GET', '/api/sla-policy', $dataManagerToken);
+    same(200, $status, 'SLA policy through AppModel');
+    [$status] = $callHttp('PATCH', '/api/sla-policy', $dataManagerToken, ['nearBreachPercent' => 25]);
+    same(200, $status, 'SLA policy update through AppModel');
+    [$status] = $callHttp('GET', '/api/sla-alerts', $dataManagerToken);
+    same(200, $status, 'SLA alerts through AppModel');
+    [$status] = $callHttp('GET', '/api/routing-rules', $requesterToken);
+    same(403, $status, 'requester denied data-management routing route');
+    [$status] = $callHttp('DELETE', '/api/routing-rules/' . $ruleId, $dataManagerToken);
+    same(200, $status, 'routing rule delete through AppModel');
+
+    // Services and operations dashboard.
+    $service = $app->assetService->create($adminCtx, [
+        'name' => 'AppModel Service ' . $tag, 'type' => 'service', 'description' => 'Service profile fixture.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $agent->id,
+    ]);
+    [$status, $services] = $callHttp('GET', '/api/services', $agentToken);
+    same(200, $status, 'service profiles list through AppModel');
+    [$status, $profile] = $callHttp('GET', '/api/services/' . $service->id . '/profile', $agentToken);
+    same(200, $status, 'service profile through AppModel: ' . json_encode($profile));
+    same($service->id, $profile['data']['service']['id'] ?? null);
+    [$status, $operations] = $callHttp('GET', '/api/operations/dashboard', $requesterToken);
+    same(200, $status, 'operations dashboard through AppModel');
+
+    // Knowledge articles/feedback/versions/suggestions and public route metadata.
+    [$status, $article] = $callHttp('POST', '/api/knowledge', $knowledgeToken, [
+        'title' => 'AppModel knowledge ' . $tag, 'summary' => 'Knowledge article created through AppModel.',
+        'body' => 'Steps for verifying the Tiny Tickets service-desk AppModel knowledge workflow.', 'category' => 'howto', 'audience' => 'end_user', 'assetIds' => [],
+    ]);
+    same(201, $status, 'knowledge manager creates article through AppModel: ' . json_encode($article));
+    $articleId = (string) ($article['data']['id'] ?? '');
+    [$status] = $callHttp('POST', '/api/knowledge/' . $articleId . '/action', $knowledgeToken, ['action' => 'submit_review']);
+    same(200, $status, 'knowledge submit_review through AppModel');
+    [$status] = $callHttp('POST', '/api/knowledge/' . $articleId . '/action', $knowledgeToken, ['action' => 'publish']);
+    same(200, $status, 'knowledge publish through AppModel');
+    [$status, $feedback] = $callHttp('POST', '/api/knowledge/' . $articleId . '/feedback', $agentToken, ['helpful' => true, 'comment' => 'Useful ' . $tag]);
+    same(201, $status, 'knowledge feedback through AppModel: ' . json_encode($feedback));
+    [$status, $versions] = $callHttp('GET', '/api/knowledge/' . $articleId . '/versions', $knowledgeToken);
+    same(200, $status, 'knowledge versions through AppModel');
+    [$status, $suggestions] = $callHttp('GET', '/api/knowledge/suggestions', $agentToken, null, ['query' => 'AppModel knowledge ' . $tag]);
+    same(200, $status, 'knowledge suggestions through AppModel');
+    [$status] = $callHttp('GET', '/api/knowledge', $requesterToken);
+    same(403, $status, 'requester denied KCS workspace route');
+
+    // Saved views.
+    [$status, $view] = $callHttp('POST', '/api/views', $managerToken, [
+        'name' => 'AppModel view ' . $tag, 'description' => 'Saved view through AppModel.', 'visibility' => 'private', 'isDefault' => false,
+        'sections' => [['entity' => 'tickets', 'filters' => ['preset' => 'open']]],
+    ]);
+    same(201, $status, 'manager creates saved view through AppModel: ' . json_encode($view));
+    $viewId = (string) ($view['data']['id'] ?? '');
+    [$status, $views] = $callHttp('GET', '/api/views', $managerToken);
+    same(200, $status, 'saved views list through AppModel');
+    ok(in_array($viewId, array_column($views['data']['views'] ?? [], 'id'), true), 'created view appears in list');
+    [$status] = $callHttp('GET', '/api/views/' . $viewId . '/results', $managerToken);
+    same(200, $status, 'saved view results through AppModel');
+    [$status] = $callHttp('POST', '/api/views/' . $viewId . '/default', $managerToken, ['default' => true]);
+    same(200, $status, 'saved view default through AppModel');
+    [$status] = $callHttp('POST', '/api/views', $agentToken, ['name' => 'Denied', 'sections' => [['entity' => 'tickets', 'filters' => []]]]);
+    same(403, $status, 'support agent lacks views.manage capability');
+    [$status] = $callHttp('DELETE', '/api/views/' . $viewId, $managerToken);
+    same(200, $status, 'saved view delete through AppModel');
+
+    // Shared attachments: multipart upload, list, download, audit and delete.
+    $evidencePath = tempnam(sys_get_temp_dir(), 'tt-desk-');
+    file_put_contents($evidencePath, "Tiny Tickets AppModel attachment\n");
+    try {
+        [$status, $uploaded] = $callHttp('POST', '/api/attachments', $agentToken, null, [], [
+            'file' => ['name' => 'desk-evidence.txt', 'type' => 'text/plain', 'tmp_name' => $evidencePath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($evidencePath)],
+        ], ['entityType' => 'ticket', 'entityId' => $ticketId, 'description' => 'AppModel attachment ' . $tag]);
+        same(201, $status, 'multipart attachment upload through AppModel: ' . json_encode($uploaded));
+        $attachmentId = (string) ($uploaded['data']['id'] ?? '');
+        [$status, $attachments] = $callHttp('GET', '/api/attachments', $agentToken, null, ['entityType' => 'ticket', 'entityId' => $ticketId]);
+        same(200, $status, 'attachment list through AppModel');
+        ok(in_array($attachmentId, array_column($attachments['data']['items'] ?? [], 'id'), true), 'uploaded attachment appears in entity list');
+        [$status, $download, $headers] = $callHttp('GET', '/api/attachments/' . $attachmentId . '/download', $agentToken);
+        same(200, $status, 'attachment download through AppModel');
+        ok(str_contains((string) ($headers['Content-Disposition'] ?? ''), 'desk-evidence.txt'), 'attachment download sets filename');
+        [$status] = $callHttp('GET', '/api/attachments/audit', $agentToken);
+        same(403, $status, 'support agent cannot read admin attachment audit through AppModel');
+        [$status] = $callHttp('GET', '/api/attachments/audit', $tenantAdminToken);
+        same(200, $status, 'tenant admin reads attachment audit through AppModel');
+        [$status] = $callHttp('DELETE', '/api/attachments/' . $attachmentId, $agentToken);
+        same(200, $status, 'attachment delete through AppModel');
+    } finally {
+        @unlink($evidencePath);
+    }
+
+    // Context provider, projection, metadata and data-admin contribution parity.
+    $context = $app->evaluationContexts->resolve(new \TinyTickets\Dto\EvaluationContextRequestDTO(
+        auth: $agentCtx,
+        operation: 'update',
+        appId: 'tiny_tickets',
+        workspaceType: 'ticket',
+        workspaceId: $ticketId,
+        objectType: 'app:tiny_tickets:ticket',
+        objectId: $ticketId,
+        object: ['id' => $ticketId, 'status' => 'in_progress', 'priority' => 'medium', 'groupId' => $group->id, 'sla' => ['breached' => false, 'atRisk' => true]],
+        input: ['groupId' => $group->id],
+    ));
+    same(true, $context->attribute('app:tiny_tickets:attr.actor.is_staff'), 'context provider exposes staff flag');
+    same(true, $context->attribute('app:tiny_tickets:attr.actor.is_agent'), 'context provider exposes agent flag');
+    same($ticketId, $context->attribute('app:tiny_tickets:attr.ticket.id'));
+    same($group->id, $context->attribute('app:tiny_tickets:attr.queue.id'));
+    same(true, $context->attribute('app:tiny_tickets:attr.ticket.sla_at_risk'));
+
+    $projection = $app->effectiveAccess->project($managerCtx, ['app' => 'tiny_tickets', 'objectType' => 'app:tiny_tickets:ticket']);
+    $appProjection = $projection['apps']['tiny_tickets'] ?? [];
+    same('tiny-tickets-effective-access-v1', $projection['schema'] ?? null);
+    same(13, count($appProjection['screens'] ?? []), 'effective access projects all 13 service-desk screens');
+    ok(!empty($appProjection['navigation']), 'effective access projects service-desk navigation');
+    ok(!empty($appProjection['tree']), 'effective access projects service-desk object tree');
+    same('tiny-tickets-dashboard', $appProjection['screens']['app:tiny_tickets:screen.dashboard']['slots'][0]['component'] ?? null);
+    same(true, $appProjection['objects']['app:tiny_tickets:ticket']['methods']['update']['allowed'] ?? false);
+    ok(isset($projection['routes']['GET /api/tickets']), 'projection includes generated ticket route metadata');
+    ok(isset($projection['routes']['GET /api/public/knowledge-feedback/{token}']), 'projection includes public knowledge feedback route metadata');
+    $requesterProjection = $app->effectiveAccess->project($requesterCtx, ['app' => 'tiny_tickets', 'objectType' => 'app:tiny_tickets:ticket']);
+    same(false, $requesterProjection['apps']['tiny_tickets']['objects']['app:tiny_tickets:ticket']['methods']['update']['allowed'] ?? true, 'requester update denied in projection');
+    same(true, $requesterProjection['apps']['tiny_tickets']['objects']['app:tiny_tickets:ticket']['methods']['create']['allowed'] ?? false, 'requester create allowed in projection');
+    same(false, $requesterProjection['apps']['tiny_tickets']['objects']['app:tiny_tickets:routing_rule']['methods']['browse']['allowed'] ?? true, 'requester data routing denied in projection');
+
+    $meta = appMetaProvider($app, 'tiny_tickets')->contributeMeta($managerCtx, [], $app);
+    ok(isset($meta['workflowParentTypes'], $meta['taskStatuses'], $meta['approvalModes'], $meta['taskPermissions'], $meta['approvalPermissions']), 'provider contributes workflow metadata');
+    ok(isset($meta['majorIncidentUsers']), 'provider contributes major-incident command user lookups');
+    ok(isset($meta['knowledgeArticles']), 'provider contributes published knowledge picker');
+    $dataAdminCatalog = $app->dataAdminRegistry->catalogForContext($adminCtx);
+    $resourceIds = array_column($dataAdminCatalog['resources'] ?? [], 'id');
+    foreach (['service_catalog', 'support_queues', 'routing_rules'] as $resourceId) {
+        ok(in_array($resourceId, $resourceIds, true), 'provider contributes data-admin resource: ' . $resourceId);
+    }
+});
+
 test('core kernel, platform, data administration and app grant policies enforce scoped administration and token composition', function () use ($app, &$adminCtx): void {
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $registry = $app->authorizationPolicies;
@@ -26214,10 +26538,11 @@ test('OpenAPI contract covers every registered route and mirrors core authorizat
     $specPermissions = $spec['x-tiny-tickets-authorization']['permissions'] ?? [];
     sort($specPermissions);
     same($runtimePermissions, $specPermissions, 'OpenAPI permissions match runtime registry');
-    ok(isset($spec['paths']['/api/tickets']['get']['x-tiny-tickets']['policy']['operations']) && in_array('read', $spec['paths']['/api/tickets']['get']['x-tiny-tickets']['policy']['operations'], true), 'ticket search route maps to incident read policy');
+    $ticketList = $spec['paths']['/api/tickets']['get']['x-tiny-tickets']['policy'] ?? [];
+    ok(($ticketList['capabilityOnly'] ?? false) === true && in_array('app:tiny_tickets:service_desk.access', $ticketList['permissions'] ?? [], true), 'ticket search route uses generated AppModel service-desk capability');
     $patchTicket = $spec['paths']['/api/tickets/{id}']['patch']['x-tiny-tickets']['policy'] ?? [];
-    ok(in_array('update', $patchTicket['operations'] ?? [], true) && in_array('assign', $patchTicket['operations'] ?? [], true), 'ticket update route maps to update/assign policies');
-    ok(in_array('app:tiny_tickets:tickets.update', $patchTicket['permissions'] ?? [], true) && in_array('app:tiny_tickets:tickets.assign', $patchTicket['permissions'] ?? [], true), 'ticket update route reflects required core capabilities');
+    ok(in_array('update', $patchTicket['operations'] ?? [], true), 'ticket update route exposes AppModel update operation');
+    ok(in_array('app:tiny_tickets:tickets.update', $patchTicket['permissions'] ?? [], true), 'ticket update route reflects required AppModel capability');
     $portal = $spec['paths']['/api/tiny-tickets/v1/portal/requests']['post'] ?? null;
     ok(is_array($portal) && ($portal['x-tiny-tickets']['authMode'] ?? '') === 'delegated-app-bearer' && in_array('service_requests:write', $portal['x-tiny-tickets']['appScopes'] ?? [], true), 'portal route documents delegated app auth scopes');
     ok(!str_contains((string) json_encode($spec), 'sidecar_assistant'), 'OpenAPI does not define a sidecar AI API');
@@ -26369,7 +26694,7 @@ test('final authorization cutover audit verifies route coverage, standard fronte
     $coverage = $spec['x-tiny-tickets-authorization']['routeCoverage'] ?? [];
     same([], $coverage['uncoveredRoutes'] ?? null, 'every registered module route has policy metadata or explicit public/auth/dynamic classification');
     same([], $coverage['routesMissingOperations'] ?? null, 'every policy-mapped route resolves to at least one core operation');
-    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 300, 'route coverage maps the remaining non-AppModel module API surface to core policies');
+    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 250, 'route coverage maps the remaining non-AppModel module API surface to core policies');
     $appModelMapped = (int) ($coverage['byCoverage']['appmodel'] ?? 0);
     $legacyMapped = (int) ($coverage['byCoverage']['policy'] ?? 0);
     ok($legacyMapped + $appModelMapped >= 850, 'policy and framework AppModel route coverage together map the module API surface');

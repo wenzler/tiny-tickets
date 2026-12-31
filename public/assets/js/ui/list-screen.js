@@ -32,6 +32,7 @@ export async function renderListScreen(name, navCtx, {
   onError = null,
   shellOptions = {},
   introHtml = null,
+  shellRenderer = renderShell,
 } = {}) {
   const descriptor = await loadPageDescriptor(name);
   const table = descriptor.table || {};
@@ -39,7 +40,7 @@ export async function renderListScreen(name, navCtx, {
   const title = descriptor.titleKey ? t(descriptor.titleKey, params) : String(descriptor.title || '');
   const subtitle = descriptor.subtitleKey ? t(descriptor.subtitleKey, params) : String(descriptor.subtitle || '');
   const actionsHtml = (descriptor.actions || []).map((action) => actionHtml(action, params)).join(' ');
-  const shell = renderShell({ path, title, subtitle, actionsHtml, contentHtml: '', ...shellOptions });
+  const shell = shellRenderer({ path, title, subtitle, actionsHtml, contentHtml: '', ...shellOptions });
   const tableId = table.id || `${descriptor.id}-table`;
   const headingId = `${tableId}-title`;
   const resolvedIntroHtml = introHtml !== null

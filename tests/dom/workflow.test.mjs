@@ -10,6 +10,7 @@ const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { appendWorkflowPanel } = await import('../../public/assets/js/ui/workflow-panel.js');
 const { HttpDataSource } = await import('../../public/assets/js/data/data-source.js');
+const { tinyTicketsDataSource } = await import('../../public/assets/js/ui/tiny-tickets/data.js');
 
 const taskForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/task.json', import.meta.url), 'utf8'));
 const originalMethods = {};
@@ -200,13 +201,16 @@ test('workflow panel approval modal approves a pending step and requests approva
 
 test('task and approval list queries pass parent filters as top-level query parameters', async () => {
   const calls = [];
-  const source = new HttpDataSource({
-    get: async (path, query) => { calls.push([path, query]); return { data: {} }; },
-  });
-  await source.listTasks({ parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' });
-  await source.listApprovals({ parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' });
+  const original = dataSource.callAppMethod;
+  dataSource.callAppMethod = async (options = {}) => { calls.push([options.path, options.query]); return { data: {} }; };
+  try {
+    await tinyTicketsDataSource.listTasks({ parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' });
+    await tinyTicketsDataSource.listApprovals({ parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' });
+  } finally {
+    dataSource.callAppMethod = original;
+  }
   assert.deepEqual(calls, [
-    ['/tasks', { parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' }],
-    ['/approvals', { parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' }],
+    ['/api/tasks', { parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' }],
+    ['/api/approvals', { parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' }],
   ]);
 });

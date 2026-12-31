@@ -3,17 +3,17 @@
  * through dataSource.listTickets so pagination, search, sorting and filters
  * are handled by the backend repository abstraction.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { hasCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { initServerTable } from '../ui/table.js';
-import { renderFilterBar, renderChip, renderCardHead } from '../ui/components.js';
-import { escapeHtml, badge } from '../core/dom.js';
-import { metaLabel } from '../ui/meta.js';
-import { toTicketView } from '../transformers/view-models.js';
-import { slaCellHtml } from '../ui/ticket-widgets.js';
-import { t } from '../i18n/messages.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { initServerTable } from '../table.js';
+import { renderFilterBar, renderChip, renderCardHead } from '../components.js';
+import { escapeHtml, badge } from '../../core/dom.js';
+import { metaLabel } from '../meta.js';
+import { toTicketView } from '../../transformers/view-models.js';
+import { slaCellHtml } from '../ticket-widgets.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderTicketsPage(navCtx) {
   const path = '/tickets';

@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace TinyTickets\Apps;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AppMetaContributorInterface;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
+use TinyTickets\Contracts\DataAdminContributorInterface;
+use TinyTickets\Services\Context\TinyTicketsContextProvider;
 use TinyTickets\Archive\TinyTicketsCustomerArchiveProvider;
 use TinyTickets\Archive\TinyTicketsRecordsArchiveProvider;
 use TinyTickets\Data\Json\JsonAssetRepository;
@@ -84,8 +88,11 @@ use TinyTickets\Transformers\TicketInputTransformer;
 use TinyTickets\Transformers\TicketTransformer;
 
 /** Tiny Tickets ITSM app runtime ownership. */
-final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
+final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements \TinyTickets\Contracts\AppModelContributorInterface, AppMetaContributorInterface, DataAdminContributorInterface, AuthorizationPolicyContributorInterface
 {
+    private ?App $app = null;
+    private ?TinyTicketsContextProvider $contextProvider = null;
+    private ?TinyTicketsServiceDeskDispatcher $serviceDeskDispatcher = null;
     public function appId(): string
     {
         return 'tiny_tickets';
@@ -424,25 +431,197 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
     public function modules(): array
     {
         return [
-            new \TinyTickets\Modules\IncidentModule(),
             new \TinyTickets\Modules\ChangeModule(),
             new \TinyTickets\Modules\ReleaseModule(),
             new \TinyTickets\Modules\ProblemModule(),
-            new \TinyTickets\Modules\RoutingRuleModule(),
             new \TinyTickets\Modules\NotificationSettingsModule(),
-            new \TinyTickets\Modules\SupportQueueModule(),
-            new \TinyTickets\Modules\ServiceRequestModule(),
-            new \TinyTickets\Modules\ServiceCatalogModule(),
-            new \TinyTickets\Modules\KnowledgeModule(),
             new \TinyTickets\Modules\SlaModule(),
             new \TinyTickets\Modules\AssetModule(),
             new \TinyTickets\Modules\CategoryModule(),
             new \TinyTickets\Modules\ImprovementModule(),
             new \TinyTickets\Modules\CustomerModule(),
-            new \TinyTickets\Modules\ViewModule(),
             new \TinyTickets\Modules\SecurityModule(),
             new \TinyTickets\Modules\TinyTicketsPortalModule(),
         ];
+    }
+
+    public function appModel(): array
+    {
+        return TinyTicketsServiceDeskAppModel::definition(
+            fn (string $objectId, string $operation, string $kind): mixed => $this->serviceDeskMethodBinding($objectId, $operation, $kind),
+            fn (string $id): mixed => $this->serviceDeskRouteBinding($id)
+        );
+    }
+
+    private function serviceDeskMethodBinding(string $objectId, string $operation, string $kind): mixed
+    {
+        unset($objectId, $operation);
+        if ($this->serviceDeskDispatcher === null) {
+            return 'tiny_tickets.service_desk.' . $kind;
+        }
+        return function (array $params, \TinyTickets\Core\Request $request, \TinyTickets\Model\EvaluationContext $context, \TinyTickets\Model\PolicyDecisionResult $decision) use ($kind): \TinyTickets\Core\Response {
+            unset($context, $decision);
+            return $this->serviceDeskDispatcher->dispatchMethod($kind, $request, $params);
+        };
+    }
+
+    private function serviceDeskRouteBinding(string $id): mixed
+    {
+        if ($this->serviceDeskDispatcher === null) {
+            return 'tiny_tickets.service_desk.route.' . $id;
+        }
+        return function (array $params, \TinyTickets\Core\Request $request, ?\TinyTickets\Dto\AuthContextDTO $ctx, $definition, $model) use ($id): \TinyTickets\Core\Response {
+            unset($ctx, $definition, $model);
+            return $this->serviceDeskDispatcher->dispatchExplicit($id, $request, $params);
+        };
+    }
+
+    public function contextProviders(): array
+    {
+        return $this->contextProvider !== null ? [$this->contextProvider] : [];
+    }
+
+    public function authorizationPolicy(): array
+    {
+        $objectTypes = [];
+        foreach ([
+            \TinyTickets\Services\IncidentPolicies::incidentPolicy(),
+            \TinyTickets\Services\IncidentPolicies::serviceRequestPolicy(),
+            \TinyTickets\Services\IncidentPolicies::workflowPolicy(),
+            \TinyTickets\Services\KnowledgePolicies::knowledgePolicy(),
+            \TinyTickets\Services\ViewPolicies::viewPolicy(),
+        ] as $descriptor) {
+            foreach (($descriptor['objectTypes'] ?? []) as $id => $definition) {
+                $objectTypes[$id] = $definition;
+            }
+        }
+        return ['appId' => 'tiny_tickets', 'objectTypes' => $objectTypes];
+    }
+
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        if ($ctx->can('app:tiny_tickets:major_incidents.manage')) {
+            $users = [];
+            foreach ($app->usersRepo->forTenant($ctx->tenant->id) as $user) {
+                if (!$user->active) {
+                    continue;
+                }
+                $users[] = ['id' => $user->id, 'label' => $user->name, 'name' => $user->name, 'email' => $user->email, 'active' => true];
+            }
+            usort($users, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+            $meta['majorIncidentUsers'] = $users;
+        }
+        $meta['workflowParentTypes'] = [
+            ['id' => 'ticket', 'label' => 'Incident'],
+            ['id' => 'change', 'label' => 'Change'],
+            ['id' => 'problem', 'label' => 'Problem'],
+            ['id' => 'service_request', 'label' => 'Service request'],
+            ['id' => 'pir', 'label' => 'Post-incident review'],
+            ['id' => 'governance_finding', 'label' => 'Governance finding'],
+            ['id' => 'governance_assessment', 'label' => 'Governance assessment'],
+        ];
+        $meta['taskStatuses'] = [
+            ['id' => 'todo', 'label' => 'To do'],
+            ['id' => 'in_progress', 'label' => 'In progress'],
+            ['id' => 'blocked', 'label' => 'Blocked'],
+            ['id' => 'done', 'label' => 'Done'],
+            ['id' => 'cancelled', 'label' => 'Cancelled'],
+        ];
+        $meta['approvalModes'] = [
+            ['id' => 'single', 'label' => 'Single approver'],
+            ['id' => 'all', 'label' => 'All approvers must approve'],
+            ['id' => 'any', 'label' => 'Any one approver'],
+            ['id' => 'ordered', 'label' => 'Ordered chain'],
+        ];
+        $governanceTaskAccess = $ctx->canAny(['app:governance:manage', 'app:governance:risk.manage', 'app:governance:review', 'app:governance:approve']);
+        $meta['taskPermissions'] = [
+            'view' => $ctx->canAny(['app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage']) || $governanceTaskAccess,
+            'manage' => $ctx->can('app:tiny_tickets:tasks.manage') || $ctx->canAny(['app:governance:manage', 'app:governance:risk.manage', 'app:governance:review']),
+        ];
+        $governanceApprovalAccess = $ctx->canAny(['app:governance:view', 'app:governance:manage', 'app:governance:review', 'app:governance:approve', 'app:governance:risk.manage', 'app:governance:respond']);
+        $meta['approvalPermissions'] = [
+            'view' => $ctx->canAny(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage']) || $governanceApprovalAccess,
+            'request' => $ctx->can('app:tiny_tickets:approvals.request') || $ctx->canAny(['app:governance:manage', 'app:governance:review', 'app:governance:risk.manage']),
+            'decide' => $ctx->can('app:tiny_tickets:approvals.decide') || $ctx->canAny(['app:governance:manage', 'app:governance:review', 'app:governance:approve']),
+            'manage' => $ctx->can('app:tiny_tickets:approvals.manage') || $ctx->can('app:governance:manage'),
+        ];
+        if ($ctx->canAny([
+            'app:tiny_tickets:knowledge.viewAll',
+            'app:tiny_tickets:knowledge.viewPublished',
+            'app:tiny_tickets:knowledge.create',
+            'app:tiny_tickets:knowledge.manage',
+        ])) {
+            $articles = [];
+            foreach ($app->knowledgeRepo->forTenant($ctx->tenant->id) as $article) {
+                if ($article->status !== 'published' || $article->archivedAt !== null) {
+                    continue;
+                }
+                if (!$app->authorization->isVisible($ctx, 'knowledge_article', \TinyTickets\Services\KnowledgePolicies::articleObject($article), 'read')) {
+                    continue;
+                }
+                $articles[] = [
+                    'id' => $article->id, 'reference' => $article->reference, 'title' => $article->title,
+                    'audience' => $article->audience, 'category' => $article->category,
+                ];
+            }
+            usort($articles, static fn (array $a, array $b): int => strnatcasecmp($a['reference'], $b['reference']));
+            $meta['knowledgeArticles'] = $articles;
+        }
+        return $meta;
+    }
+
+    public function contributeDataAdmin(App $app): array
+    {
+        unset($app);
+        return ['resources' => [
+            [
+                'id' => 'service_catalog',
+                'label' => 'Service catalogue',
+                'description' => 'Service catalogue offerings, request forms, eligibility, pricing and fulfilment metadata.',
+                'group' => 'Tiny Tickets',
+                'area' => 'service_catalog',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/service-catalog'],
+                    'create' => ['method' => 'POST', 'path' => '/api/service-catalog'],
+                    'show' => ['method' => 'GET', 'path' => '/api/service-catalog/{id}'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/service-catalog/{id}'],
+                    'deactivate' => ['method' => 'DELETE', 'path' => '/api/service-catalog/{id}'],
+                ],
+                'route' => '/data?tab=catalogue',
+                'approval' => true,
+                'submitPermissions' => ['core:data.manage', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:service_catalog.manage', 'app:tiny_tickets:service_catalog.manageOwn'],
+                'viewPermissions' => ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:service_catalog.manage', 'app:tiny_tickets:service_catalog.manageOwn'],
+            ],
+            [
+                'id' => 'support_queues',
+                'label' => 'Support queues',
+                'description' => 'Support queue routing strategy, operators and availability settings.',
+                'group' => 'Tiny Tickets',
+                'area' => 'support_queues',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/support-queues'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/support-queues/{id}'],
+                ],
+                'route' => '/data/support-queues',
+                'approval' => true,
+            ],
+            [
+                'id' => 'routing_rules',
+                'label' => 'Routing rules',
+                'description' => 'Ordered incident routing conditions, targets and assignment strategies.',
+                'group' => 'Tiny Tickets',
+                'area' => 'routing_rules',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/routing-rules'],
+                    'create' => ['method' => 'POST', 'path' => '/api/routing-rules'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/routing-rules/{id}'],
+                    'deactivate' => ['method' => 'DELETE', 'path' => '/api/routing-rules/{id}'],
+                ],
+                'excludePaths' => ['/api/routing-rules/test'],
+                'route' => '/data/routing',
+                'approval' => true,
+            ],
+        ]];
     }
 
     public function registerRepositories(App $app): void
@@ -498,6 +677,9 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
 
     public function registerServices(App $app): void
     {
+        $this->app = $app;
+        $this->contextProvider = new TinyTicketsContextProvider($app->teamHierarchy);
+        $this->serviceDeskDispatcher = new TinyTicketsServiceDeskDispatcher($app);
         $app->categoryService = new CategoryService($app->categoriesRepo, $app->itsm);
         $app->slaLevelService = new SlaLevelService($app->slaLevelsRepo, $app->itsm, $app->dataListService);
         $app->sla = new SlaService($app->itsm, $app->slaCalendarService, $app->slaPolicyService, $app->slaLevelService, $app->assetsRepo);

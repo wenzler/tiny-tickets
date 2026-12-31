@@ -14,8 +14,8 @@ const { openModal, openFormModal } = await import('../../public/assets/js/ui/mod
 const { createAttachmentsPanel } = await import('../../public/assets/js/ui/attachments.js');
 const { attachRequesterAutocomplete } = await import('../../public/assets/js/ui/requester-autocomplete.js');
 const { initContactLinks } = await import('../../public/assets/js/ui/contacts.js');
-const { renderKnowledgePage } = await import('../../public/assets/js/pages/knowledge.js');
-const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
+const { renderKnowledgePage } = await import('../../public/assets/js/ui/tiny-tickets/knowledge.js');
+const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
 const { renderDcimPage } = await import('../../public/assets/js/pages/dcim.js');
 
 const originalMethods = {};

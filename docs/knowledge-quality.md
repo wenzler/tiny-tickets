@@ -42,7 +42,7 @@ Snapshots are taken on creation, content update, publish and restore (and legacy
 - Existing knowledge permissions remain additive: `knowledge.viewAll`/`viewPublished`/`create`/`manage`/`publish`/`archive`; new policy operations `feedback`, `view_versions`, `restore_version` and `mark_reviewed` are registered in `KnowledgePolicies` and exposed in standard access maps.
 - `#/knowledge` adds review-status filtering, a due/overdue alert, review badges, helpfulness summary on cards/modal, helpful/not-helpful voting with optional comment, Mark reviewed, History modal with previous content and Restore as draft, owner/cadence/due metadata, and a public feedback link for published end-user articles.
 - `#/knowledge-feedback?token=...` is a public token page showing the article and helpfulness form without login. Work Plaza Help continues to expose only published `end_user` articles; requesters never see drafts/internal articles or internal linked articles on incidents.
-- Knowledge form `config/forms/knowledge.json` adds owner and review cadence fields; ticket create/update forms gain a linked-published-articles selector backed by `meta.knowledgeArticles` contributed by `KnowledgeModule`.
+- Knowledge form `config/forms/knowledge.json` adds owner and review cadence fields; ticket create/update forms gain a linked-published-articles selector backed by `meta.knowledgeArticles` contributed by `TinyTicketsAppProvider` (#148).
 
 ## Transfer, deletion, demo and tests
 

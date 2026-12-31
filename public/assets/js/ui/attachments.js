@@ -5,7 +5,7 @@
  * fetched as blobs so errors are handled consistently (never direct public
  * URLs); filenames and metadata are always escaped in the DOM.
  */
-import { dataSource } from '../data/index.js';
+import { serviceDeskDataSource as dataSource } from './tiny-tickets/data.js';
 import { t } from '../i18n/messages.js';
 import { escapeHtml, toast, confirmDialog, formatDateTime, browserTimeZone } from '../core/dom.js';
 

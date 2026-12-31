@@ -3,6 +3,7 @@
  * reviews (PIR) and the owned improvement action register.
  */
 import { dataSource } from '../data/index.js';
+import { tinyTicketsDataSource } from '../ui/tiny-tickets/data.js';
 import { store } from '../core/store.js';
 import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
@@ -229,8 +230,8 @@ export async function renderImprovementPage(navCtx) {
 
   async function eligibleTickets() {
     const [resolved, closed] = await Promise.all([
-      dataSource.listTickets({ status: 'resolved', limit: 100, sort: 'updatedAt', order: 'desc' }),
-      dataSource.listTickets({ status: 'closed', limit: 100, sort: 'updatedAt', order: 'desc' }),
+      tinyTicketsDataSource.listTickets({ status: 'resolved', limit: 100, sort: 'updatedAt', order: 'desc' }),
+      tinyTicketsDataSource.listTickets({ status: 'closed', limit: 100, sort: 'updatedAt', order: 'desc' }),
     ]);
     const seen = new Set();
     return [...(resolved.rows || []), ...(closed.rows || [])].filter((ticket) => {

@@ -15,11 +15,11 @@ const { renderFeedbackPage } = await import('../../public/assets/js/pages/feedba
 const { renderTenantsPage } = await import('../../public/assets/js/pages/tenants.js');
 const { renderCustomersPage } = await import('../../public/assets/js/pages/customers.js');
 const { renderDcimPage } = await import('../../public/assets/js/pages/dcim.js');
-const { renderViewsPage } = await import('../../public/assets/js/pages/views.js');
+const { renderViewsPage } = await import('../../public/assets/js/ui/tiny-tickets/views.js');
 const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
-const { renderServicesPage, renderServiceProfilePage } = await import('../../public/assets/js/pages/services.js');
-const { renderOperationsPage } = await import('../../public/assets/js/pages/operations.js');
-const { renderTicketsPage } = await import('../../public/assets/js/pages/tickets.js');
+const { renderServicesPage, renderServiceProfilePage } = await import('../../public/assets/js/ui/tiny-tickets/services.js');
+const { renderOperationsPage } = await import('../../public/assets/js/ui/tiny-tickets/operations.js');
+const { renderTicketsPage } = await import('../../public/assets/js/ui/tiny-tickets/tickets.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {

@@ -8,9 +8,9 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderSlaPage } = await import('../../public/assets/js/pages/sla.js');
-const { renderTicketDetailPage } = await import('../../public/assets/js/pages/ticket-detail.js');
-const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
+const { renderSlaPage } = await import('../../public/assets/js/ui/tiny-tickets/sla.js');
+const { renderTicketDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/ticket-detail.js');
+const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
 const { renderChangeDetailPage } = await import('../../public/assets/js/pages/change-detail.js');
 const slmModule = (await import('../../public/assets/js/modules/slm.js')).default;
 
@@ -88,10 +88,13 @@ afterEach(() => {
 });
 
 test('SLA & calendars page renders calendars, policy and alerts and manages calendars and policy through forms', async () => {
-  assert.ok(slmModule.routes.some((route) => route.path === '/sla'));
-  assert.ok(slmModule.nav.some((entry) => entry.item.route === '/sla'));
-  assert.equal(typeof dataSource.listSlaCalendars, 'function');
-  assert.equal(typeof dataSource.updateSlaPolicy, 'function');
+  assert.equal(slmModule.routes.some((route) => route.path === '/sla'), false, 'SLA screen moved to framework projection');
+  assert.equal(slmModule.nav.some((entry) => entry.item.route === '/sla'), false, 'SLA nav moved to framework projection');
+  assert.equal(typeof dataSource.listSlaCalendars, 'undefined');
+  assert.equal(typeof dataSource.updateSlaPolicy, 'undefined');
+  const { tinyTicketsDataSource } = await import('../../public/assets/js/ui/tiny-tickets/data.js');
+  assert.equal(typeof tinyTicketsDataSource.listSlaCalendars, 'function');
+  assert.equal(typeof tinyTicketsDataSource.updateSlaPolicy, 'function');
   const created = [];
   const updated = [];
   const policyUpdates = [];
@@ -126,7 +129,7 @@ test('SLA & calendars page renders calendars, policy and alerts and manages cale
   const alertRow = document.querySelector('[data-sla-alert-id="slaal_1"]');
   assert.match(alertRow.textContent, /INC-000123/);
   assert.match(alertRow.textContent, /Breach/);
-  assert.ok(document.querySelector('.tt-sidebar').textContent.includes('SLA & calendars'));
+  assert.equal(document.querySelector('.tt-sidebar').textContent.includes('SLA & calendars'), false, 'SLA nav moved to framework projection');
 
   // Edit calendar: prefilled intervals/holidays/assignments and payload conversion.
   calCard.querySelector('[data-action="edit-sla-calendar"]').click();

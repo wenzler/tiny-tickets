@@ -3,20 +3,20 @@
  * side panels for people, classification, SLA clocks and audit details.
  * Edit and comment dialogs use the data-driven ticket_update/comment forms.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { toTicketDetailView } from '../transformers/view-models.js';
-import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { createAttachmentsPanel } from '../ui/attachments.js';
-import { appendWorkflowPanel } from '../ui/workflow-panel.js';
-import { renderTicketKnowledgePanel } from '../ui/knowledge-panel.js';
-import { renderTableSkeleton, renderAlert } from '../ui/components.js';
-import { detailHtml, headerActions, majorIncidentPanelHtml } from '../ui/ticket-detail-widgets.js';
-import { t } from '../i18n/messages.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../modal.js';
+import { toTicketDetailView } from '../../transformers/view-models.js';
+import { escapeHtml, toast, confirmDialog } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { createAttachmentsPanel } from '../attachments.js';
+import { appendWorkflowPanel } from '../workflow-panel.js';
+import { renderTicketKnowledgePanel } from '../knowledge-panel.js';
+import { renderTableSkeleton, renderAlert } from '../components.js';
+import { detailHtml, headerActions, majorIncidentPanelHtml } from '../ticket-detail-widgets.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderTicketDetailPage(navCtx) {
   const id = navCtx.params.id;

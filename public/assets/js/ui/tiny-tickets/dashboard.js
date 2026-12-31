@@ -2,16 +2,16 @@
  * Dashboard page: KPI cards, bootstrap-table of recent incidents and lists of
  * incidents that need attention / are assigned to the current user.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { initDataTable } from '../ui/table.js';
-import { escapeHtml, badge, formatDuration, formatDateTime } from '../core/dom.js';
-import { toTicketView } from '../transformers/view-models.js';
-import { statusBadge, priorityBadge, majorBadge, emptyState } from '../ui/ticket-widgets.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard, renderLoadingCard, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { serviceDeskDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { initDataTable } from '../table.js';
+import { escapeHtml, badge, formatDuration, formatDateTime } from '../../core/dom.js';
+import { toTicketView } from '../../transformers/view-models.js';
+import { statusBadge, priorityBadge, majorBadge, emptyState } from '../ticket-widgets.js';
+import { pageErrorHtml } from '../page-error.js';
+import { renderStatCard, renderLoadingCard, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 function majorIncidentItem(vm) {
   const statusLabel = vm.majorStatus ? String(vm.majorStatus).replace(/_/g, ' ') : t('pages.dashboard.declared');

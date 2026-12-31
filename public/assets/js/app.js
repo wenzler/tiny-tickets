@@ -16,7 +16,7 @@ import { renderLoginPage } from './pages/login.js';
 import { renderForgotPasswordPage, renderResetPasswordPage } from './pages/password-reset.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderFeedbackPage } from './pages/feedback.js';
-import { renderKnowledgeFeedbackPage } from './pages/knowledge-feedback.js';
+import { renderKnowledgeFeedbackPage } from './ui/tiny-tickets/knowledge-feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
 import { MODULES } from './modules/index.js';
 import { routeDecision } from './core/authorization.js';
@@ -31,6 +31,7 @@ import './ui/skywriter-slots.js';
 import './ui/projects/slots.js';
 import './ui/drawer/slots.js';
 import './ui/governance/slots.js';
+import './ui/tiny-tickets/slots.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 

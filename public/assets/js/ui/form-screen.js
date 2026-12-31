@@ -19,8 +19,9 @@ export function createFormScreen({
   beforeHtml = '',
   asideHtml = '',
   formCardId = 'tt-form-card',
+  shellRenderer = renderShell,
 } = {}) {
-  const shell = renderShell({
+  const shell = shellRenderer({
     path,
     title,
     subtitle,

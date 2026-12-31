@@ -1,4 +1,5 @@
 import { dataSource } from '../data/index.js';
+import { tinyTicketsDataSource } from '../ui/tiny-tickets/data.js';
 import { store } from '../core/store.js';
 import { canOperation, hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
@@ -376,7 +377,7 @@ export async function renderCategoriesPage(navCtx) {
       } else if (tab === 'resources') {
         renderResources();
       } else if (tab === 'sla') {
-        const data = await dataSource.listSlaLevels();
+        const data = await tinyTicketsDataSource.listSlaLevels();
         slaRows = data.levels || [];
         renderSla();
       } else if (tab === 'approvals') {
@@ -386,7 +387,7 @@ export async function renderCategoriesPage(navCtx) {
         logData = await dataSource.getDataManagementLog();
         renderLog();
       } else if (tab === 'catalogue') {
-        catalogueData = await dataSource.getServiceCatalog({}, true);
+        catalogueData = await tinyTicketsDataSource.getServiceCatalog({}, true);
         renderCatalogue();
       } else {
         categoryData = await dataSource.listCategories(objectType);
@@ -564,7 +565,7 @@ export async function renderCategoriesPage(navCtx) {
       const save = modal.el.querySelector('[data-save-catalogue]');
       save.disabled = true;
       try {
-        const saved = item ? await dataSource.updateServiceCatalogItem(item.id, payload) : await dataSource.createServiceCatalogItem(payload);
+        const saved = item ? await tinyTicketsDataSource.updateServiceCatalogItem(item.id, payload) : await tinyTicketsDataSource.createServiceCatalogItem(payload);
         modal.hide();
         if (saved?.pending) toast(t('pages.categories.pendingCatalogueToast'), { type: 'info', title: t('pages.categories.pendingTitle'), delay: 6000 });
         else { toast(t('pages.categories.savedCatalogueToast', { name: saved.name || payload.name }), { type: 'success', title: t('pages.categories.savedCatalogueTitle') }); await load(); }
@@ -638,7 +639,7 @@ export async function renderCategoriesPage(navCtx) {
     } else if (b.dataset.action === 'off-catalogue') {
       if (!(await confirmDialog({ title: t('pages.categories.deactivateCatalogueTitle'), message: t('pages.categories.deactivateCatalogueMessage'), confirmLabel: t('pages.categories.actionDeactivate'), variant: 'danger' }))) return;
       try {
-        const res = await dataSource.deactivateServiceCatalogItem(b.dataset.id);
+        const res = await tinyTicketsDataSource.deactivateServiceCatalogItem(b.dataset.id);
         if (res?.pending) toast(t('pages.categories.pendingCatalogueDeactivationToast'), { type: 'info', title: t('pages.categories.pendingTitle'), delay: 6000 });
         else { toast(t('pages.categories.deactivatedCatalogueToast'), { type: 'success' }); await load(); }
       } catch (err) { toast(err.message || t('pages.categories.deactivateCatalogueFailed'), { type: 'danger' }); }
@@ -660,7 +661,7 @@ export async function renderCategoriesPage(navCtx) {
     } else if (b.dataset.action === 'edit-sla') {
       const row = slaRows.find(x => x.id === b.dataset.id); if (!row) return;
       try {
-        const updated = await openFormModal({ title: t('pages.categories.editSlaTitle', { name: row.name }), formName: 'sla_level', values: { name: row.name, responseMinutes: row.responseMinutes, resolutionMinutes: row.resolutionMinutes, availabilityTarget: row.availabilityTarget || '' }, submitLabel: t('pages.categories.submitSlaChange'), onSubmit: (v) => dataSource.updateSlaLevel(row.id, v) });
+        const updated = await openFormModal({ title: t('pages.categories.editSlaTitle', { name: row.name }), formName: 'sla_level', values: { name: row.name, responseMinutes: row.responseMinutes, resolutionMinutes: row.resolutionMinutes, availabilityTarget: row.availabilityTarget || '' }, submitLabel: t('pages.categories.submitSlaChange'), onSubmit: (v) => tinyTicketsDataSource.updateSlaLevel(row.id, v) });
         if (updated) {
           if (updated.pending) toast(t('pages.categories.pendingSlaToast'), { type: 'info', title: t('pages.categories.pendingTitle'), delay: 6000 });
           else { toast(t('pages.categories.savedSlaToast'), { type: 'success' }); slaRows = slaRows.map(x => x.id === updated.id ? updated : x); await load(); }
