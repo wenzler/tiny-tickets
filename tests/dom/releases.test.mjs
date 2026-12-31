@@ -1,5 +1,6 @@
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
 
 let dom = createDom();
@@ -7,10 +8,9 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderReleasesPage } = await import('../../public/assets/js/pages/releases.js');
-const { renderReleaseDetailPage } = await import('../../public/assets/js/pages/release-detail.js');
-const { renderChangeCalendarPage } = await import('../../public/assets/js/pages/change-calendar.js');
-const releasesModule = (await import('../../public/assets/js/modules/releases.js')).default;
+const { renderReleasesPage } = await import('../../public/assets/js/ui/tiny-tickets/releases.js');
+const { renderReleaseDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/release-detail.js');
+const { renderChangeCalendarPage } = await import('../../public/assets/js/ui/tiny-tickets/change-calendar.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -150,12 +150,9 @@ afterEach(() => {
 });
 
 test('release module descriptor and list page create a planned release via the release form', async () => {
-  assert.equal(releasesModule.id, 'releases');
-  assert.ok(releasesModule.routes.some((route) => route.path === '/releases'));
-  assert.ok(releasesModule.routes.some((route) => route.path === '/releases/:id'));
-  assert.ok(releasesModule.nav.some((entry) => entry.item.route === '/releases'));
-  assert.equal(typeof dataSource.listReleases, 'function');
-  assert.equal(typeof dataSource.recordReleaseOutcome, 'function');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/releases.js', import.meta.url)), false, 'legacy releases frontend module removed after AppModel port');
+  assert.equal(typeof dataSource.listReleases, 'undefined');
+  assert.equal(typeof dataSource.recordReleaseOutcome, 'undefined');
   const createdPayloads = [];
   const items = [listItem()];
   stubDataSource({
@@ -182,7 +179,7 @@ test('release module descriptor and list page create a planned release via the r
   assert.equal(card.dataset.rowHref, '#/releases/rel_1');
   assert.ok(document.querySelector('[data-release-edit="rel_1"]'));
   assert.equal(document.querySelector('#releases-table [aria-label="Open release REL-000001"]'), null);
-  assert.match(document.querySelector('.tt-sidebar').textContent, /Releases/);
+  assert.equal(document.querySelector('.tt-sidebar a[href="#/releases"]'), null, 'Releases navigation moved to the framework projection');
 
   document.querySelector('[data-action="new-release"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));

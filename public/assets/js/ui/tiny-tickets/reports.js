@@ -1,15 +1,14 @@
-import { dataSource } from '../data/index.js';
-import { tinyTicketsDataSource } from '../ui/tiny-tickets/data.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { reportsTreeHtml } from '../ui/reports-tree.js';
-import { initDataTable } from '../ui/table.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { severityBadge } from '../ui/decorators/operations.js';
-import { renderEmptyState, renderChip, renderLinkChip } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge } from '../../core/dom.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { reportsTreeHtml } from '../../ui/reports-tree.js';
+import { initDataTable } from '../../ui/table.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { severityBadge } from '../../ui/decorators/operations.js';
+import { renderEmptyState, renderChip, renderLinkChip } from '../../ui/components.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderReportsPage(navCtx) {
   const serviceId = navCtx.query?.serviceId || '';
@@ -17,7 +16,7 @@ export async function renderReportsPage(navCtx) {
   let r;
   let profileData = { items: [] };
   try {
-    const [report, profiles] = await Promise.all([dataSource.getServiceOwnerReport(serviceId), tinyTicketsDataSource.listServiceProfiles().catch(() => ({ items: [] }))]);
+    const [report, profiles] = await Promise.all([tinyTicketsDataSource.getServiceOwnerReport(serviceId), tinyTicketsDataSource.listServiceProfiles().catch(() => ({ items: [] }))]);
     r = report;
     profileData = profiles || { items: [] };
   } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, t('pages.reports.unableLoad')); return; }

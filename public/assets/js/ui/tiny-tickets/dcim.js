@@ -4,16 +4,16 @@
  * explicit confirmation popup. Moves call the normal CI update API so capacity,
  * slot-overlap and dependency validation stay server-side.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
-import { openModal, openFormModal } from '../ui/modal.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { metaLabel } from '../ui/meta.js';
-import { renderEmptyState, renderAlert, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, toast, confirmDialog } from '../../core/dom.js';
+import { openModal, openFormModal } from '../../ui/modal.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { metaLabel } from '../../ui/meta.js';
+import { renderEmptyState, renderAlert, renderCardHead } from '../../ui/components.js';
+import { t } from '../../i18n/messages.js';
 
 function roomCountry(room) {
   if (room.country) return room.country;

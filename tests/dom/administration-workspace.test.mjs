@@ -11,9 +11,9 @@ const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
 const { renderCategoriesPage } = await import('../../public/assets/js/pages/categories.js');
-const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
+const { renderReportsPage } = await import('../../public/assets/js/ui/tiny-tickets/reports.js');
 const { renderServicesPage } = await import('../../public/assets/js/ui/tiny-tickets/services.js');
-const { renderKpiReportPage } = await import('../../public/assets/js/pages/report-kpis.js');
+const { renderKpiReportPage } = await import('../../public/assets/js/ui/tiny-tickets/report-kpis.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const { renderI18nPage } = await import('../../public/assets/js/pages/i18n.js');
@@ -70,19 +70,20 @@ afterEach(() => {
   }
 });
 
-test('Tiny Tickets sidebar is grouped by service desk, service management, data and reports while privacy stays in the user menu', () => {
+test('legacy Tiny Tickets admin sidebar retains only unported Data entries while framework projection owns service desk navigation', () => {
   store.state.permissions = ['*'];
   store.state.meta = baseMeta();
-  renderShell({ path: '/tickets', title: 'Incidents', subtitle: '', contentHtml: '' });
+  renderShell({ path: '/data', title: 'Data', subtitle: '', contentHtml: '' });
   const sidebar = document.querySelector('.tt-sidebar');
   const labels = Array.from(sidebar.querySelectorAll('.tt-nav-label')).map((el) => el.textContent.trim());
-  assert.deepEqual(labels, ['Service desk', 'Service management', 'Data', 'Reports']);
+  assert.deepEqual(labels, ['Data']);
   assert.equal(sidebar.querySelector('a[href="#/privacy"]'), null, 'privacy is not a sidebar/trust section');
   assert.ok(document.querySelector('.tt-user-menu a[href="#/privacy"]'), 'privacy remains available from the user dropdown in every app shell');
-  assert.ok(sidebar.querySelector('a[href="#/dashboard"]'));
-  assert.ok(sidebar.querySelector('a[href="#/configuration"]'));
-  assert.ok(sidebar.querySelector('a[href="#/dcim"]'));
-  assert.equal(sidebar.querySelector('a[href="#/dcim"]').textContent.trim(), 'DCIM');
+  assert.equal(sidebar.querySelector('.tt-sidebar-nav a[href="#/dashboard"]'), null, 'Dashboard moved to framework projection');
+  assert.equal(sidebar.querySelector('a[href="#/configuration"]'), null, 'Configuration items moved to framework projection');
+  assert.equal(sidebar.querySelector('a[href="#/dcim"]'), null, 'DCIM moved to framework projection');
+  assert.equal(sidebar.querySelector('a[href="#/changes"]'), null, 'Changes moved to framework projection');
+  assert.equal(sidebar.querySelector('a[href="#/reports"]'), null, 'Reports moved to framework projection');
   assert.equal(sidebar.querySelector('a[href="#/my-cis"]'), null, 'My CIs is a filter, not a top-level nav item');
   assert.equal(sidebar.querySelector('a[href="#/projects"]'), null, 'Scope Crepe Projects does not leak into Tiny Tickets');
   assert.equal(sidebar.querySelector('a[href^="#/admin"]'), null, 'no Administration links in Tiny Tickets sidebar');
@@ -98,9 +99,6 @@ test('shared nav resolver activates exactly the most specific sidebar item for D
   const cases = [
     ['/data', '#/data'],
     ['/data/groups', '#/data/groups'],
-    ['/changes/abc123', '#/changes'],
-    ['/change-templates', '#/changes'],
-    ['/change-calendar', '#/changes'],
   ];
   for (const [path, expectedHref] of cases) {
     renderShell({ path, title: 'Test', subtitle: '', contentHtml: '' });
@@ -108,6 +106,10 @@ test('shared nav resolver activates exactly the most specific sidebar item for D
     assert.equal(active.length, 1, `${path} has exactly one active nav item`);
     assert.equal(active[0].getAttribute('href'), expectedHref, `${path} activates ${expectedHref}`);
     assert.equal(active[0].getAttribute('aria-current'), 'page');
+  }
+  for (const path of ['/changes/abc123', '/change-templates', '/change-calendar']) {
+    renderShell({ path, title: 'Test', subtitle: '', contentHtml: '' });
+    assert.equal(document.querySelectorAll('.tt-sidebar .tt-nav-link.active').length, 0, `${path} is owned by the framework projection navigation`);
   }
   renderShell({ path: '/data/groups', title: 'Teams', subtitle: '', contentHtml: '' });
   assert.equal(document.querySelector('.tt-sidebar a[href="#/data"]').classList.contains('active'), false, '/data is not active on nested route');
@@ -147,13 +149,15 @@ test('shared nav resolver selects by exact then most-specific prefix and keeps o
   }
 });
 
-test('Reports navigation and routes require reports.view; manager roles see it', () => {
+test('Reports navigation moved to the framework projection and remains gated by reports.view', () => {
   store.state.permissions = ['app:tiny_tickets:tickets.create'];
   renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
   assert.equal(document.querySelector('.tt-sidebar a[href="#/reports"]'), null);
   store.state.permissions = ['app:tiny_tickets:reports.view'];
   renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
-  assert.ok(document.querySelector('.tt-sidebar a[href="#/reports"]'));
+  assert.equal(document.querySelector('.tt-sidebar a[href="#/reports"]'), null, 'legacy sidebar no longer duplicates ported Reports navigation');
+  const reportsEntry = NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.route === '/reports');
+  assert.equal(reportsEntry, undefined, 'ported Reports nav entry is generated from the AppModel projection');
 });
 
 test('Administration shell groups Messaging and orders reports under reports.view', async () => {

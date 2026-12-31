@@ -7,9 +7,9 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderChangesPage } = await import('../../public/assets/js/pages/changes.js');
-const { renderProblemsPage } = await import('../../public/assets/js/pages/problems.js');
-const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
+const { renderChangesPage } = await import('../../public/assets/js/ui/tiny-tickets/changes.js');
+const { renderProblemsPage } = await import('../../public/assets/js/ui/tiny-tickets/problems.js');
+const { renderReportsPage } = await import('../../public/assets/js/ui/tiny-tickets/reports.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -135,6 +135,7 @@ test('Problems list uses server-side bootstrap-table buckets with stacked workar
 
   document.querySelector('[data-problem-tab="knownErrors"]').click();
   await waitFor(() => calls.some((params) => params.table === '1' && params.bucket === 'knownErrors'));
+  await waitFor(() => !document.querySelector('[data-problem-card="prb_1"]'));
   const knownCard = await waitFor(() => document.querySelector('[data-problem-card="prb_2"]'));
   assert.match(knownCard.textContent, /Known printer spooler fault/);
   assert.equal(document.querySelector('[data-problem-card="prb_1"]'), null);

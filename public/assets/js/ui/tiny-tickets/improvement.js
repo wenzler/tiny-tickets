@@ -2,24 +2,23 @@
  * Continual improvement workspace: post-closure CSAT feedback, post-incident
  * reviews (PIR) and the owned improvement action register.
  */
-import { dataSource } from '../data/index.js';
-import { tinyTicketsDataSource } from '../ui/tiny-tickets/data.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { appendWorkflowPanel } from '../ui/workflow-panel.js';
-import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { reportsTreeHtml } from '../ui/reports-tree.js';
-import { initDataTable } from '../ui/table.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { renderStatCard, renderEmptyState, renderAlert, renderCardHead } from '../ui/components.js';
+import { tinyTicketsDataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal, openModal } from '../../ui/modal.js';
+import { appendWorkflowPanel } from '../../ui/workflow-panel.js';
+import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../../core/dom.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { reportsTreeHtml } from '../../ui/reports-tree.js';
+import { initDataTable } from '../../ui/table.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { renderStatCard, renderEmptyState, renderAlert, renderCardHead } from '../../ui/components.js';
 import {
   improvementPirStatusBadge as statusBadge,
   improvementScoreBadge as scoreBadge,
-} from '../ui/decorators/improvement.js';
-import { t } from '../i18n/messages.js';
+} from '../../ui/decorators/improvement.js';
+import { t } from '../../i18n/messages.js';
 
 function renderScore(score) { return renderDecoration(scoreBadge(score)); }
 
@@ -214,9 +213,9 @@ export async function renderImprovementPage(navCtx) {
   async function load() {
     try {
       const [fb, pr, ac] = await Promise.all([
-        dataSource.listFeedback(),
-        dataSource.listPirs(),
-        dataSource.listImprovementActions(),
+        tinyTicketsDataSource.listFeedback(),
+        tinyTicketsDataSource.listPirs(),
+        tinyTicketsDataSource.listImprovementActions(),
       ]);
       feedbackData = fb || feedbackData;
       pirs = Array.isArray(pr) ? pr : [];
@@ -293,8 +292,8 @@ export async function renderImprovementPage(navCtx) {
         submitLabel: pir ? t('pages.improvement.savePirSubmit') : t('pages.improvement.createPirSubmit'),
         onRenderer: (renderer) => populatePirTicketOptions(renderer, tickets, pir),
         onSubmit: async (values) => {
-          if (pir) return dataSource.updatePir(pir.id, { ...values, ticketId: pir.ticketId || undefined });
-          return dataSource.createPir(values);
+          if (pir) return tinyTicketsDataSource.updatePir(pir.id, { ...values, ticketId: pir.ticketId || undefined });
+          return tinyTicketsDataSource.createPir(values);
         },
       });
       if (saved) {
@@ -327,7 +326,7 @@ export async function renderImprovementPage(navCtx) {
           progressNotes: action.progressNotes || '',
         } : { sourceType: 'other', priority: 'medium', status: 'open', ownerId: '', dueDate: today, sourceId: '', sourceLabel: '' },
         submitLabel: action ? t('pages.improvement.actionSaveSubmit') : t('pages.improvement.actionCreateSubmit'),
-        onSubmit: async (values) => (action ? dataSource.updateImprovementAction(action.id, values) : dataSource.createImprovementAction(values)),
+        onSubmit: async (values) => (action ? tinyTicketsDataSource.updateImprovementAction(action.id, values) : tinyTicketsDataSource.createImprovementAction(values)),
       });
       if (saved) {
         toast(t('pages.improvement.actionSavedToast', { title: saved.title }), { type: 'success', title: t('pages.improvement.actionSavedTitle') });
@@ -378,7 +377,7 @@ export async function renderImprovementPage(navCtx) {
       });
       if (!ok) return;
       try {
-        await dataSource.deleteImprovementAction(item.id);
+        await tinyTicketsDataSource.deleteImprovementAction(item.id);
         toast(t('pages.improvement.actionDeletedToast', { title: item.title }), { type: 'success', title: t('pages.improvement.actionDeletedTitle') });
         await load();
       } catch (error) {

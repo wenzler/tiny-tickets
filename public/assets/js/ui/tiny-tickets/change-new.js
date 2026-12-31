@@ -2,14 +2,14 @@
  * New change request page. The form is rendered from config/forms/change.json
  * and creates a draft; approval and implementation happen on the change page.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { escapeHtml, toast, badge } from '../core/dom.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { changeStatusBadge, changeWindowTypeBadge } from '../ui/decorators/changes.js';
-import { renderAlert, renderCardHead } from '../ui/components.js';
-import { createFormScreen, mountFormScreen } from '../ui/form-screen.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { escapeHtml, toast, badge } from '../../core/dom.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { changeStatusBadge, changeWindowTypeBadge } from '../../ui/decorators/changes.js';
+import { renderAlert, renderCardHead } from '../../ui/components.js';
+import { createFormScreen, mountFormScreen } from '../../ui/form-screen.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderChangeNewPage(navCtx) {
   const approvedLabel = `<strong>${escapeHtml(t('pages.changeNew.approved'))}</strong>`;

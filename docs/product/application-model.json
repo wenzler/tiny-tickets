@@ -3081,10 +3081,10 @@
     },
     {
       "id": "tiny_tickets_service_desk",
-      "name": "Tiny Tickets service desk and request workflow",
+      "name": "Tiny Tickets service desk, ITSM and customer operations",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Built-in Tiny Tickets service-desk slice ported in place to the framework AppModel in #148: incidents/timeline/comments/major-incident command, shared tasks/approvals, service catalogue/offers/requests/approvals/fulfilment, support queues/routing rules, SLA levels/calendars/policy/alerts, service profiles/operations dashboard, knowledge articles/feedback/versions/suggestions, saved views and shared attachments through framework-projected screens and custom slots.",
+      "responsibility": "Built-in Tiny Tickets service-desk and ITSM slices ported in place to the framework AppModel in #148/#149: incidents/timeline/comments/major-incident command, shared tasks/approvals, service catalogue/offers/requests/approvals/fulfilment, support queues/routing rules, SLA levels/calendars/policy/alerts, service profiles/operations dashboard, knowledge articles/feedback/versions/suggestions, saved views, shared attachments, assets/CMDB/DCIM, changes/templates/calendar windows, releases, problems, post-closure feedback/PIRs/improvement actions, vulnerabilities, customer organisations/contacts/sites/contracts, service-owner/KPI reports and scheduled report subscriptions through framework-projected screens and custom slots.",
       "owns": [
         "incidents, major-incident command, comments and dashboard",
         "shared tasks and approval chains",
@@ -3093,10 +3093,15 @@
         "service profiles and operations dashboard",
         "knowledge articles, feedback, versions and suggestions",
         "saved cross-entity views and shared attachments",
-        "app-owned Tiny Tickets service-desk role pack, context provider and policy contributions"
+        "assets/CMDB/DCIM lifecycle, dependencies and rooms/racks/networks",
+        "changes, templates, calendar windows and releases",
+        "problems, feedback, PIRs and improvement actions",
+        "vulnerability definition imports, CI findings and exposure summaries",
+        "customer organisations, contacts, sites, contracts and service-owner/KPI reporting with scheduled subscriptions",
+        "app-owned Tiny Tickets role pack, context provider and policy contributions"
       ],
       "doesNotOwn": [
-        "changes/releases/problems/assets/CMDB/customers/reports and core admin objects (remaining Tiny Tickets port issues)",
+        "core identity/team/admin/platform/integration objects and remaining portal/notification/category administration (#150)",
         "external mail agents/providers"
       ],
       "entities": [
@@ -3141,6 +3146,8 @@
       "sourcePaths": [
         "src/Apps/TinyTicketsServiceDeskAppModel.php",
         "src/Apps/TinyTicketsServiceDeskDispatcher.php",
+        "src/Apps/TinyTicketsItsmAppModel.php",
+        "src/Apps/TinyTicketsItsmDispatcher.php",
         "src/Services/Context/TinyTicketsContextProvider.php",
         "public/assets/js/ui/tiny-tickets/data.js",
         "public/assets/js/ui/tiny-tickets/shell.js",
@@ -5901,7 +5908,7 @@
       "label": "Tiny Tickets service desk and request workflow AppModel",
       "status": "implemented",
       "componentId": "tiny_tickets_service_desk",
-      "summary": "Built-in Tiny Tickets service-desk AppModel port (#148): 17 objects, 74 authenticated methods, 2 public knowledge-feedback routes, 13 framework-projected screens/custom slots and app-owned app:tiny_tickets:role_pack.service_desk roles for incidents, major-incident command, tasks/approvals, service catalogue/requests, support queues/routing, SLA levels/calendars/policy/alerts, service profiles/operations, knowledge articles/feedback/versions, saved views and attachments; legacy modules/controllers/frontend modules/pages/dataSource methods removed for these surfaces; config Tiny Tickets roles/permissions remain as baseline for unported #149/#150 modules while the app role pack owns service-desk capability evaluation.",
+      "summary": "Built-in Tiny Tickets service-desk and ITSM/customer/reporting AppModel ports (#148/#149): 33 objects, 146 authenticated methods, 4 public tokenised feedback routes, 30 framework-projected screens/custom slots and app-owned app:tiny_tickets:role_pack.service_desk roles for incidents, major-incident command, tasks/approvals, service catalogue/requests, support queues/routing, SLA levels/calendars/policy/alerts, service profiles/operations, knowledge articles/feedback/versions, saved views, attachments, assets/CMDB/DCIM, changes/templates/calendar windows, releases, problems, feedback/PIRs/improvement, vulnerabilities, customers/contacts/sites/contracts, service-owner/KPI reports and report subscriptions; legacy #148/#149 modules/controllers/frontend modules/pages/dataSource methods removed while public knowledge/closure-feedback token methods remain; NotificationSettingsModule, CategoryModule and TinyTicketsPortalModule remain for #150.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5920,7 +5927,17 @@
         "sla_calendars",
         "service_profile",
         "operations_dashboard",
-        "approvals_tasks"
+        "approvals_tasks",
+        "assets_dcim",
+        "changes",
+        "releases",
+        "change_calendar",
+        "problems",
+        "continual_improvement",
+        "vulnerabilities",
+        "customers_contracts",
+        "service_report",
+        "kpi_reporting"
       ],
       "sourcePaths": [
         "src/Apps/TinyTicketsServiceDeskAppModel.php",
@@ -5942,6 +5959,22 @@
         "public/assets/js/ui/tiny-tickets/sla.js",
         "public/assets/js/ui/tiny-tickets/services.js",
         "public/assets/js/ui/tiny-tickets/operations.js",
+        "public/assets/js/ui/tiny-tickets/assets.js",
+        "public/assets/js/ui/tiny-tickets/dcim.js",
+        "public/assets/js/ui/tiny-tickets/changes.js",
+        "public/assets/js/ui/tiny-tickets/change-new.js",
+        "public/assets/js/ui/tiny-tickets/change-detail.js",
+        "public/assets/js/ui/tiny-tickets/change-templates.js",
+        "public/assets/js/ui/tiny-tickets/change-calendar.js",
+        "public/assets/js/ui/tiny-tickets/problems.js",
+        "public/assets/js/ui/tiny-tickets/problem-detail.js",
+        "public/assets/js/ui/tiny-tickets/releases.js",
+        "public/assets/js/ui/tiny-tickets/release-detail.js",
+        "public/assets/js/ui/tiny-tickets/improvement.js",
+        "public/assets/js/ui/tiny-tickets/customers.js",
+        "public/assets/js/ui/tiny-tickets/reports.js",
+        "public/assets/js/ui/tiny-tickets/report-kpis.js",
+        "public/assets/js/ui/tiny-tickets/feedback.js",
         "docs/tasks-and-approvals.md",
         "docs/service-catalogue.md",
         "docs/sla-calendars.md",
@@ -11139,6 +11172,31 @@
       "alternatives": [
         "Keep legacy service-desk modules/controllers/pages as a compatibility layer",
         "Port only backend routes while retaining bespoke module/pages/sidebar/dataSource paths"
+      ],
+      "components": [
+        "tiny_tickets_service_desk"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-109",
+      "title": "Port Tiny Tickets ITSM, CMDB, customer and reporting objects to the framework AppModel",
+      "status": "accepted",
+      "date": "2026-12-31",
+      "context": "Tiny Tickets still used manual AssetModule, ChangeModule, ProblemModule, ReleaseModule, ImprovementModule, CustomerModule, SecurityModule and SlaModule routes/controllers/policy descriptors, frontend module descriptors/pages and dataSource convenience methods for changes/releases/problems/PIR/improvement/assets/DCIM/vulnerabilities/customers/contracts/reporting after the #148 service-desk port.",
+      "decision": "Extend the Tiny Tickets AppModel via TinyTicketsItsmAppModel and TinyTicketsItsmDispatcher with 16 objects, 72 authenticated method routes, 2 explicit public closure-feedback routes and 17 screens/custom slots for assets/CMDB/DCIM, change templates/calendar windows/changes, releases, problems, feedback/PIRs/improvement actions, vulnerabilities, customer organisations/contacts/sites/contracts, service-owner/KPI reports and scheduled report subscriptions; contribute asset/DCIM, release, customer/contract, SLA/report metadata pickers, customers/sla_levels/sla_calendars/sla_policy DataAdmin resources and asset/change/problem/improvement/customer/report policy descriptors through TinyTicketsAppProvider; add change/problem/configuration/security actor flags and active asset/change/problem/release/customer/contract context attributes to TinyTicketsContextProvider; delete the eight legacy modules, thirteen controllers, frontend modules/pages and ported dataSource convenience methods (keeping public closure-feedback token methods); move pages to public/assets/js/ui/tiny-tickets with projected slot/data/shell adapters and register the 17 new slots.",
+      "consequences": "Tiny Tickets ITSM/CMDB/customer/reporting routes/screens use the same AppModel/effective-access surface as #148 with generated routes/OpenAPI/projected UI and 33 objects/146 authenticated methods/4 public tokenised routes/30 screens overall; service-layer validation, role/scope/CI/queue/ownership enforcement, data-admin maker-checker, CSV export and public feedback token behavior remain intact; only NotificationSettingsModule, CategoryModule and TinyTicketsPortalModule remain for #150; no compatibility adapter remains for #149 objects.",
+      "rationale": "Extending the declarative AppModel and projected UI removes duplicated legacy ITSM/customer/reporting module, controller, frontend and dataSource paths while preserving service-layer domain constraints and app-owned roles/context.",
+      "alternatives": [
+        "Keep legacy ITSM/assets/customer/reporting modules and pages as a compatibility layer",
+        "Port only backend routes while retaining bespoke module/page/sidebar/dataSource paths"
       ],
       "components": [
         "tiny_tickets_service_desk"

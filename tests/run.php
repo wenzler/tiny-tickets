@@ -2817,13 +2817,13 @@ echo "\nModule registries, form discovery and per-domain config fragments\n";
 
 test('management modules register routes/meta through the shared registry and forms auto-discover from per-type JSON files', function () use ($app, &$adminCtx): void {
     // Backend module registry has all management sub-systems, rejects duplicates and exposes modules by id.
-    foreach (['core', 'changes', 'problems', 'slm', 'admin', 'assets', 'categories'] as $id) {
+    foreach (['core', 'admin', 'categories', 'notification_settings', 'tiny_tickets_portal'] as $id) {
         ok($app->modules->get($id) !== null, 'missing module ' . $id);
     }
     $duplicateRejected = false;
     try {
         $app->modules->register(new class implements \TinyTickets\Modules\ModuleInterface {
-            public function id(): string { return 'problems'; }
+            public function id(): string { return 'categories'; }
             public function registerRoutes(\TinyTickets\Core\Router $router, \TinyTickets\App $app): void {}
             public function contributeMeta(\TinyTickets\Dto\AuthContextDTO $ctx, array $meta, \TinyTickets\App $app): array { return $meta; }
         });
@@ -15685,20 +15685,20 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     same('app', $apps['tiny_tickets']['kind']);
     ok($apps['tiny_tickets']['builtIn'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['canToggle']);
     same(1, $apps['tiny_tickets']['manifest']['manifestVersion']);
-    foreach (['incidents', 'service_requests', 'knowledge', 'views', 'routing_rules', 'support_queues', 'service_catalog'] as $portedModule) {
-        ok(!in_array($portedModule, $apps['tiny_tickets']['manifest']['moduleIds'], true), 'ported service-desk module removed from manifest: ' . $portedModule);
-        same(null, $app->modules->get($portedModule), 'ported service-desk legacy module removed: ' . $portedModule);
+    foreach (['incidents', 'service_requests', 'knowledge', 'views', 'routing_rules', 'support_queues', 'service_catalog', 'changes', 'releases', 'problems', 'improvement', 'customers', 'slm', 'assets', 'security'] as $portedModule) {
+        ok(!in_array($portedModule, $apps['tiny_tickets']['manifest']['moduleIds'], true), 'ported service-desk/ITSM module removed from manifest: ' . $portedModule);
+        same(null, $app->modules->get($portedModule), 'ported service-desk/ITSM legacy module removed: ' . $portedModule);
     }
     ok(in_array('/api/tickets', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
     ok(in_array('/api/tasks', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
     ok(in_array('/api/approvals', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
     ok(in_array('/api/attachments', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
-    ok(in_array('releases', $apps['tiny_tickets']['manifest']['moduleIds'], true));
+    ok(!in_array('releases', $apps['tiny_tickets']['manifest']['moduleIds'], true));
     foreach (['/api/releases', '/api/sla-calendars', '/api/sla-policy', '/api/sla-alerts'] as $ttPrefix) {
         ok(in_array($ttPrefix, $apps['tiny_tickets']['manifest']['apiPrefixes'], true), 'TT manifest owns ' . $ttPrefix);
     }
-    ok($app->modules->get('slm') !== null, 'reporting/SLM module remains until the reporting port');
-    same('tiny_tickets', $app->pluginCatalog->appForModule('slm'));
+    same(null, $app->modules->get('slm'), 'reporting/SLM legacy module ported and removed');
+    same(null, $app->pluginCatalog->appForModule('slm'));
     $appModuleContracts = $app->modules->appModules();
     foreach ($app->modules->all() as $module) {
         if ($app->pluginCatalog->appForModule($module->id()) !== null) {
@@ -26070,16 +26070,16 @@ test('Tiny Tickets service-desk AppModel port drives incidents, workflow, reques
 
     $model = $app->appModels->get('tiny_tickets');
     ok($model !== null, 'Tiny Tickets declared as framework AppModel');
-    same(17, count($model->objects), 'Tiny Tickets service-desk AppModel declares 17 objects');
-    same(74, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Tiny Tickets AppModel declares 74 authenticated method routes');
-    same(13, count($model->screens), 'Tiny Tickets AppModel declares 13 screens');
-    same(2, count($model->routes), 'Tiny Tickets AppModel declares 2 explicit public knowledge-feedback routes');
+    same(33, count($model->objects), 'Tiny Tickets AppModel declares 33 objects');
+    same(146, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Tiny Tickets AppModel declares 146 authenticated method routes');
+    same(30, count($model->screens), 'Tiny Tickets AppModel declares 30 screens');
+    same(4, count($model->routes), 'Tiny Tickets AppModel declares 4 explicit public tokenised feedback routes');
     ok(isset($model->rolePacks['app:tiny_tickets:role_pack.service_desk']), 'Tiny Tickets app role pack declared');
-    foreach (['service_requester', 'support_agent', 'incident_manager', 'incident_coordinator', 'service_request_manager', 'service_request_coordinator', 'knowledge_manager', 'knowledge_coordinator', 'knowledge_user', 'data_admin', 'data_manager', 'configuration_manager', 'monitoring_ingestor', 'ci_discovery', 'tenant_admin', 'workflow_partner'] as $roleKey) {
+    foreach (['service_requester', 'support_agent', 'incident_manager', 'incident_coordinator', 'service_request_manager', 'service_request_coordinator', 'knowledge_manager', 'knowledge_coordinator', 'knowledge_user', 'data_admin', 'data_manager', 'configuration_manager', 'change_manager', 'change_coordinator', 'problem_manager', 'problem_coordinator', 'problem_user', 'security_manager', 'monitoring_ingestor', 'ci_discovery', 'tenant_admin', 'workflow_partner'] as $roleKey) {
         ok($app->rolePackRegistry->hasRole('app:tiny_tickets:' . $roleKey), 'Tiny Tickets app role registered: ' . $roleKey);
     }
     ok($app->rolePackRegistry->hasRole('app:tiny_tickets:support_agent'), 'Tiny Tickets service-desk role comes from the app-owned role pack');
-    foreach (['incidents', 'workflow', 'service_requests', 'service_catalog', 'support_queues', 'routing_rules', 'knowledge', 'views', 'attachments'] as $legacyModule) {
+    foreach (['incidents', 'workflow', 'service_requests', 'service_catalog', 'support_queues', 'routing_rules', 'knowledge', 'views', 'attachments', 'assets', 'changes', 'problems', 'releases', 'improvement', 'customers', 'security', 'slm'] as $legacyModule) {
         ok($app->modules->get($legacyModule) === null, 'legacy service-desk module removed: ' . $legacyModule);
     }
     foreach ([
@@ -26087,14 +26087,35 @@ test('Tiny Tickets service-desk AppModel port drives incidents, workflow, reques
         'src/Modules/ServiceCatalogModule.php', 'src/Modules/SupportQueueModule.php', 'src/Modules/RoutingRuleModule.php',
         'src/Modules/KnowledgeModule.php', 'src/Modules/ViewModule.php', 'src/Modules/AttachmentModule.php',
         'src/Controllers/TicketController.php', 'src/Controllers/WorkflowController.php', 'src/Controllers/ServiceRequestController.php',
+        'src/Modules/AssetModule.php', 'src/Modules/ChangeModule.php', 'src/Modules/ProblemModule.php',
+        'src/Modules/ReleaseModule.php', 'src/Modules/ImprovementModule.php', 'src/Modules/CustomerModule.php',
+        'src/Modules/SecurityModule.php', 'src/Modules/SlaModule.php',
+        'src/Controllers/AssetController.php', 'src/Controllers/ChangeController.php', 'src/Controllers/ChangeTemplateController.php',
+        'src/Controllers/ChangeCalendarWindowController.php', 'src/Controllers/ProblemController.php',
+        'src/Controllers/ReleaseController.php', 'src/Controllers/ImprovementActionController.php',
+        'src/Controllers/PirController.php', 'src/Controllers/FeedbackController.php', 'src/Controllers/CustomerController.php',
+        'src/Controllers/VulnerabilityController.php', 'src/Controllers/ReportingController.php',
+        'src/Controllers/ReportSubscriptionController.php',
         'public/assets/js/modules/incidents.js', 'public/assets/js/modules/service-requests.js',
         'public/assets/js/modules/knowledge.js', 'public/assets/js/modules/views.js',
         'public/assets/js/modules/routing.js', 'public/assets/js/modules/support-queues.js',
+        'public/assets/js/modules/assets.js', 'public/assets/js/modules/changes.js',
+        'public/assets/js/modules/problems.js', 'public/assets/js/modules/releases.js',
+        'public/assets/js/modules/improvement.js', 'public/assets/js/modules/customers.js',
+        'public/assets/js/modules/slm.js',
         'public/assets/js/pages/tickets.js', 'public/assets/js/pages/ticket-detail.js', 'public/assets/js/pages/dashboard.js',
+        'public/assets/js/pages/assets.js', 'public/assets/js/pages/dcim.js', 'public/assets/js/pages/changes.js',
+        'public/assets/js/pages/change-new.js', 'public/assets/js/pages/change-detail.js',
+        'public/assets/js/pages/change-templates.js', 'public/assets/js/pages/change-calendar.js',
+        'public/assets/js/pages/problems.js', 'public/assets/js/pages/problem-detail.js',
+        'public/assets/js/pages/releases.js', 'public/assets/js/pages/release-detail.js',
+        'public/assets/js/pages/customers.js', 'public/assets/js/pages/improvement.js',
+        'public/assets/js/pages/reports.js', 'public/assets/js/pages/report-kpis.js',
+        'public/assets/js/pages/feedback.js',
     ] as $legacyFile) {
         ok(!is_file($root . '/' . $legacyFile), 'legacy service-desk file deleted: ' . $legacyFile);
     }
-    foreach (['incident', 'major_incident', 'service_request', 'task', 'approval', 'knowledge_article', 'saved_view'] as $policyType) {
+    foreach (['incident', 'major_incident', 'service_request', 'task', 'approval', 'knowledge_article', 'saved_view', 'asset', 'change', 'change_template', 'change_calendar_window', 'release', 'problem', 'improvement_action', 'pir', 'feedback', 'customer_organisation', 'customer_contact', 'customer_site', 'contract', 'report', 'report_subscription'] as $policyType) {
         ok($app->authorizationPolicies->hasObjectType($policyType), 'domain service-desk policy descriptor remains for services: ' . $policyType);
     }
 
@@ -26351,12 +26372,15 @@ test('Tiny Tickets service-desk AppModel port drives incidents, workflow, reques
     $projection = $app->effectiveAccess->project($managerCtx, ['app' => 'tiny_tickets', 'objectType' => 'app:tiny_tickets:ticket']);
     $appProjection = $projection['apps']['tiny_tickets'] ?? [];
     same('tiny-tickets-effective-access-v1', $projection['schema'] ?? null);
-    same(13, count($appProjection['screens'] ?? []), 'effective access projects all 13 service-desk screens');
+    same(30, count($appProjection['screens'] ?? []), 'effective access projects all 30 Tiny Tickets screens');
     ok(!empty($appProjection['navigation']), 'effective access projects service-desk navigation');
     ok(!empty($appProjection['tree']), 'effective access projects service-desk object tree');
     same('tiny-tickets-dashboard', $appProjection['screens']['app:tiny_tickets:screen.dashboard']['slots'][0]['component'] ?? null);
     same(true, $appProjection['objects']['app:tiny_tickets:ticket']['methods']['update']['allowed'] ?? false);
     ok(isset($projection['routes']['GET /api/tickets']), 'projection includes generated ticket route metadata');
+    ok(isset($projection['routes']['GET /api/changes']), 'projection includes generated change route metadata');
+    ok(isset($projection['routes']['GET /api/customers/organisations']), 'projection includes generated customer route metadata');
+    ok(isset($projection['routes']['POST /api/feedback/{token}']), 'projection includes public closure feedback route metadata');
     ok(isset($projection['routes']['GET /api/public/knowledge-feedback/{token}']), 'projection includes public knowledge feedback route metadata');
     $requesterProjection = $app->effectiveAccess->project($requesterCtx, ['app' => 'tiny_tickets', 'objectType' => 'app:tiny_tickets:ticket']);
     same(false, $requesterProjection['apps']['tiny_tickets']['objects']['app:tiny_tickets:ticket']['methods']['update']['allowed'] ?? true, 'requester update denied in projection');
@@ -26369,9 +26393,323 @@ test('Tiny Tickets service-desk AppModel port drives incidents, workflow, reques
     ok(isset($meta['knowledgeArticles']), 'provider contributes published knowledge picker');
     $dataAdminCatalog = $app->dataAdminRegistry->catalogForContext($adminCtx);
     $resourceIds = array_column($dataAdminCatalog['resources'] ?? [], 'id');
-    foreach (['service_catalog', 'support_queues', 'routing_rules'] as $resourceId) {
+    foreach (['service_catalog', 'support_queues', 'routing_rules', 'customers', 'sla_levels', 'sla_calendars', 'sla_policy'] as $resourceId) {
         ok(in_array($resourceId, $resourceIds, true), 'provider contributes data-admin resource: ' . $resourceId);
     }
+});
+
+test('Tiny Tickets ITSM, CMDB, customers and reporting AppModel port drives assets, changes, releases, problems, improvement, customers, vulnerabilities, reports and public feedback', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $mk = static function (string $key, array $roles, array $extra = []) use ($app, $adminCtx, $tag): array {
+        $assignments = [];
+        foreach ($roles as $role) {
+            $assignments[] = ['role' => $role, 'scopeType' => 'tenant', 'scopeId' => null];
+        }
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' ITSM ' . $tag,
+            'email' => strtolower($key) . '.itsm.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => $assignments,
+        ], $extra));
+        $ctx = $app->auth->contextForUser($app->usersRepo->findById($user->id));
+        if (!$app->workspacePlugins->isEnabled($ctx->tenant->id, 'tiny_tickets')) {
+            $app->workspacePlugins->setEnabled($adminCtx, 'tiny_tickets', true);
+        }
+        $token = $app->userService->createApiToken($adminCtx, $user->id, ['name' => $key . ' itsm ' . $tag, 'type' => 'full'])['token'];
+        return [$user, $ctx, $token];
+    };
+    [$itsm, $itsmCtx, $itsmToken] = $mk('operator', [
+        'app:tiny_tickets:configuration_manager', 'app:tiny_tickets:change_manager',
+        'app:tiny_tickets:problem_manager', 'app:tiny_tickets:data_manager',
+        'app:tiny_tickets:security_manager',
+    ]);
+    [$approver, $approverCtx, $approverToken] = $mk('approver', ['app:tiny_tickets:change_manager']);
+    $callHttp = function (string $method, string $path, ?string $bearer = null, ?array $body = null, array $query = []) use ($app): array {
+        $_SESSION = [];
+        $headers = ['accept' => 'application/json'];
+        if ($bearer !== null && $bearer !== '') {
+            $headers['authorization'] = 'Bearer ' . $bearer;
+        }
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '127.0.0.1'));
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data, $response->headers];
+    };
+
+    // Configuration items / CMDB and DCIM.
+    [$status, $asset] = $callHttp('POST', '/api/assets', $itsmToken, [
+        'name' => 'AppModel CI ' . $tag, 'type' => 'server', 'description' => 'AppModel CI fixture.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active',
+    ]);
+    same(201, $status, 'asset create through AppModel: ' . json_encode($asset));
+    $assetId = (string) ($asset['data']['id'] ?? '');
+    ok($assetId !== '', 'asset id returned');
+    [$status, $assets] = $callHttp('GET', '/api/assets', $itsmToken);
+    same(200, $status, 'asset list through AppModel');
+    ok(in_array($assetId, array_column($assets['rows'] ?? [], 'id'), true), 'created asset appears in list');
+    [$status, $assetShow] = $callHttp('GET', '/api/assets/' . $assetId, $itsmToken);
+    same(200, $status, 'asset show through AppModel');
+    ok(isset($assetShow['data']['linkedIncidents']), 'asset detail includes linked incidents');
+    [$status] = $callHttp('PATCH', '/api/assets/' . $assetId, $itsmToken, ['name' => 'AppModel CI updated ' . $tag]);
+    same(200, $status, 'asset update through AppModel');
+    [$status] = $callHttp('POST', '/api/assets/' . $assetId . '/decommission', $itsmToken, ['reason' => 'Fixture decommissioned.']);
+    same(200, $status, 'asset decommission through AppModel');
+    [$status] = $callHttp('POST', '/api/assets/' . $assetId . '/reactivate', $itsmToken, []);
+    same(200, $status, 'asset reactivate through AppModel');
+
+    // Change templates, calendar windows and change lifecycle.
+    [$status, $template] = $callHttp('POST', '/api/change-templates', $itsmToken, [
+        'name' => 'AppModel template ' . $tag, 'description' => 'Standard template fixture.',
+        'changeType' => 'standard', 'risk' => 'low', 'impact' => 'low', 'category' => 'other',
+        'titleTemplate' => 'Deploy widget ' . $tag,
+        'descriptionTemplate' => 'Deploy the widget with the standard approved procedure.',
+        'reasonTemplate' => 'Routine maintenance release.',
+        'implementationPlan' => 'Take backup, deploy package, run smoke checks.',
+        'rollbackPlan' => 'Restore backup and restart previous package.',
+        'testPlan' => 'Run smoke suite and confirm monitoring is green.',
+        'preApproved' => true,
+    ]);
+    same(201, $status, 'change template create through AppModel: ' . json_encode($template));
+    $templateId = (string) ($template['data']['id'] ?? '');
+    [$status, $templates] = $callHttp('GET', '/api/change-templates', $itsmToken, null, ['includeInactive' => '1']);
+    same(200, $status, 'change template list through AppModel');
+    ok(in_array($templateId, array_column($templates['data'] ?? [], 'id'), true), 'created template appears in list');
+    [$status] = $callHttp('PATCH', '/api/change-templates/' . $templateId, $itsmToken, ['description' => 'Updated standard template fixture.']);
+    same(200, $status, 'change template update through AppModel');
+    [$status] = $callHttp('DELETE', '/api/change-templates/' . $templateId, $itsmToken);
+    same(200, $status, 'change template deactivate through AppModel');
+
+    [$status, $window] = $callHttp('POST', '/api/change-calendar/windows', $itsmToken, [
+        'name' => 'AppModel maintenance ' . $tag, 'type' => 'maintenance',
+        'start' => '2040-06-10T09:00:00Z', 'end' => '2040-06-10T18:00:00Z',
+        'description' => 'AppModel maintenance window fixture.', 'assetIds' => [$assetId],
+    ]);
+    same(201, $status, 'change calendar window create through AppModel: ' . json_encode($window));
+    $windowId = (string) ($window['data']['id'] ?? '');
+    [$status, $windows] = $callHttp('GET', '/api/change-calendar/windows', $itsmToken, null, ['activeOnly' => '1']);
+    same(200, $status, 'change calendar window list through AppModel');
+    ok(in_array($windowId, array_column($windows['data'] ?? [], 'id'), true), 'created window appears in list');
+    [$status] = $callHttp('PATCH', '/api/change-calendar/windows/' . $windowId, $itsmToken, ['description' => 'Updated maintenance window.']);
+    same(200, $status, 'change calendar window update through AppModel');
+    [$status] = $callHttp('DELETE', '/api/change-calendar/windows/' . $windowId, $itsmToken);
+    same(200, $status, 'change calendar window delete through AppModel');
+
+    $changePayload = changePayload([$assetId], '2040-06-10T10:00:00Z', '2040-06-10T12:00:00Z', ['title' => 'AppModel change ' . $tag]);
+    [$status, $change] = $callHttp('POST', '/api/changes', $itsmToken, $changePayload);
+    same(201, $status, 'change create through AppModel: ' . json_encode($change));
+    $changeId = (string) ($change['data']['id'] ?? '');
+    [$status, $changeList] = $callHttp('GET', '/api/changes', $itsmToken, null, ['table' => '1', 'bucket' => 'current', 'limit' => 10, 'offset' => 0]);
+    same(200, $status, 'change overview through AppModel');
+    ok(isset($changeList['data']['counts']), 'change overview returns bucket counts');
+    [$status, $calendar] = $callHttp('GET', '/api/changes/calendar', $itsmToken, null, ['from' => '2040-06-01', 'to' => '2040-06-30']);
+    same(200, $status, 'change calendar feed through AppModel');
+    ok(isset($calendar['data']['changes'], $calendar['data']['windows'], $calendar['data']['releases']), 'change calendar returns changes/windows/releases');
+    [$status] = $callHttp('PATCH', '/api/changes/' . $changeId, $itsmToken, ['reason' => 'Updated change reason for AppModel verification.']);
+    same(200, $status, 'change update through AppModel');
+    [$status] = $callHttp('POST', '/api/changes/' . $changeId . '/submit', $itsmToken, []);
+    same(200, $status, 'change submit through AppModel');
+    [$status] = $callHttp('POST', '/api/changes/' . $changeId . '/approve', $approverToken, ['note' => 'Approved ' . $tag]);
+    same(200, $status, 'change approve through AppModel');
+    [$status] = $callHttp('POST', '/api/changes/' . $changeId . '/start', $itsmToken, []);
+    same(200, $status, 'change start through AppModel');
+    [$status] = $callHttp('POST', '/api/changes/' . $changeId . '/complete', $itsmToken, ['outcome' => 'completed', 'implementationNotes' => 'Implemented through AppModel test.']);
+    same(200, $status, 'change complete through AppModel');
+    [$status, $changeShow] = $callHttp('GET', '/api/changes/' . $changeId, $itsmToken);
+    same(200, $status, 'change show through AppModel');
+    same($changeId, $changeShow['data']['id'] ?? null);
+
+    // Releases.
+    [$status, $release] = $callHttp('POST', '/api/releases', $itsmToken, [
+        'name' => 'AppModel release ' . $tag, 'version' => '1.0', 'description' => 'Release fixture.',
+        'plannedStart' => '2040-06-10T10:00:00Z', 'plannedEnd' => '2040-06-10T14:00:00Z',
+        'changeIds' => [$changeId], 'goNoGo' => [['label' => 'Notes reviewed', 'done' => true]],
+    ]);
+    same(201, $status, 'release create through AppModel: ' . json_encode($release));
+    $releaseId = (string) ($release['data']['id'] ?? '');
+    [$status] = $callHttp('GET', '/api/releases', $itsmToken, null, ['table' => '1', 'tab' => 'all']);
+    same(200, $status, 'release overview through AppModel');
+    [$status] = $callHttp('PATCH', '/api/releases/' . $releaseId, $itsmToken, ['description' => 'Updated release fixture.']);
+    same(200, $status, 'release update through AppModel');
+    [$status, $releaseShow] = $callHttp('GET', '/api/releases/' . $releaseId, $itsmToken);
+    same(200, $status, 'release show through AppModel');
+    ok(isset($releaseShow['data']['id']), 'release detail returned');
+    [$status] = $callHttp('POST', '/api/releases/' . $releaseId . '/cancel', $itsmToken, ['reason' => 'Cancelled for AppModel verification.']);
+    same(200, $status, 'release cancel through AppModel');
+
+    // Problems.
+    [$status, $problem] = $callHttp('POST', '/api/problems', $itsmToken, [
+        'title' => 'AppModel problem ' . $tag, 'description' => 'Problem created through the ITSM AppModel.',
+        'category' => 'other', 'priority' => 'medium', 'assetIds' => [$assetId],
+    ]);
+    same(201, $status, 'problem create through AppModel: ' . json_encode($problem));
+    $problemId = (string) ($problem['data']['id'] ?? '');
+    [$status, $problemList] = $callHttp('GET', '/api/problems', $itsmToken, null, ['table' => '1', 'bucket' => 'open', 'limit' => 10, 'offset' => 0]);
+    same(200, $status, 'problem overview through AppModel');
+    ok(isset($problemList['data']['counts']), 'problem overview returns bucket counts');
+    [$status] = $callHttp('PATCH', '/api/problems/' . $problemId, $itsmToken, ['description' => 'Updated problem description for AppModel verification.']);
+    same(200, $status, 'problem update through AppModel');
+    [$status] = $callHttp('POST', '/api/problems/' . $problemId . '/transition', $itsmToken, ['action' => 'known_error', 'workaround' => 'Restart the widget service.']);
+    same(200, $status, 'problem transition through AppModel');
+    [$status, $problemShow] = $callHttp('GET', '/api/problems/' . $problemId, $itsmToken);
+    same(200, $status, 'problem show through AppModel');
+    same('known_error', $problemShow['data']['status'] ?? null);
+
+    // Feedback, PIRs and improvement actions.
+    [$status, $feedbackList] = $callHttp('GET', '/api/feedback', $itsmToken);
+    same(200, $status, 'staff feedback list through AppModel');
+    [$status, $pir] = $callHttp('POST', '/api/pirs', $itsmToken, [
+        'title' => 'AppModel PIR ' . $tag, 'summary' => 'Review of the AppModel release.', 'status' => 'draft',
+    ]);
+    same(201, $status, 'PIR create through AppModel: ' . json_encode($pir));
+    $pirId = (string) ($pir['data']['id'] ?? '');
+    [$status, $pirs] = $callHttp('GET', '/api/pirs', $itsmToken);
+    same(200, $status, 'PIR list through AppModel');
+    ok(in_array($pirId, array_column(is_array($pirs['data'] ?? null) ? $pirs['data'] : ($pirs['data']['items'] ?? []), 'id'), true), 'created PIR appears in list');
+    [$status] = $callHttp('PATCH', '/api/pirs/' . $pirId, $itsmToken, ['summary' => 'Updated PIR summary for AppModel verification.']);
+    same(200, $status, 'PIR update through AppModel');
+    [$status, $action] = $callHttp('POST', '/api/improvement-actions', $itsmToken, [
+        'title' => 'AppModel improvement ' . $tag, 'description' => 'Improvement action created through AppModel.',
+        'sourceType' => 'pir', 'priority' => 'medium', 'status' => 'open', 'ownerId' => $itsm->id,
+    ]);
+    same(201, $status, 'improvement action create through AppModel: ' . json_encode($action));
+    $actionId = (string) ($action['data']['id'] ?? '');
+    [$status, $actions] = $callHttp('GET', '/api/improvement-actions', $itsmToken);
+    same(200, $status, 'improvement action list through AppModel');
+    ok(in_array($actionId, array_column($actions['data']['items'] ?? [], 'id'), true), 'created improvement action appears in list');
+    [$status] = $callHttp('PATCH', '/api/improvement-actions/' . $actionId, $itsmToken, ['progressNotes' => 'In progress.']);
+    same(200, $status, 'improvement action update through AppModel');
+    [$status] = $callHttp('DELETE', '/api/improvement-actions/' . $actionId, $itsmToken);
+    same(200, $status, 'improvement action delete through AppModel');
+
+    // Vulnerabilities.
+    [$status, $vulns] = $callHttp('GET', '/api/vulnerabilities', $itsmToken);
+    same(200, $status, 'vulnerability list through AppModel');
+    ok(isset($vulns['data']['summary'], $vulns['data']['findings'], $vulns['data']['cves']), 'vulnerability payload returns summary/findings/cves');
+    [$status, $imported] = $callHttp('POST', '/api/vulnerabilities/import', $itsmToken, ['vulnerabilities' => [[
+        'cveId' => 'CVE-2099-' . $tag, 'title' => 'AppModel vulnerability ' . $tag, 'severity' => 'high',
+        'description' => 'Imported through the ITSM AppModel.', 'affectedProducts' => [['vendor' => 'Acme', 'product' => 'Widget']],
+    ]]]);
+    same(200, $status, 'vulnerability import through AppModel: ' . json_encode($imported));
+    same(1, $imported['data']['created'] ?? null, 'vulnerability import creates definition');
+
+    // Customers, contacts, sites and contracts.
+    [$status, $org] = $callHttp('POST', '/api/customers/organisations', $itsmToken, [
+        'name' => 'AppModel Customer ' . $tag, 'code' => 'AC' . $tag, 'status' => 'active',
+        'description' => 'Customer organisation created through AppModel.',
+    ]);
+    same(201, $status, 'customer organisation create through AppModel: ' . json_encode($org));
+    $orgId = (string) ($org['data']['id'] ?? '');
+    [$status, $orgs] = $callHttp('GET', '/api/customers/organisations', $itsmToken);
+    same(200, $status, 'customer organisation list through AppModel');
+    ok(in_array($orgId, array_column($orgs['data'] ?? [], 'id'), true), 'created organisation appears in list');
+    [$status] = $callHttp('PATCH', '/api/customers/organisations/' . $orgId, $itsmToken, ['description' => 'Updated customer organisation.']);
+    same(200, $status, 'customer organisation update through AppModel');
+    [$status, $contact] = $callHttp('POST', '/api/customers/contacts', $itsmToken, [
+        'organisationId' => $orgId, 'name' => 'Pat Contact ' . $tag, 'email' => 'pat.' . strtolower($tag) . '@customer.example',
+        'jobTitle' => 'Operations Lead', 'active' => true,
+    ]);
+    same(201, $status, 'customer contact create through AppModel: ' . json_encode($contact));
+    $contactId = (string) ($contact['data']['id'] ?? '');
+    [$status] = $callHttp('PATCH', '/api/customers/contacts/' . $contactId, $itsmToken, ['jobTitle' => 'Head of Operations']);
+    same(200, $status, 'customer contact update through AppModel');
+    [$status, $site] = $callHttp('POST', '/api/customers/sites', $itsmToken, [
+        'organisationId' => $orgId, 'name' => 'AppModel Site ' . $tag, 'location' => 'Leeds', 'active' => true,
+    ]);
+    same(201, $status, 'customer site create through AppModel: ' . json_encode($site));
+    $siteId = (string) ($site['data']['id'] ?? '');
+    [$status] = $callHttp('PATCH', '/api/customers/sites/' . $siteId, $itsmToken, ['location' => 'Manchester']);
+    same(200, $status, 'customer site update through AppModel');
+    [$status, $contract] = $callHttp('POST', '/api/customers/contracts', $itsmToken, [
+        'organisationId' => $orgId, 'name' => 'AppModel Contract ' . $tag, 'reference' => 'CTR-' . $tag,
+        'status' => 'active', 'startDate' => '2040-01-01', 'endDate' => '2041-01-01',
+    ]);
+    same(201, $status, 'contract create through AppModel: ' . json_encode($contract));
+    $contractId = (string) ($contract['data']['id'] ?? '');
+    [$status] = $callHttp('PATCH', '/api/customers/contracts/' . $contractId, $itsmToken, ['description' => 'Updated contract terms.']);
+    same(200, $status, 'contract update through AppModel');
+    foreach (['contacts' => $contactId, 'sites' => $siteId, 'contracts' => $contractId] as $section => $rowId) {
+        [$status, $rows] = $callHttp('GET', '/api/customers/' . $section, $itsmToken);
+        same(200, $status, 'customer ' . $section . ' list through AppModel');
+        ok(in_array($rowId, array_column($rows['data'] ?? [], 'id'), true), 'created customer ' . $section . ' appears in list');
+    }
+
+    // Reports and scheduled subscriptions.
+    [$status, $definitions] = $callHttp('GET', '/api/reports/definitions', $itsmToken);
+    same(200, $status, 'report definitions through AppModel');
+    ok(count($definitions['data']['definitions'] ?? []) >= 7, 'report definitions returned');
+    [$status, $owner] = $callHttp('GET', '/api/reports/service-owner', $itsmToken);
+    same(200, $status, 'service-owner report through AppModel');
+    ok(isset($owner['data']['cmdbHealth']), 'service-owner report includes CMDB health');
+    $range = ['from' => '2040-01-01', 'to' => '2040-12-31', 'timezone' => 'UTC'];
+    [$status, $kpis] = $callHttp('GET', '/api/reports/kpis', $itsmToken, null, $range);
+    same(200, $status, 'KPI report through AppModel');
+    ok(isset($kpis['data']['kpis'], $kpis['data']['scope']), 'KPI report returns metrics and scope');
+    [$status, $csv, $headers] = $callHttp('GET', '/api/reports/kpis/export', $itsmToken, null, $range + ['format' => 'csv']);
+    same(200, $status, 'KPI CSV export through AppModel');
+    ok(str_contains((string) ($headers['Content-Type'] ?? ''), 'text/csv'), 'KPI export uses CSV content type');
+    ok(str_contains((string) $csv, 'report,section,metric,value,unit'), 'KPI export returns CSV rows');
+    [$status, $subscription] = $callHttp('POST', '/api/reports/subscriptions', $itsmToken, [
+        'name' => 'AppModel report ' . $tag, 'report' => 'kpis', 'format' => 'csv',
+        'recipients' => 'ops.' . strtolower($tag) . '@example.test', 'schedule' => 'daily',
+        'hourUtc' => 1, 'minuteUtc' => 30, 'timezone' => 'UTC', 'windowDays' => 7, 'enabled' => true,
+    ]);
+    same(201, $status, 'report subscription create through AppModel: ' . json_encode($subscription));
+    $subscriptionId = (string) ($subscription['data']['id'] ?? '');
+    [$status, $subs] = $callHttp('GET', '/api/reports/subscriptions', $itsmToken);
+    same(200, $status, 'report subscription list through AppModel');
+    ok(in_array($subscriptionId, array_column($subs['data']['items'] ?? [], 'id'), true), 'created report subscription appears in list');
+    [$status] = $callHttp('GET', '/api/reports/subscriptions/' . $subscriptionId, $itsmToken);
+    same(200, $status, 'report subscription show through AppModel');
+    [$status] = $callHttp('PATCH', '/api/reports/subscriptions/' . $subscriptionId, $itsmToken, ['windowDays' => 14]);
+    same(200, $status, 'report subscription update through AppModel');
+    [$status] = $callHttp('POST', '/api/reports/subscriptions/' . $subscriptionId . '/run', $itsmToken, []);
+    same(202, $status, 'report subscription run through AppModel');
+    [$status, $runs] = $callHttp('GET', '/api/reports/runs', $itsmToken, null, ['limit' => 25]);
+    same(200, $status, 'report subscription runs through AppModel');
+    ok(isset($runs['data']['items']), 'report runs returned');
+    [$status] = $callHttp('DELETE', '/api/reports/subscriptions/' . $subscriptionId, $itsmToken);
+    same(200, $status, 'report subscription delete through AppModel');
+
+    // Public tokenised post-closure feedback routes (no bearer required).
+    $ticket = $app->ticketService->create($adminCtx, [
+        'title' => 'AppModel feedback incident ' . $tag, 'description' => 'Incident for public feedback route verification.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    $ticketDto = $app->ticketsRepo->find($adminCtx->tenant->id, (string) $ticket['id']);
+    $bundle = $app->feedbackService->ensureForTicket($ticketDto);
+    $feedbackToken = $app->feedbackService->tokenFor($bundle['feedback']);
+    [$status, $publicView] = $callHttp('GET', '/api/feedback/' . rawurlencode($feedbackToken));
+    same(200, $status, 'public feedback view through AppModel: ' . json_encode($publicView));
+    same($bundle['feedback']->ticketNumber, $publicView['data']['ticketNumber'] ?? null);
+    [$status, $publicSubmit] = $callHttp('POST', '/api/feedback/' . rawurlencode($feedbackToken), null, [
+        'score' => 5, 'resolved' => true, 'comment' => 'Resolved quickly ' . $tag,
+    ]);
+    same(200, $status, 'public feedback submit through AppModel: ' . json_encode($publicSubmit));
+    same(true, $publicSubmit['data']['submitted'] ?? null);
+
+    // New ITSM role/context attributes and effective-access projection.
+    $changeCtx = $app->evaluationContexts->resolve(new \TinyTickets\Dto\EvaluationContextRequestDTO(
+        auth: $itsmCtx,
+        operation: 'update',
+        appId: 'tiny_tickets',
+        objectType: 'app:tiny_tickets:change',
+        objectId: $changeId,
+        object: ['id' => $changeId, 'status' => 'completed', 'type' => 'normal', 'risk' => 'medium', 'assetIds' => [$assetId]],
+        input: [],
+    ));
+    same(true, $changeCtx->attribute('app:tiny_tickets:attr.actor.is_change_manager'), 'context exposes change manager flag');
+    same(true, $changeCtx->attribute('app:tiny_tickets:attr.actor.is_configuration_manager'), 'context exposes configuration manager flag');
+    same($changeId, $changeCtx->attribute('app:tiny_tickets:attr.change.id'));
+    same([$assetId], $changeCtx->attribute('app:tiny_tickets:attr.change.asset_ids'));
+    $projection = $app->effectiveAccess->project($itsmCtx, ['app' => 'tiny_tickets', 'objectType' => 'app:tiny_tickets:change']);
+    ok(isset($projection['apps']['tiny_tickets']['objects']['app:tiny_tickets:change']['methods']['browse']), 'projection includes change methods');
+    same(true, $projection['apps']['tiny_tickets']['objects']['app:tiny_tickets:asset']['methods']['create']['allowed'] ?? false, 'configuration manager can create assets in projection');
+    same(true, $projection['apps']['tiny_tickets']['objects']['app:tiny_tickets:report']['methods']['kpis']['allowed'] ?? false, 'data manager can read KPI report in projection');
 });
 
 test('core kernel, platform, data administration and app grant policies enforce scoped administration and token composition', function () use ($app, &$adminCtx): void {
@@ -26694,7 +27032,7 @@ test('final authorization cutover audit verifies route coverage, standard fronte
     $coverage = $spec['x-tiny-tickets-authorization']['routeCoverage'] ?? [];
     same([], $coverage['uncoveredRoutes'] ?? null, 'every registered module route has policy metadata or explicit public/auth/dynamic classification');
     same([], $coverage['routesMissingOperations'] ?? null, 'every policy-mapped route resolves to at least one core operation');
-    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 250, 'route coverage maps the remaining non-AppModel module API surface to core policies');
+    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 150, 'route coverage maps the remaining non-AppModel module API surface to core policies');
     $appModelMapped = (int) ($coverage['byCoverage']['appmodel'] ?? 0);
     $legacyMapped = (int) ($coverage['byCoverage']['policy'] ?? 0);
     ok($legacyMapped + $appModelMapped >= 850, 'policy and framework AppModel route coverage together map the module API surface');

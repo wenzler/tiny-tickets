@@ -2,7 +2,7 @@
  * Shared release create/edit modal helpers. The release form stores the
  * go/no-go checklist as one line per check; lines prefixed with [x] are done.
  */
-import { dataSource } from '../data/index.js';
+import { serviceDeskDataSource as dataSource } from './tiny-tickets/data.js';
 import { t } from '../i18n/messages.js';
 import { store } from '../core/store.js';
 import { openFormModal } from './modal.js';

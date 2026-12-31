@@ -2,11 +2,11 @@
  * Public post-closure feedback page opened from a tokenised email link.
  * No sign-in is required; the HMAC token authorises one response for one incident.
  */
-import { dataSource } from '../data/index.js';
-import { renderPublicLayout } from '../ui/shell.js';
-import { escapeHtml, setButtonLoading } from '../core/dom.js';
-import { renderAlert } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { dataSource } from '../../data/index.js';
+import { renderPublicLayout } from '../../ui/shell.js';
+import { escapeHtml, setButtonLoading } from '../../core/dom.js';
+import { renderAlert } from '../../ui/components.js';
+import { t } from '../../i18n/messages.js';
 
 function cardHtml({ iconName, tone, title, message, body = '' }) {
   return `

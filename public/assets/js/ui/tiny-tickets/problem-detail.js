@@ -1,18 +1,18 @@
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { createDetailScreen, loadDetailScreen } from '../ui/detail-screen.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { createAttachmentsPanel } from '../ui/attachments.js';
-import { appendWorkflowPanel } from '../ui/workflow-panel.js';
-import { contactButton } from '../ui/contacts.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { problemStatusBadge } from '../ui/decorators/problems.js';
-import { metaLabel } from '../ui/meta.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { createDetailScreen, loadDetailScreen } from '../../ui/detail-screen.js';
+import { openFormModal } from '../../ui/modal.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { createAttachmentsPanel } from '../../ui/attachments.js';
+import { appendWorkflowPanel } from '../../ui/workflow-panel.js';
+import { contactButton } from '../../ui/contacts.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { problemStatusBadge } from '../../ui/decorators/problems.js';
+import { metaLabel } from '../../ui/meta.js';
+import { t } from '../../i18n/messages.js';
 
-import { renderLinkChip, renderCardHead } from '../ui/components.js';
+import { renderLinkChip, renderCardHead } from '../../ui/components.js';
 export async function renderProblemDetailPage(navCtx) {
   const reloadPage = () => renderProblemDetailPage(navCtx);
   const id = navCtx.params.id;

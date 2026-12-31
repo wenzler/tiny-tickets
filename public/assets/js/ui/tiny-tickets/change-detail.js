@@ -6,26 +6,26 @@
  * outcome, cancel). CI owners get a read-only basic view limited to their own
  * CIs and no plans/approvals/audit data.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { createDetailScreen } from '../ui/detail-screen.js';
-import { openFormModal } from '../ui/modal.js';
-import { toChangeView } from '../transformers/view-models.js';
-import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
-import { timelineHtml } from '../ui/ticket-widgets.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { createAttachmentsPanel } from '../ui/attachments.js';
-import { appendWorkflowPanel } from '../ui/workflow-panel.js';
-import { contactButton } from '../ui/contacts.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { infoRow, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
-import { assetLifecycleBadge } from '../ui/decorators/assets.js';
-import { slaStateBadge } from '../ui/decorators/sla.js';
-import { metaLabel, metaIcon } from '../ui/meta.js';
-import { renderEmptyState } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { createDetailScreen } from '../../ui/detail-screen.js';
+import { openFormModal } from '../../ui/modal.js';
+import { toChangeView } from '../../transformers/view-models.js';
+import { escapeHtml, badge, confirmDialog, toast } from '../../core/dom.js';
+import { timelineHtml } from '../../ui/ticket-widgets.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { createAttachmentsPanel } from '../../ui/attachments.js';
+import { appendWorkflowPanel } from '../../ui/workflow-panel.js';
+import { contactButton } from '../../ui/contacts.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { infoRow, renderAlert, renderChip, renderCardHead } from '../../ui/components.js';
+import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../../ui/decorators/changes.js';
+import { assetLifecycleBadge } from '../../ui/decorators/assets.js';
+import { slaStateBadge } from '../../ui/decorators/sla.js';
+import { metaLabel, metaIcon } from '../../ui/meta.js';
+import { renderEmptyState } from '../../ui/components.js';
+import { t } from '../../i18n/messages.js';
 
 
 function assetCardsHtml(vm, linkable) {

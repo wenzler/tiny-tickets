@@ -47,25 +47,11 @@
         ],
         "requestedGrants": [],
         "moduleIds": [
-          "changes",
-          "releases",
-          "problems",
-          "improvement",
-          "customers",
-          "slm",
-          "assets",
           "categories",
-          "security",
           "notification_settings",
           "tiny_tickets_portal"
         ],
         "frontendModules": [
-          "changes",
-          "problems",
-          "improvement",
-          "customers",
-          "slm",
-          "assets",
           "categories"
         ],
         "apiPrefixes": [
@@ -130,25 +116,11 @@
         "permission": "tickets.create"
       },
       "moduleIds": [
-        "changes",
-        "releases",
-        "problems",
-        "improvement",
-        "customers",
-        "slm",
-        "assets",
         "categories",
-        "security",
         "notification_settings",
         "tiny_tickets_portal"
       ],
       "frontendModules": [
-        "changes",
-        "problems",
-        "improvement",
-        "customers",
-        "slm",
-        "assets",
         "categories"
       ],
       "apiPrefixes": [

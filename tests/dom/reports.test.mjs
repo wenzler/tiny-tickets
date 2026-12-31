@@ -8,7 +8,7 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderKpiReportPage } = await import('../../public/assets/js/pages/report-kpis.js');
+const { renderKpiReportPage } = await import('../../public/assets/js/ui/tiny-tickets/report-kpis.js');
 const reportForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/report_subscription.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};

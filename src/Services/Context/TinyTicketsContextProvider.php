@@ -49,6 +49,32 @@ final class TinyTicketsContextProvider implements ContextProviderInterface
             'app:tiny_tickets:attr.workflow.parent_type',
             'app:tiny_tickets:attr.workflow.parent_id',
             'app:tiny_tickets:attr.approval.status',
+            'app:tiny_tickets:attr.actor.is_change_manager',
+            'app:tiny_tickets:attr.actor.is_change_coordinator',
+            'app:tiny_tickets:attr.actor.is_problem_manager',
+            'app:tiny_tickets:attr.actor.is_configuration_manager',
+            'app:tiny_tickets:attr.actor.is_security_manager',
+            'app:tiny_tickets:attr.asset.id',
+            'app:tiny_tickets:attr.asset.type',
+            'app:tiny_tickets:attr.asset.lifecycle_status',
+            'app:tiny_tickets:attr.asset.owner_id',
+            'app:tiny_tickets:attr.asset.support_group_id',
+            'app:tiny_tickets:attr.change.id',
+            'app:tiny_tickets:attr.change.status',
+            'app:tiny_tickets:attr.change.type',
+            'app:tiny_tickets:attr.change.risk',
+            'app:tiny_tickets:attr.change.created_by_id',
+            'app:tiny_tickets:attr.change.asset_ids',
+            'app:tiny_tickets:attr.problem.id',
+            'app:tiny_tickets:attr.problem.status',
+            'app:tiny_tickets:attr.problem.priority',
+            'app:tiny_tickets:attr.problem.owner_id',
+            'app:tiny_tickets:attr.release.id',
+            'app:tiny_tickets:attr.release.status',
+            'app:tiny_tickets:attr.release.owner_id',
+            'app:tiny_tickets:attr.customer.organisation_id',
+            'app:tiny_tickets:attr.contract.id',
+            'app:tiny_tickets:attr.contract.status',
         ];
     }
 
@@ -147,6 +173,48 @@ final class TinyTicketsContextProvider implements ContextProviderInterface
         $parentId = $pick(['parentId', 'parent_id']);
         $approvalStatus = $pick(['approvalStatus', 'approval_status']);
 
+        $primaryType = $objectType;
+        if ($primaryType === '') {
+            foreach ($sources as $source) {
+                foreach (['assetId', 'asset_id'] as $key) {
+                    if (!empty($source[$key])) { $primaryType = 'app:tiny_tickets:asset'; break 2; }
+                }
+                foreach (['changeId', 'change_id'] as $key) {
+                    if (!empty($source[$key])) { $primaryType = 'app:tiny_tickets:change'; break 2; }
+                }
+                foreach (['problemId', 'problem_id'] as $key) {
+                    if (!empty($source[$key])) { $primaryType = 'app:tiny_tickets:problem'; break 2; }
+                }
+                foreach (['releaseId', 'release_id'] as $key) {
+                    if (!empty($source[$key])) { $primaryType = 'app:tiny_tickets:release'; break 2; }
+                }
+            }
+        }
+        $isType = static fn (string $name): bool => in_array($primaryType, ['app:tiny_tickets:' . $name, $name], true);
+        $assetId = $isType('asset') ? (string) ($request->objectId ?? '') : $pick(['assetId', 'asset_id']);
+        if ($assetId === '') $assetId = $pick(['id']) && $isType('asset') ? $pick(['id']) : '';
+        $assetType = $isType('asset') ? $pick(['type', 'assetType']) : '';
+        $assetLifecycle = $isType('asset') ? $pick(['lifecycleStatus', 'lifecycle_status']) : '';
+        $assetOwner = $isType('asset') ? $pick(['ownerId', 'owner_id']) : '';
+        $assetSupportGroup = $isType('asset') ? $pick(['supportGroupId', 'support_group_id', 'groupId']) : '';
+        $changeId = $isType('change') ? (string) ($request->objectId ?? '') : $pick(['changeId', 'change_id']);
+        $changeStatus = $isType('change') ? $pick(['status']) : '';
+        $changeType = $isType('change') ? $pick(['type', 'changeType']) : '';
+        $changeRisk = $isType('change') ? $pick(['risk']) : '';
+        $changeCreatedBy = $isType('change') ? $pick(['createdById', 'created_by_id']) : '';
+        $changeRawAssets = $isType('change') ? ($raw['assetIds'] ?? $input['assetIds'] ?? []) : [];
+        $changeAssetIds = array_values(array_map('strval', is_array($changeRawAssets) ? $changeRawAssets : []));
+        $problemId = $isType('problem') ? (string) ($request->objectId ?? '') : $pick(['problemId', 'problem_id']);
+        $problemStatus = $isType('problem') ? $pick(['status']) : '';
+        $problemPriority = $isType('problem') ? $pick(['priority']) : '';
+        $problemOwner = $isType('problem') ? $pick(['ownerId', 'owner_id']) : '';
+        $releaseId = $isType('release') ? (string) ($request->objectId ?? '') : $pick(['releaseId', 'release_id']);
+        $releaseStatus = $isType('release') ? $pick(['status']) : '';
+        $releaseOwner = $isType('release') ? $pick(['ownerId', 'owner_id']) : '';
+        $customerOrgId = $isType('customer_organisation') ? (string) ($request->objectId ?? '') : $pick(['organisationId', 'organisation_id', 'customerOrganisationId']);
+        $contractId = $isType('contract') ? (string) ($request->objectId ?? '') : $pick(['contractId', 'contract_id']);
+        $contractStatus = $isType('contract') ? $pick(['status']) : '';
+
         $attributes = [
             'app:tiny_tickets:attr.actor.team_ids' => $teamIds,
             'app:tiny_tickets:attr.actor.member_teams' => $memberTeams,
@@ -157,6 +225,32 @@ final class TinyTicketsContextProvider implements ContextProviderInterface
             'app:tiny_tickets:attr.actor.is_manager' => $manager,
             'app:tiny_tickets:attr.actor.is_requester' => !$staff,
             'app:tiny_tickets:attr.actor.is_data_manager' => $dataManager,
+            'app:tiny_tickets:attr.actor.is_change_manager' => $ctx->canAny(['app:tiny_tickets:changes.approve']),
+            'app:tiny_tickets:attr.actor.is_change_coordinator' => $ctx->canAny(['app:tiny_tickets:changes.manage', 'app:tiny_tickets:changes.viewAll']),
+            'app:tiny_tickets:attr.actor.is_problem_manager' => $ctx->canAny(['app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.close']),
+            'app:tiny_tickets:attr.actor.is_configuration_manager' => $ctx->canAny(['app:tiny_tickets:assets.manage', 'app:tiny_tickets:ci.updateAny']),
+            'app:tiny_tickets:attr.actor.is_security_manager' => $ctx->canAny(['app:tiny_tickets:vulnerabilities.manage']),
+            'app:tiny_tickets:attr.asset.id' => $assetId,
+            'app:tiny_tickets:attr.asset.type' => $assetType,
+            'app:tiny_tickets:attr.asset.lifecycle_status' => $assetLifecycle,
+            'app:tiny_tickets:attr.asset.owner_id' => $assetOwner,
+            'app:tiny_tickets:attr.asset.support_group_id' => $assetSupportGroup,
+            'app:tiny_tickets:attr.change.id' => $changeId,
+            'app:tiny_tickets:attr.change.status' => $changeStatus,
+            'app:tiny_tickets:attr.change.type' => $changeType,
+            'app:tiny_tickets:attr.change.risk' => $changeRisk,
+            'app:tiny_tickets:attr.change.created_by_id' => $changeCreatedBy,
+            'app:tiny_tickets:attr.change.asset_ids' => $changeAssetIds,
+            'app:tiny_tickets:attr.problem.id' => $problemId,
+            'app:tiny_tickets:attr.problem.status' => $problemStatus,
+            'app:tiny_tickets:attr.problem.priority' => $problemPriority,
+            'app:tiny_tickets:attr.problem.owner_id' => $problemOwner,
+            'app:tiny_tickets:attr.release.id' => $releaseId,
+            'app:tiny_tickets:attr.release.status' => $releaseStatus,
+            'app:tiny_tickets:attr.release.owner_id' => $releaseOwner,
+            'app:tiny_tickets:attr.customer.organisation_id' => $customerOrgId,
+            'app:tiny_tickets:attr.contract.id' => $contractId,
+            'app:tiny_tickets:attr.contract.status' => $contractStatus,
             'app:tiny_tickets:attr.ticket.major_incident' => $major,
             'app:tiny_tickets:attr.ticket.sla_breached' => $breached,
             'app:tiny_tickets:attr.ticket.sla_at_risk' => $atRisk,

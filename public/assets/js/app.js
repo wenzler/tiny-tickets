@@ -15,7 +15,7 @@ import { renderSetupPage } from './pages/setup.js';
 import { renderLoginPage } from './pages/login.js';
 import { renderForgotPasswordPage, renderResetPasswordPage } from './pages/password-reset.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
-import { renderFeedbackPage } from './pages/feedback.js';
+import { renderFeedbackPage } from './ui/tiny-tickets/feedback.js';
 import { renderKnowledgeFeedbackPage } from './ui/tiny-tickets/knowledge-feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
 import { MODULES } from './modules/index.js';

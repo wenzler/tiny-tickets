@@ -39,17 +39,20 @@ use TinyTickets\Data\Json\JsonTicketRepository;
 use TinyTickets\Data\Json\JsonViewRepository;
 use TinyTickets\Data\Json\JsonVulnerabilityRepository;
 use TinyTickets\Dto\ServiceCatalogItemDTO;
+use TinyTickets\Dto\TicketFilterDTO;
 use TinyTickets\Dto\ServiceRequestDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Privacy\TinyTicketsPrivacyProvider;
 use TinyTickets\Routing\RoutingEngine;
 use TinyTickets\Services\ApprovalService;
+use TinyTickets\Services\AssetPolicies;
 use TinyTickets\Services\AssetService;
 use TinyTickets\Services\AttachmentService;
 use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\ChangeCalendarWindowService;
 use TinyTickets\Services\ChangeService;
 use TinyTickets\Services\ChangeTemplateService;
+use TinyTickets\Services\CustomerPolicies;
 use TinyTickets\Services\CustomerService;
 use TinyTickets\Services\FeedbackService;
 use TinyTickets\Services\ImprovementActionService;
@@ -93,6 +96,7 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
     private ?App $app = null;
     private ?TinyTicketsContextProvider $contextProvider = null;
     private ?TinyTicketsServiceDeskDispatcher $serviceDeskDispatcher = null;
+    private ?TinyTicketsItsmDispatcher $itsmDispatcher = null;
     public function appId(): string
     {
         return 'tiny_tickets';
@@ -431,23 +435,19 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
     public function modules(): array
     {
         return [
-            new \TinyTickets\Modules\ChangeModule(),
-            new \TinyTickets\Modules\ReleaseModule(),
-            new \TinyTickets\Modules\ProblemModule(),
             new \TinyTickets\Modules\NotificationSettingsModule(),
-            new \TinyTickets\Modules\SlaModule(),
-            new \TinyTickets\Modules\AssetModule(),
             new \TinyTickets\Modules\CategoryModule(),
-            new \TinyTickets\Modules\ImprovementModule(),
-            new \TinyTickets\Modules\CustomerModule(),
-            new \TinyTickets\Modules\SecurityModule(),
             new \TinyTickets\Modules\TinyTicketsPortalModule(),
         ];
     }
 
     public function appModel(): array
     {
-        return TinyTicketsServiceDeskAppModel::definition(
+        return TinyTicketsItsmAppModel::extend(
+            TinyTicketsServiceDeskAppModel::definition(
+                fn (string $objectId, string $operation, string $kind): mixed => $this->serviceDeskMethodBinding($objectId, $operation, $kind),
+                fn (string $id): mixed => $this->serviceDeskRouteBinding($id)
+            ),
             fn (string $objectId, string $operation, string $kind): mixed => $this->serviceDeskMethodBinding($objectId, $operation, $kind),
             fn (string $id): mixed => $this->serviceDeskRouteBinding($id)
         );
@@ -456,23 +456,29 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
     private function serviceDeskMethodBinding(string $objectId, string $operation, string $kind): mixed
     {
         unset($objectId, $operation);
-        if ($this->serviceDeskDispatcher === null) {
-            return 'tiny_tickets.service_desk.' . $kind;
+        $itsm = TinyTicketsItsmDispatcher::handles($kind);
+        if ($itsm ? $this->itsmDispatcher === null : $this->serviceDeskDispatcher === null) {
+            return ($itsm ? 'tiny_tickets.itsm.' : 'tiny_tickets.service_desk.') . $kind;
         }
-        return function (array $params, \TinyTickets\Core\Request $request, \TinyTickets\Model\EvaluationContext $context, \TinyTickets\Model\PolicyDecisionResult $decision) use ($kind): \TinyTickets\Core\Response {
+        return function (array $params, \TinyTickets\Core\Request $request, \TinyTickets\Model\EvaluationContext $context, \TinyTickets\Model\PolicyDecisionResult $decision) use ($kind, $itsm): \TinyTickets\Core\Response {
             unset($context, $decision);
-            return $this->serviceDeskDispatcher->dispatchMethod($kind, $request, $params);
+            return $itsm
+                ? $this->itsmDispatcher->dispatchMethod($kind, $request, $params)
+                : $this->serviceDeskDispatcher->dispatchMethod($kind, $request, $params);
         };
     }
 
     private function serviceDeskRouteBinding(string $id): mixed
     {
-        if ($this->serviceDeskDispatcher === null) {
-            return 'tiny_tickets.service_desk.route.' . $id;
+        $itsm = TinyTicketsItsmDispatcher::handlesRoute($id);
+        if ($itsm ? $this->itsmDispatcher === null : $this->serviceDeskDispatcher === null) {
+            return ($itsm ? 'tiny_tickets.itsm.route.' : 'tiny_tickets.service_desk.route.') . $id;
         }
-        return function (array $params, \TinyTickets\Core\Request $request, ?\TinyTickets\Dto\AuthContextDTO $ctx, $definition, $model) use ($id): \TinyTickets\Core\Response {
+        return function (array $params, \TinyTickets\Core\Request $request, ?\TinyTickets\Dto\AuthContextDTO $ctx, $definition, $model) use ($id, $itsm): \TinyTickets\Core\Response {
             unset($ctx, $definition, $model);
-            return $this->serviceDeskDispatcher->dispatchExplicit($id, $request, $params);
+            return $itsm
+                ? $this->itsmDispatcher->dispatchExplicit($id, $request, $params)
+                : $this->serviceDeskDispatcher->dispatchExplicit($id, $request, $params);
         };
     }
 
@@ -490,6 +496,12 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
             \TinyTickets\Services\IncidentPolicies::workflowPolicy(),
             \TinyTickets\Services\KnowledgePolicies::knowledgePolicy(),
             \TinyTickets\Services\ViewPolicies::viewPolicy(),
+            AssetPolicies::assetPolicy(),
+            \TinyTickets\Services\ChangePolicies::changePolicy(),
+            \TinyTickets\Services\ProblemPolicies::problemPolicy(),
+            \TinyTickets\Services\ImprovementPolicies::improvementPolicy(),
+            CustomerPolicies::customerPolicy(),
+            \TinyTickets\Services\ReportPolicies::reportPolicy(),
         ] as $descriptor) {
             foreach (($descriptor['objectTypes'] ?? []) as $id => $definition) {
                 $objectTypes[$id] = $definition;
@@ -500,6 +512,9 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
 
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
     {
+        if (!$app->workspacePlugins->isEnabled($ctx->tenant->id, 'tiny_tickets')) {
+            return $meta;
+        }
         if ($ctx->can('app:tiny_tickets:major_incidents.manage')) {
             $users = [];
             foreach ($app->usersRepo->forTenant($ctx->tenant->id) as $user) {
@@ -567,6 +582,266 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
             usort($articles, static fn (array $a, array $b): int => strnatcasecmp($a['reference'], $b['reference']));
             $meta['knowledgeArticles'] = $articles;
         }
+        // CMDB/DCIM pickers derived from the base asset options.
+        $assetRows = $meta['assets'] ?? [];
+        $pickAssets = static function (array $types) use ($assetRows): array {
+            return array_values(array_filter($assetRows, static fn (array $a): bool => in_array($a['type'] ?? '', $types, true)));
+        };
+        $meta['assetRooms'] = $pickAssets(['room']);
+        $meta['assetRacks'] = $pickAssets(['rack']);
+        $meta['assetNetworks'] = $pickAssets(['network']);
+        $meta['assetSwitches'] = $pickAssets(['switch']);
+
+        // Release creation pickers (change roles only).
+        if ($ctx->can('app:tiny_tickets:changes.viewAll') || $ctx->can('app:tiny_tickets:changes.manage')) {
+            $tenantId = $ctx->tenant->id;
+            $tenantWide = $ctx->tenantCan('app:tiny_tickets:changes.viewAll') || $ctx->tenantCan('app:tiny_tickets:changes.manage');
+            $permissions = ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'];
+            $assetsById = [];
+            foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
+                $assetsById[$asset->id] = $asset;
+            }
+            $groupAllowed = static function (string $groupId) use ($ctx, $permissions, $tenantWide): bool {
+                if ($tenantWide) {
+                    return true;
+                }
+                foreach ($permissions as $permission) {
+                    if ($ctx->can($permission) && $ctx->allowsScoped($permission, 'queue', [$groupId])) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            $scopeCovers = static function (array $assetIds, ?string $supportGroupId = null, bool $requireGroup = false) use ($ctx, $permissions, $tenantWide, $assetsById, $groupAllowed): bool {
+                if ($tenantWide) {
+                    return true;
+                }
+                if ($assetIds === []) {
+                    return $supportGroupId !== null && $supportGroupId !== '' && $groupAllowed($supportGroupId);
+                }
+                foreach ($permissions as $permission) {
+                    if (!$ctx->can($permission)) {
+                        continue;
+                    }
+                    $allCovered = true;
+                    foreach ($assetIds as $assetId) {
+                        $covered = $ctx->allowsScoped($permission, 'ci', [$assetId]);
+                        $asset = $assetsById[$assetId] ?? null;
+                        if (!$covered && $asset !== null && $asset->supportGroupId !== null) {
+                            $covered = $ctx->allowsScoped($permission, 'queue', [$asset->supportGroupId]);
+                        }
+                        if (!$covered) {
+                            $allCovered = false;
+                            break;
+                        }
+                    }
+                    if (!$allCovered) {
+                        continue;
+                    }
+                    if ($requireGroup && $supportGroupId !== null && $supportGroupId !== '' && !$ctx->allowsScoped($permission, 'queue', [$supportGroupId])) {
+                        continue;
+                    }
+                    return true;
+                }
+                return false;
+            };
+            $owners = [];
+            foreach ($app->usersRepo->forTenant($tenantId) as $user) {
+                if (!$user->active && $user->id !== $ctx->user->id) {
+                    continue;
+                }
+                $rolePermissions = $app->itsm->permissionsForRoles($user->roles);
+                $canOwn = $user->id === $ctx->user->id
+                    || in_array('*', $rolePermissions, true)
+                    || array_intersect(['app:tiny_tickets:changes.manage', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.approve'], $rolePermissions) !== [];
+                if (!$canOwn) {
+                    continue;
+                }
+                $owners[] = ['id' => $user->id, 'name' => $user->name, 'active' => $user->active];
+            }
+            usort($owners, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+            $meta['releaseOwners'] = $owners;
+
+            $groups = [];
+            foreach ($app->groupsRepo->forTenant($tenantId) as $group) {
+                if (!$groupAllowed($group->id)) {
+                    continue;
+                }
+                $groups[] = ['id' => $group->id, 'name' => $group->name, 'active' => $group->active];
+            }
+            usort($groups, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+            $meta['releaseSupportGroups'] = $groups;
+
+            $changes = [];
+            foreach ($app->changesRepo->forTenant($tenantId) as $change) {
+                if (!$scopeCovers($change->assetIds)) {
+                    continue;
+                }
+                $changes[] = [
+                    'id' => $change->id,
+                    'reference' => $change->reference,
+                    'title' => $change->title,
+                    'status' => $change->status,
+                ];
+            }
+            $meta['releaseChanges'] = $changes;
+
+            $windows = [];
+            foreach ($app->calendarWindowService->allForTenant($tenantId, true) as $window) {
+                if ($window->type !== 'maintenance') {
+                    continue;
+                }
+                $allowed = $window->assetIds === [] ? $tenantWide : $scopeCovers($window->assetIds);
+                if (!$allowed) {
+                    continue;
+                }
+                $windows[] = [
+                    'id' => $window->id,
+                    'name' => $window->name,
+                    'start' => $window->start,
+                    'end' => $window->end,
+                ];
+            }
+            $meta['releaseMaintenanceWindows'] = $windows;
+
+            $incidents = [];
+            foreach ($app->ticketsRepo->search(new TicketFilterDTO(tenantId: $tenantId, scope: 'all'), 0, 500)->items as $ticket) {
+                $allowed = $tenantWide
+                    ? true
+                    : (($ticket->assetIds !== [] && $scopeCovers($ticket->assetIds)) || ($ticket->groupId !== null && $groupAllowed($ticket->groupId)));
+                if (!$allowed) {
+                    continue;
+                }
+                $incidents[] = [
+                    'id' => $ticket->id,
+                    'number' => $ticket->number,
+                    'title' => $ticket->title,
+                    'status' => $ticket->status,
+                ];
+            }
+            $meta['releaseIncidents'] = $incidents;
+            $meta['releaseVerificationResults'] = [
+                ['id' => 'verified', 'label' => 'Verified / passed'],
+                ['id' => 'failed', 'label' => 'Verification failed'],
+                ['id' => 'not_verified', 'label' => 'Not verified yet'],
+            ];
+            $meta['releaseOutcomes'] = [
+                ['id' => 'deployed', 'label' => 'Deployed successfully'],
+                ['id' => 'rolled_back', 'label' => 'Rolled back'],
+                ['id' => 'failed', 'label' => 'Failed and rolled back'],
+            ];
+        }
+
+        // Customer and contract pickers.
+        $customerOptions = static function (string $type, array $rows, callable $object, callable $label) use ($app, $ctx): array {
+            $out = [];
+            foreach ($rows as $row) {
+                $payload = $object($row);
+                if ($app->authorization->isVisible($ctx, $type, $payload, 'reference')) {
+                    $out[] = $label($row) + [
+                        'access' => $app->authorization->accessMap($ctx, $type, $payload, CustomerPolicies::ACCESS_OPERATIONS),
+                    ];
+                }
+            }
+            return $out;
+        };
+        $meta['customerOrganisations'] = $customerOptions(
+            'customer_organisation',
+            $app->customerService->organisations($ctx->tenant->id, true),
+            static fn ($o): array => CustomerPolicies::organisationObject($o),
+            static fn ($o): array => ['id' => $o->id, 'label' => $o->name . ($o->code !== '' ? ' (' . $o->code . ')' : '')]
+        );
+        $meta['customerContacts'] = $customerOptions(
+            'customer_contact',
+            $app->customerService->contacts($ctx->tenant->id, true),
+            static fn ($c): array => CustomerPolicies::contactObject($c),
+            static fn ($c): array => ['id' => $c->id, 'label' => $c->name . ' - ' . $c->email]
+        );
+        $meta['customerSites'] = $customerOptions(
+            'customer_site',
+            $app->customerService->sites($ctx->tenant->id, true),
+            static fn ($s): array => CustomerPolicies::siteObject($s),
+            static fn ($s): array => ['id' => $s->id, 'label' => $s->name . (($s->location ?? '') !== '' ? ' - ' . $s->location : '')]
+        );
+        $meta['contracts'] = $customerOptions(
+            'contract',
+            $app->customerService->contracts($ctx->tenant->id, false),
+            static fn ($c): array => CustomerPolicies::contractObject($c),
+            static fn ($c): array => ['id' => $c->id, 'label' => $c->reference . ' - ' . $c->name . ' (' . $c->status . ')']
+        );
+
+        // SLA and report pickers.
+        if ($ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:reports.view', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:tickets.viewAll'])) {
+            $tenantId = $ctx->tenant->id;
+            $canManage = $ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']);
+            $meta['slaSupportGroups'] = [];
+            $meta['slaAssets'] = [];
+            $meta['slaContracts'] = [];
+            if ($canManage) {
+                $groups = [];
+                foreach ($app->groupsRepo->forTenant($tenantId) as $group) {
+                    $groups[] = ['id' => $group->id, 'label' => $group->name . ($group->active ? '' : ' (inactive)'), 'name' => $group->name, 'active' => $group->active];
+                }
+                usort($groups, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+                $meta['slaSupportGroups'] = $groups;
+
+                $assets = [];
+                foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
+                    $object = AssetPolicies::assetObject($asset);
+                    if (!$app->authorization->isVisible($ctx, 'asset', $object, 'admin_reference')) {
+                        continue;
+                    }
+                    $assets[] = [
+                        'id' => $asset->id,
+                        'label' => $asset->ciNumber . ' - ' . $asset->name,
+                        'name' => $asset->name,
+                        'active' => !$asset->isDecommissioned(),
+                        'access' => $app->authorization->accessMap($ctx, 'asset', $object, AssetPolicies::ACCESS_OPERATIONS),
+                    ];
+                }
+                usort($assets, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+                $meta['slaAssets'] = $assets;
+
+                $contracts = [];
+                foreach ($app->contractsRepo->forTenant($tenantId) as $contract) {
+                    $contracts[] = ['id' => $contract->id, 'label' => $contract->reference . ' - ' . $contract->name, 'name' => $contract->name];
+                }
+                usort($contracts, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+                $meta['slaContracts'] = $contracts;
+            }
+            if ($ctx->can('app:tiny_tickets:reports.view')) {
+                $reportOrgs = [];
+                foreach ($app->customerOrganisationsRepo->forTenant($tenantId) as $org) {
+                    if ($app->authorization->isVisible($ctx, 'customer_organisation', CustomerPolicies::organisationObject($org), 'read')) {
+                        $reportOrgs[] = ['id' => $org->id, 'name' => $org->name, 'code' => $org->code];
+                    }
+                }
+                usort($reportOrgs, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+                $meta['reportCustomerOrganisations'] = $reportOrgs;
+                $reportContracts = [];
+                foreach ($app->contractsRepo->forTenant($tenantId) as $contract) {
+                    if ($app->authorization->isVisible($ctx, 'contract', CustomerPolicies::contractObject($contract), 'read')) {
+                        $reportContracts[] = ['id' => $contract->id, 'name' => $contract->name, 'reference' => $contract->reference, 'organisationId' => $contract->organisationId];
+                    }
+                }
+                usort($reportContracts, static fn (array $a, array $b): int => strnatcasecmp($a['reference'] . ' ' . $a['name'], $b['reference'] . ' ' . $b['name']));
+                $meta['reportContracts'] = $reportContracts;
+                $meta['reportServices'] = $meta['reportServices'] ?? [];
+                foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
+                    if ($asset->type !== 'service') {
+                        continue;
+                    }
+                    $meta['reportServices'][] = ['id' => $asset->id, 'name' => $asset->name, 'ciNumber' => $asset->ciNumber];
+                }
+                usort($meta['reportServices'], static fn (array $a, array $b): int => strnatcasecmp($a['ciNumber'] . ' ' . $a['name'], $b['ciNumber'] . ' ' . $b['name']));
+            }
+            $meta['slaPriorities'] = array_map(static fn (array $p): array => ['id' => (string) $p['id'], 'label' => (string) ($p['label'] ?? $p['id'])], $app->itsm->priorities());
+            $meta['slaChangeTypes'] = array_map(static fn (array $t): array => ['id' => (string) $t['id'], 'label' => (string) ($t['label'] ?? $t['id'])], $app->itsm->changeTypes());
+            $meta['slaRequestStatuses'] = array_map(
+                static fn (string $status): array => ['id' => $status, 'label' => ucfirst(str_replace('_', ' ', $status))],
+                SlaPolicyService::REQUEST_STATUSES
+            );
+        }
         return $meta;
     }
 
@@ -620,6 +895,69 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
                 'excludePaths' => ['/api/routing-rules/test'],
                 'route' => '/data/routing',
                 'approval' => true,
+            ],
+            [
+                'id' => 'customers',
+                'label' => 'Customers & contracts',
+                'description' => 'Customer organisations, contacts, sites and contracts/entitlements.',
+                'group' => 'Tiny Tickets',
+                'area' => 'customers',
+                'areaPrefixes' => [
+                    '/api/customers/organisations' => 'customers.organisations',
+                    '/api/customers/contacts' => 'customers.contacts',
+                    '/api/customers/sites' => 'customers.sites',
+                    '/api/customers/contracts' => 'customers.contracts',
+                ],
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/customers/{section}'],
+                    'create' => ['method' => 'POST', 'path' => '/api/customers/{section}'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/customers/{section}/{id}'],
+                ],
+                'route' => '/customers',
+                'approval' => true,
+            ],
+            [
+                'id' => 'sla_levels',
+                'label' => 'SLA levels',
+                'description' => 'Response/resolution targets, criticality/environment mapping and availability targets.',
+                'group' => 'Tiny Tickets',
+                'area' => 'sla_levels',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/sla-levels'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/sla-levels/{id}'],
+                ],
+                'route' => '/data?tab=sla',
+                'approval' => true,
+            ],
+            [
+                'id' => 'sla_calendars',
+                'label' => 'SLA calendars',
+                'description' => 'Business calendars, working hours and holiday exceptions used by SLA calculations.',
+                'group' => 'Tiny Tickets',
+                'area' => 'sla_calendars',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/sla-calendars'],
+                    'create' => ['method' => 'POST', 'path' => '/api/sla-calendars'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/sla-calendars/{id}'],
+                    'deactivate' => ['method' => 'DELETE', 'path' => '/api/sla-calendars/{id}'],
+                ],
+                'route' => '/sla',
+                'approval' => false,
+                'auditOnly' => true,
+            ],
+            [
+                'id' => 'sla_policy',
+                'label' => 'SLA policy',
+                'description' => 'Tenant SLA pause/alerts and near-breach policy configuration.',
+                'group' => 'Tiny Tickets',
+                'area' => 'sla_policy',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/sla-policy'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/sla-policy'],
+                ],
+                'route' => '/sla',
+                'approval' => false,
+                'auditOnly' => true,
             ],
         ]];
     }
@@ -680,6 +1018,7 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
         $this->app = $app;
         $this->contextProvider = new TinyTicketsContextProvider($app->teamHierarchy);
         $this->serviceDeskDispatcher = new TinyTicketsServiceDeskDispatcher($app);
+        $this->itsmDispatcher = new TinyTicketsItsmDispatcher($app);
         $app->categoryService = new CategoryService($app->categoriesRepo, $app->itsm);
         $app->slaLevelService = new SlaLevelService($app->slaLevelsRepo, $app->itsm, $app->dataListService);
         $app->sla = new SlaService($app->itsm, $app->slaCalendarService, $app->slaPolicyService, $app->slaLevelService, $app->assetsRepo);

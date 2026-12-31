@@ -3,19 +3,19 @@
  * scoped CI/queue perimeter, create planned releases and open detail pages for
  * go/no-go checks, deployment start, outcome/rollback and linked PIRs/actions.
  */
-import { dataSource } from '../data/index.js';
-import { normalizePagedRows } from '../ui/data-shapes.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, relativeTime } from '../core/dom.js';
-import { toReleaseView } from '../transformers/view-models.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard } from '../ui/components.js';
-import { openReleaseEditor } from '../ui/release-editor.js';
-import { initServerTable, refreshServerTable } from '../ui/table.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { releaseOutcomeBadge, releaseStatusBadge } from '../ui/decorators/changes.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { normalizePagedRows } from '../../ui/data-shapes.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, relativeTime } from '../../core/dom.js';
+import { toReleaseView } from '../../transformers/view-models.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { renderStatCard } from '../../ui/components.js';
+import { openReleaseEditor } from '../../ui/release-editor.js';
+import { initServerTable, refreshServerTable } from '../../ui/table.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { releaseOutcomeBadge, releaseStatusBadge } from '../../ui/decorators/changes.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderReleasesPage(navCtx) {
   const canManage = store.can('app:tiny_tickets:changes.manage');

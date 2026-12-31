@@ -6,24 +6,24 @@
  * config/forms/decommission_asset.json. Incidents link to these CIs from the
  * incident create/edit forms (ticket_create.json / ticket_update.json).
  */
-import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { initDataTable } from '../ui/table.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { toAssetView, toTicketView } from '../transformers/view-models.js';
-import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { emptyState, statusBadge, priorityBadge } from '../ui/ticket-widgets.js';
-import { createAttachmentsPanel } from '../ui/attachments.js';
-import { contactButton } from '../ui/contacts.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { infoRow } from '../ui/components.js';
-import { assetCriticalityBadge, assetLifecycleBadge, assetTypeBadge } from '../ui/decorators/assets.js';
-import { metaLabel, metaIcon, assetOptionLabel } from '../ui/meta.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { renderTableSkeleton, renderFilterBar, renderAlert, renderChip, renderCardHead } from '../../ui/components.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { initDataTable } from '../../ui/table.js';
+import { openFormModal, openModal } from '../../ui/modal.js';
+import { toAssetView, toTicketView } from '../../transformers/view-models.js';
+import { escapeHtml, badge, confirmDialog, toast } from '../../core/dom.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { emptyState, statusBadge, priorityBadge } from '../../ui/ticket-widgets.js';
+import { createAttachmentsPanel } from '../../ui/attachments.js';
+import { contactButton } from '../../ui/contacts.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { infoRow } from '../../ui/components.js';
+import { assetCriticalityBadge, assetLifecycleBadge, assetTypeBadge } from '../../ui/decorators/assets.js';
+import { metaLabel, metaIcon, assetOptionLabel } from '../../ui/meta.js';
+import { t } from '../../i18n/messages.js';
 
 
 function valueOrDash(value) {

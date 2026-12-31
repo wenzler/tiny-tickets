@@ -11,8 +11,7 @@ const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderSlaPage } = await import('../../public/assets/js/ui/tiny-tickets/sla.js');
 const { renderTicketDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/ticket-detail.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
-const { renderChangeDetailPage } = await import('../../public/assets/js/pages/change-detail.js');
-const slmModule = (await import('../../public/assets/js/modules/slm.js')).default;
+const { renderChangeDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/change-detail.js');
 
 const calendarForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/sla_calendar.json', import.meta.url), 'utf8'));
 const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/sla_policy.json', import.meta.url), 'utf8'));
@@ -88,8 +87,7 @@ afterEach(() => {
 });
 
 test('SLA & calendars page renders calendars, policy and alerts and manages calendars and policy through forms', async () => {
-  assert.equal(slmModule.routes.some((route) => route.path === '/sla'), false, 'SLA screen moved to framework projection');
-  assert.equal(slmModule.nav.some((entry) => entry.item.route === '/sla'), false, 'SLA nav moved to framework projection');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/slm.js', import.meta.url)), false, 'legacy SLM frontend module removed after reporting port');
   assert.equal(typeof dataSource.listSlaCalendars, 'undefined');
   assert.equal(typeof dataSource.updateSlaPolicy, 'undefined');
   const { tinyTicketsDataSource } = await import('../../public/assets/js/ui/tiny-tickets/data.js');

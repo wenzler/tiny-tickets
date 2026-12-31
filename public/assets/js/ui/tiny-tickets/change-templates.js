@@ -3,16 +3,16 @@
  * can define reusable prefilled content, recurring UTC windows and pre-approved
  * standard changes.
  */
-import { dataSource } from '../data/index.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { changeTypeBadge } from '../ui/decorators/changes.js';
-import { metaLabel } from '../ui/meta.js';
-import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../../ui/modal.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { changeTypeBadge } from '../../ui/decorators/changes.js';
+import { metaLabel } from '../../ui/meta.js';
+import { renderEmptyState, renderAlert, renderChip } from '../../ui/components.js';
+import { t } from '../../i18n/messages.js';
 
 function templateValues(template = {}) {
   return {

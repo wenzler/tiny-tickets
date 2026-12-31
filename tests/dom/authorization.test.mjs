@@ -28,14 +28,14 @@ const { clearProjectSlotContext } = await import('../../public/assets/js/ui/proj
 const { renderTicketDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/ticket-detail.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
 const { appendWorkflowPanel } = await import('../../public/assets/js/ui/workflow-panel.js');
-const { renderChangeDetailPage } = await import('../../public/assets/js/pages/change-detail.js');
-const { renderReleaseDetailPage } = await import('../../public/assets/js/pages/release-detail.js');
-const { renderAssetsPage } = await import('../../public/assets/js/pages/assets.js');
+const { renderChangeDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/change-detail.js');
+const { renderReleaseDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/release-detail.js');
+const { renderAssetsPage } = await import('../../public/assets/js/ui/tiny-tickets/assets.js');
 const { renderKnowledgePage } = await import('../../public/assets/js/ui/tiny-tickets/knowledge.js');
-const { renderProblemDetailPage } = await import('../../public/assets/js/pages/problem-detail.js');
-const { renderCustomersPage } = await import('../../public/assets/js/pages/customers.js');
+const { renderProblemDetailPage } = await import('../../public/assets/js/ui/tiny-tickets/problem-detail.js');
+const { renderCustomersPage } = await import('../../public/assets/js/ui/tiny-tickets/customers.js');
 const { renderViewsPage } = await import('../../public/assets/js/ui/tiny-tickets/views.js');
-const { renderImprovementPage } = await import('../../public/assets/js/pages/improvement.js');
+const { renderImprovementPage } = await import('../../public/assets/js/ui/tiny-tickets/improvement.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -276,8 +276,8 @@ test('route guards and navigation shell share capability and app-enablement eval
   store.state.meta = baseMeta();
   renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
   const sidebar = document.querySelector('.tt-sidebar');
-  assert.ok(sidebar.querySelector('a[href="#/reports"]'), 'permitted Reports nav item visible');
-  assert.equal(sidebar.querySelector('a[href="#/changes"]'), null, 'forbidden Changes nav item hidden');
+  assert.equal(sidebar.querySelector('a[href="#/reports"]'), null, 'ported Reports nav is owned by the framework projection');
+  assert.equal(sidebar.querySelector('a[href="#/changes"]'), null, 'ported Changes nav is owned by the framework projection');
   assert.equal(sidebar.querySelector('a[href="#/data"]'), null, 'forbidden Data management nav item hidden');
   assert.equal(document.querySelector('.tt-app-rail a[href="#/drawer"]'), null, 'disabled Doc Drawer rail entry hidden');
   assert.ok(document.querySelector('.tt-app-rail a[href="#/projects"]'), 'enabled Scope Crepe rail entry remains');

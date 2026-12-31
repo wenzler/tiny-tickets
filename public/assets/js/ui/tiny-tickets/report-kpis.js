@@ -1,17 +1,16 @@
 /** Manager KPI report: bounded reporting read model with date/filter controls and CSV export. */
-import { dataSource } from '../data/index.js';
-import { tinyTicketsDataSource } from '../ui/tiny-tickets/data.js';
-import { humanizeKey } from '../ui/formatters.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { reportsTreeHtml } from '../ui/reports-tree.js';
-import { initDataTable } from '../ui/table.js';
-import { formatNumber, formatUnitValue } from '../ui/formatters.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { openFormModal } from '../ui/modal.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource } from './data.js';
+import { humanizeKey } from '../../ui/formatters.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../../core/dom.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { reportsTreeHtml } from '../../ui/reports-tree.js';
+import { initDataTable } from '../../ui/table.js';
+import { formatNumber, formatUnitValue } from '../../ui/formatters.js';
+import { renderAlert, renderChip, renderCardHead } from '../../ui/components.js';
+import { openFormModal } from '../../ui/modal.js';
+import { t } from '../../i18n/messages.js';
 
 function metricValue(value) {
   if (value === null || value === undefined) return '-';
@@ -124,10 +123,10 @@ export async function renderKpiReportPage(navCtx) {
   let reportRuns = [];
   try {
     const [kpiData, profiles, subsData, runsData] = await Promise.all([
-      dataSource.getKpiReport(params),
+      tinyTicketsDataSource.getKpiReport(params),
       tinyTicketsDataSource.listServiceProfiles().catch(() => ({ items: [] })),
-      dataSource.getReportSubscriptionsOverview().catch(() => ({ items: [] })),
-      dataSource.listReportRuns({ limit: 25 }).catch(() => ({ items: [], total: 0 })),
+      tinyTicketsDataSource.getReportSubscriptionsOverview().catch(() => ({ items: [] })),
+      tinyTicketsDataSource.listReportRuns({ limit: 25 }).catch(() => ({ items: [], total: 0 })),
     ]);
     report = kpiData;
     profileData = profiles || { items: [] };
@@ -152,7 +151,7 @@ export async function renderKpiReportPage(navCtx) {
   const k = report.kpis || {};
   const formats = report.metricFormats || {};
   const scope = report.scope || {};
-  const exportUrl = dataSource.kpiReportExportUrl({ ...params, from: f.from || params.from, to: f.to || params.to, timezone: f.timezone || params.timezone });
+  const exportUrl = tinyTicketsDataSource.kpiReportExportUrl({ ...params, from: f.from || params.from, to: f.to || params.to, timezone: f.timezone || params.timezone });
   const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${String(value) === String(selected || '') ? ' selected' : ''}>${escapeHtml(label)}</option>`;
   const priorityOptions = (priorities.length ? priorities.map((p) => [p.id, p.label || p.id]) : [['low', t('domain.priority.low')], ['medium', t('domain.priority.medium')], ['high', t('domain.priority.high')]]);
   const categoryOptions = Array.from(new Set([...categories.map((c) => c.id || c.value || ''), 'network', 'hardware', 'software', 'other'])).filter(Boolean);
@@ -347,8 +346,8 @@ export async function renderKpiReportPage(navCtx) {
         onSubmit: async (values) => {
           const payload = subscriptionPayload(values);
           return existing
-            ? dataSource.updateReportSubscription(existing.id, payload)
-            : dataSource.createReportSubscription(payload);
+            ? tinyTicketsDataSource.updateReportSubscription(existing.id, payload)
+            : tinyTicketsDataSource.createReportSubscription(payload);
         },
       });
       if (!saved) return;
@@ -377,7 +376,7 @@ export async function renderKpiReportPage(navCtx) {
     if (action === 'run-report-subscription') {
       button.disabled = true;
       try {
-        await dataSource.runReportSubscription(id);
+        await tinyTicketsDataSource.runReportSubscription(id);
         toast(t('pages.reportKpis.subscriptionQueuedToast'), { type: 'success', title: t('pages.reportKpis.subscriptionsTitle') });
         await renderKpiReportPage(navCtx);
       } catch (error) {
@@ -395,7 +394,7 @@ export async function renderKpiReportPage(navCtx) {
       });
       if (!confirmed) return;
       try {
-        await dataSource.deleteReportSubscription(id);
+        await tinyTicketsDataSource.deleteReportSubscription(id);
         toast(t('pages.reportKpis.subscriptionDeletedToast'), { type: 'success', title: t('pages.reportKpis.subscriptionsTitle') });
         await renderKpiReportPage(navCtx);
       } catch (error) {

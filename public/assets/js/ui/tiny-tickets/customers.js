@@ -3,16 +3,16 @@
  * Directory-backed contacts appear here lazily after they sign in or are
  * selected/logged by an agent (never by bulk directory import).
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { initDataTable } from '../ui/table.js';
-import { renderEmptyState } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../../ui/modal.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { initDataTable } from '../../ui/table.js';
+import { renderEmptyState } from '../../ui/components.js';
+import { t } from '../../i18n/messages.js';
 
 const TABS = [
   { id: 'organisations', labelKey: 'pages.customers.tabOrganisations', icon: 'bi-buildings' },

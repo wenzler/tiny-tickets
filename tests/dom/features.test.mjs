@@ -7,16 +7,16 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderChangeNewPage } = await import('../../public/assets/js/pages/change-new.js');
-const { renderChangeTemplatesPage } = await import('../../public/assets/js/pages/change-templates.js');
-const { renderChangeCalendarPage } = await import('../../public/assets/js/pages/change-calendar.js');
-const { renderImprovementPage } = await import('../../public/assets/js/pages/improvement.js');
-const { renderFeedbackPage } = await import('../../public/assets/js/pages/feedback.js');
+const { renderChangeNewPage } = await import('../../public/assets/js/ui/tiny-tickets/change-new.js');
+const { renderChangeTemplatesPage } = await import('../../public/assets/js/ui/tiny-tickets/change-templates.js');
+const { renderChangeCalendarPage } = await import('../../public/assets/js/ui/tiny-tickets/change-calendar.js');
+const { renderImprovementPage } = await import('../../public/assets/js/ui/tiny-tickets/improvement.js');
+const { renderFeedbackPage } = await import('../../public/assets/js/ui/tiny-tickets/feedback.js');
 const { renderTenantsPage } = await import('../../public/assets/js/pages/tenants.js');
-const { renderCustomersPage } = await import('../../public/assets/js/pages/customers.js');
-const { renderDcimPage } = await import('../../public/assets/js/pages/dcim.js');
+const { renderCustomersPage } = await import('../../public/assets/js/ui/tiny-tickets/customers.js');
+const { renderDcimPage } = await import('../../public/assets/js/ui/tiny-tickets/dcim.js');
 const { renderViewsPage } = await import('../../public/assets/js/ui/tiny-tickets/views.js');
-const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
+const { renderReportsPage } = await import('../../public/assets/js/ui/tiny-tickets/reports.js');
 const { renderServicesPage, renderServiceProfilePage } = await import('../../public/assets/js/ui/tiny-tickets/services.js');
 const { renderOperationsPage } = await import('../../public/assets/js/ui/tiny-tickets/operations.js');
 const { renderTicketsPage } = await import('../../public/assets/js/ui/tiny-tickets/tickets.js');
@@ -199,6 +199,7 @@ test('change creation applies a template: prefilled fields, placeholder replacem
 
   document.querySelector('#new-change-card form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdPayload !== null);
+  await waitFor(() => dom.window.location.hash === '#/changes/chg_new');
   assert.equal(createdPayload.templateId, 'ctpl_1');
   assert.equal(createdPayload.type, 'standard');
   assert.match(createdPayload.title, /Payroll Service/);

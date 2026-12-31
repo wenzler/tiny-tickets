@@ -202,14 +202,6 @@ export class HttpDataSource {
   async getI18nCatalog() { return (await this.http.get('/admin/i18n')).data; }
   async updateI18nLocale(locale, translations) { return (await this.http.patch(`/admin/i18n/${encodeURIComponent(locale)}`, { translations })).data; }
 
-  // --- Scheduled reports ---------------------------------------------------
-  async getReportSubscriptionsOverview() { return (await this.http.get('/reports/subscriptions')).data; }
-  async createReportSubscription(payload) { return (await this.http.post('/reports/subscriptions', payload)).data; }
-  async updateReportSubscription(id, payload) { return (await this.http.patch(`/reports/subscriptions/${encodeURIComponent(id)}`, payload)).data; }
-  async deleteReportSubscription(id) { return (await this.http.delete(`/reports/subscriptions/${encodeURIComponent(id)}`)).data; }
-  async runReportSubscription(id) { return (await this.http.post(`/reports/subscriptions/${encodeURIComponent(id)}/run`, {})).data; }
-  async listReportRuns(params = {}) { return (await this.http.get('/reports/runs', params)).data; }
-
   // --- Integrations & outbound webhooks ----------------------------------
   async getWebhooksOverview() { return (await this.http.get('/webhooks')).data; }
   async listWebhookSubscriptions() { return (await this.http.get('/webhooks/subscriptions')).data; }
@@ -231,121 +223,6 @@ export class HttpDataSource {
     this.formCache.set(name, template);
     return template;
   }
-
-  // --- Configuration items (assets / CMDB) --------------------------------
-  async listAssets() {
-    return this.http.get('/assets');
-  }
-
-  async getAsset(id) {
-    return (await this.http.get(`/assets/${encodeURIComponent(id)}`)).data;
-  }
-
-  async createAsset(payload) {
-    return (await this.http.post('/assets', payload)).data;
-  }
-
-  async updateAsset(id, payload) {
-    return (await this.http.patch(`/assets/${encodeURIComponent(id)}`, payload)).data;
-  }
-
-  async decommissionAsset(id, payload) {
-    return (await this.http.post(`/assets/${encodeURIComponent(id)}/decommission`, payload)).data;
-  }
-
-  async reactivateAsset(id) {
-    return (await this.http.post(`/assets/${encodeURIComponent(id)}/reactivate`, {})).data;
-  }
-
-  // --- Change management --------------------------------------------------
-  async listChanges(params = {}) {
-    return (await this.http.get('/changes', params)).data;
-  }
-
-  async getChange(id) {
-    return (await this.http.get(`/changes/${encodeURIComponent(id)}`)).data;
-  }
-
-  async createChange(payload) {
-    return (await this.http.post('/changes', payload)).data;
-  }
-
-  async updateChange(id, payload) {
-    return (await this.http.patch(`/changes/${encodeURIComponent(id)}`, payload)).data;
-  }
-
-  async submitChange(id) {
-    return (await this.http.post(`/changes/${encodeURIComponent(id)}/submit`, {})).data;
-  }
-
-  async approveChange(id, payload = {}) {
-    return (await this.http.post(`/changes/${encodeURIComponent(id)}/approve`, payload)).data;
-  }
-
-  async rejectChange(id, payload) {
-    return (await this.http.post(`/changes/${encodeURIComponent(id)}/reject`, payload)).data;
-  }
-
-  async startChange(id) {
-    return (await this.http.post(`/changes/${encodeURIComponent(id)}/start`, {})).data;
-  }
-
-  async completeChange(id, payload) {
-    return (await this.http.post(`/changes/${encodeURIComponent(id)}/complete`, payload)).data;
-  }
-
-  async cancelChange(id, payload) {
-    return (await this.http.post(`/changes/${encodeURIComponent(id)}/cancel`, payload)).data;
-  }
-
-  // --- Change templates & calendar windows --------------------------------
-  async listChangeTemplates(includeInactive = false) {
-    return (await this.http.get('/change-templates', includeInactive ? { includeInactive: '1' } : {})).data;
-  }
-  async createChangeTemplate(payload) { return (await this.http.post('/change-templates', payload)).data; }
-  async updateChangeTemplate(id, payload) { return (await this.http.patch(`/change-templates/${encodeURIComponent(id)}`, payload)).data; }
-  async deactivateChangeTemplate(id) { return (await this.http.delete(`/change-templates/${encodeURIComponent(id)}`)).data; }
-  async listCalendarWindows(params = {}) { return (await this.http.get('/change-calendar/windows', params)).data; }
-  async createCalendarWindow(payload) { return (await this.http.post('/change-calendar/windows', payload)).data; }
-  async updateCalendarWindow(id, payload) { return (await this.http.patch(`/change-calendar/windows/${encodeURIComponent(id)}`, payload)).data; }
-  async deleteCalendarWindow(id) { return (await this.http.delete(`/change-calendar/windows/${encodeURIComponent(id)}`)).data; }
-
-  // --- Releases & deployment management -----------------------------------
-  async listReleases(params = {}) { return (await this.http.get('/releases', params)).data; }
-  async getRelease(id) { return (await this.http.get(`/releases/${encodeURIComponent(id)}`)).data; }
-  async createRelease(payload) { return (await this.http.post('/releases', payload)).data; }
-  async updateRelease(id, payload) { return (await this.http.patch(`/releases/${encodeURIComponent(id)}`, payload)).data; }
-  async markReleaseReady(id) { return (await this.http.post(`/releases/${encodeURIComponent(id)}/ready`, {})).data; }
-  async startRelease(id) { return (await this.http.post(`/releases/${encodeURIComponent(id)}/start`, {})).data; }
-  async recordReleaseOutcome(id, payload) { return (await this.http.post(`/releases/${encodeURIComponent(id)}/outcome`, payload)).data; }
-  async cancelRelease(id, payload) { return (await this.http.post(`/releases/${encodeURIComponent(id)}/cancel`, payload)).data; }
-
-  // --- Feedback, PIRs and continual improvement ---------------------------
-  async listFeedback(params = {}) { return (await this.http.get('/feedback', params)).data; }
-  async getFeedback(token) { return (await this.http.get(`/feedback/${encodeURIComponent(token)}`)).data; }
-  async submitFeedback(token, payload) { return (await this.http.post(`/feedback/${encodeURIComponent(token)}`, payload)).data; }
-  async listPirs() { return (await this.http.get('/pirs')).data; }
-  async getPir(id) { return (await this.http.get(`/pirs/${encodeURIComponent(id)}`)).data; }
-  async createPir(payload) { return (await this.http.post('/pirs', payload)).data; }
-  async updatePir(id, payload) { return (await this.http.patch(`/pirs/${encodeURIComponent(id)}`, payload)).data; }
-  async listImprovementActions(params = {}) { return (await this.http.get('/improvement-actions', params)).data; }
-  async createImprovementAction(payload) { return (await this.http.post('/improvement-actions', payload)).data; }
-  async updateImprovementAction(id, payload) { return (await this.http.patch(`/improvement-actions/${encodeURIComponent(id)}`, payload)).data; }
-  async deleteImprovementAction(id) { return (await this.http.delete(`/improvement-actions/${encodeURIComponent(id)}`)).data; }
-
-  // --- Customers, contacts, sites and contracts ---------------------------
-  async listCustomerOrganisations() { return (await this.http.get('/customers/organisations')).data; }
-  async createCustomerOrganisation(payload) { return (await this.http.post('/customers/organisations', payload)).data; }
-  async updateCustomerOrganisation(id, payload) { return (await this.http.patch(`/customers/organisations/${encodeURIComponent(id)}`, payload)).data; }
-  async listCustomerContacts() { return (await this.http.get('/customers/contacts')).data; }
-  async createCustomerContact(payload) { return (await this.http.post('/customers/contacts', payload)).data; }
-  async updateCustomerContact(id, payload) { return (await this.http.patch(`/customers/contacts/${encodeURIComponent(id)}`, payload)).data; }
-  async listCustomerSites() { return (await this.http.get('/customers/sites')).data; }
-  async createCustomerSite(payload) { return (await this.http.post('/customers/sites', payload)).data; }
-  async updateCustomerSite(id, payload) { return (await this.http.patch(`/customers/sites/${encodeURIComponent(id)}`, payload)).data; }
-  async listContracts() { return (await this.http.get('/customers/contracts')).data; }
-  async createContract(payload) { return (await this.http.post('/customers/contracts', payload)).data; }
-  async updateContract(id, payload) { return (await this.http.patch(`/customers/contracts/${encodeURIComponent(id)}`, payload)).data; }
 
   // --- Support groups -----------------------------------------------------
   async listGroups() {
@@ -520,24 +397,14 @@ export class HttpDataSource {
     return (await this.http.post(`/notifications/${encodeURIComponent(id)}/retry`, {})).data;
   }
 
-  // --- Problems ------------------------------------------------------------
-  async listProblems(params = {}) { return (await this.http.get('/problems', params)).data; }
-  async getProblem(id) { return (await this.http.get(`/problems/${encodeURIComponent(id)}`)).data; }
-  async createProblem(payload) { return (await this.http.post('/problems', payload)).data; }
-  async updateProblem(id, payload) { return (await this.http.patch(`/problems/${encodeURIComponent(id)}`, payload)).data; }
-  async transitionProblem(id, payload) { return (await this.http.post(`/problems/${encodeURIComponent(id)}/transition`, payload)).data; }
+  // --- Post-closure feedback (public tokenised route) ----------------------
+  async getFeedback(token) { return (await this.http.get(`/feedback/${encodeURIComponent(token)}`)).data; }
+  async submitFeedback(token, payload) { return (await this.http.post(`/feedback/${encodeURIComponent(token)}`, payload)).data; }
 
   // --- Knowledge (public tokenised feedback routes) -----------------------
   async getPublicKnowledgeFeedback(token) { return (await this.http.get(`/public/knowledge-feedback/${encodeURIComponent(token)}`)).data; }
   async submitPublicKnowledgeFeedback(token, payload) { return (await this.http.post(`/public/knowledge-feedback/${encodeURIComponent(token)}`, payload)).data; }
 
-  // --- Reporting, categories, change calendar ------------------------------
-  async getServiceOwnerReport(serviceId = '') { return (await this.http.get('/reports/service-owner', serviceId ? { serviceId } : {})).data; }
-
-  // --- Reporting read models / KPI reports --------------------------------
-  async getReportDefinitions() { return (await this.http.get('/reports/definitions')).data; }
-  async getKpiReport(params = {}) { return (await this.http.get('/reports/kpis', params)).data; }
-  kpiReportExportUrl(params = {}) { return this.http.buildUrl('/reports/kpis/export', { ...params, format: 'csv' }); }
   async listWorkspacePlugins() { return (await this.http.get('/workspace/plugins')).data; }
   async updateWorkspacePlugin(id, enabled) { return (await this.http.patch(`/workspace/plugins/${encodeURIComponent(id)}`, { enabled })).data; }
   async listCategories(objectType) { return (await this.http.get('/categories', { objectType })).data; }
@@ -555,7 +422,6 @@ export class HttpDataSource {
   async getDataManagementLog() { return (await this.http.get('/data-management-log')).data; }
   async approveDataChange(id, payload = {}) { return (await this.http.post(`/data-changes/${encodeURIComponent(id)}/approve`, payload)).data; }
   async rejectDataChange(id, payload = {}) { return (await this.http.post(`/data-changes/${encodeURIComponent(id)}/reject`, payload)).data; }
-  async getChangeCalendar(from, to) { return (await this.http.get('/changes/calendar', { from, to })).data; }
 
   // --- Privacy (public trust-centre routes) -------------------------------
   async unsubscribe(token) {

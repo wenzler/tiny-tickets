@@ -6,7 +6,7 @@
  * for these objects are removed. Public tokenised knowledge feedback remains
  * on the plain public dataSource boundary.
  */
-import { dataSource } from '../../data/index.js';
+import { dataSource, http } from '../../data/index.js';
 
 export const TINY_TICKETS_DATA_CALLS = {
   // Incidents and major-incident command
@@ -97,6 +97,89 @@ export const TINY_TICKETS_DATA_CALLS = {
   deleteAttachment: { verb: 'DELETE', path: '/attachments/{id}', args: ['id'] },
   downloadAttachment: { verb: 'GET', path: '/attachments/{id}/download', args: ['id'], download: true },
   listAttachmentAudit: { verb: 'GET', path: '/attachments/audit', args: ['params'], query: ['params'] },
+
+  // CMDB configuration items and DCIM
+  listAssets: { verb: 'GET', path: '/assets', args: [] },
+  getAsset: { verb: 'GET', path: '/assets/{id}', args: ['id'] },
+  createAsset: { verb: 'POST', path: '/assets', args: ['payload'], bodyArg: 'payload' },
+  updateAsset: { verb: 'PATCH', path: '/assets/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  decommissionAsset: { verb: 'POST', path: '/assets/{id}/decommission', args: ['id', 'payload'], bodyArg: 'payload' },
+  reactivateAsset: { verb: 'POST', path: '/assets/{id}/reactivate', args: ['id'] },
+
+  // Change management, templates and calendar windows
+  listChanges: { verb: 'GET', path: '/changes', args: ['params'], query: ['params'] },
+  getChange: { verb: 'GET', path: '/changes/{id}', args: ['id'] },
+  createChange: { verb: 'POST', path: '/changes', args: ['payload'], bodyArg: 'payload' },
+  updateChange: { verb: 'PATCH', path: '/changes/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  submitChange: { verb: 'POST', path: '/changes/{id}/submit', args: ['id'] },
+  approveChange: { verb: 'POST', path: '/changes/{id}/approve', args: ['id', 'payload'], bodyArg: 'payload' },
+  rejectChange: { verb: 'POST', path: '/changes/{id}/reject', args: ['id', 'payload'], bodyArg: 'payload' },
+  startChange: { verb: 'POST', path: '/changes/{id}/start', args: ['id'] },
+  completeChange: { verb: 'POST', path: '/changes/{id}/complete', args: ['id', 'payload'], bodyArg: 'payload' },
+  cancelChange: { verb: 'POST', path: '/changes/{id}/cancel', args: ['id', 'payload'], bodyArg: 'payload' },
+  getChangeCalendar: { verb: 'GET', path: '/changes/calendar', args: ['from', 'to'], query: ['from', 'to'] },
+  listChangeTemplates: { verb: 'GET', path: '/change-templates', args: ['includeInactive'], flagQuery: ['includeInactive'] },
+  createChangeTemplate: { verb: 'POST', path: '/change-templates', args: ['payload'], bodyArg: 'payload' },
+  updateChangeTemplate: { verb: 'PATCH', path: '/change-templates/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  deactivateChangeTemplate: { verb: 'DELETE', path: '/change-templates/{id}', args: ['id'] },
+  listCalendarWindows: { verb: 'GET', path: '/change-calendar/windows', args: ['params'], query: ['params'] },
+  createCalendarWindow: { verb: 'POST', path: '/change-calendar/windows', args: ['payload'], bodyArg: 'payload' },
+  updateCalendarWindow: { verb: 'PATCH', path: '/change-calendar/windows/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  deleteCalendarWindow: { verb: 'DELETE', path: '/change-calendar/windows/{id}', args: ['id'] },
+
+  // Releases
+  listReleases: { verb: 'GET', path: '/releases', args: ['params'], query: ['params'] },
+  getRelease: { verb: 'GET', path: '/releases/{id}', args: ['id'] },
+  createRelease: { verb: 'POST', path: '/releases', args: ['payload'], bodyArg: 'payload' },
+  updateRelease: { verb: 'PATCH', path: '/releases/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  markReleaseReady: { verb: 'POST', path: '/releases/{id}/ready', args: ['id'] },
+  startRelease: { verb: 'POST', path: '/releases/{id}/start', args: ['id'] },
+  recordReleaseOutcome: { verb: 'POST', path: '/releases/{id}/outcome', args: ['id', 'payload'], bodyArg: 'payload' },
+  cancelRelease: { verb: 'POST', path: '/releases/{id}/cancel', args: ['id', 'payload'], bodyArg: 'payload' },
+
+  // Problems
+  listProblems: { verb: 'GET', path: '/problems', args: ['params'], query: ['params'] },
+  getProblem: { verb: 'GET', path: '/problems/{id}', args: ['id'] },
+  createProblem: { verb: 'POST', path: '/problems', args: ['payload'], bodyArg: 'payload' },
+  updateProblem: { verb: 'PATCH', path: '/problems/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  transitionProblem: { verb: 'POST', path: '/problems/{id}/transition', args: ['id', 'payload'], bodyArg: 'payload' },
+
+  // Feedback, PIRs and improvement actions
+  listFeedback: { verb: 'GET', path: '/feedback', args: ['params'], query: ['params'] },
+  listPirs: { verb: 'GET', path: '/pirs', args: ['params'], query: ['params'] },
+  getPir: { verb: 'GET', path: '/pirs/{id}', args: ['id'] },
+  createPir: { verb: 'POST', path: '/pirs', args: ['payload'], bodyArg: 'payload' },
+  updatePir: { verb: 'PATCH', path: '/pirs/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  listImprovementActions: { verb: 'GET', path: '/improvement-actions', args: ['params'], query: ['params'] },
+  createImprovementAction: { verb: 'POST', path: '/improvement-actions', args: ['payload'], bodyArg: 'payload' },
+  updateImprovementAction: { verb: 'PATCH', path: '/improvement-actions/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  deleteImprovementAction: { verb: 'DELETE', path: '/improvement-actions/{id}', args: ['id'] },
+
+  // Customers, contacts, sites and contracts
+  listCustomerOrganisations: { verb: 'GET', path: '/customers/organisations', args: [] },
+  createCustomerOrganisation: { verb: 'POST', path: '/customers/organisations', args: ['payload'], bodyArg: 'payload' },
+  updateCustomerOrganisation: { verb: 'PATCH', path: '/customers/organisations/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  listCustomerContacts: { verb: 'GET', path: '/customers/contacts', args: [] },
+  createCustomerContact: { verb: 'POST', path: '/customers/contacts', args: ['payload'], bodyArg: 'payload' },
+  updateCustomerContact: { verb: 'PATCH', path: '/customers/contacts/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  listCustomerSites: { verb: 'GET', path: '/customers/sites', args: [] },
+  createCustomerSite: { verb: 'POST', path: '/customers/sites', args: ['payload'], bodyArg: 'payload' },
+  updateCustomerSite: { verb: 'PATCH', path: '/customers/sites/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  listContracts: { verb: 'GET', path: '/customers/contracts', args: [] },
+  createContract: { verb: 'POST', path: '/customers/contracts', args: ['payload'], bodyArg: 'payload' },
+  updateContract: { verb: 'PATCH', path: '/customers/contracts/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+
+  // Service-owner reports, KPIs and scheduled report subscriptions
+  getServiceOwnerReport: { verb: 'GET', path: '/reports/service-owner', args: ['serviceId'], query: ['serviceId'] },
+  getReportDefinitions: { verb: 'GET', path: '/reports/definitions', args: [] },
+  getKpiReport: { verb: 'GET', path: '/reports/kpis', args: ['params'], query: ['params'] },
+  kpiReportExportUrl: { verb: 'GET', path: '/reports/kpis/export', args: ['params'], query: ['params'], sync: 'exportUrl' },
+  getReportSubscriptionsOverview: { verb: 'GET', path: '/reports/subscriptions', args: [] },
+  createReportSubscription: { verb: 'POST', path: '/reports/subscriptions', args: ['payload'], bodyArg: 'payload' },
+  updateReportSubscription: { verb: 'PATCH', path: '/reports/subscriptions/{id}', args: ['id', 'payload'], bodyArg: 'payload' },
+  deleteReportSubscription: { verb: 'DELETE', path: '/reports/subscriptions/{id}', args: ['id'] },
+  runReportSubscription: { verb: 'POST', path: '/reports/subscriptions/{id}/run', args: ['id'] },
+  listReportRuns: { verb: 'GET', path: '/reports/runs', args: ['params'], query: ['params'] },
 };
 
 let activeApi = null;
@@ -157,7 +240,13 @@ function buildRequest(call, argsObj) {
         if (TABLE_TRANSPORT_KEYS.has(key) || entry === undefined || entry === null || entry === '') continue;
         query[key] = entry;
       }
+    } else if (value !== undefined && value !== null && value !== '') {
+      query[name] = value;
     }
+  }
+  for (const name of call.flagQuery || []) {
+    const value = argsObj[name];
+    if (value === true || value === 1 || value === '1' || value === 'true') query[name] = '1';
   }
   let body;
   if (call.special === 'attachmentForm') {
@@ -209,8 +298,16 @@ async function invokeDirect(name, call, args) {
 export const tinyTicketsDataSource = new Proxy({}, {
   get(_target, prop) {
     if (typeof prop !== 'string') return undefined;
+    const call = TINY_TICKETS_DATA_CALLS[prop];
+    if (call && call.sync === 'exportUrl') {
+      return (...args) => {
+        const argsObj = {};
+        (call.args || []).forEach((argName, index) => { argsObj[argName] = args[index]; });
+        const params = argsObj.params && typeof argsObj.params === 'object' ? argsObj.params : {};
+        return http.buildUrl(call.path, { ...params, format: 'csv' });
+      };
+    }
     return async (...args) => {
-      const call = TINY_TICKETS_DATA_CALLS[prop];
       if (call && activeApi) {
         const result = await invokeProjected(activeApi, prop, call, args);
         if (result.handled) return result.data;

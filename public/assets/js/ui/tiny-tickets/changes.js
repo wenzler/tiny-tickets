@@ -5,20 +5,20 @@
  * Everyone else gets a basic read-only overview limited to approved / past
  * changes affecting configuration items they own.
  */
-import { dataSource } from '../data/index.js';
-import { normalizePagedRows } from '../ui/data-shapes.js';
-import { store } from '../core/store.js';
-import { hasCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, relativeTime } from '../core/dom.js';
-import { toChangeView } from '../transformers/view-models.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard, renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
-import { metaLabel, metaIcon } from '../ui/meta.js';
-import { initServerTable, refreshServerTable } from '../ui/table.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { normalizePagedRows } from '../../ui/data-shapes.js';
+import { store } from '../../core/store.js';
+import { hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, relativeTime } from '../../core/dom.js';
+import { toChangeView } from '../../transformers/view-models.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { renderStatCard, renderFilterBar, renderAlert, renderChip } from '../../ui/components.js';
+import { metaLabel, metaIcon } from '../../ui/meta.js';
+import { initServerTable, refreshServerTable } from '../../ui/table.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../../ui/decorators/changes.js';
+import { t } from '../../i18n/messages.js';
 
 const TAB_META = {
   current: { label: 'Current', labelKey: 'pages.changes.tabCurrent', icon: 'bi-lightning-charge-fill' },

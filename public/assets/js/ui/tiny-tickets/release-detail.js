@@ -3,23 +3,23 @@
  * checklist, deployment start, outcome/rollback recording, linked incidents,
  * PIRs and improvement actions.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { createDetailScreen } from '../ui/detail-screen.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { toReleaseView } from '../transformers/view-models.js';
-import { timelineHtml } from '../ui/ticket-widgets.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { openReleaseEditor } from '../ui/release-editor.js';
-import { infoRow, renderAlert, renderCardHead } from '../ui/components.js';
-import { incidentStatusBadge } from '../ui/decorators/incidents.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { changeStatusBadge, releaseOutcomeBadge, releaseOutcomeLabel, releaseStatusBadge, releaseVerificationBadge, releaseVerificationLabel } from '../ui/decorators/changes.js';
-import { improvementPirStatusBadge } from '../ui/decorators/improvement.js';
-import { renderEmptyState } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { createDetailScreen } from '../../ui/detail-screen.js';
+import { openFormModal } from '../../ui/modal.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { toReleaseView } from '../../transformers/view-models.js';
+import { timelineHtml } from '../../ui/ticket-widgets.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { openReleaseEditor } from '../../ui/release-editor.js';
+import { infoRow, renderAlert, renderCardHead } from '../../ui/components.js';
+import { incidentStatusBadge } from '../../ui/decorators/incidents.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { changeStatusBadge, releaseOutcomeBadge, releaseOutcomeLabel, releaseStatusBadge, releaseVerificationBadge, releaseVerificationLabel } from '../../ui/decorators/changes.js';
+import { improvementPirStatusBadge } from '../../ui/decorators/improvement.js';
+import { renderEmptyState } from '../../ui/components.js';
+import { t } from '../../i18n/messages.js';
 
 
 function changeLinkCard(change) {

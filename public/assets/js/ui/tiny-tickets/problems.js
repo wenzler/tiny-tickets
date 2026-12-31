@@ -1,17 +1,17 @@
-import { dataSource } from '../data/index.js';
-import { normalizePagedRows } from '../ui/data-shapes.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, relativeTime } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { initServerTable, refreshServerTable } from '../ui/table.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { renderFilterBar, renderChip } from '../ui/components.js';
-import { problemStatusBadge } from '../ui/decorators/problems.js';
-import { metaLabel, metaColor } from '../ui/meta.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { normalizePagedRows } from '../../ui/data-shapes.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../../ui/modal.js';
+import { escapeHtml, badge, toast, relativeTime } from '../../core/dom.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { initServerTable, refreshServerTable } from '../../ui/table.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { renderFilterBar, renderChip } from '../../ui/components.js';
+import { problemStatusBadge } from '../../ui/decorators/problems.js';
+import { metaLabel, metaColor } from '../../ui/meta.js';
+import { t } from '../../i18n/messages.js';
 
 const TABS = [
   ['open', 'pages.problems.tabOpen'],

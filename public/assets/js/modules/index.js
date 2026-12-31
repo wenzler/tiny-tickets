@@ -3,14 +3,7 @@
  * routes (lazy page chunks) and navigation entries; app.js and navigation.js
  * consume the registry instead of hard-coding imports and route tables.
  */
-import changes from './changes.js';
-import releases from './releases.js';
-import problems from './problems.js';
-import improvement from './improvement.js';
-import customers from './customers.js';
-import slm from './slm.js';
 import admin from './admin.js';
-import assets from './assets.js';
 import categories from './categories.js';
 import privacy from './privacy.js';
 import platform from './platform.js';
@@ -18,14 +11,7 @@ import notificationSettings from './notification-settings.js';
 import integrations from './integrations.js';
 
 export const MODULES = [
-  changes,
-  releases,
-  problems,
-  improvement,
-  customers,
-  slm,
   admin,
-  assets,
   categories,
   privacy,
   platform,

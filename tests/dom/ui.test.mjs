@@ -16,7 +16,7 @@ const { attachRequesterAutocomplete } = await import('../../public/assets/js/ui/
 const { initContactLinks } = await import('../../public/assets/js/ui/contacts.js');
 const { renderKnowledgePage } = await import('../../public/assets/js/ui/tiny-tickets/knowledge.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
-const { renderDcimPage } = await import('../../public/assets/js/pages/dcim.js');
+const { renderDcimPage } = await import('../../public/assets/js/ui/tiny-tickets/dcim.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {

@@ -21,6 +21,21 @@ import { renderSupportQueuesPage } from './support-queues.js';
 import { renderSlaPage } from './sla.js';
 import { renderServicesPage, renderServiceProfilePage } from './services.js';
 import { renderOperationsPage } from './operations.js';
+import { renderAssetsPage } from './assets.js';
+import { renderDcimPage } from './dcim.js';
+import { renderChangesPage } from './changes.js';
+import { renderChangeNewPage } from './change-new.js';
+import { renderChangeDetailPage } from './change-detail.js';
+import { renderChangeTemplatesPage } from './change-templates.js';
+import { renderChangeCalendarPage } from './change-calendar.js';
+import { renderProblemsPage } from './problems.js';
+import { renderProblemDetailPage } from './problem-detail.js';
+import { renderReleasesPage } from './releases.js';
+import { renderReleaseDetailPage } from './release-detail.js';
+import { renderImprovementPage } from './improvement.js';
+import { renderCustomersPage } from './customers.js';
+import { renderReportsPage } from './reports.js';
+import { renderKpiReportPage } from './report-kpis.js';
 
 function routePath(api, fallback) {
   let route = api?.screen?.metadata?.route || api?.screen?.route;
@@ -71,5 +86,22 @@ export function registerTinyTicketsSlots() {
   registerFrameworkSlot('tiny-tickets-services', (api) => mountSlot(api, renderServicesPage, { path: '/services' }));
   registerFrameworkSlot('tiny-tickets-service-profile', (api) => mountSlot(api, renderServiceProfilePage));
   registerFrameworkSlot('tiny-tickets-operations', (api) => mountSlot(api, renderOperationsPage, { path: '/reports/operations' }));
+  registerFrameworkSlot('tiny-tickets-assets', (api) => mountSlot(api, renderAssetsPage, { path: '/configuration' }));
+  registerFrameworkSlot('tiny-tickets-my-cis', (api) => mountSlot(api, renderAssetsPage, { path: '/my-cis' }));
+  registerFrameworkSlot('tiny-tickets-dcim', (api) => mountSlot(api, renderDcimPage, { path: '/dcim' }));
+  registerFrameworkSlot('tiny-tickets-changes', (api) => mountSlot(api, renderChangesPage, { path: '/changes' }));
+  registerFrameworkSlot('tiny-tickets-change-new', (api) => mountSlot(api, renderChangeNewPage, { path: '/changes/new' }));
+  registerFrameworkSlot('tiny-tickets-change-detail', (api) => mountSlot(api, renderChangeDetailPage));
+  registerFrameworkSlot('tiny-tickets-change-templates', (api) => mountSlot(api, renderChangeTemplatesPage, { path: '/change-templates' }));
+  registerFrameworkSlot('tiny-tickets-change-calendar', (api) => mountSlot(api, renderChangeCalendarPage, { path: '/change-calendar' }));
+  registerFrameworkSlot('tiny-tickets-problems', (api) => mountSlot(api, renderProblemsPage, { path: '/problems' }));
+  registerFrameworkSlot('tiny-tickets-problem-detail', (api) => mountSlot(api, renderProblemDetailPage));
+  registerFrameworkSlot('tiny-tickets-releases', (api) => mountSlot(api, renderReleasesPage, { path: '/releases' }));
+  registerFrameworkSlot('tiny-tickets-release-detail', (api) => mountSlot(api, renderReleaseDetailPage));
+  registerFrameworkSlot('tiny-tickets-improvement', (api) => mountSlot(api, renderImprovementPage, { path: '/improvement' }));
+  registerFrameworkSlot('tiny-tickets-improvement-report', (api) => mountSlot(api, renderImprovementPage, { path: '/reports/improvement' }));
+  registerFrameworkSlot('tiny-tickets-customers', (api) => mountSlot(api, renderCustomersPage, { path: '/customers' }));
+  registerFrameworkSlot('tiny-tickets-reports', (api) => mountSlot(api, renderReportsPage, { path: '/reports' }));
+  registerFrameworkSlot('tiny-tickets-report-kpis', (api) => mountSlot(api, renderKpiReportPage, { path: '/reports/kpis' }));
 }
 registerTinyTicketsSlots();

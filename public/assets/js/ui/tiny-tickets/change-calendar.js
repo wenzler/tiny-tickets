@@ -1,17 +1,17 @@
 /**
  * Month view of changes, change freezes and maintenance windows.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { hasCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { renderDecoration } from '../ui/decoration.js';
-import { renderEmptyState, renderChip, renderCardHead } from '../ui/components.js';
-import { changeStatusBadge, changeWindowTypeBadge, releaseStatusBadge } from '../ui/decorators/changes.js';
-import { t } from '../i18n/messages.js';
+import { tinyTicketsDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal } from '../../ui/modal.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { pageErrorHtml } from '../../ui/page-error.js';
+import { renderDecoration } from '../../ui/decoration.js';
+import { renderEmptyState, renderChip, renderCardHead } from '../../ui/components.js';
+import { changeStatusBadge, changeWindowTypeBadge, releaseStatusBadge } from '../../ui/decorators/changes.js';
+import { t } from '../../i18n/messages.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTH_KEYS = [
