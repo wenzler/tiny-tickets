@@ -34,8 +34,8 @@ final class ImprovementActionService
                 'read' => $ctx->can('app:tiny_tickets:improvement.view') || $ctx->can('app:tiny_tickets:tickets.viewAll'),
                 'create', 'update', 'delete' => $ctx->can('app:tiny_tickets:improvement.manage') || $ctx->can('app:tiny_tickets:tickets.viewAll'),
                 'create_from_governance' => $ctx->isMasterAdmin()
-                    || $ctx->can('core:governance.manage')
-                    || $ctx->can('core:governance.review')
+                    || $ctx->can('app:governance:manage')
+                    || $ctx->can('app:governance:review')
                     || $ctx->can('app:tiny_tickets:improvement.manage'),
                 default => false,
             };

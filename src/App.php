@@ -1128,6 +1128,15 @@ final class App
                 );
             }
         }
+        foreach ($this->appRuntime->all() as $provider) {
+            if ($provider instanceof DataAdminContributorInterface) {
+                $this->dataAdminRegistry->registerContribution(
+                    $provider->appId(),
+                    $provider->appId(),
+                    $provider->contributeDataAdmin($this)
+                );
+            }
+        }
         $this->metaService = new MetaService(
             $this->itsm,
             $this->groupsRepo,
@@ -1333,7 +1342,10 @@ final class App
                     || $request->path === '/api/auth/password/forgot'
                     || $request->path === '/api/auth/password/reset'
                     || $request->path === '/api/auth/invite/accept'
-                    || $request->path === '/api/auth/mfa/verify');
+                    || $request->path === '/api/auth/mfa/verify'
+                    || $request->path === '/api/privacy/requests'
+                    || $request->path === '/api/privacy/requests/verify'
+                    || $request->path === '/api/privacy/unsubscribe');
             if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true) && !$this->auth->isBearerRequest($request) && !$publicTokenPost) {
                 $provided = $request->header('x-csrf-token');
                 if (!is_string($provided) || !is_string($newSessionToken) || !hash_equals($newSessionToken, $provided)) {

@@ -1,14 +1,14 @@
 /** Governance-wide audit/evidence ledger, retention KPIs and compliance exception dashboard. */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
-import { initDataTable } from '../ui/table.js';
-import { t } from '../i18n/messages.js';
+import { governanceDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, formatDateTime } from '../../core/dom.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { renderPluginLoadError } from './page-error.js';
+import { renderGovernanceSidebar } from './sidebar.js';
+import { initDataTable } from '../table.js';
+import { t } from '../../i18n/messages.js';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
 const OUTCOMES = ['info', 'success', 'warning', 'error'];
@@ -88,7 +88,7 @@ export async function renderGovernanceAuditPage(navCtx) {
   };
 
   const render = () => {
-    const canExport = canOperation('governance_audit_ledger', 'export', data, { capabilityFallback: ['core:governance.view', 'core:governance.manage', 'core:governance.risk.manage', 'core:governance.review', 'core:governance.approve', 'core:governance.audit'] });
+    const canExport = canOperation('governance_audit_ledger', 'export', data, { capabilityFallback: ['app:governance:view', 'app:governance:manage', 'app:governance:risk.manage', 'app:governance:review', 'app:governance:approve', 'app:governance:audit'] });
     const kpis = data.kpis || {};
     const sources = Array.isArray(data.sources) ? data.sources : [];
     const evidenceSources = Array.isArray(data.evidenceSources) ? data.evidenceSources : [];

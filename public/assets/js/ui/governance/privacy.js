@@ -4,20 +4,22 @@
  * signed verification/status tracking live at #/privacy; handlers use
  * #/governance/privacy.
  */
-import { renderDecoration } from '../ui/decoration.js';
-import { PRIVACY_REQUEST_STATUSES, privacyRequestStatusBadge, privacyRequestStatusLabel } from '../ui/decorators/privacy.js';
-import { dataSource, apiBaseUrl } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { renderShell, renderPublicLayout } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { emptyBlock } from '../ui/project-widgets.js';
-import { openModal } from '../ui/modal.js';
-import { formatDateTimeUtc } from '../ui/formatters.js';
-import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
-import { initDataTable } from '../ui/table.js';
-import { t, tOptional } from '../i18n/messages.js';
+import { renderDecoration } from '../decoration.js';
+import { PRIVACY_REQUEST_STATUSES, privacyRequestStatusBadge, privacyRequestStatusLabel } from '../decorators/privacy.js';
+import { dataSource, apiBaseUrl } from '../../data/index.js';
+import { governanceDataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { renderPublicLayout } from '../shell.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { emptyBlock } from '../project-widgets.js';
+import { openModal } from '../modal.js';
+import { formatDateTimeUtc } from '../formatters.js';
+import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { renderGovernanceSidebar } from './sidebar.js';
+import { initDataTable } from '../table.js';
+import { t, tOptional } from '../../i18n/messages.js';
 
 function supportLabel(supportEmail, publicView) {
   return supportEmail
@@ -207,7 +209,7 @@ function renderRequestFormHtml(options) {
 }
 
 function staffQueueHtml(data) {
-  const canManageQueue = canOperation('governance_privacy_request', 'manage', data, { capabilityFallback: ['core:governance.privacy.manage'] });
+  const canManageQueue = canOperation('governance_privacy_request', 'manage', data, { capabilityFallback: ['app:governance:privacy.manage'] });
   if (!canManageQueue) {
     return `<div class="tt-card-body">${renderAlert({ tone: 'danger', icon: null, role: 'alert', className: 'mb-0', contentHtml: escapeHtml(t('errors.code.forbidden')) })}</div>`;
   }
@@ -269,7 +271,7 @@ function privacyProviderCoverageHtml(providers) {
 }
 
 function privacyDetailHtml(request) {
-  const canManage = canOperation('governance_privacy_request', 'manage', request, { capabilityFallback: ['core:governance.privacy.manage'] });
+  const canManage = canOperation('governance_privacy_request', 'manage', request, { capabilityFallback: ['app:governance:privacy.manage'] });
   const events = Array.isArray(request.events) ? request.events : [];
   const linked = request.linked || {};
   const counts = linked.counts || {};
@@ -431,7 +433,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
   const loadStaff = async () => {
     if (!staffHost) return;
     try {
-      const data = await dataSource.listPrivacyRequests(staffState.status ? { status: staffState.status } : {});
+      const data = await governanceDataSource.listPrivacyRequests(staffState.status ? { status: staffState.status } : {});
       staffState.requests = data.requests || [];
       if (providersHost) {
         providersHost.innerHTML = privacyProviderCoverageHtml(data.providers || []);
@@ -462,7 +464,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
   const openRequest = async (id) => {
     let request;
     try {
-      request = await dataSource.getPrivacyRequest(id);
+      request = await governanceDataSource.getPrivacyRequest(id);
     } catch (error) {
       toast(error.message || t('pages.privacy.loadRequestFailed'), { type: 'danger' });
       return;
@@ -481,7 +483,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
     };
     const callUpdate = async (payload, message) => {
       try {
-        await dataSource.updatePrivacyRequest(id, payload);
+        await governanceDataSource.updatePrivacyRequest(id, payload);
         await afterAction(message);
       } catch (error) {
         const fields = error?.fields || {};
@@ -496,7 +498,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
       if (action === 'verify-manually') {
         btn.disabled = true;
         try {
-          await dataSource.verifyPrivacyRequestStaff(id, { method: 'manual', note: body.querySelector('[data-privacy-update-note]')?.value.trim() || '' });
+          await governanceDataSource.verifyPrivacyRequestStaff(id, { method: 'manual', note: body.querySelector('[data-privacy-update-note]')?.value.trim() || '' });
           await afterAction(t('pages.privacy.identityVerifiedToast'));
         } catch (error) { toast(error.message || t('pages.privacy.verifyRequestFailed'), { type: 'danger' }); btn.disabled = false; }
         return;
@@ -520,7 +522,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
       if (action === 'prepare-export') {
         btn.disabled = true;
         try {
-          await dataSource.preparePrivacyExport(id, { includeInternalNotes: Boolean(body.querySelector('[data-privacy-export-internal]')?.checked) });
+          await governanceDataSource.preparePrivacyExport(id, { includeInternalNotes: Boolean(body.querySelector('[data-privacy-export-internal]')?.checked) });
           await afterAction(t('pages.privacy.exportPreparedToast'));
         } catch (error) {
           const fields = error?.fields || {};
@@ -535,7 +537,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
       }
       if (action === 'download-export') {
         try {
-          const result = await dataSource.downloadPrivacyExport(id);
+          const result = await governanceDataSource.downloadPrivacyExport(id);
           downloadBlob(result.blob, result.filename);
           toast(t('pages.privacy.exportDownloadedToast'), { type: 'success' });
         } catch (error) { toast(error.message || t('pages.privacy.downloadExportFailed'), { type: 'danger' }); }
@@ -544,7 +546,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
       if (action === 'erasure-preview') {
         btn.disabled = true;
         try {
-          const result = await dataSource.previewPrivacyErasure(id);
+          const result = await governanceDataSource.previewPrivacyErasure(id);
           const preview = result.preview || {};
           const hostEl = body.querySelector('[data-privacy-erasure-host]');
           const holds = Array.isArray(preview.legalHolds) ? preview.legalHolds : [];
@@ -566,7 +568,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
         }
         btn.disabled = true;
         try {
-          await dataSource.executePrivacyErasure(id, {
+          await governanceDataSource.executePrivacyErasure(id, {
             confirm: true,
             overrideLegalHold: Boolean(body.querySelector('[data-privacy-erasure-override]')?.checked),
             overrideReason: body.querySelector('[data-privacy-erasure-reason]')?.value.trim() || '',
@@ -615,7 +617,7 @@ export async function renderGovernancePrivacyPage(navCtx) {
   });
   renderGovernanceSidebar(shell, 'privacy');
   const host = shell.contentEl;
-  const canManage = hasCapability('core:governance.privacy.manage');
+  const canManage = hasCapability('app:governance:privacy.manage');
   if (!canManage) {
     host.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: escapeHtml(t('errors.code.forbidden')) });
     return;
@@ -642,7 +644,7 @@ export function renderPrivacyPage() {
   const query = routeQuery();
   const token = query.get('token') || '';
   const tenantSlug = query.get('tenant') || (authenticated ? (store.state.tenant?.slug || '') : '');
-  const canManage = authenticated && hasCapability('core:governance.privacy.manage');
+  const canManage = authenticated && hasCapability('app:governance:privacy.manage');
   const statusCard = token
     ? `<section class="tt-card mb-4" aria-labelledby="privacy-status-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(t('pages.privacy.statusCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.privacy.statusCardSubtitle')), headingId: "privacy-status-title" })}<div class="tt-card-body" data-privacy-status-host><div class="small text-body-secondary">${escapeHtml(t('pages.privacy.loadingStatus'))}</div></div></section>`
     : '';

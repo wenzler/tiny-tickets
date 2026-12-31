@@ -57,17 +57,17 @@ final class WorkflowModule implements ModuleInterface, AuthorizationPolicyContri
             ['id' => 'any', 'label' => 'Any one approver'],
             ['id' => 'ordered', 'label' => 'Ordered chain'],
         ];
-        $governanceTaskAccess = $ctx->canAny(['core:governance.manage', 'core:governance.risk.manage', 'core:governance.review', 'core:governance.approve']);
+        $governanceTaskAccess = $ctx->canAny(['app:governance:manage', 'app:governance:risk.manage', 'app:governance:review', 'app:governance:approve']);
         $meta['taskPermissions'] = [
             'view' => $ctx->canAny(['app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage']) || $governanceTaskAccess,
-            'manage' => $ctx->can('app:tiny_tickets:tasks.manage') || $ctx->canAny(['core:governance.manage', 'core:governance.risk.manage', 'core:governance.review']),
+            'manage' => $ctx->can('app:tiny_tickets:tasks.manage') || $ctx->canAny(['app:governance:manage', 'app:governance:risk.manage', 'app:governance:review']),
         ];
-        $governanceApprovalAccess = $ctx->canAny(['core:governance.view', 'core:governance.manage', 'core:governance.review', 'core:governance.approve', 'core:governance.risk.manage', 'core:governance.respond']);
+        $governanceApprovalAccess = $ctx->canAny(['app:governance:view', 'app:governance:manage', 'app:governance:review', 'app:governance:approve', 'app:governance:risk.manage', 'app:governance:respond']);
         $meta['approvalPermissions'] = [
             'view' => $ctx->canAny(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage']) || $governanceApprovalAccess,
-            'request' => $ctx->can('app:tiny_tickets:approvals.request') || $ctx->canAny(['core:governance.manage', 'core:governance.review', 'core:governance.risk.manage']),
-            'decide' => $ctx->can('app:tiny_tickets:approvals.decide') || $ctx->canAny(['core:governance.manage', 'core:governance.review', 'core:governance.approve']),
-            'manage' => $ctx->can('app:tiny_tickets:approvals.manage') || $ctx->can('core:governance.manage'),
+            'request' => $ctx->can('app:tiny_tickets:approvals.request') || $ctx->canAny(['app:governance:manage', 'app:governance:review', 'app:governance:risk.manage']),
+            'decide' => $ctx->can('app:tiny_tickets:approvals.decide') || $ctx->canAny(['app:governance:manage', 'app:governance:review', 'app:governance:approve']),
+            'manage' => $ctx->can('app:tiny_tickets:approvals.manage') || $ctx->can('app:governance:manage'),
         ];
         return $meta;
     }

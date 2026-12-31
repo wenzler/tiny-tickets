@@ -1,18 +1,18 @@
 /** Governance compliance assessments, findings, schedules, frameworks and service dossiers. */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { openModal, openFormModal } from '../ui/modal.js';
-import { renderMarkdownHtml } from '../ui/drawer-common.js';
-import { appendWorkflowPanel } from '../ui/workflow-panel.js';
-import { AutocompleteWidget, autocompleteHtml } from '../ui/autocomplete.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
-import { initDataTable } from '../ui/table.js';
-import { t } from '../i18n/messages.js';
+import { governanceDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../../core/dom.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { openModal, openFormModal } from '../modal.js';
+import { renderMarkdownHtml } from '../drawer-common.js';
+import { appendWorkflowPanel } from '../workflow-panel.js';
+import { AutocompleteWidget, autocompleteHtml } from '../autocomplete.js';
+import { renderPluginLoadError } from './page-error.js';
+import { renderGovernanceSidebar } from './sidebar.js';
+import { initDataTable } from '../table.js';
+import { t } from '../../i18n/messages.js';
 
 const STATUS_TONES = {
   draft: 'secondary', submitted: 'info', in_review: 'primary', changes_requested: 'warning',
@@ -523,7 +523,7 @@ function assessmentRowHtml(row) {
   </tr>`;
 }
 
-const FINDING_RISK_EDITOR_FALLBACK = ['core:governance.manage', 'core:governance.review', 'core:governance.risk.manage'];
+const FINDING_RISK_EDITOR_FALLBACK = ['app:governance:manage', 'app:governance:review', 'app:governance:risk.manage'];
 
 function findingAction(row, operation, fallback = FINDING_RISK_EDITOR_FALLBACK) {
   return canOperation('governance_compliance_finding', operation, row, { capabilityFallback: fallback });
@@ -538,7 +538,7 @@ function findingRowHtml(row) {
     ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>`
     : '';
   const taskCount = Array.isArray(row.linkedTaskIds) && row.linkedTaskIds.length ? ` ${badge(t('pages.governanceCompliance.taskLinkedCount', { count: String(row.linkedTaskIds.length) }), 'info', 'bi-list-task')}` : '';
-  const acceptButton = findingAction(row, 'accept', ['core:governance.approve'])
+  const acceptButton = findingAction(row, 'accept', ['app:governance:approve'])
     ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="accept-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.acceptFindingAction'))}</button>`
     : '';
   return `<tr data-governance-finding="${escapeHtml(row.id)}">
@@ -555,14 +555,14 @@ export async function openGovernanceAssessmentModal(assessmentId, onChanged) {
   const assessment = await dataSource.getGovernanceAssessment(assessmentId);
   const canAssessment = (operation, fallback) => canOperation('governance_compliance_assessment', operation, assessment, { capabilityFallback: fallback });
   const caps = {
-    canEdit: canAssessment('update', ['core:governance.manage', 'core:governance.risk.manage', 'core:governance.respond', 'core:governance.respond.assigned']),
-    canWithdraw: canAssessment('withdraw', ['core:governance.manage', 'core:governance.respond', 'core:governance.respond.assigned']),
-    canExtend: canAssessment('extend', ['core:governance.manage', 'core:governance.review']),
-    assign: canAssessment('assign', ['core:governance.manage', 'core:governance.review']),
-    canManageFindings: canAssessment('manage_findings', ['core:governance.manage', 'core:governance.review', 'core:governance.respond', 'core:governance.respond.assigned']),
-    canMigrate2022: canAssessment('migrate', ['core:governance.manage']),
-    canReview: canAssessment('review', ['core:governance.manage', 'core:governance.review']),
-    canApprove: canAssessment('approve', ['core:governance.manage', 'core:governance.review', 'core:governance.approve']),
+    canEdit: canAssessment('update', ['app:governance:manage', 'app:governance:risk.manage', 'app:governance:respond', 'app:governance:respond.assigned']),
+    canWithdraw: canAssessment('withdraw', ['app:governance:manage', 'app:governance:respond', 'app:governance:respond.assigned']),
+    canExtend: canAssessment('extend', ['app:governance:manage', 'app:governance:review']),
+    assign: canAssessment('assign', ['app:governance:manage', 'app:governance:review']),
+    canManageFindings: canAssessment('manage_findings', ['app:governance:manage', 'app:governance:review', 'app:governance:respond', 'app:governance:respond.assigned']),
+    canMigrate2022: canAssessment('migrate', ['app:governance:manage']),
+    canReview: canAssessment('review', ['app:governance:manage', 'app:governance:review']),
+    canApprove: canAssessment('approve', ['app:governance:manage', 'app:governance:review', 'app:governance:approve']),
   };
   const template = assessment.template || {};
   const evidence = assessment.evidence || {};
@@ -846,13 +846,13 @@ export async function renderGovernanceCompliancePage(navCtx) {
 
   const render = () => {
     const hasDomainAccess = Boolean(data.access && typeof data.access === 'object' && !Array.isArray(data.access));
-    const canManage = canOperation('governance_compliance', 'manage', data, { capabilityFallback: ['core:governance.manage'] });
-    const canManageRisk = canOperation('governance_compliance', 'manage_risk', data, { capabilityFallback: ['core:governance.manage', 'core:governance.risk.manage'] }) || (!hasDomainAccess && canManage);
-    const canReview = canOperation('governance_compliance', 'review', data, { capabilityFallback: ['core:governance.manage', 'core:governance.review'] }) || canOperation('governance_compliance', 'approve', data, { capabilityFallback: ['core:governance.approve'] });
-    const canRespond = canOperation('governance_compliance', 'respond', data, { capabilityFallback: ['core:governance.manage', 'core:governance.respond', 'core:governance.respond.assigned'] }) || (!hasDomainAccess && (canReview || canManage || canManageRisk));
+    const canManage = canOperation('governance_compliance', 'manage', data, { capabilityFallback: ['app:governance:manage'] });
+    const canManageRisk = canOperation('governance_compliance', 'manage_risk', data, { capabilityFallback: ['app:governance:manage', 'app:governance:risk.manage'] }) || (!hasDomainAccess && canManage);
+    const canReview = canOperation('governance_compliance', 'review', data, { capabilityFallback: ['app:governance:manage', 'app:governance:review'] }) || canOperation('governance_compliance', 'approve', data, { capabilityFallback: ['app:governance:approve'] });
+    const canRespond = canOperation('governance_compliance', 'respond', data, { capabilityFallback: ['app:governance:manage', 'app:governance:respond', 'app:governance:respond.assigned'] }) || (!hasDomainAccess && (canReview || canManage || canManageRisk));
     const currentUserId = String(store.state.user?.id || '');
     const canAcknowledgeObligation = (ob) => {
-      if (ob && (ob.access || ob.accessMap)) return canOperation('governance_compliance_obligation', 'acknowledge', ob, { capabilityFallback: ['core:governance.risk.manage', 'core:governance.manage'] });
+      if (ob && (ob.access || ob.accessMap)) return canOperation('governance_compliance_obligation', 'acknowledge', ob, { capabilityFallback: ['app:governance:risk.manage', 'app:governance:manage'] });
       return canManageRisk || String(ob?.evidenceOwnerId || '') === currentUserId;
     };
     const counts = data.counts || {};
@@ -1010,7 +1010,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
         { field: 'ownerName', title: t('pages.governanceCompliance.colOwner'), formatter: (value, row) => `<span class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}<div class="text-body-secondary">${escapeHtml(row.subject?.name || '')}</div></span>` },
         { field: 'dueDate', title: t('pages.governanceCompliance.colDue'), sortable: true, formatter: (value) => `<span class="small">${value ? escapeHtml(String(value)) : ''}</span>` },
         { field: 'riskScore', title: t('pages.governanceCompliance.colRisk'), sortable: true, formatter: (value, row) => `<span class="small">${row.riskScore !== null && row.riskScore !== undefined ? escapeHtml(String(row.riskScore)) : '-'}</span>` },
-        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => { const improvement = findingAction(row, 'create_improvement', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="finding-improvement" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createImprovementAction'))}</button>` : ''; const taskButton = findingAction(row, 'create_task', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>` : ''; const acceptButton = findingAction(row, 'accept', ['core:governance.approve'], data) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="accept-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.acceptFindingAction'))}</button>` : ''; const edit = findingAction(row, 'update', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''; return [improvement, taskButton, acceptButton, edit].filter(Boolean).join(' '); } },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => { const improvement = findingAction(row, 'create_improvement', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="finding-improvement" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createImprovementAction'))}</button>` : ''; const taskButton = findingAction(row, 'create_task', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>` : ''; const acceptButton = findingAction(row, 'accept', ['app:governance:approve'], data) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="accept-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.acceptFindingAction'))}</button>` : ''; const edit = findingAction(row, 'update', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''; return [improvement, taskButton, acceptButton, edit].filter(Boolean).join(' '); } },
       ],
     });
     initDataTable('#governance-schedules-table', {

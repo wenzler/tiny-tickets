@@ -50,13 +50,13 @@ final class GovernanceLedgerService
 
     public function canView(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_audit_ledger', 'read');
+        return GovernancePolicies::can($ctx, 'governance_audit_ledger', 'read');
     }
 
     /** @return array<string, bool> */
     public function accessPayload(AuthContextDTO $ctx): array
     {
-        return $this->authorization()->accessMap($ctx, 'governance_audit_ledger', GovernancePolicies::auditLedgerObject($ctx->tenant->id));
+        return GovernancePolicies::accessMap($ctx, 'governance_audit_ledger', GovernancePolicies::auditLedgerObject($ctx->tenant->id));
     }
 
     public function requireView(AuthContextDTO $ctx): void
@@ -157,7 +157,7 @@ final class GovernanceLedgerService
         }
 
         $sources = [];
-        $sourceAccess = $this->authorization()->accessMap($ctx, 'governance_audit_source', GovernancePolicies::auditLedgerObject($tenantId, 'sources'));
+        $sourceAccess = GovernancePolicies::accessMap($ctx, 'governance_audit_source', GovernancePolicies::auditLedgerObject($tenantId, 'sources'));
         foreach ($this->auditSources->metadata() as $source) {
             $source['eventCount'] = count(array_filter($allEvents, static fn (array $event): bool => $event['source'] === $source['id']));
             $source['access'] = $sourceAccess;

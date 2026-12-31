@@ -30,6 +30,7 @@ import './ui/work-plaza-slots.js';
 import './ui/skywriter-slots.js';
 import './ui/projects/slots.js';
 import './ui/drawer/slots.js';
+import './ui/governance/slots.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 

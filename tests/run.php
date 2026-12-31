@@ -3269,11 +3269,11 @@ test('demo tenant can be added to an existing installation, switched to and perm
         'demo-drawer-owner@northwind.example' => ['app:doc_drawer:drawer_admin'],
         'demo-data-admin@northwind.example' => ['app:tiny_tickets:data_admin'],
         'demo-data-manager@northwind.example' => ['app:tiny_tickets:data_manager'],
-        'demo-governance-manager@northwind.example' => ['core:governance_manager'],
-        'demo-governance-risk-manager@northwind.example' => ['core:governance_risk_manager'],
-        'demo-governance-board@northwind.example' => ['core:governance_board'],
-        'demo-governance-reviewer@northwind.example' => ['core:governance_reviewer'],
-        'demo-governance-auditor@northwind.example' => ['core:governance_auditor'],
+        'demo-governance-manager@northwind.example' => ['app:governance:manager'],
+        'demo-governance-risk-manager@northwind.example' => ['app:governance:risk_manager'],
+        'demo-governance-board@northwind.example' => ['app:governance:board'],
+        'demo-governance-reviewer@northwind.example' => ['app:governance:reviewer'],
+        'demo-governance-auditor@northwind.example' => ['app:governance:auditor'],
         'demo-sales-rep@northwind.example' => ['app:sale_sail:sales_rep'],
         'demo-sales-manager@northwind.example' => ['app:sale_sail:sales_manager'],
     ];
@@ -4792,7 +4792,7 @@ test('privacy request centre supports public intake, verification, exports, eras
         'name' => 'Pia Privacy ' . $tag,
         'email' => 'pia.privacy.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'core:governance_privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'assignments' => [['role' => 'app:governance:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id));
     $nonHandler = $app->userService->create($adminCtx, [
@@ -4802,8 +4802,8 @@ test('privacy request centre supports public intake, verification, exports, eras
         'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $nonHandlerCtx = $app->auth->contextForUser($app->usersRepo->findById($nonHandler->id));
-    ok($officerCtx->can('core:governance.privacy.manage'));
-    ok(!$nonHandlerCtx->can('core:governance.privacy.manage'));
+    ok($officerCtx->can('app:governance:privacy.manage'));
+    ok(!$nonHandlerCtx->can('app:governance:privacy.manage'));
     expectHttp(fn () => $app->privacyRequests->listRequests($nonHandlerCtx), 403, 'forbidden');
     expectHttp(fn () => $app->privacyRequests->showRequest($nonHandlerCtx, 'prv_missing'), 403, 'forbidden');
 
@@ -5204,7 +5204,7 @@ test('privacy request centre supports public intake, verification, exports, eras
     $officerInTenant = $app->userService->create($ptCtx, [
         'name' => 'Transfer Officer', 'email' => 'officer.' . strtolower($tag) . '@transfer.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'core:governance_privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'assignments' => [['role' => 'app:governance:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $ptOfficerCtx = $app->auth->contextForUser($app->usersRepo->findById($officerInTenant->id), $privTenant->id);
     $app->privacyRequests->manualVerify($ptOfficerCtx, $ptReq->id, ['method' => 'manual']);
@@ -5236,7 +5236,7 @@ test('privacy request centre supports public intake, verification, exports, eras
 test('Governance privacy centre covers core accounts, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza and archive providers', function () use ($app, &$adminCtx, $tmp): void {
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
     ok(!in_array('app:tiny_tickets:privacy_officer', $app->itsm->roleIds(), true), 'legacy Tiny Tickets privacy officer role is removed');
-    ok(in_array('core:governance_privacy_officer', $app->itsm->roleIds(), true), 'governance privacy officer role exists');
+    ok($app->rolePackRegistry->hasRole('app:governance:privacy_officer'), 'governance privacy officer role exists');
     $tenant = $app->tenantService->create($adminCtx, [
         'name' => 'Cross Privacy ' . $tag, 'slug' => 'cross-privacy-' . strtolower($tag),
         'supportEmail' => 'privacy-desk@cross.example', 'timezone' => 'UTC',
@@ -5359,11 +5359,11 @@ test('Governance privacy centre covers core accounts, Doc Drawer, Scope Crepe, S
     $officer = $app->userService->create($ctx, [
         'name' => 'Cora Privacy Officer ' . $tag, 'email' => 'officer.' . strtolower($tag) . '@cross.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'core:governance_privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'assignments' => [['role' => 'app:governance:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id), $tenantId);
-    ok($officerCtx->can('core:governance.privacy.manage'), 'privacy officer holds governance privacy permission');
-    ok(!$officerCtx->can('core:governance.manage'), 'privacy officer does not gain governance lifecycle management');
+    ok($officerCtx->can('app:governance:privacy.manage'), 'privacy officer holds governance privacy permission');
+    ok(!$officerCtx->can('app:governance:manage'), 'privacy officer does not gain governance lifecycle management');
     expectHttp(fn () => $app->privacyRequests->listRequests($subjectCtx), 403, 'forbidden');
     $queueMeta = $app->privacyRequests->listRequests($officerCtx);
     $providerIds = array_column($queueMeta['providers'] ?? [], 'id');
@@ -5538,10 +5538,10 @@ test('offline migration moves legacy privacy officer roles and permission abilit
     $run(false);
     $after = json_decode((string) file_get_contents($secretsPath), true);
     $roles = $after['users'][0]['roles'];
-    ok(in_array('core:governance_privacy_officer', $roles, true) && !in_array('app:tiny_tickets:privacy_officer', $roles, true), 'role id migrated to Governance');
+    ok(in_array('app:governance:privacy_officer', $roles, true) && !in_array('app:tiny_tickets:privacy_officer', $roles, true), 'role id migrated to Governance');
     $assignments = array_column($after['users'][0]['assignments'], 'role');
-    ok(in_array('core:governance_privacy_officer', $assignments, true) && !in_array('app:tiny_tickets:privacy_officer', $assignments, true), 'role assignment migrated');
-    same(['core:governance.privacy.manage', 'app:tiny_tickets:tickets.viewAll'], $after['users'][0]['apiTokens'][0]['abilities'], 'token abilities migrated to Governance permission');
+    ok(in_array('app:governance:privacy_officer', $assignments, true) && !in_array('app:tiny_tickets:privacy_officer', $assignments, true), 'role assignment migrated');
+    same(['app:governance:privacy.manage', 'app:tiny_tickets:tickets.viewAll'], $after['users'][0]['apiTokens'][0]['abilities'], 'token abilities migrated to Governance permission');
     same(['app:tiny_tickets:service_requester'], $after['users'][1]['roles'], 'unaffected user roles unchanged');
     $again = $run(false);
     ok(str_contains($again, 'Users changed: 0'), 'privacy role migration is idempotent');
@@ -5702,7 +5702,7 @@ test('offline framework model migration rewrites users, team hierarchy, auth map
     same([], $byId['usr_master']['groupIds'] ?? null, 'master account clears group memberships');
     ok(!array_key_exists('role', $byId['usr_mgr']), 'legacy singular role field removed');
     same(['app:tiny_tickets:incident_manager', 'app:tiny_tickets:configuration_manager'], $byId['usr_mgr']['roles'], 'manager roles mapped to app-owned namespaced roles');
-    same(['app:tiny_tickets:tickets.viewAll', 'app:doc_drawer:drawer.view', '*', 'core:governance.privacy.manage'], $byId['usr_bot']['apiTokens'][0]['abilities'], 'token abilities mapped and deduped');
+    same(['app:tiny_tickets:tickets.viewAll', 'app:doc_drawer:drawer.view', '*', 'app:governance:privacy.manage'], $byId['usr_bot']['apiTokens'][0]['abilities'], 'token abilities mapped and deduped');
     same(['app:doc_drawer:drawer_admin'], $byId['usr_b']['roles'], 'tenant B role mapped');
     $groups = json_decode((string) file_get_contents($dir . '-full/tenants/ten_a/groups.json'), true)['items'];
     same('team', $groups[0]['kind'] ?? null, 'legacy group backfilled with default kind');
@@ -10289,7 +10289,7 @@ test('application model JSON is internally consistent and aligned with role cata
     }
     $configRoleIds = $app->itsm->roleIds();
     foreach ($app->rolePackRegistry->roleDefinitions() as $roleId => $role) {
-        if ((str_starts_with($roleId, 'app:doc_drawer:') || str_starts_with($roleId, 'app:scope_crepe:') || str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:'))
+        if ((str_starts_with($roleId, 'app:doc_drawer:') || str_starts_with($roleId, 'app:scope_crepe:') || str_starts_with($roleId, 'app:sale_sail:') || str_starts_with($roleId, 'app:work_plaza:') || str_starts_with($roleId, 'app:skywriter:') || str_starts_with($roleId, 'app:governance:'))
             && ($role->metadata['assignable'] ?? true) !== false
             && !in_array($roleId, $configRoleIds, true)) {
             $configRoleIds[] = $roleId;
@@ -17103,7 +17103,7 @@ test('Governance option lists are contributed to shared Data administration and 
     expectHttp(fn () => $app->dataListService->create($dataCtx, ['listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_QUESTION_TYPES, 'id' => 'custom-question', 'label' => 'Nope']), 403, 'forbidden');
     expectHttp(fn () => $app->dataListService->create($dataCtx, ['listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_INTERVALS, 'id' => 'custom-interval', 'label' => 'Nope']), 403, 'forbidden');
 
-    $meta = $app->modules->get('governance')->contributeMeta($adminCtx, [], $app);
+    $meta = appMetaProvider($app, 'governance')->contributeMeta($adminCtx, [], $app);
     ok(in_array($stageId, array_column($meta['governanceClockStages'] ?? [], 'id'), true), 'tenant governance clock stage appears in metadata');
     ok(in_array($recurrenceId, array_column($meta['governanceObligationRecurrences'] ?? [], 'id'), true), 'tenant governance recurrence appears in metadata');
     ok(in_array($subjectTypeId, array_column($meta['governanceSubjectTypes'] ?? [], 'id'), true), 'tenant governance subject type appears in metadata');
@@ -17144,7 +17144,7 @@ test('Governance option lists are contributed to shared Data administration and 
 
     // Deactivating a tenant clock-stage entry removes it from new metadata/validation while preserving existing records.
     $app->dataListService->deactivate($dataCtx, \TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES, $stageId);
-    $metaAfter = $app->modules->get('governance')->contributeMeta($adminCtx, [], $app);
+    $metaAfter = appMetaProvider($app, 'governance')->contributeMeta($adminCtx, [], $app);
     ok(!in_array($stageId, array_column($metaAfter['governanceClockStages'] ?? [], 'id'), true), 'deactivated tenant clock stage disappears from metadata');
     expectHttp(fn () => $app->governanceComplianceService->createObligation($adminCtx, [
         'title' => 'Inactive clock stage obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
@@ -20991,20 +20991,20 @@ test('Governance built-in app manages data lifecycle policies and Doc Drawer nea
         }
     }
     ok($governanceApp !== null && $governanceApp['enabled'] && $governanceApp['alwaysEnabled'] && !$governanceApp['canToggle'], 'platform overview exposes governance as enabled always-on app without toggle');
-    ok($app->pluginCatalog->appForModule('governance') === 'governance', 'governance module ownership mapped');
+    same(null, $app->pluginCatalog->appForModule('governance'), 'legacy governance module ownership removed');
     same('governance', $app->platformService->appForApiPath('/api/governance/lifecycle'), 'governance API prefix mapped');
 
     // Role separation: governance manager manages lifecycle, board has read-only visibility, requester has neither.
     $manager = $app->userService->create($adminCtx, [
         'name' => 'Greta Governance ' . $tag,
         'email' => 'greta.gov.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['core:governance_manager'],
+        'roles' => ['app:governance:manager'],
         'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $board = $app->userService->create($adminCtx, [
         'name' => 'Boris Board ' . $tag,
         'email' => 'boris.board.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['core:governance_board'],
+        'roles' => ['app:governance:board'],
         'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $requester = $app->userService->create($adminCtx, [
@@ -21146,18 +21146,18 @@ test('Governance lifecycle stage 2 long-term archive, expiry, legal holds and cr
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $manager = $app->userService->create($adminCtx, [
         'name' => 'Greta Stage2 ' . $tag, 'email' => 'greta.stage2.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $board = $app->userService->create($adminCtx, [
         'name' => 'Boris Stage2 ' . $tag, 'email' => 'boris.stage2.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['core:governance_board'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:board'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
     $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
     $officer = $app->userService->create($adminCtx, [
         'name' => 'Pia Stage2 Privacy ' . $tag, 'email' => 'pia.stage2.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'core:governance_privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'assignments' => [['role' => 'app:governance:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id));
     $tenant = $app->tenantsRepo->find($tenantId);
@@ -21579,7 +21579,7 @@ test('Governance lifecycle provider registry archives and restores Scope Crepe, 
     $tenantCtx = $app->auth->contextForUser($app->usersRepo->findById($tenantAdminUser->id));
     $manager = $app->userService->create($adminCtxTenant, [
         'name' => 'Provider Governance Manager ' . $tag, 'email' => 'prov.gov.' . strtolower($tag) . '@example.test',
-        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
 
@@ -21781,11 +21781,11 @@ test('Governance lifecycle review, anonymise modes, four-eyes approvals and pend
     $tenantAdminCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
     $manager = $app->userService->create($tenantAdminCtx, [
         'name' => 'Approval Governance Manager ' . $tag, 'email' => 'appr.gov.' . strtolower($tag) . '@example.test',
-        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $board = $app->userService->create($tenantAdminCtx, [
         'name' => 'Approval Governance Board ' . $tag, 'email' => 'appr.board.' . strtolower($tag) . '@example.test',
-        'roles' => ['core:governance_board'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:board'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
     $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
@@ -22071,19 +22071,19 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
     $manager = $app->userService->create($adminCtx, [
         'name' => 'Gov Compliance Manager ' . $tag, 'email' => 'gov.comp.mgr.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $reviewer = $app->userService->create($adminCtx, [
         'name' => 'Gov Compliance Reviewer ' . $tag, 'email' => 'gov.comp.rev.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['core:governance_reviewer'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:reviewer'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $auditor = $app->userService->create($adminCtx, [
         'name' => 'Gov Compliance Auditor ' . $tag, 'email' => 'gov.comp.aud.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['core:governance_auditor'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:auditor'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $board = $app->userService->create($adminCtx, [
         'name' => 'Gov Compliance Board ' . $tag, 'email' => 'gov.comp.board.' . strtolower($tag) . '@northwind.example',
-        'roles' => ['core:governance_board'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:board'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $respondent = $app->userService->create($adminCtx, [
         'name' => 'Gov Service Owner ' . $tag, 'email' => 'gov.owner.' . strtolower($tag) . '@northwind.example',
@@ -22120,7 +22120,7 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
         'key' => 'GV' . $tag, 'name' => 'Compliance Project ' . $tag, 'description' => 'Governance subject fixture.',
         'type' => 'scrum', 'status' => 'active', 'leadId' => $respondent->id,
     ]);
-    $subjectMeta = $app->modules->get('governance')->contributeMeta($managerCtx, [], $app);
+    $subjectMeta = appMetaProvider($app, 'governance')->contributeMeta($managerCtx, [], $app);
     $subjectTypeIds = [];
     foreach ($subjectMeta['governanceSubjectOptions'] ?? [] as $row) {
         $subjectTypeIds[(string) ($row['subjectType'] ?? '') . ':' . (string) ($row['id'] ?? '')] = $row;
@@ -22135,11 +22135,11 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     ok(!array_key_exists('email', $subjectTypeIds['customer:' . $subjectOrganisation->id] ?? []), 'subject options expose no user email directory');
     $assessmentMeta = $subjectMeta['governanceAssessmentOptions'] ?? [];
     ok(is_array($assessmentMeta) && array_key_exists('governanceHoldRecordOptions', $subjectMeta), 'governance picker metadata exposes assessment and hold record options');
-    $outsiderMeta = $app->modules->get('governance')->contributeMeta($outsiderCtx, [], $app);
+    $outsiderMeta = appMetaProvider($app, 'governance')->contributeMeta($outsiderCtx, [], $app);
     foreach (['governanceSubjectOptions', 'governanceAssessmentOptions', 'governanceHoldRecordOptions', 'governanceServiceOptions', 'governanceRespondentUsers'] as $hiddenMetaKey) {
         ok(!array_key_exists($hiddenMetaKey, $outsiderMeta), 'ordinary requester receives no governance picker metadata: ' . $hiddenMetaKey);
     }
-    $responderMeta = $app->modules->get('governance')->contributeMeta($respondentCtx, [], $app);
+    $responderMeta = appMetaProvider($app, 'governance')->contributeMeta($respondentCtx, [], $app);
     ok(isset($responderMeta['governanceRespondentUsers']) && in_array($respondent->id, array_column($responderMeta['governanceRespondentUsers'], 'id'), true), 'scoped responder can search active users for owner and follow-up widgets');
     ok(in_array($applicationAsset->id, array_column($responderMeta['governanceServiceOptions'] ?? [], 'id'), true), 'scoped responder receives searchable service/application autocomplete options instead of hard-filtered owned CIs');
     ok(!array_key_exists('governanceSubjectOptions', $responderMeta), 'scoped responder receives no staff subject lookup directory');
@@ -22516,11 +22516,11 @@ test('Governance compliance catalogue depth, obligation register, clocks, mappin
     $tenantCtx = $app->auth->contextForUser($app->usersRepo->findById($tenantAdmin->id));
     $manager = $app->userService->create($tenantAdminCtx, [
         'name' => 'Catalogue Governance Manager ' . $tag, 'email' => 'cat.gov.' . strtolower($tag) . '@example.test',
-        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $reviewer = $app->userService->create($tenantAdminCtx, [
         'name' => 'Catalogue Governance Reviewer ' . $tag, 'email' => 'cat.rev.' . strtolower($tag) . '@example.test',
-        'roles' => ['core:governance_reviewer'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:reviewer'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $respondent = $app->userService->create($tenantAdminCtx, [
         'name' => 'Catalogue Service Owner ' . $tag, 'email' => 'cat.owner.' . strtolower($tag) . '@example.test',
@@ -22706,7 +22706,7 @@ test('Governance compliance catalogue depth, obligation register, clocks, mappin
     ok(($import['counts']['governanceObligations'] ?? 0) >= 2, 'tenant import restores obligation register entries');
     $tempManager = $app->userService->create($app->auth->contextForUser($adminCtx->user, $temp->id), [
         'name' => 'Transfer Gov Manager ' . $tag, 'email' => 'cat.tr.mgr.' . strtolower($tag) . '@example.test',
-        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:governance:manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $tempOverview = $app->governanceComplianceService->overview($app->auth->contextForUser($app->usersRepo->findById($tempManager->id)));
     $tempObligations = [];
@@ -22744,10 +22744,10 @@ test('Governance role workflows separate risk ownership, scoped obligation evide
             'password' => 'Str0ngPassword!123', 'active' => true,
         ]);
     };
-    $manager = $makeUser('Role Manager', 'core:governance_manager');
-    $riskManager = $makeUser('Role Risk Manager', 'core:governance_risk_manager');
-    $reviewer = $makeUser('Role Reviewer', 'core:governance_reviewer');
-    $board = $makeUser('Role Board', 'core:governance_board');
+    $manager = $makeUser('Role Manager', 'app:governance:manager');
+    $riskManager = $makeUser('Role Risk Manager', 'app:governance:risk_manager');
+    $reviewer = $makeUser('Role Reviewer', 'app:governance:reviewer');
+    $board = $makeUser('Role Board', 'app:governance:board');
     $owner = $makeUser('Role Service Owner', 'app:tiny_tickets:service_requester');
     $other = $makeUser('Role Other Owner', 'app:tiny_tickets:service_requester');
     $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
@@ -22757,7 +22757,7 @@ test('Governance role workflows separate risk ownership, scoped obligation evide
     $ownerCtx = $app->auth->contextForUser($app->usersRepo->findById($owner->id));
     $otherCtx = $app->auth->contextForUser($app->usersRepo->findById($other->id));
 
-    ok($riskCtx->can('core:governance.risk.manage') && !$riskCtx->can('core:governance.manage'), 'risk manager holds narrow risk capability, not full governance manage');
+    ok($riskCtx->can('app:governance:risk.manage') && !$riskCtx->can('app:governance:manage'), 'risk manager holds narrow risk capability, not full governance manage');
     ok($app->governanceComplianceService->canManageRisk($riskCtx) && !$app->governanceComplianceService->canManage($riskCtx), 'risk manager capability checks');
     expectHttp(fn () => $app->dataLifecycleService->updatePolicy($riskCtx, 'tickets', ['enabled' => true]), 403, 'forbidden');
     expectHttp(fn () => $app->governanceComplianceService->updateSettings($riskCtx, ['enabledOptionalFrameworks' => []]), 403, 'forbidden');
@@ -22889,7 +22889,7 @@ test('Governance role workflows separate risk ownership, scoped obligation evide
     ok(($highFinding['approvalId'] ?? '') !== '' && ($highFinding['approvalStatus'] ?? '') === 'pending', 'high residual finding creates shared board approval chain');
     $findingApprovals = $app->approvalService->list($boardCtx, ['parentType' => 'governance_finding', 'parentId' => (string) $highFinding['id']]);
     same(1, $findingApprovals['total'], 'finding shared approval record listed');
-    same('core:governance_board', $findingApprovals['approvals'][0]['steps'][0]['approverId'] ?? null, 'finding approval step targets governing board role');
+    same('app:governance:board', $findingApprovals['approvals'][0]['steps'][0]['approverId'] ?? null, 'finding approval step targets governing board role');
     same('Governing-body risk acceptance', $findingApprovals['approvals'][0]['chainName'] ?? null);
     expectHttp(fn () => $app->governanceComplianceService->updateFinding($riskCtx, (string) $highFinding['id'], ['status' => 'accepted']), 403, 'governance_board_approval_required');
     $findingDecision = $app->approvalService->decide($boardCtx, (string) $highFinding['approvalId'], ['action' => 'approve', 'note' => 'Board accepts residual risk ' . $tag]);
@@ -22919,9 +22919,9 @@ test('Governance rich question widgets, shared approval chains and management re
             'password' => 'Str0ngPassword!123', 'active' => true,
         ]);
     };
-    $manager = $makeUser('Item5 Manager', 'core:governance_manager');
-    $reviewer = $makeUser('Item5 Reviewer', 'core:governance_reviewer');
-    $board = $makeUser('Item5 Board', 'core:governance_board');
+    $manager = $makeUser('Item5 Manager', 'app:governance:manager');
+    $reviewer = $makeUser('Item5 Reviewer', 'app:governance:reviewer');
+    $board = $makeUser('Item5 Board', 'app:governance:board');
     $respondent = $makeUser('Item5 Respondent', 'app:tiny_tickets:service_requester');
     $outsider = $makeUser('Item5 Outsider', 'app:tiny_tickets:service_requester');
     $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
@@ -22992,7 +22992,7 @@ test('Governance rich question widgets, shared approval chains and management re
     same('ordered', $approval['mode'] ?? null, 'approval chain uses configured ordered mode');
     same('Governance assessment review', $approval['chainName'] ?? null);
     same(1, count($approval['steps'] ?? []), 'non-high-risk chain uses reviewer step only');
-    same('core:governance_reviewer', $approval['steps'][0]['approverId'] ?? null, 'first step role is governance reviewer');
+    same('app:governance:reviewer', $approval['steps'][0]['approverId'] ?? null, 'first step role is governance reviewer');
     $decided = $app->approvalService->decide($reviewerCtx, (string) $approval['id'], ['action' => 'approve', 'note' => 'Reviewer approved rich assessment ' . $tag]);
     same('approved', $decided['approval']['status'] ?? null, 'reviewer approval completes chain');
     $approvedDetail = $app->governanceComplianceService->showAssessment($managerCtx, $assessmentId);
@@ -23021,8 +23021,8 @@ test('Governance rich question widgets, shared approval chains and management re
     $riskApprovalList = $app->approvalService->list($managerCtx, ['parentType' => 'governance_assessment', 'parentId' => $riskId]);
     $riskApproval = $riskApprovalList['approvals'][0] ?? null;
     ok($riskApproval !== null && count($riskApproval['steps'] ?? []) === 2, 'high-risk approval chain includes reviewer and board steps');
-    same('core:governance_reviewer', $riskApproval['steps'][0]['approverId'] ?? null);
-    same('core:governance_board', $riskApproval['steps'][1]['approverId'] ?? null);
+    same('app:governance:reviewer', $riskApproval['steps'][0]['approverId'] ?? null);
+    same('app:governance:board', $riskApproval['steps'][1]['approverId'] ?? null);
     $firstDecision = $app->approvalService->decide($reviewerCtx, (string) $riskApproval['id'], ['action' => 'approve', 'note' => 'Reviewer recommends board acceptance']);
     same('pending', $firstDecision['approval']['status'] ?? null, 'ordered chain waits for board after reviewer step');
     same('submitted', $app->governanceComplianceService->showAssessment($managerCtx, $riskId)['status'] ?? null, 'assessment not approved before board step');
@@ -23175,12 +23175,12 @@ test('Governance unified audit/evidence ledger aggregates sources, retention KPI
             'password' => 'Str0ngPassword!123', 'active' => true,
         ]);
     };
-    $manager = $makeUser('Audit Manager', 'core:governance_manager');
-    $reviewer = $makeUser('Audit Reviewer', 'core:governance_reviewer');
-    $risk = $makeUser('Audit Risk', 'core:governance_risk_manager');
-    $auditor = $makeUser('Audit Auditor', 'core:governance_auditor');
-    $board = $makeUser('Audit Board', 'core:governance_board');
-    $officer = $makeUser('Audit Privacy Officer', 'core:governance_privacy_officer');
+    $manager = $makeUser('Audit Manager', 'app:governance:manager');
+    $reviewer = $makeUser('Audit Reviewer', 'app:governance:reviewer');
+    $risk = $makeUser('Audit Risk', 'app:governance:risk_manager');
+    $auditor = $makeUser('Audit Auditor', 'app:governance:auditor');
+    $board = $makeUser('Audit Board', 'app:governance:board');
+    $officer = $makeUser('Audit Privacy Officer', 'app:governance:privacy_officer');
     $respondent = $makeUser('Audit Respondent', 'app:tiny_tickets:service_requester');
     $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
     $reviewerCtx = $app->auth->contextForUser($app->usersRepo->findById($reviewer->id));
@@ -25594,7 +25594,7 @@ test('project and drawer context metadata is scoped to actors with access and ne
     ok(in_array($outsider->id, array_column($adminDrawerMeta['drawerUsers'], 'id'), true), 'drawer manager user picker includes active tenant users');
 });
 
-test('Governance policy descriptors and access maps cover lifecycle, compliance, privacy and audit role boundaries', function () use ($app, &$adminCtx): void {
+test('Governance app role pack, direct access maps and effective previews cover lifecycle, compliance, privacy and audit role boundaries', function () use ($app, &$adminCtx): void {
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $tenant = $app->tenantService->create($adminCtx, [
         'name' => 'Gov Policy Tenant ' . $tag, 'slug' => 'gov-policy-' . strtolower($tag),
@@ -25610,12 +25610,12 @@ test('Governance policy descriptors and access maps cover lifecycle, compliance,
             'password' => 'Str0ngPassword!123', 'active' => true,
         ]);
     };
-    $manager = $makeUser('Policy Manager', 'core:governance_manager');
-    $risk = $makeUser('Policy Risk', 'core:governance_risk_manager');
-    $reviewer = $makeUser('Policy Reviewer', 'core:governance_reviewer');
-    $board = $makeUser('Policy Board', 'core:governance_board');
-    $auditor = $makeUser('Policy Auditor', 'core:governance_auditor');
-    $officer = $makeUser('Policy Privacy', 'core:governance_privacy_officer');
+    $manager = $makeUser('Policy Manager', 'app:governance:manager');
+    $risk = $makeUser('Policy Risk', 'app:governance:risk_manager');
+    $reviewer = $makeUser('Policy Reviewer', 'app:governance:reviewer');
+    $board = $makeUser('Policy Board', 'app:governance:board');
+    $auditor = $makeUser('Policy Auditor', 'app:governance:auditor');
+    $officer = $makeUser('Policy Privacy', 'app:governance:privacy_officer');
     $owner = $makeUser('Policy Owner', 'app:tiny_tickets:service_requester');
     $other = $makeUser('Policy Other', 'app:tiny_tickets:service_requester');
     $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
@@ -25627,7 +25627,7 @@ test('Governance policy descriptors and access maps cover lifecycle, compliance,
     $ownerCtx = $app->auth->contextForUser($app->usersRepo->findById($owner->id));
     $otherCtx = $app->auth->contextForUser($app->usersRepo->findById($other->id));
 
-    // Policy catalog descriptors, hooks and role separation.
+    // Legacy route-policy descriptors removed; the AppModel role pack owns role capabilities.
     $registry = $app->authorizationPolicies;
     foreach ([
         'governance_lifecycle_policy', 'governance_lifecycle_preview', 'governance_lifecycle_run', 'governance_lifecycle_approval',
@@ -25637,48 +25637,45 @@ test('Governance policy descriptors and access maps cover lifecycle, compliance,
         'governance_privacy_restriction', 'governance_privacy_route', 'governance_audit_ledger', 'governance_audit_source', 'governance_evidence',
         'governance_settings', 'governance_assessment', 'governance_finding', 'governance_obligation', 'governance_privacy_requests',
     ] as $type) {
-        ok($registry->hasObjectType($type), 'missing Governance policy object type ' . $type);
+        ok(!$registry->hasObjectType($type), 'legacy Governance policy descriptor removed: ' . $type);
     }
-    $assessmentPolicy = $registry->objectType('governance_compliance_assessment');
-    ok(isset($assessmentPolicy['operations']['approve'], $assessmentPolicy['operations']['manage_findings']) && count($assessmentPolicy['constraintHooks']) >= 4, 'assessment policy carries operations and domain constraints');
-    $findingPolicy = $registry->objectType('governance_compliance_finding');
-    ok(count($findingPolicy['ownershipHooks']) >= 1 && count($findingPolicy['constraintHooks']) >= 2, 'finding policy carries ownership and create/read constraints');
-    $obligationPolicy = $registry->objectType('governance_compliance_obligation');
-    ok(count($obligationPolicy['ownershipHooks']) >= 2, 'obligation policy carries evidence-owner ownership hooks');
-    $dossierPolicy = $registry->objectType('governance_service_dossier');
-    ok(count($dossierPolicy['ownershipHooks']) >= 1, 'dossier policy carries service-owner ownership hooks');
+    $model = $app->appModels->get('governance');
+    ok($model !== null && isset($model->rolePacks['app:governance:role_pack.core']), 'Governance AppModel owns the app role pack');
+    foreach (['manager', 'risk_manager', 'reviewer', 'board', 'auditor', 'privacy_officer', 'tenant_admin'] as $roleKey) {
+        ok($app->rolePackRegistry->hasRole('app:governance:' . $roleKey), 'Governance app role exists: ' . $roleKey);
+    }
+    ok(in_array('app:governance:manage', $app->rolePackRegistry->role('app:governance:manager')->capabilities, true));
+    ok(in_array('app:governance:risk.manage', $app->rolePackRegistry->role('app:governance:risk_manager')->capabilities, true));
 
-    ok($app->authorization->can($managerCtx, 'governance_lifecycle', 'manage'), 'manager manages lifecycle');
-    ok(!$app->authorization->can($boardCtx, 'governance_lifecycle', 'manage'), 'board does not manage lifecycle');
-    ok(!$app->authorization->can($riskCtx, 'governance_lifecycle', 'manage'), 'risk manager does not manage lifecycle');
-    ok($app->authorization->can($boardCtx, 'governance_lifecycle', 'approve'), 'board approves lifecycle actions');
-    ok($app->authorization->can($managerCtx, 'governance_compliance', 'manage'), 'manager manages compliance');
-    ok(!$app->authorization->can($managerCtx, 'governance_compliance', 'approve'), 'manager is not the governing body');
-    ok($app->authorization->can($boardCtx, 'governance_compliance', 'approve') && !$app->authorization->can($boardCtx, 'governance_compliance', 'manage_risk'), 'board-only approval separation');
-    ok($app->authorization->can($riskCtx, 'governance_compliance', 'manage_risk') && !$app->authorization->can($riskCtx, 'governance_compliance', 'manage'), 'risk manager narrow capability');
-    ok($app->authorization->can($reviewerCtx, 'governance_compliance', 'review') && !$app->authorization->can($reviewerCtx, 'governance_compliance', 'approve'), 'reviewer reviews without board approval');
-    ok($app->authorization->can($auditorCtx, 'governance_audit_ledger', 'export') && !$app->authorization->can($auditorCtx, 'governance_audit_ledger', 'read', ['id' => 'x', 'tenantId' => 'other_tenant']), 'auditor reads/exports own tenant only');
+    ok(\TinyTickets\Services\GovernancePolicies::can($managerCtx, 'governance_lifecycle', 'manage'), 'manager manages lifecycle');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_lifecycle', 'manage'), 'board does not manage lifecycle');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($riskCtx, 'governance_lifecycle', 'manage'), 'risk manager does not manage lifecycle');
+    ok(\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_lifecycle', 'approve'), 'board approves lifecycle actions');
+    ok(\TinyTickets\Services\GovernancePolicies::can($managerCtx, 'governance_compliance', 'manage'), 'manager manages compliance');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($managerCtx, 'governance_compliance', 'approve'), 'manager is not the governing body');
+    ok(\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_compliance', 'approve') && !\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_compliance', 'manage_risk'), 'board-only approval separation');
+    ok(\TinyTickets\Services\GovernancePolicies::can($riskCtx, 'governance_compliance', 'manage_risk') && !\TinyTickets\Services\GovernancePolicies::can($riskCtx, 'governance_compliance', 'manage'), 'risk manager narrow capability');
+    ok(\TinyTickets\Services\GovernancePolicies::can($reviewerCtx, 'governance_compliance', 'review') && !\TinyTickets\Services\GovernancePolicies::can($reviewerCtx, 'governance_compliance', 'approve'), 'reviewer reviews without board approval');
+    ok(\TinyTickets\Services\GovernancePolicies::can($auditorCtx, 'governance_audit_ledger', 'export') && !\TinyTickets\Services\GovernancePolicies::can($auditorCtx, 'governance_audit_ledger', 'read', ['id' => 'x', 'tenantId' => 'other_tenant']), 'auditor reads/exports own tenant only');
 
     // Object-linked decisions: risk template restriction, respondent scope, board-only acceptance and evidence ownership.
-    $riskDecision = $app->authorization->decide($riskCtx, 'governance_compliance_assessment', 'create', \TinyTickets\Services\GovernancePolicies::assessmentCreateObject('risk_assessment'));
-    same(true, $riskDecision->allowed, 'risk manager creates risk assessments');
-    $screeningDenied = $app->authorization->decide($riskCtx, 'governance_compliance_assessment', 'create', \TinyTickets\Services\GovernancePolicies::assessmentCreateObject('screening'));
-    same(false, $screeningDenied->allowed, 'risk manager cannot create screening assessments');
+    ok(\TinyTickets\Services\GovernancePolicies::can($riskCtx, 'governance_compliance_assessment', 'create', \TinyTickets\Services\GovernancePolicies::assessmentCreateObject('risk_assessment')), 'risk manager creates risk assessments');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($riskCtx, 'governance_compliance_assessment', 'create', \TinyTickets\Services\GovernancePolicies::assessmentCreateObject('screening')), 'risk manager cannot create screening assessments');
     $findings = \TinyTickets\Services\GovernancePolicies::findingObject(['id' => 'gof_policy', 'tenantId' => $tenantId, 'ownerId' => $owner->id, 'createdById' => $risk->id, 'subject' => ['ownerId' => null]], false);
-    ok($app->authorization->can($ownerCtx, 'governance_compliance_finding', 'update', $findings), 'finding owner edits owned finding');
-    ok(!$app->authorization->can($boardCtx, 'governance_compliance_finding', 'update', $findings), 'board cannot edit finding treatment');
-    ok($app->authorization->can($boardCtx, 'governance_compliance_finding', 'accept', $findings), 'board accepts findings');
+    ok(\TinyTickets\Services\GovernancePolicies::can($ownerCtx, 'governance_compliance_finding', 'update', $findings), 'finding owner edits owned finding');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_compliance_finding', 'update', $findings), 'board cannot edit finding treatment');
+    ok(\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_compliance_finding', 'accept', $findings), 'board accepts findings');
     $obligationObject = \TinyTickets\Services\GovernancePolicies::obligationObject(['id' => 'gob_policy', 'tenantId' => $tenantId, 'evidenceOwnerId' => $owner->id, 'active' => true]);
-    ok($app->authorization->can($ownerCtx, 'governance_compliance_obligation', 'acknowledge', $obligationObject), 'evidence owner acknowledges own obligation');
-    ok(!$app->authorization->can($otherCtx, 'governance_compliance_obligation', 'acknowledge', $obligationObject), 'unrelated requester cannot acknowledge obligation');
-    ok(!$app->authorization->can($reviewerCtx, 'governance_compliance_obligation', 'create', $obligationObject), 'reviewer cannot create obligations');
+    ok(\TinyTickets\Services\GovernancePolicies::can($ownerCtx, 'governance_compliance_obligation', 'acknowledge', $obligationObject), 'evidence owner acknowledges own obligation');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($otherCtx, 'governance_compliance_obligation', 'acknowledge', $obligationObject), 'unrelated requester cannot acknowledge obligation');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($reviewerCtx, 'governance_compliance_obligation', 'create', $obligationObject), 'reviewer cannot create obligations');
     $highAssessment = \TinyTickets\Services\GovernancePolicies::assessmentObject([
         'id' => 'gas_high', 'tenantId' => $tenantId, 'status' => 'submitted', 'templateType' => 'risk_assessment', 'requiresBoardApproval' => true,
         'assignedToId' => $owner->id, 'owner' => ['id' => $owner->id], 'subject' => ['ownerId' => $owner->id],
     ], $owner->id);
-    ok($app->authorization->can($boardCtx, 'governance_compliance_assessment', 'approve', $highAssessment), 'board approves high residual assessment');
-    ok(!$app->authorization->can($reviewerCtx, 'governance_compliance_assessment', 'approve', $highAssessment), 'reviewer cannot approve high residual assessment');
-    ok($app->authorization->can($ownerCtx, 'governance_compliance_assessment', 'update', $highAssessment), 'assigned respondent can answer assessment');
+    ok(\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_compliance_assessment', 'approve', $highAssessment), 'board approves high residual assessment');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($reviewerCtx, 'governance_compliance_assessment', 'approve', $highAssessment), 'reviewer cannot approve high residual assessment');
+    ok(\TinyTickets\Services\GovernancePolicies::can($ownerCtx, 'governance_compliance_assessment', 'update', $highAssessment), 'assigned respondent can answer assessment');
 
     // Lifecycle overview access maps and self/four-eyes approval access.
     $managerLifecycle = $app->dataLifecycleService->overview($managerCtx);
@@ -25700,8 +25697,8 @@ test('Governance policy descriptors and access maps cover lifecycle, compliance,
     foreach ($boardWithHold['holds'] as $row) { if (($row['id'] ?? '') === ($hold['hold']['id'] ?? '')) { $boardHold = $row; break; } }
     ok($boardHold !== null && ($boardHold['access']['release'] ?? true) === false, 'board hold access map denies release');
     $selfApproval = \TinyTickets\Services\GovernancePolicies::lifecycleApprovalObject(['id' => 'gla_self', 'tenantId' => $tenantId, 'status' => 'pending', 'requestedBy' => $manager->id]);
-    ok(!$app->authorization->can($managerCtx, 'governance_lifecycle_approval', 'decide', $selfApproval), 'requester cannot decide own lifecycle approval');
-    ok($app->authorization->can($boardCtx, 'governance_lifecycle_approval', 'decide', $selfApproval), 'different approver can decide lifecycle approval');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($managerCtx, 'governance_lifecycle_approval', 'decide', $selfApproval), 'requester cannot decide own lifecycle approval');
+    ok(\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_lifecycle_approval', 'decide', $selfApproval), 'different approver can decide lifecycle approval');
 
     // Compliance objects, access maps and scoped respondent visibility.
     $service = $app->assetService->create($tenantAdminCtx, [
@@ -25749,7 +25746,7 @@ test('Governance policy descriptors and access maps cover lifecycle, compliance,
     $boardFinding = $app->governanceComplianceService->listFindings($boardCtx, ['search' => 'Policy finding ' . $tag]);
     $boardFindingRow = $boardFinding['items'][0] ?? null;
     ok($boardFindingRow !== null && ($boardFindingRow['access']['update'] ?? true) === false && ($boardFindingRow['access']['accept'] ?? false) === true, 'board finding access map allows acceptance only');
-    $boardAccept = $app->authorization->can($boardCtx, 'governance_compliance_finding', 'accept', \TinyTickets\Services\GovernancePolicies::findingObject($finding, true));
+    $boardAccept = \TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_compliance_finding', 'accept', \TinyTickets\Services\GovernancePolicies::findingObject($finding, true));
     same(true, $boardAccept);
     $ownerFinding = $app->governanceComplianceService->listFindings($ownerCtx, ['search' => 'Policy finding ' . $tag]);
     ok(($ownerFinding['items'][0]['access']['update'] ?? false) === true, 'finding owner sees scoped update access');
@@ -25779,27 +25776,278 @@ test('Governance policy descriptors and access maps cover lifecycle, compliance,
     $officerPrivacy = $app->privacyRequests->listRequests($officerCtx);
     same(true, $officerPrivacy['access']['manage'] ?? null, 'privacy officer access map grants manage');
     same(true, $officerPrivacy['access']['restriction_apply'] ?? null, 'privacy access map includes restriction apply');
-    ok($app->authorization->can($officerCtx, 'governance_privacy_request', 'erasure_execute'), 'privacy officer can execute erasure');
-    ok(!$app->authorization->can($boardCtx, 'governance_privacy_request', 'manage'), 'board cannot manage privacy requests');
+    ok(\TinyTickets\Services\GovernancePolicies::can($officerCtx, 'governance_privacy_request', 'erasure_execute'), 'privacy officer can execute erasure');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($boardCtx, 'governance_privacy_request', 'manage'), 'board cannot manage privacy requests');
     expectHttp(fn () => $app->privacyRequests->listRequests($boardCtx), 403, 'forbidden');
     $auditorLedger = $app->governanceLedgerService->overview($auditorCtx);
     same(true, $auditorLedger['access']['read'] ?? null, 'auditor ledger access map read');
     same(true, $auditorLedger['access']['export'] ?? null, 'auditor ledger access map export');
     expectHttp(fn () => $app->governanceLedgerService->overview($ownerCtx), 403, 'forbidden');
-    $otherEvidence = $app->authorization->decide($ownerCtx, 'governance_evidence', 'verify', \TinyTickets\Services\GovernancePolicies::evidenceObject($tenantId, 'dman_x', false));
-    same(false, $otherEvidence->allowed, 'unrelated requester cannot verify arbitrary evidence manifest');
-    $accessibleEvidence = $app->authorization->decide($ownerCtx, 'governance_evidence', 'verify', \TinyTickets\Services\GovernancePolicies::evidenceObject($tenantId, 'dman_x', true));
-    same(true, $accessibleEvidence->allowed, 'assigned respondent verifies own assessment evidence');
-    $crossTenant = $app->authorization->decide($managerCtx, 'governance_lifecycle', 'manage', ['id' => 'x', 'tenantId' => 'ten_other']);
-    same(false, $crossTenant->allowed, 'cross-tenant governance object is denied');
-    same('denied_tenant_mismatch', $crossTenant->reason, 'cross-tenant denial uses tenant mismatch reason');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($ownerCtx, 'governance_evidence', 'verify', \TinyTickets\Services\GovernancePolicies::evidenceObject($tenantId, 'dman_x', false)), 'unrelated requester cannot verify arbitrary evidence manifest');
+    ok(\TinyTickets\Services\GovernancePolicies::can($ownerCtx, 'governance_evidence', 'verify', \TinyTickets\Services\GovernancePolicies::evidenceObject($tenantId, 'dman_x', true)), 'assigned respondent verifies own assessment evidence');
+    ok(!\TinyTickets\Services\GovernancePolicies::can($managerCtx, 'governance_lifecycle', 'manage', ['id' => 'x', 'tenantId' => 'ten_other']), 'cross-tenant governance object is denied');
 
     // Meta exposes standard access maps alongside legacy permission hints.
-    $meta = $app->modules->get('governance')->contributeMeta($managerCtx, [], $app);
+    $meta = appMetaProvider($app, 'governance')->contributeMeta($managerCtx, [], $app);
     ok(isset($meta['governance']['access']['lifecycle'], $meta['governance']['access']['compliance'], $meta['governance']['access']['privacy'], $meta['governance']['access']['audit']), 'governance meta exposes domain access maps');
     same(true, $meta['governance']['access']['lifecycle']['manage'] ?? null);
 
     $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Governance AppModel port drives lifecycle, compliance, privacy, audit, dossiers and role slots without legacy module artifacts', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $root = dirname(__DIR__);
+
+    ok($app->modules->get('governance') === null, 'legacy GovernanceModule removed from module registry');
+    foreach ([
+        'src/Modules/GovernanceModule.php', 'src/Controllers/GovernanceController.php', 'src/Controllers/GovernancePrivacyController.php',
+        'public/assets/js/modules/governance.js', 'public/assets/js/pages/governance.js', 'public/assets/js/pages/governance-compliance.js',
+        'public/assets/js/pages/governance-service-dossier.js', 'public/assets/js/pages/governance-audit.js', 'public/assets/js/pages/privacy.js',
+    ] as $legacyFile) {
+        ok(!is_file($root . '/' . $legacyFile), 'legacy Governance backend/frontend file deleted: ' . $legacyFile);
+    }
+    ok(!in_array('app:governance:manager', $app->itsm->roleIds(), true), 'Governance roles removed from config role catalogue');
+    $model = $app->appModels->get('governance');
+    ok($model !== null, 'Governance declared as framework AppModel');
+    same(15, count($model->objects), 'Governance AppModel declares 15 objects');
+    same(64, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Governance AppModel declares 64 authenticated method routes');
+    same(6, count($model->screens), 'Governance AppModel declares 6 screens');
+    same(8, count($model->roleSlots), 'Governance AppModel declares 8 contextual role slots');
+    same(6, count($model->routes), 'Governance AppModel declares 6 public privacy routes');
+    ok(isset($model->rolePacks['app:governance:role_pack.core']), 'Governance role pack declared');
+    foreach (['manager', 'risk_manager', 'reviewer', 'board', 'auditor', 'privacy_officer', 'scoped_responder', 'tenant_admin'] as $roleKey) {
+        ok($app->rolePackRegistry->hasRole('app:governance:' . $roleKey), 'Governance app role registered: ' . $roleKey);
+    }
+    foreach (['governance_lifecycle', 'governance_compliance_assessment', 'governance_privacy_request', 'governance_audit_ledger'] as $type) {
+        ok(!$app->authorizationPolicies->hasObjectType($type), 'legacy Governance policy descriptor removed: ' . $type);
+    }
+
+    $callHttp = function (string $method, string $path, ?string $bearer = null, ?array $body = null, array $query = [], array $files = [], array $form = []) use ($app): array {
+        $_SESSION = [];
+        $headers = ['accept' => 'application/json'];
+        if ($bearer !== null && $bearer !== '') {
+            $headers['authorization'] = 'Bearer ' . $bearer;
+        }
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '127.0.0.1', null, null, null, '', $form, $files));
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data, $response->headers];
+    };
+    $mkUser = static function (string $key, string $role, array $extra = []) use ($app, $adminCtx, $tag): array {
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' AppModel ' . $tag,
+            'email' => strtolower($key) . '.appmodel.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => [['role' => $role, 'scopeType' => 'tenant', 'scopeId' => null]],
+        ], $extra));
+        $ctx = $app->auth->contextForUser($app->usersRepo->findById($user->id));
+        $token = $app->userService->createApiToken($adminCtx, $user->id, ['name' => $key . ' governance ' . $tag, 'type' => 'full'])['token'];
+        return [$user, $ctx, $token];
+    };
+    [$manager, $managerCtx, $managerToken] = $mkUser('manager', 'app:governance:manager');
+    [$risk, $riskCtx, $riskToken] = $mkUser('risk', 'app:governance:risk_manager');
+    [$reviewer, $reviewerCtx, $reviewerToken] = $mkUser('reviewer', 'app:governance:reviewer');
+    [$board, $boardCtx, $boardToken] = $mkUser('board', 'app:governance:board');
+    [$auditor, $auditorCtx, $auditorToken] = $mkUser('auditor', 'app:governance:auditor');
+    [$officer, $officerCtx, $officerToken] = $mkUser('privacy', 'app:governance:privacy_officer');
+    [$owner, $ownerCtx, $ownerToken] = $mkUser('owner', 'app:tiny_tickets:service_requester');
+    [$outsider, $outsiderCtx, $outsiderToken] = $mkUser('outsider', 'app:tiny_tickets:service_requester');
+
+    // Lifecycle policy, hold, four-eyes release approval and optimistic policy revision.
+    [$status, $lifecycle] = $callHttp('GET', '/api/governance/lifecycle', $managerToken);
+    same(200, $status, 'manager reads lifecycle overview through AppModel: ' . json_encode($lifecycle));
+    $policyRevision = (int) ($lifecycle['data']['policyRevision'] ?? 0);
+    [$status, $updatedPolicy] = $callHttp('PATCH', '/api/governance/lifecycle/policies/tickets', $managerToken, [
+        'policyRevision' => $policyRevision, 'enabled' => true, 'ageDays' => 120, 'stage1RetainDays' => 365,
+        'stage1Next' => 'stage2', 'stage2RetainDays' => 1825, 'stage2Next' => 'retain', 'expireMode' => 'purge',
+    ]);
+    same(200, $status, 'manager updates lifecycle policy through AppModel: ' . json_encode($updatedPolicy));
+    same(120, $updatedPolicy['data']['policy']['ageDays'] ?? null);
+    [$status, $hold] = $callHttp('POST', '/api/governance/lifecycle/holds', $managerToken, [
+        'objectType' => 'all', 'subjectEmail' => 'gov.hold.' . strtolower($tag) . '@northwind.example', 'subjectName' => 'Hold Subject',
+        'reason' => 'AppModel hold ' . $tag, 'reference' => 'GOVHOLD-' . $tag,
+    ]);
+    same(201, $status, 'manager creates hold through AppModel: ' . json_encode($hold));
+    $holdId = (string) ($hold['data']['hold']['id'] ?? '');
+    ok($holdId !== '', 'created hold id returned');
+    [$status, $approval] = $callHttp('POST', '/api/governance/lifecycle/approvals', $managerToken, [
+        'action' => 'hold_release', 'holdId' => $holdId, 'reason' => 'Release hold through AppModel ' . $tag,
+    ]);
+    same(201, $status, 'manager requests hold-release approval through AppModel: ' . json_encode($approval));
+    $approvalId = (string) ($approval['data']['approval']['id'] ?? '');
+    ok($approvalId !== '', 'created approval id returned');
+    [$status, $deniedRun] = $callHttp('POST', '/api/governance/lifecycle/run', $boardToken, ['dryRun' => true]);
+    same(403, $status, 'board cannot run lifecycle through AppModel capability boundary');
+    [$status, $decided] = $callHttp('POST', '/api/governance/lifecycle/approvals/' . $approvalId . '/decision', $boardToken, ['decision' => 'approve', 'note' => 'Approved release ' . $tag]);
+    same(200, $status, 'board decides lifecycle approval through AppModel: ' . json_encode($decided));
+    same('approved', $decided['data']['approval']['status'] ?? null);
+
+    // Compliance template, assessment workflow, evidence upload/download, findings/obligations/schedules/dossier.
+    $service = $app->assetService->create($tessaCtx, [
+        'name' => 'AppModel Service ' . $tag, 'type' => 'service', 'description' => 'Governance AppModel service.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $owner->id,
+    ]);
+    [$status, $template] = $callHttp('POST', '/api/governance/compliance/templates', $managerToken, [
+        'frameworkId' => 'gdpr', 'title' => 'AppModel screening ' . $tag, 'type' => 'screening', 'scopeTypes' => ['service'],
+        'sections' => [['id' => 's1', 'title' => 'Scope', 'questions' => [['id' => 'confirmed', 'label' => 'Confirmed?', 'type' => 'boolean', 'required' => true]]]],
+    ]);
+    same(201, $status, 'manager creates compliance template through AppModel: ' . json_encode($template));
+    $templateId = (string) ($template['data']['template']['id'] ?? '');
+    ok($templateId !== '', 'template id returned');
+    [$status, $listedTemplates] = $callHttp('GET', '/api/governance/compliance/templates', $managerToken);
+    same(200, $status, 'template list through AppModel');
+    [$status, $assessment] = $callHttp('POST', '/api/governance/compliance/assessments', $managerToken, [
+        'templateId' => $templateId, 'subjectType' => 'service', 'subjectId' => $service->id,
+        'assignedUserId' => $owner->id, 'title' => 'AppModel assessment ' . $tag, 'dueAt' => gmdate('Y-m-d\TH:i:s\Z', time() + 86400),
+    ]);
+    same(201, $status, 'manager creates assessment through AppModel: ' . json_encode($assessment));
+    $assessmentId = (string) ($assessment['data']['id'] ?? '');
+    ok($assessmentId !== '', 'assessment id returned');
+    [$status, $ownerAssessment] = $callHttp('GET', '/api/governance/compliance/assessments/' . $assessmentId, $ownerToken);
+    same(200, $status, 'assigned scoped responder reads own assessment through AppModel: ' . json_encode($ownerAssessment));
+    [$status, $outsiderDenied] = $callHttp('GET', '/api/governance/compliance/assessments/' . $assessmentId, $outsiderToken);
+    same(403, $status, 'unrelated requester denied assessment row through AppModel');
+    $evidencePath = tempnam(sys_get_temp_dir(), 'gov-appmodel-');
+    file_put_contents($evidencePath, "Governance AppModel evidence\n");
+    try {
+        [$status, $uploadedEvidence] = $callHttp('PATCH', '/api/governance/compliance/assessments/' . $assessmentId . '/answers', $ownerToken, ['answers' => ['confirmed' => true]]);
+        same(200, $status, 'assigned responder saves answers through AppModel: ' . json_encode($uploadedEvidence));
+        [$status, $evidenceUpload] = $callHttp('POST', '/api/governance/compliance/assessments/' . $assessmentId . '/evidence', $ownerToken, null, [], [
+            'file' => ['name' => 'appmodel-evidence.txt', 'type' => 'text/plain', 'tmp_name' => $evidencePath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($evidencePath)],
+        ], ['title' => 'AppModel evidence ' . $tag]);
+        same(201, $status, 'multipart evidence upload through AppModel: ' . json_encode($evidenceUpload));
+    } finally {
+        @unlink($evidencePath);
+    }
+    [$status, $submitted] = $callHttp('POST', '/api/governance/compliance/assessments/' . $assessmentId . '/submit', $ownerToken, []);
+    same(200, $status, 'assigned responder submits assessment through AppModel: ' . json_encode($submitted));
+    same('submitted', $submitted['data']['status'] ?? null);
+    [$status, $inReview] = $callHttp('POST', '/api/governance/compliance/assessments/' . $assessmentId . '/review', $reviewerToken, ['action' => 'start_review', 'note' => 'Reviewing ' . $tag]);
+    same(200, $status, 'reviewer starts assessment review through AppModel: ' . json_encode($inReview));
+    [$status, $approved] = $callHttp('POST', '/api/governance/compliance/assessments/' . $assessmentId . '/review', $reviewerToken, ['action' => 'approve', 'note' => 'Verified ' . $tag]);
+    same(200, $status, 'reviewer approves assessment through AppModel: ' . json_encode($approved));
+    same('approved', $approved['data']['status'] ?? null);
+    $manifestId = (string) ($approved['data']['evidence']['manifestId'] ?? '');
+    ok($manifestId !== '', 'approved assessment exposes evidence manifest');
+    [$status, $manifest] = $callHttp('GET', '/api/governance/compliance/evidence/' . $manifestId, $auditorToken);
+    same(200, $status, 'auditor reads evidence manifest through AppModel: ' . json_encode($manifest));
+    [$status, $evidenceBundle, $bundleHeaders] = $callHttp('GET', '/api/governance/compliance/evidence/' . $manifestId . '/bundle', $auditorToken);
+    same(200, $status, 'evidence bundle download through AppModel');
+    ok(str_contains((string) ($bundleHeaders['Content-Disposition'] ?? ''), 'governance-evidence-'), 'evidence bundle sets attachment filename');
+
+    [$status, $finding] = $callHttp('POST', '/api/governance/compliance/findings', $riskToken, [
+        'assessmentId' => $assessmentId, 'title' => 'AppModel finding ' . $tag, 'description' => 'Finding created through AppModel.',
+        'severity' => 'medium', 'ownerId' => $owner->id, 'dueDate' => '2027-02-01',
+    ]);
+    same(201, $status, 'risk manager creates finding through AppModel: ' . json_encode($finding));
+    [$status, $obligation] = $callHttp('POST', '/api/governance/compliance/obligations', $riskToken, [
+        'title' => 'AppModel obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => 'event', 'evidenceOwnerId' => $owner->id, 'evidence' => 'AppModel evidence', 'serviceIds' => [$service->id], 'active' => true,
+    ]);
+    same(201, $status, 'risk manager creates obligation through AppModel: ' . json_encode($obligation));
+    $obligationId = (string) ($obligation['data']['obligation']['id'] ?? '');
+    [$status, $acknowledged] = $callHttp('POST', '/api/governance/compliance/obligations/' . $obligationId . '/acknowledge', $ownerToken, ['evidenceStatus' => 'provided', 'evidenceNotes' => 'Provided ' . $tag]);
+    same(200, $status, 'evidence owner acknowledges obligation through AppModel: ' . json_encode($acknowledged));
+    [$status, $obligations] = $callHttp('GET', '/api/governance/compliance/obligations', $ownerToken, null, ['search' => 'AppModel obligation ' . $tag]);
+    same(200, $status, 'obligation list through AppModel');
+    [$status, $clocks] = $callHttp('GET', '/api/governance/compliance/obligations/gdpr.breach/clocks', $managerToken, null, ['detectedAt' => '2026-01-01T00:00:00Z']);
+    same(200, $status, 'obligation clock plan through AppModel: ' . json_encode($clocks));
+    [$status, $schedule] = $callHttp('POST', '/api/governance/compliance/schedules', $managerToken, [
+        'templateId' => 'gdpr_pre_pia', 'subjectType' => 'service', 'subjectId' => $service->id,
+        'interval' => 'monthly', 'nextDueAt' => '2031-01-15T00:00:00Z', 'assignedUserId' => $owner->id, 'title' => 'AppModel schedule ' . $tag,
+    ]);
+    same(201, $status, 'manager creates schedule through AppModel: ' . json_encode($schedule));
+    [$status, $presets] = $callHttp('GET', '/api/governance/compliance/schedules/presets', $managerToken);
+    same(200, $status, 'schedule presets through AppModel');
+    ok(isset($presets['data']['presets']), 'schedule preset payload returned');
+    [$status, $dossiers] = $callHttp('GET', '/api/governance/compliance/services', $managerToken);
+    same(200, $status, 'service dossier list through AppModel: ' . json_encode($dossiers));
+    [$status, $dossier] = $callHttp('GET', '/api/governance/compliance/services/' . $service->id, $managerToken);
+    same(200, $status, 'service dossier detail through AppModel: ' . json_encode($dossier));
+    [$status, $pack, $packHeaders] = $callHttp('GET', '/api/governance/compliance/services/' . $service->id . '/management-review-pack/pdf', $managerToken);
+    same(200, $status, 'management review pack PDF through AppModel');
+    ok(str_contains((string) ($packHeaders['Content-Type'] ?? ''), 'application/pdf'), 'management review pack returns PDF content type');
+    ok(str_contains((string) ($packHeaders['Content-Disposition'] ?? ''), 'management-review-pack'), 'management review pack sets attachment filename');
+
+    // Audit ledger and JSON/CSV exports.
+    [$status, $ledger] = $callHttp('GET', '/api/governance/audit', $auditorToken);
+    same(200, $status, 'auditor reads audit ledger through AppModel: ' . json_encode($ledger));
+    [$status, $auditCsv, $csvHeaders] = $callHttp('GET', '/api/governance/audit/export', $auditorToken, null, ['format' => 'csv', 'entity' => 'events']);
+    same(200, $status, 'auditor exports audit CSV through AppModel');
+    ok(str_contains((string) ($csvHeaders['Content-Type'] ?? ''), 'text/csv'), 'audit export returns CSV content type');
+    [$status, $auditJson, $jsonHeaders] = $callHttp('GET', '/api/governance/audit/export', $managerToken, null, ['format' => 'json']);
+    same(200, $status, 'manager exports audit JSON bundle through AppModel');
+    ok(str_contains((string) ($jsonHeaders['Content-Type'] ?? ''), 'application/json'), 'audit JSON export returns JSON content type');
+
+    // Privacy public intake routes and staff queue via AppModel.
+    [$status, $publicOptions] = $callHttp('GET', '/api/privacy/request-options', null, null, ['tenant' => 'northwind']);
+    same(200, $status, 'public privacy options route preserved through AppModel: ' . json_encode($publicOptions));
+    ok(isset($publicOptions['data']['requestTypes']), 'public privacy options payload');
+    $privacyEmail = 'gov.privacy.' . strtolower($tag) . '@northwind.example';
+    [$status, $submittedPrivacy] = $callHttp('POST', '/api/privacy/requests', null, [
+        'tenant' => 'northwind', 'type' => 'access', 'name' => 'AppModel Privacy ' . $tag,
+        'email' => $privacyEmail, 'details' => 'Privacy request through AppModel ' . $tag,
+    ]);
+    same(202, $status, 'public privacy intake route preserved through AppModel: ' . json_encode($submittedPrivacy));
+    $privacyRef = (string) ($submittedPrivacy['data']['reference'] ?? '');
+    ok($privacyRef !== '', 'public privacy reference returned');
+    [$status, $privacyQueue] = $callHttp('GET', '/api/governance/privacy/requests', $officerToken, null, ['search' => $privacyRef]);
+    same(200, $status, 'privacy officer lists staff queue through AppModel: ' . json_encode($privacyQueue));
+    $privacyRow = null;
+    foreach (($privacyQueue['data']['requests'] ?? []) as $row) {
+        if (is_array($row) && (($row['reference'] ?? '') === $privacyRef || ($row['id'] ?? '') !== '')) { $privacyRow = $row; break; }
+    }
+    ok($privacyRow !== null, 'submitted privacy request visible in staff queue');
+    [$status, $privacyDenied] = $callHttp('GET', '/api/governance/privacy/requests', $boardToken);
+    same(403, $status, 'non-privacy governance role denied staff privacy queue');
+
+    // Context provider, role slots, effective-access projection and upload/download route parity.
+    $context = $app->evaluationContexts->resolve(new \TinyTickets\Dto\EvaluationContextRequestDTO(
+        auth: $boardCtx,
+        operation: 'approve',
+        appId: 'governance',
+        workspaceType: 'assessment',
+        workspaceId: $assessmentId,
+        objectType: 'app:governance:assessment',
+        objectId: $assessmentId,
+        object: ['id' => $assessmentId, 'status' => 'submitted', 'templateType' => 'screening', 'requiresBoardApproval' => true, 'editable' => true],
+        input: ['requiresBoardApproval' => true],
+    ));
+    ok(in_array('app:governance:board', $context->attribute('app:governance:attr.actor.governance_roles'), true), 'context provider exposes governance roles');
+    same(true, $context->attribute('app:governance:attr.actor.is_board'));
+    same($assessmentId, $context->attribute('app:governance:attr.assessment.id'));
+    same(true, $context->attribute('app:governance:attr.assessment.requires_board_approval'));
+    ok($context->relation('app:governance:rel.member_teams') !== null, 'context provider exposes team relations');
+    ok($app->roleSlots->definition('app:governance:slot.service_owner') !== null, 'service owner role slot declared');
+    ok(in_array('app:governance:approve', $app->roleSlots->definition('app:governance:slot.board')->decisionRights, true), 'board role slot carries approve decision right');
+    ok(in_array('app:governance:privacy.manage', $app->roleSlots->definition('app:governance:slot.privacy')->decisionRights, true), 'privacy role slot carries privacy decision right');
+
+    $projection = $app->effectiveAccess->project($managerCtx, ['app' => 'governance', 'objectType' => 'app:governance:lifecycle']);
+    $appProjection = $projection['apps']['governance'] ?? [];
+    same('tiny-tickets-effective-access-v1', $projection['schema'] ?? null);
+    same(6, count($appProjection['screens'] ?? []), 'effective access projects all 6 Governance screens');
+    ok(!empty($appProjection['navigation']), 'effective access projects Governance navigation');
+    ok(!empty($appProjection['tree']), 'effective access projects Governance object tree');
+    same('governance-lifecycle', $appProjection['screens']['app:governance:screen.lifecycle']['slots'][0]['component'] ?? null);
+    same('governance-privacy', $appProjection['screens']['app:governance:screen.privacy']['slots'][0]['component'] ?? null);
+    same(true, $appProjection['objects']['app:governance:lifecycle']['methods']['read']['allowed'] ?? false);
+    ok(isset($projection['routes']['GET /api/governance/audit']), 'projection includes generated Governance route metadata');
+    ok(isset($projection['routes']['POST /api/privacy/requests']), 'projection includes public privacy route metadata');
+    $responderProjection = $app->effectiveAccess->project($ownerCtx, ['app' => 'governance', 'objectType' => 'app:governance:assessment', 'objectId' => $assessmentId]);
+    same(true, $responderProjection['apps']['governance']['objects']['app:governance:assessment']['methods']['read']['allowed'] ?? false, 'scoped responder can reach compliance read through projected capability');
+    same(false, $responderProjection['apps']['governance']['objects']['app:governance:lifecycle']['methods']['read']['allowed'] ?? true, 'scoped responder cannot reach lifecycle overview');
+
+    $meta = appMetaProvider($app, 'governance')->contributeMeta($managerCtx, [], $app);
+    ok(isset($meta['governance']['access']['lifecycle'], $meta['governance']['access']['compliance'], $meta['governance']['access']['privacy'], $meta['governance']['access']['audit']), 'provider contributes governance access maps');
+    same(true, $meta['governance']['access']['lifecycle']['manage'] ?? null);
 });
 
 test('core kernel, platform, data administration and app grant policies enforce scoped administration and token composition', function () use ($app, &$adminCtx): void {
@@ -26121,7 +26369,7 @@ test('final authorization cutover audit verifies route coverage, standard fronte
     $coverage = $spec['x-tiny-tickets-authorization']['routeCoverage'] ?? [];
     same([], $coverage['uncoveredRoutes'] ?? null, 'every registered module route has policy metadata or explicit public/auth/dynamic classification');
     same([], $coverage['routesMissingOperations'] ?? null, 'every policy-mapped route resolves to at least one core operation');
-    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 400, 'route coverage maps the remaining non-AppModel module API surface to core policies');
+    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 300, 'route coverage maps the remaining non-AppModel module API surface to core policies');
     $appModelMapped = (int) ($coverage['byCoverage']['appmodel'] ?? 0);
     $legacyMapped = (int) ($coverage['byCoverage']['policy'] ?? 0);
     ok($legacyMapped + $appModelMapped >= 850, 'policy and framework AppModel route coverage together map the module API surface');

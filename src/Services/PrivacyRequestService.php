@@ -68,19 +68,19 @@ final class PrivacyRequestService
 
     public function canManage(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_privacy_request', 'manage');
+        return GovernancePolicies::can($ctx, 'governance_privacy_request', 'manage');
     }
 
     /** @return array<string, bool> */
     public function accessPayload(AuthContextDTO $ctx): array
     {
-        return $this->authorization()->accessMap($ctx, 'governance_privacy_request', GovernancePolicies::privacyScopeObject($ctx->tenant->id));
+        return GovernancePolicies::accessMap($ctx, 'governance_privacy_request', GovernancePolicies::privacyScopeObject($ctx->tenant->id));
     }
 
     /** @param array<string, mixed> $request @return array<string, bool> */
     private function requestAccessMap(AuthContextDTO $ctx, array $request): array
     {
-        return $this->authorization()->accessMap($ctx, 'governance_privacy_request', GovernancePolicies::privacyRequestObject($request));
+        return GovernancePolicies::accessMap($ctx, 'governance_privacy_request', GovernancePolicies::privacyRequestObject($request));
     }
 
     /** @return array<string, mixed> */

@@ -16,7 +16,7 @@ The privacy request centre is part of the built-in **Governance** app. `#/privac
 
 ## Roles, permissions and migration
 
-`core:governance.privacy.manage` is the dedicated privacy handler permission. It is held by tenant administrators, `core:governance_manager` and the dedicated `core:governance_privacy_officer` Privacy Officer role (configured in `config/itsm/roles.json` / `permissions.json`). Only holders can view or manage the staff queue. Privacy officers do not automatically gain general governance lifecycle management.
+`app:governance:privacy.manage` is the dedicated privacy handler capability. It is held by tenant administrators, `app:governance:manager` and the dedicated `app:governance:privacy_officer` Privacy Officer role (app-owned `app:governance:role_pack.core` declared in `GovernanceAppModel`; legacy config roles/permissions removed in #147). Only holders can view or manage the staff queue. Privacy officers do not automatically gain general governance lifecycle management.
 
 The legacy `app:tiny_tickets:privacy_officer` role and `app:tiny_tickets:privacy.manage` permission were replaced deliberately when the centre moved into Governance. Existing installations migrate persisted user role assignments and API-token abilities offline with the idempotent script:
 
@@ -25,11 +25,11 @@ php bin/migrate-governance-privacy-roles --dry-run   # preview
 php bin/migrate-governance-privacy-roles             # apply while stopped/after backup
 ```
 
-The script supports `--data-dir`, `--sqlite`, and rewrites `app:tiny_tickets:privacy_officer` -> `core:governance_privacy_officer` and `app:tiny_tickets:privacy.manage` -> `core:governance.privacy.manage`. There is no runtime legacy-role shim.
+The script supports `--data-dir`, `--sqlite`, and rewrites `app:tiny_tickets:privacy_officer` -> `app:governance:privacy_officer` and `app:tiny_tickets:privacy.manage` -> `app:governance:privacy.manage`. There is no runtime legacy-role shim.
 
 ## Cross-app provider architecture
 
-`PrivacyRequestService` coordinates the Governance privacy workflow (public `/api/privacy/*` routes and staff `/api/governance/privacy/*` routes are registered by `GovernanceModule` while keeping stable public paths) and delegates all app/account/archive data access to `TinyTickets\Contracts\PrivacySubjectProviderInterface` implementations registered in `PrivacySubjectProviderRegistry` (`src/App.php`). Each action creates an immutable `PrivacySubject` snapshot (tenant, email, name and linked tenant user ids) so a change made by one provider cannot hide records in another. Providers implement preview/lookup, export, erasure, rectification, restriction and consent hooks; the registry composes counts, links, holds and report sections without Governance knowing app repositories.
+`PrivacyRequestService` coordinates the Governance privacy workflow (public `/api/privacy/*` routes are explicit public AppModel routes and staff `/api/governance/privacy/*` routes are authenticated AppModel methods in `GovernanceAppModel`, bound through `GovernanceAppProvider` with a thin `PrivacyController` facade while keeping stable public paths) and delegates all app/account/archive data access to `TinyTickets\Contracts\PrivacySubjectProviderInterface` implementations registered in `PrivacySubjectProviderRegistry` (`src/App.php`). Each action creates an immutable `PrivacySubject` snapshot (tenant, email, name and linked tenant user ids) so a change made by one provider cannot hide records in another. Providers implement preview/lookup, export, erasure, rectification, restriction and consent hooks; the registry composes counts, links, holds and report sections without Governance knowing app repositories.
 
 Registered providers:
 
@@ -60,7 +60,7 @@ Public links and token flows are stable (`#/privacy?tenant=<slug>&request=<refer
 
 Staff endpoints moved under `/api/governance/privacy/...`:
 
-- `GET /api/governance/privacy/requests` lists requests with status/type/search/overdue filters, counts, due/overdue indicators and registered provider metadata; `GET /api/governance/privacy/requests/{id}` returns details, cross-app linked preview (counts, item list and per-provider summaries), export metadata (without raw bundle), restrictions, audit history and permissions. Requests are tenant-scoped; all staff endpoints require `core:governance.privacy.manage` (`403` otherwise; another tenant returns `404`).
+- `GET /api/governance/privacy/requests` lists requests with status/type/search/overdue filters, counts, due/overdue indicators and registered provider metadata; `GET /api/governance/privacy/requests/{id}` returns details, cross-app linked preview (counts, item list and per-provider summaries), export metadata (without raw bundle), restrictions, audit history and permissions. Requests are tenant-scoped; all staff endpoints require `app:governance:privacy.manage` (`403` otherwise; another tenant returns `404`).
 - Statuses: `submitted`, `identity_pending`, `verified`, `in_progress`, `awaiting_requester`, `completed`, `rejected`, `withdrawn`. `PATCH /api/governance/privacy/requests/{id}` supports actions:
   - `update_status` (validated transitions; identity must be verified before progressing to verified/in_progress/awaiting/completed; sets completed/rejected/withdrawn timestamps, outcome message and requester notification),
   - `verify` (manual verification with method/note),
@@ -100,7 +100,7 @@ Staff endpoints moved under `/api/governance/privacy/...`:
 | POST | `/api/privacy/requests/verify` | Verify email with signed token |
 | GET | `/api/privacy/requests/export?token=` | Signed short-lived requester export download |
 | POST | `/api/privacy/unsubscribe` | Withdraw email updates for one incident via signed token |
-| GET | `/api/governance/privacy/requests` | Staff queue and registered provider coverage (`core:governance.privacy.manage`) |
+| GET | `/api/governance/privacy/requests` | Staff queue and registered provider coverage (`app:governance:privacy.manage`) |
 | GET | `/api/governance/privacy/requests/{id}` | Staff detail, audit history, cross-app linked preview and export metadata |
 | PATCH | `/api/governance/privacy/requests/{id}` | Status/verify/extend/clock/note/rectification/restriction/consent/export release actions |
 | POST | `/api/governance/privacy/requests/{id}/verify` | Manual staff identity verification |

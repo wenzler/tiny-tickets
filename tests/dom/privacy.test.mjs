@@ -7,9 +7,38 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderPrivacyPage, renderGovernancePrivacyPage } = await import('../../public/assets/js/pages/privacy.js');
+const { GOVERNANCE_DATA_CALLS, setGovernanceDataContext, clearGovernanceDataContext } = await import('../../public/assets/js/ui/governance/data.js');
+const { renderPrivacyPage, renderGovernancePrivacyPage } = await import('../../public/assets/js/ui/governance/privacy.js');
 
 const originalMethods = {};
+function directGovernanceApi() {
+  const objects = {};
+  for (const [name, call] of Object.entries(GOVERNANCE_DATA_CALLS)) {
+    objects[name] = { id: name, methods: { [name]: { operation: name, httpMethod: call.verb, path: '/api' + call.path } } };
+  }
+  return {
+    methodClient: {
+      projection: { apps: { governance: { objects } } },
+      invoke: async (_appId, _objectId, operation, options = {}) => {
+        const call = GOVERNANCE_DATA_CALLS[operation];
+        const body = options.body;
+        const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+        const args = [];
+        for (const arg of call.args || []) {
+          if (arg === 'params') args.push(options.query || {});
+          else if (arg === 'payload') args.push(body === undefined ? {} : body);
+          else if (arg === 'answers') args.push(body?.answers || {});
+          else if (arg === 'file') args.push(isForm ? body.get('file') : body?.file);
+          else if (arg === 'title') args.push(isForm ? (body.get('title') || '') : (body?.title || ''));
+          else args.push(options.params?.[arg] ?? '');
+        }
+        const impl = dataSource[operation];
+        if (typeof impl !== 'function') throw new Error('Missing Governance test data-source stub: ' + operation);
+        return { data: await impl(...args) };
+      },
+    },
+  };
+}
 function stubDataSource(methods) {
   for (const [name, impl] of Object.entries(methods)) {
     if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
@@ -44,10 +73,12 @@ beforeEach(() => {
   store.state.meta = { app: { name: 'Tiny Tickets', version: '1.10.0' }, timezone: 'UTC', workspacePlugins: { available: { governance: { id: 'governance', label: 'Governance', brand: 'Governance', enabled: true, alwaysEnabled: true, railIcon: 'bi-shield-check', railShortLabel: 'GV', entryRoute: '/governance' } }, enabled: ['governance'] } };
   store.state.permissions = ['*'];
   store.state.tenant = { id: 'ten_1', name: 'Northwind Technology Group', slug: 'northwind', supportEmail: 'servicedesk@northwind.example', timezone: 'UTC' };
-  store.state.user = { id: 'usr_officer', name: 'Pia Privacy', email: 'pia@northwind.example', roles: ['core:governance_privacy_officer'], roleLabel: 'Privacy Officer' };
+  store.state.user = { id: 'usr_officer', name: 'Pia Privacy', email: 'pia@northwind.example', roles: ['app:governance:privacy_officer'], roleLabel: 'Privacy Officer' };
+  setGovernanceDataContext(directGovernanceApi());
 });
 
 afterEach(() => {
+  clearGovernanceDataContext();
   for (const [name, impl] of Object.entries(originalMethods)) {
     dataSource[name] = impl;
     delete originalMethods[name];
@@ -284,7 +315,7 @@ test('privacy audit events localize from structured type/meta with server fallba
 
 test('authenticated privacy trust page links privacy handlers to the Governance queue', async () => {
   store.state.authenticated = true;
-  store.state.permissions = ['core:governance.privacy.manage'];
+  store.state.permissions = ['app:governance:privacy.manage'];
   store.state.meta = { ...store.state.meta, supportEmail: 'servicedesk@northwind.example' };
   store.state.tenant = { ...store.state.tenant, supportEmail: 'servicedesk@northwind.example' };
   dom.window.location.hash = '#/privacy?tenant=northwind';

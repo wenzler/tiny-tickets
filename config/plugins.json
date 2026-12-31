@@ -1044,7 +1044,6 @@
     {
       "id": "governance",
       "kind": "app",
-      "moduleId": "governance",
       "label": "Governance",
       "brand": "Governance",
       "version": "1.0.0",
@@ -1064,23 +1063,14 @@
           "data_lifecycle:write"
         ],
         "requestedGrants": [],
-        "moduleIds": [
-          "governance"
-        ],
-        "frontendModules": [
-          "governance"
-        ],
+        "moduleIds": [],
         "apiPrefixes": [
           "/api/governance"
         ]
       },
       "builtIn": true,
-      "moduleIds": [
-        "governance"
-      ],
-      "frontendModules": [
-        "governance"
-      ],
+      "moduleIds": [],
+      "frontendModules": [],
       "apiPrefixes": [
         "/api/governance"
       ],

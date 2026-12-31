@@ -13,6 +13,7 @@ const { renderPlatformPage } = await import('../../public/assets/js/pages/platfo
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { pluginSidebarFootHtml } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const { drawerSidebarBodyHtml } = await import('../../public/assets/js/ui/drawer/sidebar.js');
+const { governanceSidebarBodyHtml } = await import('../../public/assets/js/ui/governance/sidebar.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -697,6 +698,24 @@ test('drawer sidebar roots use switcher dropdowns without redundant footer/all l
   assert.ok(drawerSwitcher.querySelector('a[href="#/drawer/drawers/drw_2"]'));
   assert.doesNotMatch(drawerHost.textContent, /All drawers/);
   assert.ok(drawerHost.querySelector('.tt-drawer-side-tree a[href="#/drawer/pages/pg_1"]'));
+});
+
+test('governance sidebar helpers moved out of plugin-sidebar and use app capabilities', async () => {
+  const sidebar = await import('../../public/assets/js/ui/plugin-sidebar.js');
+  assert.equal(sidebar.governanceSidebarBodyHtml, undefined, 'legacy governance sidebar helper removed from plugin-sidebar');
+  assert.equal(sidebar.renderGovernanceSidebar, undefined, 'legacy governance sidebar renderer removed from plugin-sidebar');
+  const newSidebar = await import('../../public/assets/js/ui/governance/sidebar.js');
+  assert.equal(typeof newSidebar.governanceSidebarBodyHtml, 'function');
+  assert.equal(typeof newSidebar.renderGovernanceSidebar, 'function');
+  store.state.meta = baseMeta({ permissions: ['app:governance:view', 'app:governance:compliance.access'] });
+  store.state.permissions = ['app:governance:view', 'app:governance:compliance.access'];
+  const host = document.createElement('div');
+  host.innerHTML = governanceSidebarBodyHtml({ active: 'compliance' });
+  assert.ok(host.querySelector('[data-governance-sidebar] a[href="#/governance/compliance"].active'));
+  assert.ok(host.querySelector('[data-governance-sidebar] a[href="#/governance/audit"]'), 'audit link visible for governance viewer');
+  assert.equal(host.querySelector('[data-governance-sidebar] a[href="#/governance/privacy"]'), null, 'privacy link requires privacy manage capability');
+  const shell = renderShell({ path: '/governance', title: 'Governance', subtitle: '', contentHtml: '<p>x</p>', pluginId: 'governance' });
+  assert.equal(sidebar.hydratePluginSidebar(shell, '/governance', 'governance'), false, 'legacy governance sidebar branch removed');
 });
 
 test('Administration sprocket is hidden for non-admin users', () => {

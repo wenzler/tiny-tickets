@@ -1,16 +1,16 @@
 /** Governance service compliance dossiers: per-service accountability, obligations, assessments, findings and evidence. */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { openFormModal } from '../ui/modal.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
-import { initDataTable } from '../ui/table.js';
-import { t } from '../i18n/messages.js';
-import { openGovernanceAssessmentModal } from './governance-compliance.js';
+import { governanceDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, formatDateTime } from '../../core/dom.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { openFormModal } from '../modal.js';
+import { renderPluginLoadError } from './page-error.js';
+import { renderGovernanceSidebar } from './sidebar.js';
+import { initDataTable } from '../table.js';
+import { t } from '../../i18n/messages.js';
+import { openGovernanceAssessmentModal } from './compliance.js';
 
 const STATUS_TONES = {
   draft: 'secondary', submitted: 'info', in_review: 'primary', changes_requested: 'warning',
@@ -113,8 +113,8 @@ export async function renderGovernanceServiceDossierPage(navCtx) {
     const frameworks = Array.isArray(dossier.frameworks) ? dossier.frameworks : [];
     const exceptions = Array.isArray(dossier.exceptions) ? dossier.exceptions : [];
     const history = Array.isArray(dossier.history) ? dossier.history : [];
-    const canManage = canOperation('governance_service_dossier', 'manage', dossier, { capabilityFallback: ['core:governance.manage'] });
-    const canReviewPack = canOperation('governance_service_dossier', 'review_pack', dossier, { capabilityFallback: ['core:governance.view', 'core:governance.manage'] });
+    const canManage = canOperation('governance_service_dossier', 'manage', dossier, { capabilityFallback: ['app:governance:manage'] });
+    const canReviewPack = canOperation('governance_service_dossier', 'review_pack', dossier, { capabilityFallback: ['app:governance:view', 'app:governance:manage'] });
     shell.setHeader({
       title: s.name || t('pages.governanceDossier.detailTitle'),
       subtitle: t('pages.governanceDossier.detailSubtitle', { ci: s.ciNumber || '', owner: s.ownerName || t('pages.governanceCompliance.unassigned') }),

@@ -33,46 +33,6 @@
       "permission": "core:delegated.users"
     },
     {
-      "id": "core:governance_manager",
-      "label": "Governance Manager",
-      "description": "Governance/GRC lead: manages lifecycle policies, assessment templates/schedules and reviews, and facilitates governance evidence.",
-      "rank": 44,
-      "color": "info",
-      "permission": "core:governance.manage"
-    },
-    {
-      "id": "core:governance_risk_manager",
-      "label": "Governance Risk Manager",
-      "description": "Risk and obligation owner: manages risk/control assessments, findings and treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board and does not manage archive lifecycle or approve its own high risks.",
-      "rank": 44,
-      "color": "warning",
-      "permission": "core:governance.risk.manage"
-    },
-    {
-      "id": "core:governance_board",
-      "label": "Governance Board",
-      "description": "Governing Body member: directs governance, approves risk treatment/acceptance, exceptions and management-review outputs, and reads governance evidence.",
-      "rank": 45,
-      "color": "secondary",
-      "permission": "core:governance.approve"
-    },
-    {
-      "id": "core:governance_reviewer",
-      "label": "Governance Reviewer",
-      "description": "Governance team reviewer: reviews assessment submissions, requests changes, verifies evidence and findings, and can respond to assigned assessments.",
-      "rank": 43,
-      "color": "info",
-      "permission": "core:governance.review"
-    },
-    {
-      "id": "core:governance_auditor",
-      "label": "Governance Auditor",
-      "description": "Read-only internal or external auditor: reads approved governance evidence, audit history and reports without editing.",
-      "rank": 42,
-      "color": "secondary",
-      "permission": "core:governance.audit"
-    },
-    {
       "id": "app:tiny_tickets:change_manager",
       "label": "Change Manager",
       "description": "Authorises changes through the approval procedure, manages the change schedule and sees every change in full. Combine with another role for day-to-day work.",
@@ -250,14 +210,6 @@
       "description": "Self-service user who can report incidents and follow up on their own tickets.",
       "rank": 10,
       "color": "secondary"
-    },
-    {
-      "id": "core:governance_privacy_officer",
-      "label": "Privacy Officer",
-      "description": "Governance privacy handler: manages cross-app GDPR/privacy data-subject requests, cross-archive exports, erasure previews and privacy audit workflows.",
-      "rank": 46,
-      "color": "success",
-      "permission": "core:governance.privacy.manage"
     }
   ]
 }

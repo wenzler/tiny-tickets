@@ -41,7 +41,13 @@
       "agent": "app:tiny_tickets:support_agent",
       "change_agent": "app:tiny_tickets:change_coordinator",
       "requester": "app:tiny_tickets:service_requester",
-      "app:tiny_tickets:privacy_officer": "core:governance_privacy_officer"
+      "app:tiny_tickets:privacy_officer": "app:governance:privacy_officer",
+      "core:governance_manager": "app:governance:manager",
+      "core:governance_risk_manager": "app:governance:risk_manager",
+      "core:governance_board": "app:governance:board",
+      "core:governance_reviewer": "app:governance:reviewer",
+      "core:governance_auditor": "app:governance:auditor",
+      "core:governance_privacy_officer": "app:governance:privacy_officer"
     },
     "permissionMappings": {
       "admin.auth": "core:admin.auth",
@@ -109,7 +115,16 @@
       "views.manage": "app:tiny_tickets:views.manage",
       "vulnerabilities.manage": "app:tiny_tickets:vulnerabilities.manage",
       "vulnerabilities.view": "app:tiny_tickets:vulnerabilities.view",
-      "app:tiny_tickets:privacy.manage": "core:governance.privacy.manage"
+      "app:tiny_tickets:privacy.manage": "app:governance:privacy.manage",
+      "core:governance.view": "app:governance:view",
+      "core:governance.manage": "app:governance:manage",
+      "core:governance.privacy.manage": "app:governance:privacy.manage",
+      "core:governance.respond": "app:governance:respond",
+      "core:governance.respond.assigned": "app:governance:respond.assigned",
+      "core:governance.review": "app:governance:review",
+      "core:governance.approve": "app:governance:approve",
+      "core:governance.audit": "app:governance:audit",
+      "core:governance.risk.manage": "app:governance:risk.manage"
     },
     "ownershipDocuments": []
   }

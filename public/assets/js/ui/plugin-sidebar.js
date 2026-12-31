@@ -181,41 +181,6 @@ export function pluginSidebarPlaceholderHtml(plugin = null) {
   </div>`;
 }
 
-/** Governance app navigation tree (used by the app and non-403 error pages). */
-export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
-  const canViewGovernance = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.audit');
-  const canUseCompliance = canViewGovernance || store.can('core:governance.risk.manage') || store.can('core:governance.review') || store.can('core:governance.approve') || store.can('core:governance.respond') || store.can('core:governance.respond.assigned');
-  const canAuditLedger = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.risk.manage') || store.can('core:governance.review') || store.can('core:governance.approve') || store.can('core:governance.audit');
-  const links = [
-    ...(canViewGovernance ? [
-      { key: 'lifecycle', href: '#/governance', label: t('pages.governance.tabLifecycle'), icon: 'bi-archive' },
-      { key: 'compliance', href: '#/governance/compliance', label: t('pages.governance.tabCompliance'), icon: 'bi-clipboard2-check' },
-      { key: 'services', href: '#/governance/services', label: t('pages.governance.tabServices'), icon: 'bi-diagram-3' },
-    ] : []),
-    ...(canUseCompliance && !canViewGovernance ? [
-      { key: 'compliance', href: '#/governance/compliance', label: t('pages.governance.tabCompliance'), icon: 'bi-clipboard2-check' },
-      { key: 'services', href: '#/governance/services', label: t('pages.governance.tabServices'), icon: 'bi-diagram-3' },
-    ] : []),
-    ...(canAuditLedger ? [
-      { key: 'audit', href: '#/governance/audit', label: t('pages.governance.tabAudit'), icon: 'bi-journal-check' },
-    ] : []),
-    ...(store.can('core:governance.privacy.manage') ? [
-      { key: 'privacy', href: '#/governance/privacy', label: t('pages.governance.tabPrivacy'), icon: 'bi-person-lock' },
-    ] : []),
-  ];
-  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.governance.navigation'))}" data-governance-sidebar>
-    <div class="tt-tree-group">
-      <div class="tt-tree-label"><i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(t('pages.governance.title'))}</div>
-      <div class="tt-tree-links">${links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-governance-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('')}</div>
-    </div>
-  </nav>`;
-}
-
-export function renderGovernanceSidebar(shell, active = 'lifecycle') {
-  if (!shell?.sidebarBodyEl) return;
-  shell.sidebarBodyEl.innerHTML = governanceSidebarBodyHtml({ active });
-}
-
 export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   if (!shell?.sidebarBodyEl) return false;
   const meta = store.state.meta || {};
@@ -223,11 +188,6 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   if (!id) return false;
   if (!appEnabled(id, meta)) {
     shell.sidebarBodyEl.innerHTML = `<div class="tt-sidebar-loading-note p-3 text-body-secondary" data-plugin-sidebar-unavailable>${escapeHtml(t('errors.code.plugin_disabled'))}</div>`;
-    return true;
-  }
-  if (id === 'governance') {
-    const active = path.startsWith('/governance/audit') ? 'audit' : (path.startsWith('/governance/compliance') ? 'compliance' : (path.startsWith('/governance/services') ? 'services' : (path.startsWith('/governance/privacy') ? 'privacy' : 'lifecycle')));
-    renderGovernanceSidebar(shell, active);
     return true;
   }
   return false;

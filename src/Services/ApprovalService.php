@@ -151,7 +151,7 @@ final class ApprovalService
                 ? $this->authorization->can($ctx, 'approval', 'request', ['parentType' => $parentTypeInput])
                 : ($ctx->can('app:tiny_tickets:approvals.request')
                     || (in_array($parentTypeInput, ['governance_assessment', 'governance_finding'], true)
-                        && $ctx->canAny(['core:governance.manage', 'core:governance.review', 'core:governance.risk.manage'])));
+                        && $ctx->canAny(['app:governance:manage', 'app:governance:review', 'app:governance:risk.manage'])));
             if (!$canRequest) {
                 throw HttpException::forbidden('You do not have permission to request approvals.');
             }
@@ -472,7 +472,7 @@ final class ApprovalService
             : ($ctx->user->id === $approval->requestedById
                 || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById'])
                 || $ctx->can('app:tiny_tickets:approvals.manage')
-                || (in_array($approval->parentType, ['governance_assessment', 'governance_finding'], true) && $ctx->can('core:governance.manage')));
+                || (in_array($approval->parentType, ['governance_assessment', 'governance_finding'], true) && $ctx->can('app:governance:manage')));
         if (!$allowed) {
             throw HttpException::forbidden('Only the requester or an approval manager can cancel this request.');
         }
@@ -678,8 +678,8 @@ final class ApprovalService
             'app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request',
             'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage',
             'app:skywriter:approve', 'app:skywriter:view',
-            'core:governance.view', 'core:governance.manage', 'core:governance.review',
-            'core:governance.approve', 'core:governance.risk.manage',
+            'app:governance:view', 'app:governance:manage', 'app:governance:review',
+            'app:governance:approve', 'app:governance:risk.manage',
         ])) {
             throw HttpException::forbidden('You do not have permission to view approvals.');
         }

@@ -27,11 +27,11 @@ final class IncidentPolicies
     private const TASK_VIEW_PERMISSIONS = [
         'app:tiny_tickets:tasks.view',
         'app:tiny_tickets:tasks.manage',
-        'core:governance.view',
-        'core:governance.manage',
-        'core:governance.review',
-        'core:governance.approve',
-        'core:governance.risk.manage',
+        'app:governance:view',
+        'app:governance:manage',
+        'app:governance:review',
+        'app:governance:approve',
+        'app:governance:risk.manage',
     ];
 
     private const APPROVAL_VIEW_PERMISSIONS = [
@@ -39,11 +39,11 @@ final class IncidentPolicies
         'app:tiny_tickets:approvals.request',
         'app:tiny_tickets:approvals.decide',
         'app:tiny_tickets:approvals.manage',
-        'core:governance.view',
-        'core:governance.manage',
-        'core:governance.review',
-        'core:governance.approve',
-        'core:governance.risk.manage',
+        'app:governance:view',
+        'app:governance:manage',
+        'app:governance:review',
+        'app:governance:approve',
+        'app:governance:risk.manage',
     ];
 
     /** @return array<string, mixed> */
@@ -295,7 +295,7 @@ final class IncidentPolicies
         $taskManageHook = static function ($ctx, $obj): bool {
             $parentType = is_array($obj) ? (string) ($obj['parentType'] ?? '') : '';
             return in_array($parentType, ['governance_finding', 'governance_assessment'], true)
-                && ($ctx->can('core:governance.manage') || $ctx->can('core:governance.risk.manage') || $ctx->can('core:governance.review'));
+                && ($ctx->can('app:governance:manage') || $ctx->can('app:governance:risk.manage') || $ctx->can('app:governance:review'));
         };
         $taskAssigneeHook = static function ($ctx, $obj): bool {
             $object = is_array($obj) ? $obj : [];
@@ -305,7 +305,7 @@ final class IncidentPolicies
         $approvalRequestHook = static function ($ctx, $obj): bool {
             $parentType = is_array($obj) ? (string) ($obj['parentType'] ?? '') : '';
             return in_array($parentType, ['governance_assessment', 'governance_finding'], true)
-                && ($ctx->can('core:governance.manage') || $ctx->can('core:governance.review') || $ctx->can('core:governance.risk.manage'));
+                && ($ctx->can('app:governance:manage') || $ctx->can('app:governance:review') || $ctx->can('app:governance:risk.manage'));
         };
         $approvalCancelHook = static function ($ctx, $obj): bool {
             $object = is_array($obj) ? $obj : [];
@@ -319,7 +319,7 @@ final class IncidentPolicies
                 return true;
             }
             return in_array((string) ($object['parentType'] ?? ''), ['governance_assessment', 'governance_finding'], true)
-                && $ctx->can('core:governance.manage');
+                && $ctx->can('app:governance:manage');
         };
 
         $readTask = self::TASK_VIEW_PERMISSIONS;

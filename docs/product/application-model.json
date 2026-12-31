@@ -556,13 +556,13 @@
       "description": "Implements and submits all data-management changes (support groups/queues, routing rules, categories, option lists, SLA levels, customers and contracts) for data manager approval."
     },
     {
-      "id": "core:governance_privacy_officer",
-      "type": "platform",
-      "scope": "tenant",
-      "purpose": "Governance privacy handler for cross-app GDPR/privacy data-subject requests, subject exports, erasure/anonymisation preparation, rectification, restriction, objection and privacy audit workflows.",
+      "id": "app:governance:privacy_officer",
+      "type": "governance",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Governance privacy handler for cross-app GDPR/privacy data-subject requests, subject exports, erasure/anonymisation preparation, rectification, restriction, objection and privacy audit workflows. App-owned Governance role pack capability role scoped to tenant/team/owner/consuming principals.",
       "mapsToOrgRoles": [],
       "label": "Privacy Officer",
-      "description": "Governance privacy handler for GDPR/privacy data-subject requests (access, export, erasure, rectification, restriction, objection) and privacy audit workflows across apps and archive stages."
+      "description": "Governance privacy handler for GDPR/privacy data-subject requests (access, export, erasure, rectification, restriction, objection) and privacy audit workflows across apps and archive stages. App-owned Governance role pack capability role (#147)."
     },
     {
       "id": "app:tiny_tickets:incident_coordinator",
@@ -833,64 +833,64 @@
       "description": "Application principal for the Sale Sail mail agent: leases plain-text CRM messages, reports delivery results and downloads outbound attachments."
     },
     {
-      "id": "core:governance_manager",
-      "type": "platform",
-      "scope": "tenant",
-      "purpose": "Owns records and data lifecycle policies, archive sweeps, compliance assessments and governance evidence.",
+      "id": "app:governance:manager",
+      "type": "governance",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Owns records and data lifecycle policies, archive sweeps, compliance assessments and governance evidence. App-owned Governance role pack capability role scoped to tenant/team/owner/consuming principals.",
       "mapsToOrgRoles": [
         "service_operations_manager",
         "service_manager"
       ],
       "label": "Governance Manager",
-      "description": "Governance/GRC lead: manages lifecycle policies, assessment templates/schedules and reviews, and facilitates governance evidence."
+      "description": "Governance/GRC lead: manages lifecycle policies, assessment templates/schedules and reviews, and facilitates governance evidence. App-owned Governance role pack capability role (#147)."
     },
     {
-      "id": "core:governance_risk_manager",
-      "type": "platform",
-      "scope": "tenant",
-      "purpose": "Risk and obligation owner: manages risk/control assessments, findings, treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board.",
+      "id": "app:governance:risk_manager",
+      "type": "governance",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Risk and obligation owner: manages risk/control assessments, findings, treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board. App-owned Governance role pack capability role scoped to tenant/team/owner/consuming principals.",
       "mapsToOrgRoles": [
         "service_manager",
         "service_operations_manager"
       ],
       "label": "Governance Risk Manager",
-      "description": "Risk and obligation owner: manages risk/control assessments, findings and treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board and does not manage archive lifecycle or approve its own high risks."
+      "description": "Risk and obligation owner: manages risk/control assessments, findings and treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board and does not manage archive lifecycle or approve its own high risks. App-owned Governance role pack capability role (#147)."
     },
     {
-      "id": "core:governance_board",
-      "type": "platform",
-      "scope": "tenant",
-      "purpose": "Governing Body: directs governance, approves risk treatment/acceptance, exceptions and management-review outputs.",
+      "id": "app:governance:board",
+      "type": "governance",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Governing Body: directs governance, approves risk treatment/acceptance, exceptions and management-review outputs. App-owned Governance role pack capability role scoped to tenant/team/owner/consuming principals.",
       "mapsToOrgRoles": [
         "portfolio_manager",
         "service_operations_manager"
       ],
       "label": "Governance Board",
-      "description": "Governing Body member: directs governance, approves risk treatment/acceptance, exceptions and management-review outputs, and reads governance evidence."
+      "description": "Governing Body member: directs governance, approves risk treatment/acceptance, exceptions and management-review outputs, and reads governance evidence. App-owned Governance role pack capability role (#147)."
     },
     {
-      "id": "core:governance_reviewer",
-      "type": "platform",
-      "scope": "tenant",
-      "purpose": "Reviews assessment submissions, requests changes, verifies evidence and findings, and can respond to assigned assessments.",
+      "id": "app:governance:reviewer",
+      "type": "governance",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Reviews assessment submissions, requests changes, verifies evidence and findings, and can respond to assigned assessments. App-owned Governance role pack capability role scoped to tenant/team/owner/consuming principals.",
       "mapsToOrgRoles": [
         "service_operations_manager",
         "service_manager"
       ],
       "label": "Governance Reviewer",
-      "description": "Governance team reviewer: reviews assessment submissions, requests changes, verifies evidence and findings, and can respond to assigned assessments."
+      "description": "Governance team reviewer: reviews assessment submissions, requests changes, verifies evidence and findings, and can respond to assigned assessments. App-owned Governance role pack capability role (#147)."
     },
     {
-      "id": "core:governance_auditor",
-      "type": "platform",
-      "scope": "tenant",
-      "purpose": "Read-only internal or external auditor access to approved governance evidence, audit history and reports.",
+      "id": "app:governance:auditor",
+      "type": "governance",
+      "scope": "tenant/team/owner/consuming",
+      "purpose": "Read-only internal or external auditor access to approved governance evidence, audit history and reports. App-owned Governance role pack capability role scoped to tenant/team/owner/consuming principals.",
       "mapsToOrgRoles": [
         "portfolio_manager",
         "service_operations_manager"
       ],
       "label": "Governance Auditor",
-      "description": "Read-only internal or external auditor: reads approved governance evidence, audit history and reports without editing."
+      "description": "Read-only internal or external auditor: reads approved governance evidence, audit history and reports without editing. App-owned Governance role pack capability role (#147)."
     },
     {
       "id": "app:tiny_tickets:monitoring_ingestor",
@@ -3002,6 +3002,82 @@
         "public/assets/js/ui/drawer/drawer-editor.js",
         "public/assets/js/ui/drawer/drawer-history.js",
         "public/assets/js/ui/drawer/drawer-file.js"
+      ]
+    },
+    {
+      "id": "governance",
+      "name": "Governance app: data lifecycle, compliance, audit and privacy centre",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Built-in always-enabled Governance app ported in place to the framework AppModel in #147: retention lifecycle policies/runs/restores/four-eyes approvals/legal holds across archive stages, compliance frameworks/templates/assessments/obligations/findings/schedules/service dossiers/evidence manifests, unified audit/evidence ledger with JSON/CSV exports, cross-app privacy request centre and public trust-centre routes enabled by the app-owned Governance role pack, contextual role slots/context provider and framework-projected screens/custom slots.",
+      "owns": [
+        "data lifecycle policies, stage-1/stage-2 archive ledgers, restore, legal holds and lifecycle approvals",
+        "compliance frameworks, templates, assessments, obligations, notification clocks, findings, schedules, service dossiers and evidence manifests",
+        "unified audit/evidence ledger and JSON/CSV export bundles",
+        "cross-app privacy request centre, subject export/erasure/rectification/restriction/consent and public privacy intake routes",
+        "Governance AppModel objects/methods/screens, app-owned role pack, contextual role slots and context provider"
+      ],
+      "doesNotOwn": [
+        "external storage/vault/vulnerability feeds or background workers (external agents/providers own them)",
+        "in-browser rich text editing and signing key custody (Doc Drawer owns documents/manifests)",
+        "AI-generated legal advice or automatic regulatory interpretation"
+      ],
+      "entities": [
+        {
+          "name": "PrivacyRequestDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/PrivacyRequestDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/governance, /api/privacy"
+        },
+        {
+          "kind": "config",
+          "names": [
+            "config/itsm/governance.json",
+            "config/forms/privacy_request.json"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity"
+      ],
+      "capabilities": [
+        "privacy_request_centre",
+        "governance_lifecycle_compliance_audit"
+      ],
+      "docs": [
+        "docs/governance.md",
+        "docs/privacy-requests.md",
+        "docs/archiving.md",
+        "docs/authorization-layering.md"
+      ],
+      "sourcePaths": [
+        "src/Apps/GovernanceAppModel.php",
+        "src/Apps/GovernanceAppProvider.php",
+        "src/Services/Context/GovernanceContextProvider.php",
+        "src/Services/GovernancePolicies.php",
+        "src/Services/DataLifecycleService.php",
+        "src/Services/GovernanceComplianceService.php",
+        "src/Services/GovernanceLedgerService.php",
+        "src/Services/PrivacyRequestService.php",
+        "src/Services/PrivacyService.php",
+        "src/Services/ArchiveHoldService.php",
+        "src/Controllers/PrivacyController.php",
+        "public/assets/js/ui/governance/slots.js",
+        "public/assets/js/ui/governance/data.js",
+        "public/assets/js/ui/governance/shell.js",
+        "public/assets/js/ui/governance/sidebar.js",
+        "public/assets/js/ui/governance/lifecycle.js",
+        "public/assets/js/ui/governance/compliance.js",
+        "public/assets/js/ui/governance/service-dossier.js",
+        "public/assets/js/ui/governance/audit.js",
+        "public/assets/js/ui/governance/privacy.js",
+        "public/assets/js/ui/governance/page-error.js"
       ]
     }
   ],
@@ -5419,8 +5495,8 @@
       "id": "privacy_request_centre",
       "label": "Privacy request centre (GDPR data-subject requests)",
       "status": "implemented",
-      "componentId": "platform_core",
-      "summary": "Governance cross-app privacy centre: dedicated sidebar-free #/privacy page for all apps (linked from the universal user dropdown, no Trust sidebar section) with signed verification/status/export links, Governance #/governance/privacy staff queue, provider-registry lookup/export/erasure/rectification/restriction/consent across Tiny Tickets, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza, archive stages and core accounts, legal-hold protection, cross-app export bundles and tenant lifecycle handling.",
+      "componentId": "governance",
+      "summary": "Governance cross-app privacy centre and public trust-centre: sidebar-free #/privacy page for all apps with signed verification/status/export links, framework-projected Governance privacy staff queue, provider-registry lookup/export/erasure/rectification/restriction/consent across Tiny Tickets, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza, archive stages and core accounts, legal-hold protection, cross-app export bundles and tenant lifecycle handling (#147 AppModel port).",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5439,7 +5515,6 @@
         "src/Services/PrivacyService.php",
         "src/Services/PrivacyRequestService.php",
         "src/Controllers/PrivacyController.php",
-        "src/Controllers/GovernancePrivacyController.php",
         "src/Contracts/PrivacySubjectProviderInterface.php",
         "src/Privacy/PrivacySubjectProviderRegistry.php",
         "src/Privacy/TinyTicketsPrivacyProvider.php",
@@ -5449,7 +5524,10 @@
         "src/Privacy/WorkPlazaPrivacyProvider.php",
         "src/Privacy/ArchivePrivacyProvider.php",
         "src/Privacy/CorePrivacyProvider.php",
-        "public/assets/js/pages/privacy.js",
+        "src/Apps/GovernanceAppModel.php",
+        "src/Apps/GovernanceAppProvider.php",
+        "public/assets/js/ui/governance/privacy.js",
+        "public/assets/js/ui/governance/data.js",
         "docs/privacy-requests.md"
       ],
       "issues": [],
@@ -5694,6 +5772,52 @@
         "docs/security.md",
         "docs/install.md",
         "docs/testing.md"
+      ]
+    },
+    {
+      "id": "governance_lifecycle_compliance_audit",
+      "label": "Governance data lifecycle, compliance, evidence and audit",
+      "status": "implemented",
+      "componentId": "governance",
+      "summary": "Built-in always-enabled Governance app ported in place to the framework AppModel (#147): retention lifecycle policies/runs/restores, stage-1 near-line and stage-2 cold archive with legal holds, review/anonymise modes and four-eyes approvals; compliance frameworks/templates/assessments/obligations/notification clocks/findings/schedules/service dossiers/evidence manifests; unified audit and evidence ledger with JSON/CSV exports; app-owned Governance role pack, contextual role slots/context provider and framework-projected screens/custom slots.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance",
+        "operations_dashboard"
+      ],
+      "sourcePaths": [
+        "src/Apps/GovernanceAppModel.php",
+        "src/Apps/GovernanceAppProvider.php",
+        "src/Services/Context/GovernanceContextProvider.php",
+        "src/Services/GovernancePolicies.php",
+        "src/Services/DataLifecycleService.php",
+        "src/Services/GovernanceComplianceService.php",
+        "src/Services/GovernanceLedgerService.php",
+        "src/Services/ArchiveHoldService.php",
+        "public/assets/js/ui/governance/slots.js",
+        "public/assets/js/ui/governance/data.js",
+        "public/assets/js/ui/governance/shell.js",
+        "public/assets/js/ui/governance/sidebar.js",
+        "public/assets/js/ui/governance/lifecycle.js",
+        "public/assets/js/ui/governance/compliance.js",
+        "public/assets/js/ui/governance/service-dossier.js",
+        "public/assets/js/ui/governance/audit.js",
+        "docs/governance.md",
+        "docs/archiving.md"
+      ],
+      "issues": [],
+      "docs": [
+        "docs/governance.md",
+        "docs/privacy-requests.md",
+        "docs/archiving.md"
       ]
     }
   ],
@@ -7380,7 +7504,7 @@
     {
       "id": "gap_framework_redesign_m17",
       "title": "Framework redesign (AppModel, scoped capability RBAC, context-aware bounded ABAC/ReBAC, cache, framework-owned UI) is partly implemented: framework steps #133-#140/#152 plus Sale Sail (#141) and Work Plaza (#142) ports are done; remaining app ports #143-#150 and closure #151 are pending",
-      "description": "Design finalized in docs/framework-redesign.md (DEC-101). Implementation is tracked step-by-step in GitHub milestone 17 as #133-#140 (AppModel contracts/validation, capability RBAC and app-owned role packs, team hierarchy/ownership, EvaluationContext/context providers/role slots, method/query/field/route/OpenAPI runtime, context-aware effective access and removal of provisional gatekeeping, framework UI runtime, offline migrations), #141-#150 (port Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets and core admin/platform objects in place with no compatibility adapter), and #151 closure/removal of legacy module/frontend/UI paths and full verification; #152 adds bounded relationship/attribute evaluation obligations/query pushdown and versioned resolved-access/query caching with dependency invalidation (DEC-102). #133 AppModel contracts/registries/startup validation is implemented (src/Model/, AppModelContributorInterface, AppModelRegistry, complex Skywriter-shaped fixture + invalid descriptor matrix); #134 scoped capability RBAC, core capability families and app-owned role packs are implemented (config/itsm/capabilities.json, CapabilityRegistry, RolePackRegistry, CapabilityRoleResolverInterface, CapabilityAssignmentDTO, CapabilityRbacService evaluate/allows/effectiveCapabilities with token/actor/scope/validity/version/resolver ceilings, obligations and versioned dependencies, CapabilityAssignmentService write/revoke invalidation signals, app role packs in AppModel registration); #135 shared team hierarchy, ownership/sharing and bounded relation resolvers are implemented (GroupDTO kind/parent/manager/deputy with data-driven team_kinds, TeamHierarchyService/TeamContextDTO, OwnershipService owner/ownerTeam/sharedWith capability ceilings, capability RBAC target-aware team_subtree/owner/consuming context, ScopedResourceService relation/ownership scopes, standard/app RelationResolverInterface registry/service with depth/cycle bounds, reverse indexes and tenant/epoch invalidation signals, team/user/grant canonical-write invalidations, transfer-clone-delete group hierarchy remapping); #136 EvaluationContext, standard/app context providers, typed attributes/declarative conditions, app-owned contextual role slots, typed policy hooks and obligation/precedence policy evaluation are implemented (config/itsm/attributes.json, AttributeRegistry, EvaluationContext, EvaluationContextRequestDTO, ContextProviderInterface/Registry, standard tenant/principal/team/app/object/operation/workflow/environment providers, ObjectContextLoaderRegistry, redacted DomainAuditService context snapshots, PolicyConditionEvaluator with context reference operands/dependencies, RoleSlotDefinition eligibility/workspace/delegation extensions, RoleSlotAssignmentDTO/RoleSlotService occupancy/incompatibility/four-eyes/decision rights, PolicyHookInterface, PolicyEvaluationService obligations/explanation/dependencies, CapabilityRbacService evaluateInContext); #137 generic AppModel method runtime, query/input/field enforcement, lifecycle hooks, versioned invalidation signals and generated route/policy/OpenAPI contracts are implemented (AppModelMethodRuntime, AppModelQueryCompiler, AppModelInputValidator, AppModelRecordStore, AppModelIdempotencyService, AppModelRouteCompiler, InvalidationSignalService, RoutePolicyCatalog/OpenAPI integration); #138 context-aware effective-access/query projection (`EffectiveAccessService`, `GET /api/auth/effective-access`, `tiny-tickets-effective-access-v1`, cache/fingerprint/ETag/304/scoped invalidation/redacted audit, endpoint parity tests) is implemented and the provisional UiGatekeeping*/access.ui/core/gatekeeping.js layer was deleted with no fallback; #152 versioned resolved-access/query cache with dependency invalidation is implemented (`AccessCacheInterface`, `InMemoryAccessCache`, `AccessCacheService`, request memoization, snapshot-versioned layers `effective_access`/`method_decision`/`query_scope`, reverse-index targeted invalidation, TTL/validUntil expiry, bypass parity, Fiber single-flight, shared/remote invalidation signals and query hidden-row/count safety tests); #139 framework-owned browser UI runtime is implemented (public/assets/js/framework/ runtime/method client/effective access client/slots, projected screen route registration, generic list/detail/form/action/custom-slot screens, context/URL switch re-evaluation, validation/read-only/denied/empty/error states and framework-ui DOM fixture tests); #140 offline migration tooling is implemented (`bin/migrate-framework-model`, `FrameworkModelMigrationService`, `FrameworkMigrationContributorInterface`, declarative ownership documents, `config/itsm/framework-migrations.json`, strict current-generation `UserDTO`/`GroupDTO`/`ResourceOwnership` readers, dry-run/idempotent/rollback validation across JSON/SQLite/TenantStorageRouter); #141 Sale Sail port is implemented as the first in-place AppModel app: `SaleSailAppModel` declares objects/methods/queries/screens/custom slots/capabilities/context/relations and app-owned role pack `app:sale_sail:role_pack.core`, `SaleSailAppProvider` binds runtime handlers/explicit auth routes and framework migration ownership declarations, `SaleSailContextProvider` supplies manager/member/owner/sharing context, `FrameworkCapabilityAssignmentResolver` merges persisted role assignments and role-pack `capabilityRoleMappings`, canonical `ownerId`/`ownerTeamId`/`sharedWith` ownership replaces and removes legacy `teamId`, legacy `SaleSailModule`/`SaleSailController`/`SaleSailPolicies::policy()` and frontend module/page/sidebar sources/metadata were deleted, framework generic screens render Sale Sail metadata, and bespoke widgets register as restricted custom slots in `public/assets/js/ui/sale-sail-slots.js`; PHP/DOM tests cover AppModel HTTP runtime/effective-access parity, scoped role-pack boundaries, four-eyes, mail sharing, read-only, isolation, transfer/clone/delete and projected screens/slots. #142 Work Plaza port is implemented as the second in-place AppModel app: `WorkPlazaAppModel` declares overview, offerings/catalogue, products/subscriptions, service-request portal projections, approvals, incidents, feedback and help objects/methods/queries/screens/custom slots/capabilities/context attributes/relations and app-owned role pack `app:work_plaza:role_pack.core` (portal viewer/requester/approver, product_manager, offering_owner and derived tenant_admin with tenant/team/owner/consuming scopes); `WorkPlazaContextProvider` supplies active catalogue/category/offering/workspace/requester/approval-step and product ownership/team context; `WorkPlazaAppProvider` binds AppModel methods to the existing WorkPlazaService/WorkPlazaInventoryService provider boundary, contributes metadata/transfer and framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`); `FrameworkCapabilityAssignmentResolver` supports app-scoped role mappings and default portal roles; legacy `WorkPlazaModule`/`WorkPlazaController`, `WorkPlazaPolicies::policy()` descriptors, frontend `modules/work-plaza.js`/`pages/work-plaza.js`, Work Plaza sidebar branch and old dataSource convenience calls were deleted; framework generic screens/nav and restricted custom slots (`public/assets/js/ui/work-plaza-slots.js`) render the portal, with a generic product-inventory list screen for `/plaza/admin/products`; effective-access projection supports provider-backed external target objects; PHP/DOM tests cover role-pack portal roles, team/owner/consuming product scopes, self-approval four-eyes, mail/grant boundaries, read-only, dynamic CI/request forms, custom slots, isolation, transfer/clone/delete and projected generic screens. #143 Skywriter fleet/compute/resource port is implemented in place: `SkywriterAppModel` declares overview, sites/snapshots, site cells, clusters, KVM hosts, host images/configs, storage clusters/pools, fabric profiles, networks/subnets, volumes/snapshots, quotas, IP allocations, network ACLs, VM specs/pools/templates/ISOs, guest images, virtual machines, console sessions and CMDB links with methods/queries/screens/custom slots/capabilities/context/relations and app-owned `app:skywriter:role_pack.core` (platform admin/operator, site/tenant operator, team manager/consumer, viewer, approver, billing admin/approver, provider agent and derived tenant admin with tenant/team/owner/consuming/platform scopes); `SkywriterContextProvider` supplies platform/tenant/workspace/resource ownership context; `SkywriterAppProvider` binds methods to the existing controller/service/provider boundary, contributes framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`) for tenant workload documents and transfer remapping; legacy fleet/resource module routes, frontend module/sidebar/page metadata and config role definitions were removed; framework generic screens and restricted custom slots (`public/assets/js/ui/skywriter-slots.js`, `skywriter-data.js`) render ported surfaces; operations/plans/usage/billing/recovery/observability/settings remain legacy until #144. #144 Skywriter operations/plans/approvals/billing/recovery/observability/settings port is implemented in place: SkywriterAppModel declares operation/observation/lease/plan/usage/rate-card/billing-account/invoice-draft/showback/backup/replication/restore/recovery/rollout/healing/alert/health/audit/secret-ref/enrollment/identity-credential/console-signing-key/production-readiness/control-plane/provider/settings objects plus explicit actorless provider callback routes (56 objects/302 methods/67 screens/five provider routes); app-owned roles/capabilities/scopes/context cover all surfaces; `SkywriterPolicies` provides direct capability/scope `can`/`accessMap` constraints used by services; legacy `SkywriterModule`, route-policy descriptors, config roles, frontend module/pages/sidebar and Skywriter dataSource convenience methods were deleted; rich screens are mounted as framework custom slots through `skywriter-slots.js`/`skywriter-screens.js`/`skywriter-billing-screen.js`/`skywriter-settings-screen.js` and `skywriter-data.js` projected method routing; generic list/CRUD screens cover templates; provider callback routes remain explicit provider-classified routes preserving actorless token/scope/idempotency enforcement. Remaining app port/closure steps #145-#151 are still pending. Existing unported apps still use pre-redesign modules until their port steps.",
+      "description": "Design finalized in docs/framework-redesign.md (DEC-101). Implementation is tracked step-by-step in GitHub milestone 17 as #133-#140 (AppModel contracts/validation, capability RBAC and app-owned role packs, team hierarchy/ownership, EvaluationContext/context providers/role slots, method/query/field/route/OpenAPI runtime, context-aware effective access and removal of provisional gatekeeping, framework UI runtime, offline migrations), #141-#150 (port Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets and core admin/platform objects in place with no compatibility adapter), and #151 closure/removal of legacy module/frontend/UI paths and full verification; #152 adds bounded relationship/attribute evaluation obligations/query pushdown and versioned resolved-access/query caching with dependency invalidation (DEC-102). #133 AppModel contracts/registries/startup validation is implemented (src/Model/, AppModelContributorInterface, AppModelRegistry, complex Skywriter-shaped fixture + invalid descriptor matrix); #134 scoped capability RBAC, core capability families and app-owned role packs are implemented (config/itsm/capabilities.json, CapabilityRegistry, RolePackRegistry, CapabilityRoleResolverInterface, CapabilityAssignmentDTO, CapabilityRbacService evaluate/allows/effectiveCapabilities with token/actor/scope/validity/version/resolver ceilings, obligations and versioned dependencies, CapabilityAssignmentService write/revoke invalidation signals, app role packs in AppModel registration); #135 shared team hierarchy, ownership/sharing and bounded relation resolvers are implemented (GroupDTO kind/parent/manager/deputy with data-driven team_kinds, TeamHierarchyService/TeamContextDTO, OwnershipService owner/ownerTeam/sharedWith capability ceilings, capability RBAC target-aware team_subtree/owner/consuming context, ScopedResourceService relation/ownership scopes, standard/app RelationResolverInterface registry/service with depth/cycle bounds, reverse indexes and tenant/epoch invalidation signals, team/user/grant canonical-write invalidations, transfer-clone-delete group hierarchy remapping); #136 EvaluationContext, standard/app context providers, typed attributes/declarative conditions, app-owned contextual role slots, typed policy hooks and obligation/precedence policy evaluation are implemented (config/itsm/attributes.json, AttributeRegistry, EvaluationContext, EvaluationContextRequestDTO, ContextProviderInterface/Registry, standard tenant/principal/team/app/object/operation/workflow/environment providers, ObjectContextLoaderRegistry, redacted DomainAuditService context snapshots, PolicyConditionEvaluator with context reference operands/dependencies, RoleSlotDefinition eligibility/workspace/delegation extensions, RoleSlotAssignmentDTO/RoleSlotService occupancy/incompatibility/four-eyes/decision rights, PolicyHookInterface, PolicyEvaluationService obligations/explanation/dependencies, CapabilityRbacService evaluateInContext); #137 generic AppModel method runtime, query/input/field enforcement, lifecycle hooks, versioned invalidation signals and generated route/policy/OpenAPI contracts are implemented (AppModelMethodRuntime, AppModelQueryCompiler, AppModelInputValidator, AppModelRecordStore, AppModelIdempotencyService, AppModelRouteCompiler, InvalidationSignalService, RoutePolicyCatalog/OpenAPI integration); #138 context-aware effective-access/query projection (`EffectiveAccessService`, `GET /api/auth/effective-access`, `tiny-tickets-effective-access-v1`, cache/fingerprint/ETag/304/scoped invalidation/redacted audit, endpoint parity tests) is implemented and the provisional UiGatekeeping*/access.ui/core/gatekeeping.js layer was deleted with no fallback; #152 versioned resolved-access/query cache with dependency invalidation is implemented (`AccessCacheInterface`, `InMemoryAccessCache`, `AccessCacheService`, request memoization, snapshot-versioned layers `effective_access`/`method_decision`/`query_scope`, reverse-index targeted invalidation, TTL/validUntil expiry, bypass parity, Fiber single-flight, shared/remote invalidation signals and query hidden-row/count safety tests); #139 framework-owned browser UI runtime is implemented (public/assets/js/framework/ runtime/method client/effective access client/slots, projected screen route registration, generic list/detail/form/action/custom-slot screens, context/URL switch re-evaluation, validation/read-only/denied/empty/error states and framework-ui DOM fixture tests); #140 offline migration tooling is implemented (`bin/migrate-framework-model`, `FrameworkModelMigrationService`, `FrameworkMigrationContributorInterface`, declarative ownership documents, `config/itsm/framework-migrations.json`, strict current-generation `UserDTO`/`GroupDTO`/`ResourceOwnership` readers, dry-run/idempotent/rollback validation across JSON/SQLite/TenantStorageRouter); #141 Sale Sail port is implemented as the first in-place AppModel app: `SaleSailAppModel` declares objects/methods/queries/screens/custom slots/capabilities/context/relations and app-owned role pack `app:sale_sail:role_pack.core`, `SaleSailAppProvider` binds runtime handlers/explicit auth routes and framework migration ownership declarations, `SaleSailContextProvider` supplies manager/member/owner/sharing context, `FrameworkCapabilityAssignmentResolver` merges persisted role assignments and role-pack `capabilityRoleMappings`, canonical `ownerId`/`ownerTeamId`/`sharedWith` ownership replaces and removes legacy `teamId`, legacy `SaleSailModule`/`SaleSailController`/`SaleSailPolicies::policy()` and frontend module/page/sidebar sources/metadata were deleted, framework generic screens render Sale Sail metadata, and bespoke widgets register as restricted custom slots in `public/assets/js/ui/sale-sail-slots.js`; PHP/DOM tests cover AppModel HTTP runtime/effective-access parity, scoped role-pack boundaries, four-eyes, mail sharing, read-only, isolation, transfer/clone/delete and projected screens/slots. #142 Work Plaza port is implemented as the second in-place AppModel app: `WorkPlazaAppModel` declares overview, offerings/catalogue, products/subscriptions, service-request portal projections, approvals, incidents, feedback and help objects/methods/queries/screens/custom slots/capabilities/context attributes/relations and app-owned role pack `app:work_plaza:role_pack.core` (portal viewer/requester/approver, product_manager, offering_owner and derived tenant_admin with tenant/team/owner/consuming scopes); `WorkPlazaContextProvider` supplies active catalogue/category/offering/workspace/requester/approval-step and product ownership/team context; `WorkPlazaAppProvider` binds AppModel methods to the existing WorkPlazaService/WorkPlazaInventoryService provider boundary, contributes metadata/transfer and framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`); `FrameworkCapabilityAssignmentResolver` supports app-scoped role mappings and default portal roles; legacy `WorkPlazaModule`/`WorkPlazaController`, `WorkPlazaPolicies::policy()` descriptors, frontend `modules/work-plaza.js`/`pages/work-plaza.js`, Work Plaza sidebar branch and old dataSource convenience calls were deleted; framework generic screens/nav and restricted custom slots (`public/assets/js/ui/work-plaza-slots.js`) render the portal, with a generic product-inventory list screen for `/plaza/admin/products`; effective-access projection supports provider-backed external target objects; PHP/DOM tests cover role-pack portal roles, team/owner/consuming product scopes, self-approval four-eyes, mail/grant boundaries, read-only, dynamic CI/request forms, custom slots, isolation, transfer/clone/delete and projected generic screens. #143 Skywriter fleet/compute/resource port is implemented in place: `SkywriterAppModel` declares overview, sites/snapshots, site cells, clusters, KVM hosts, host images/configs, storage clusters/pools, fabric profiles, networks/subnets, volumes/snapshots, quotas, IP allocations, network ACLs, VM specs/pools/templates/ISOs, guest images, virtual machines, console sessions and CMDB links with methods/queries/screens/custom slots/capabilities/context/relations and app-owned `app:skywriter:role_pack.core` (platform admin/operator, site/tenant operator, team manager/consumer, viewer, approver, billing admin/approver, provider agent and derived tenant admin with tenant/team/owner/consuming/platform scopes); `SkywriterContextProvider` supplies platform/tenant/workspace/resource ownership context; `SkywriterAppProvider` binds methods to the existing controller/service/provider boundary, contributes framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`) for tenant workload documents and transfer remapping; legacy fleet/resource module routes, frontend module/sidebar/page metadata and config role definitions were removed; framework generic screens and restricted custom slots (`public/assets/js/ui/skywriter-slots.js`, `skywriter-data.js`) render ported surfaces; operations/plans/usage/billing/recovery/observability/settings remain legacy until #144. #144 Skywriter operations/plans/approvals/billing/recovery/observability/settings port is implemented in place: SkywriterAppModel declares operation/observation/lease/plan/usage/rate-card/billing-account/invoice-draft/showback/backup/replication/restore/recovery/rollout/healing/alert/health/audit/secret-ref/enrollment/identity-credential/console-signing-key/production-readiness/control-plane/provider/settings objects plus explicit actorless provider callback routes (56 objects/302 methods/67 screens/five provider routes); app-owned roles/capabilities/scopes/context cover all surfaces; `SkywriterPolicies` provides direct capability/scope `can`/`accessMap` constraints used by services; legacy `SkywriterModule`, route-policy descriptors, config roles, frontend module/pages/sidebar and Skywriter dataSource convenience methods were deleted; rich screens are mounted as framework custom slots through `skywriter-slots.js`/`skywriter-screens.js`/`skywriter-billing-screen.js`/`skywriter-settings-screen.js` and `skywriter-data.js` projected method routing; generic list/CRUD screens cover templates; provider callback routes remain explicit provider-classified routes preserving actorless token/scope/idempotency enforcement. Remaining app port/closure steps #145-#151 are still pending. Existing unported apps still use pre-redesign modules until their port steps. #147 Governance port is implemented (GovernanceAppModel/Provider/Context/Policies, app-owned role pack, projected Governance/privacy UI slots and direct public privacy routes).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -10831,6 +10955,31 @@
       ],
       "components": [
         "doc_drawer"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-107",
+      "title": "Port Governance data lifecycle, compliance, privacy and audit to the framework AppModel",
+      "status": "accepted",
+      "date": "2026-12-31",
+      "context": "Governance still used the legacy GovernanceModule routes/controller/privacy controller, route-policy descriptors, config roles/permissions, frontend module/pages/sidebar branch and Governance/privacy-staff dataSource methods, duplicating framework routing, capability RBAC, effective-access projection and app-owned UI for lifecycle, compliance, evidence/audit, privacy and role slots.",
+      "decision": "Declare GovernanceAppModel with 15 objects, 64 method routes, 6 public privacy routes, 6 screens/custom slots, 8 contextual role slots, and the app-owned app:governance:role_pack.core (manager/risk manager/reviewer/board/auditor/privacy officer plus derived non-assignable tenant administrator and scoped responder with capabilityRoleMappings/default responder mapping) in #147. Bind methods through GovernanceAppProvider (which also owns metadata and data-admin contribution), retain only the thin PrivacyController public facade, add GovernanceContextProvider for actor/target/team context, rewrite GovernancePolicies as direct can/accessMap decisions used by services, delete GovernanceModule/GovernanceController/GovernancePrivacyController, legacy policy descriptors, config roles/permissions, modules/governance.js, pages/governance*.js/pages/privacy.js page shells, plugin-sidebar Governance branch and Governance/privacy-staff dataSource convenience methods, and move rich screens/sidebar into public/assets/js/ui/governance with projected slots/data/shell adapters supporting multipart evidence uploads and downloads while keeping public privacy trust-centre methods.",
+      "consequences": "Governance uses one AppModel/effective-access surface with generated routes, OpenAPI and framework-projected navigation/screens while service validation, four-eyes approvals, ownership/team/row scope, legal holds, read-only, tenant isolation, transfer/clone/delete, Doc Drawer evidence and privacy-provider contracts remain intact; legacy governance policy object types and configured governance roles/permissions are removed in favour of the app role pack and direct policies; no compatibility adapter remains; OpenAPI policy object types drop from 104 to 54 as legacy governance descriptors are removed.",
+      "rationale": "One declarative AppModel, direct capability policies and framework-projected screens remove duplicated legacy routes, roles, descriptors, pages and sidebar metadata while preserving Governance domain constraints in its services.",
+      "alternatives": [
+        "Keep the legacy Governance module, controllers, policy descriptors and frontend pages as a compatibility layer",
+        "Port only backend routes while retaining bespoke Governance/privacy pages, sidebar branch and dataSource methods"
+      ],
+      "components": [
+        "governance"
       ],
       "roles": [
         "service_manager",

@@ -8,11 +8,11 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const governanceModule = (await import('../../public/assets/js/modules/governance.js')).default;
-const { renderGovernancePage } = await import('../../public/assets/js/pages/governance.js');
-const { renderGovernanceCompliancePage } = await import('../../public/assets/js/pages/governance-compliance.js');
-const { renderGovernanceServiceDossiersPage, renderGovernanceServiceDossierPage } = await import('../../public/assets/js/pages/governance-service-dossier.js');
-const { renderGovernanceAuditPage } = await import('../../public/assets/js/pages/governance-audit.js');
+const { GOVERNANCE_DATA_CALLS, setGovernanceDataContext, clearGovernanceDataContext } = await import('../../public/assets/js/ui/governance/data.js');
+const { renderGovernancePage } = await import('../../public/assets/js/ui/governance/lifecycle.js');
+const { renderGovernanceCompliancePage } = await import('../../public/assets/js/ui/governance/compliance.js');
+const { renderGovernanceServiceDossiersPage, renderGovernanceServiceDossierPage } = await import('../../public/assets/js/ui/governance/service-dossier.js');
+const { renderGovernanceAuditPage } = await import('../../public/assets/js/ui/governance/audit.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_policy.json', import.meta.url), 'utf8'));
 const approvalForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_approval.json', import.meta.url), 'utf8'));
@@ -25,6 +25,35 @@ const findingForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/gover
 const schedulePresetForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_schedule_preset.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
+function directGovernanceApi() {
+  const objects = {};
+  for (const [name, call] of Object.entries(GOVERNANCE_DATA_CALLS)) {
+    objects[name] = { id: name, methods: { [name]: { operation: name, httpMethod: call.verb, path: '/api' + call.path } } };
+  }
+  return {
+    methodClient: {
+      projection: { apps: { governance: { objects } } },
+      invoke: async (_appId, _objectId, operation, options = {}) => {
+        const call = GOVERNANCE_DATA_CALLS[operation];
+        if (!call) throw new Error('Unknown Governance projected method: ' + operation);
+        const body = options.body;
+        const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+        const args = [];
+        for (const arg of call.args || []) {
+          if (arg === 'params') args.push(options.query || {});
+          else if (arg === 'payload') args.push(body === undefined ? {} : body);
+          else if (arg === 'answers') args.push(body?.answers || {});
+          else if (arg === 'file') args.push(isForm ? body.get('file') : body?.file);
+          else if (arg === 'title') args.push(isForm ? (body.get('title') || '') : (body?.title || ''));
+          else args.push(options.params?.[arg] ?? '');
+        }
+        const impl = dataSource[operation];
+        if (typeof impl !== 'function') throw new Error('Missing Governance test data-source stub: ' + operation);
+        return { data: await impl(...args) };
+      },
+    },
+  };
+}
 function stubDataSource(methods) {
   for (const [name, impl] of Object.entries(methods)) {
     if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
@@ -213,47 +242,35 @@ beforeEach(() => {
   installGlobals(dom);
   resetDomState(dom, store);
   store.state.meta = baseMeta();
-  store.state.permissions = ['core:governance.view', 'core:governance.manage'];
-  store.state.user = { id: 'usr_gov', name: 'Greta Governance', email: 'gov@example.test', roles: ['core:governance_manager'], roleLabel: 'Governance Manager', assignments: [] };
+  store.state.permissions = ['app:governance:view', 'app:governance:manage'];
+  store.state.user = { id: 'usr_gov', name: 'Greta Governance', email: 'gov@example.test', roles: ['app:governance:manager'], roleLabel: 'Governance Manager', assignments: [] };
+  setGovernanceDataContext(directGovernanceApi());
 });
 
 afterEach(() => {
+  clearGovernanceDataContext();
   for (const [name, impl] of Object.entries(originalMethods)) {
     dataSource[name] = impl;
     delete originalMethods[name];
   }
 });
 
-test('governance module descriptor and dataSource lifecycle methods exist', async () => {
-  assert.equal(governanceModule.id, 'governance');
-  assert.equal(governanceModule.plugin, 'governance');
-  assert.equal(governanceModule.brand, 'Governance');
-  assert.equal(governanceModule.routes.length, 6);
-  assert.equal(governanceModule.routes[0].path, '/governance');
-  assert.ok(governanceModule.routes.some((r) => r.path === '/governance/compliance'));
-  assert.ok(governanceModule.routes.some((r) => r.path === '/governance/services/:id'));
-  const auditRoute = governanceModule.routes.find((r) => r.path === '/governance/audit');
-  assert.ok(auditRoute, 'governance audit route exists');
-  assert.equal(auditRoute.exportName, 'renderGovernanceAuditPage');
-  assert.ok(auditRoute.permissions.includes('core:governance.risk.manage'));
-  assert.ok(auditRoute.permissions.includes('core:governance.review'));
-  assert.ok(auditRoute.permissions.includes('core:governance.approve'));
-  assert.ok(auditRoute.permissions.includes('core:governance.audit'));
-  assert.ok(!auditRoute.permissions.includes('core:governance.respond.assigned'), 'scoped responder cannot open audit ledger route');
-  const complianceRoute = governanceModule.routes.find((r) => r.path === '/governance/compliance');
-  assert.ok(complianceRoute.permissions.includes('core:governance.risk.manage'));
-  assert.ok(complianceRoute.permissions.includes('core:governance.respond.assigned'));
-  const privacyRoute = governanceModule.routes.find((r) => r.path === '/governance/privacy');
-  assert.ok(privacyRoute, 'governance privacy route exists');
-  assert.equal(privacyRoute.exportName, 'renderGovernancePrivacyPage');
-  assert.deepEqual(privacyRoute.permissions, ['core:governance.privacy.manage']);
-  const privacyMod = await privacyRoute.load();
-  assert.equal(typeof privacyMod[privacyRoute.exportName], 'function');
-  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'listGovernanceObligations', 'createGovernanceObligation', 'updateGovernanceObligation', 'deleteGovernanceObligation', 'getGovernanceObligationClocks', 'migrateGovernanceAssessment2022', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier', 'acknowledgeGovernanceObligation', 'getGovernanceManagementReviewPack', 'downloadGovernanceManagementReviewPack', 'createGovernanceComplianceTemplate', 'createGovernanceComplianceTemplateVersion', 'getGovernanceAuditLedger', 'downloadGovernanceAuditExport']) {
-    assert.equal(typeof dataSource[name], 'function', `dataSource.${name} must exist`);
+test('Governance legacy module/page shells and dataSource methods are removed; projected calls remain', async () => {
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/governance.js', import.meta.url)), false, 'legacy Governance module descriptor deleted');
+  for (const page of ['governance', 'governance-compliance', 'governance-service-dossier', 'governance-audit', 'privacy']) {
+    assert.equal(fs.existsSync(new URL(`../../public/assets/js/pages/${page}.js`, import.meta.url)), false, `legacy page shell deleted: ${page}`);
   }
-  const mod = await governanceModule.routes[0].load();
-  assert.equal(typeof mod[governanceModule.routes[0].exportName], 'function');
+  const manifest = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8')).apps.find((app) => app.id === 'governance');
+  assert.ok(manifest, 'governance manifest present');
+  assert.deepEqual(manifest.moduleIds, []);
+  assert.deepEqual(manifest.frontendModules, []);
+  assert.deepEqual(manifest.manifest.moduleIds, []);
+  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'listGovernanceObligations', 'createGovernanceObligation', 'updateGovernanceObligation', 'deleteGovernanceObligation', 'getGovernanceObligationClocks', 'migrateGovernanceAssessment2022', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier', 'acknowledgeGovernanceObligation', 'getGovernanceManagementReviewPack', 'downloadGovernanceManagementReviewPack', 'createGovernanceComplianceTemplate', 'createGovernanceComplianceTemplateVersion', 'getGovernanceAuditLedger', 'downloadGovernanceAuditExport', 'listPrivacyRequests', 'downloadPrivacyExport']) {
+    assert.equal(typeof dataSource[name], 'undefined', `legacy dataSource.${name} removed`);
+    assert.ok(GOVERNANCE_DATA_CALLS[name], `projected Governance data call exists for ${name}`);
+  }
+  assert.equal(typeof dataSource.getPrivacyRequestOptions, 'function', 'public privacy trust-centre data method remains');
+  assert.equal(typeof renderGovernancePage, 'function');
 });
 
 test('Governance page renders lifecycle policies, near-line drawer archives and ledger', async () => {
@@ -1320,7 +1337,7 @@ test('403 pages omit plugin sidebars (no leaked names) while other plugin error 
     drawers: [],
     saleSailLeads: [],
   };
-  store.state.permissions = ['core:governance.view'];
+  store.state.permissions = ['app:governance:view'];
 
   // Plugin-app 403 pages must not render any sidebar/tree (no project, drawer or lead names leaked).
   for (const [pluginId, path] of Object.entries({ governance: '/governance', scope_crepe: '/projects', doc_drawer: '/drawer', work_plaza: '/plaza', sale_sail: '/sale-sail' })) {

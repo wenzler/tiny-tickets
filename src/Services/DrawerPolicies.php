@@ -101,12 +101,12 @@ final class DrawerPolicies
     ];
 
     public const GOVERNANCE_ROLE_PREFERENCES = [
-        'core:governance_manager' => [self::ROLE_ADMIN, 5],
+        'app:governance:manager' => [self::ROLE_ADMIN, 5],
         'core:tenant_administrator' => [self::ROLE_ADMIN, 5],
-        'core:governance_board' => [self::ROLE_REVIEWER, 4],
-        'core:governance_reviewer' => [self::ROLE_REVIEWER, 3],
-        'core:governance_risk_manager' => [self::ROLE_REVIEWER, 3],
-        'core:governance_auditor' => [self::ROLE_READER, 2],
+        'app:governance:board' => [self::ROLE_REVIEWER, 4],
+        'app:governance:reviewer' => [self::ROLE_REVIEWER, 3],
+        'app:governance:risk_manager' => [self::ROLE_REVIEWER, 3],
+        'app:governance:auditor' => [self::ROLE_READER, 2],
     ];
 
     public const ROLE_LABELS = [

@@ -1953,7 +1953,7 @@ final class DrawerService
             }
             $rows[] = $this->summary($ctx, $drawer);
         }
-        if ($this->drawerArchive !== null && ($this->access->canManageDrawers($ctx) || $ctx->can('core:governance.manage') || $ctx->can('core:governance.view'))) {
+        if ($this->drawerArchive !== null && ($this->access->canManageDrawers($ctx) || $ctx->can('app:governance:manage') || $ctx->can('app:governance:view'))) {
             $activeIds = array_column($rows, 'id');
             foreach ($this->drawerArchive->listArchived($ctx->tenant->id) as $package) {
                 $drawerId = (string) ($package['drawerId'] ?? $package['id'] ?? '');
@@ -1982,7 +1982,7 @@ final class DrawerService
                     'counts' => is_array($package['counts'] ?? null) ? $package['counts'] : [],
                     'permissions' => [
                         'canEdit' => false,
-                        'canManage' => $this->access->canManageDrawers($ctx) || $ctx->can('core:governance.manage'),
+                        'canManage' => $this->access->canManageDrawers($ctx) || $ctx->can('app:governance:manage'),
                         'canViewRestricted' => false,
                         'canReview' => false,
                         'canPublish' => false,
@@ -1992,8 +1992,8 @@ final class DrawerService
                         'edit' => false,
                         'review' => false,
                         'publish' => false,
-                        'manage' => $this->access->canManageDrawers($ctx) || $ctx->can('core:governance.manage'),
-                        'restore' => $this->access->canManageDrawers($ctx) || $ctx->can('core:governance.manage'),
+                        'manage' => $this->access->canManageDrawers($ctx) || $ctx->can('app:governance:manage'),
+                        'restore' => $this->access->canManageDrawers($ctx) || $ctx->can('app:governance:manage'),
                         'download' => true,
                     ],
                     'access' => [],
@@ -2149,7 +2149,7 @@ final class DrawerService
             }
             return $this->detail($ctx, $drawer);
         }
-        if (!$this->access->canManageDrawers($ctx) && !$ctx->can('core:governance.manage')) {
+        if (!$this->access->canManageDrawers($ctx) && !$ctx->can('app:governance:manage')) {
             throw HttpException::forbidden('You do not have permission to restore archived drawers.');
         }
         if ($this->drawerArchive === null) {

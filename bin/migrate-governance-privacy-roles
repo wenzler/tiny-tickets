@@ -8,8 +8,8 @@ declare(strict_types=1);
  *
  * Rewrites persisted user role assignments and API-token abilities from the
  * old Tiny Tickets privacy officer/permission names to the Governance names:
- *   app:tiny_tickets:privacy_officer -> core:governance_privacy_officer
- *   app:tiny_tickets:privacy.manage  -> core:governance.privacy.manage
+ *   app:tiny_tickets:privacy_officer -> app:governance:privacy_officer
+ *   app:tiny_tickets:privacy.manage  -> app:governance:privacy.manage
  *
  * Run offline while the app is stopped (or after a backup). Idempotent.
  *
@@ -59,10 +59,10 @@ if ($driver === 'json' && !is_file($dataDir . '/secrets.json')) {
 }
 
 $roleMap = [
-    'app:tiny_tickets:privacy_officer' => 'core:governance_privacy_officer',
+    'app:tiny_tickets:privacy_officer' => 'app:governance:privacy_officer',
 ];
 $permissionMap = [
-    'app:tiny_tickets:privacy.manage' => 'core:governance.privacy.manage',
+    'app:tiny_tickets:privacy.manage' => 'app:governance:privacy.manage',
 ];
 
 try {

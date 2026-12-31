@@ -1,14 +1,14 @@
 /** Governance app: records and data lifecycle policies, archive stages, legal holds and audit ledger. */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { openFormModal } from '../ui/modal.js';
-import { renderPluginLoadError } from '../ui/page-error.js';
-import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
-import { t } from '../i18n/messages.js';
+import { governanceDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../../core/dom.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { openFormModal } from '../modal.js';
+import { renderPluginLoadError } from './page-error.js';
+import { renderGovernanceSidebar } from './sidebar.js';
+import { t } from '../../i18n/messages.js';
 
 const OBJECT_LABEL_KEYS = {
   tickets: 'pages.governance.objectTickets',
@@ -94,8 +94,8 @@ function approvalStatusMeta(status) {
 }
 
 export async function renderGovernancePage(navCtx) {
-  const canGovernance = canOperation('governance_lifecycle', 'read', null, { capabilityFallback: ['core:governance.view', 'core:governance.manage', 'core:governance.audit'] });
-  if (!canGovernance && hasCapability('core:governance.privacy.manage')) {
+  const canGovernance = canOperation('governance_lifecycle', 'read', null, { capabilityFallback: ['app:governance:view', 'app:governance:manage', 'app:governance:audit'] });
+  if (!canGovernance && hasCapability('app:governance:privacy.manage')) {
     window.location.hash = '#/governance/privacy';
     return;
   }
@@ -120,7 +120,7 @@ export async function renderGovernancePage(navCtx) {
   let busy = false;
 
   const render = () => {
-    const canManage = canOperation('governance_lifecycle', 'manage', data, { capabilityFallback: ['core:governance.manage'] });
+    const canManage = canOperation('governance_lifecycle', 'manage', data, { capabilityFallback: ['app:governance:manage'] });
     const policies = Array.isArray(data.policies) ? data.policies : [];
     const ledger = Array.isArray(data.ledger) ? data.ledger : [];
     const drawerArchives = Array.isArray(data.drawerArchives) ? data.drawerArchives : [];
@@ -129,7 +129,7 @@ export async function renderGovernancePage(navCtx) {
     const pendingDestruction = Array.isArray(data.pendingDestruction) ? data.pendingDestruction : [];
     const reviews = Array.isArray(data.reviews) ? data.reviews : [];
     const approvals = Array.isArray(data.approvals) ? data.approvals : [];
-    const canApprove = canOperation('governance_lifecycle', 'approve', data, { capabilityFallback: ['core:governance.manage', 'core:governance.approve'] });
+    const canApprove = canOperation('governance_lifecycle', 'approve', data, { capabilityFallback: ['app:governance:manage', 'app:governance:approve'] });
     const rowAllows = (row, type, operation, fallback) => (row && (row.access || row.accessMap)
       ? canOperation(type, operation, row)
       : fallback);

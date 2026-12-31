@@ -69,7 +69,7 @@ final class ImprovementPolicies
         ];
         $actionManage = $capability(['app:tiny_tickets:improvement.manage', 'app:tiny_tickets:tickets.viewAll']);
         $pirManage = $capability(['app:tiny_tickets:improvement.manage', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:tickets.viewAll']);
-        $governanceCreate = $capability(['core:governance.manage', 'core:governance.review', 'app:tiny_tickets:improvement.manage']);
+        $governanceCreate = $capability(['app:governance:manage', 'app:governance:review', 'app:tiny_tickets:improvement.manage']);
         $governanceCreate['skipTokenCheck'] = true;
 
         return [

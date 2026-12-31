@@ -304,19 +304,19 @@ final class TaskService
     private function canGovernanceTasks(AuthContextDTO $ctx, bool $manage = false): bool
     {
         if ($this->authorization !== null) {
-            $permissions = ['core:governance.manage', 'core:governance.risk.manage', 'core:governance.review'];
+            $permissions = ['app:governance:manage', 'app:governance:risk.manage', 'app:governance:review'];
             if (!$manage) {
-                $permissions[] = 'core:governance.approve';
-                $permissions[] = 'core:governance.view';
+                $permissions[] = 'app:governance:approve';
+                $permissions[] = 'app:governance:view';
             }
             return $this->allowsAny($ctx, $permissions);
         }
         $allowed = $ctx->isMasterAdmin()
-            || $ctx->can('core:governance.manage')
-            || $ctx->can('core:governance.risk.manage')
-            || $ctx->can('core:governance.review');
+            || $ctx->can('app:governance:manage')
+            || $ctx->can('app:governance:risk.manage')
+            || $ctx->can('app:governance:review');
         if (!$manage) {
-            $allowed = $allowed || $ctx->can('core:governance.approve');
+            $allowed = $allowed || $ctx->can('app:governance:approve');
         }
         return $allowed;
     }
@@ -341,8 +341,8 @@ final class TaskService
     {
         if (!$this->allowsAny($ctx, [
             'app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage',
-            'core:governance.view', 'core:governance.manage', 'core:governance.review',
-            'core:governance.approve', 'core:governance.risk.manage',
+            'app:governance:view', 'app:governance:manage', 'app:governance:review',
+            'app:governance:approve', 'app:governance:risk.manage',
         ])) {
             throw HttpException::forbidden('You do not have permission to view tasks.');
         }

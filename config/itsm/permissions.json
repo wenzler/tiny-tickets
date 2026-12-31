@@ -67,17 +67,20 @@
       "app:sale_sail:assign",
       "app:sale_sail:offers.approve",
       "core:federation.manage",
-      "core:governance.view",
-      "core:governance.manage",
-      "core:governance.privacy.manage",
-      "core:governance.respond",
-      "core:governance.review",
-      "core:governance.approve",
-      "core:governance.audit",
-      "core:governance.risk.manage",
+      "app:governance:view",
+      "app:governance:manage",
+      "app:governance:privacy.manage",
+      "app:governance:respond",
+      "app:governance:review",
+      "app:governance:approve",
+      "app:governance:audit",
+      "app:governance:risk.manage",
       "core:data.manage",
       "core:admin.storage",
-      "core:admin.integrations"
+      "core:admin.integrations",
+      "app:governance:compliance.access",
+      "app:governance:audit.access",
+      "app:governance:respond.assigned"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -140,7 +143,8 @@
       "app:tiny_tickets:tickets.create",
       "app:tiny_tickets:service_requests.create",
       "app:tiny_tickets:service_requests.viewOwn",
-      "core:governance.respond.assigned"
+      "app:governance:respond.assigned",
+      "app:governance:compliance.access"
     ],
     "app:tiny_tickets:change_manager": [
       "app:tiny_tickets:changes.viewAll",
@@ -184,7 +188,8 @@
       "app:tiny_tickets:tasks.manage",
       "app:tiny_tickets:approvals.view",
       "app:tiny_tickets:reports.view",
-      "core:governance.respond"
+      "app:governance:respond",
+      "app:governance:compliance.access"
     ],
     "core:message_gateway": [
       "core:mail.agent"
@@ -351,39 +356,6 @@
       "app:tiny_tickets:approvals.view",
       "app:tiny_tickets:approvals.request",
       "app:tiny_tickets:approvals.decide"
-    ],
-    "core:governance_privacy_officer": [
-      "core:governance.privacy.manage",
-      "app:tiny_tickets:tickets.viewAll",
-      "app:tiny_tickets:customers.view",
-      "app:tiny_tickets:reports.view",
-      "app:tiny_tickets:tasks.view",
-      "app:tiny_tickets:approvals.view"
-    ],
-    "core:governance_manager": [
-      "core:governance.view",
-      "core:governance.manage",
-      "core:governance.privacy.manage",
-      "core:governance.respond",
-      "core:governance.review"
-    ],
-    "core:governance_board": [
-      "core:governance.view",
-      "core:governance.approve",
-      "core:governance.audit"
-    ],
-    "core:governance_reviewer": [
-      "core:governance.view",
-      "core:governance.respond",
-      "core:governance.review"
-    ],
-    "core:governance_auditor": [
-      "core:governance.view",
-      "core:governance.audit"
-    ],
-    "core:governance_risk_manager": [
-      "core:governance.respond",
-      "core:governance.risk.manage"
     ],
     "core:platform_administrator": [
       "core:admin.platform",

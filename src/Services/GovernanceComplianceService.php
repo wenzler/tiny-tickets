@@ -113,22 +113,22 @@ final class GovernanceComplianceService
 
     public function canView(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance', 'read');
+        return GovernancePolicies::can($ctx, 'governance_compliance', 'read');
     }
 
     public function canManage(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance', 'manage');
+        return GovernancePolicies::can($ctx, 'governance_compliance', 'manage');
     }
 
     public function canManageRisk(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance', 'manage_risk');
+        return GovernancePolicies::can($ctx, 'governance_compliance', 'manage_risk');
     }
 
     public function canRespond(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance', 'respond');
+        return GovernancePolicies::can($ctx, 'governance_compliance', 'respond');
     }
 
     /** Whether a non-staff user actually has scoped governance respondent work (owned CI, assigned assessment or subject owner snapshot). */
@@ -163,23 +163,23 @@ final class GovernanceComplianceService
 
     public function canReview(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance', 'review');
+        return GovernancePolicies::can($ctx, 'governance_compliance', 'review');
     }
 
     public function canApprove(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance', 'approve');
+        return GovernancePolicies::can($ctx, 'governance_compliance', 'approve');
     }
 
     public function canAudit(AuthContextDTO $ctx): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance', 'audit');
+        return GovernancePolicies::can($ctx, 'governance_compliance', 'audit');
     }
 
     /** @return array<string, bool> */
     public function accessPayload(AuthContextDTO $ctx): array
     {
-        return $this->authorization()->accessMap($ctx, 'governance_compliance', ['id' => 'compliance', 'tenantId' => $ctx->tenant->id]);
+        return GovernancePolicies::accessMap($ctx, 'governance_compliance', ['id' => 'compliance', 'tenantId' => $ctx->tenant->id]);
     }
 
     public function requireView(AuthContextDTO $ctx): void
@@ -793,7 +793,7 @@ final class GovernanceComplianceService
             $rows[] = $row;
         }
         $rows = array_map(function (array $row) use ($ctx): array {
-            $row['access'] = $this->authorization()->accessMap($ctx, 'governance_compliance_obligation', GovernancePolicies::obligationObject($row));
+            $row['access'] = GovernancePolicies::accessMap($ctx, 'governance_compliance_obligation', GovernancePolicies::obligationObject($row));
             return $row;
         }, $rows);
         return ['items' => array_values($rows), 'total' => count($rows), 'permissions' => $this->permissionPayload($ctx), 'access' => $this->accessPayload($ctx)];
@@ -877,7 +877,7 @@ final class GovernanceComplianceService
     {
         $tenantId = $ctx->tenant->id;
         $existingMerged = $this->findObligationRow($tenantId, $id);
-        if (!$this->authorization()->can($ctx, 'governance_compliance_obligation', 'acknowledge', GovernancePolicies::obligationObject($existingMerged))) {
+        if (!GovernancePolicies::can($ctx, 'governance_compliance_obligation', 'acknowledge', GovernancePolicies::obligationObject($existingMerged))) {
             throw HttpException::forbidden('Only the assigned evidence owner or a risk/governance manager can update obligation evidence.');
         }
         $statuses = $this->optionIds($tenantId, 'obligationEvidenceStatuses', ['pending', 'in_progress', 'provided', 'verified', 'rejected', 'not_applicable']);
@@ -1569,7 +1569,7 @@ final class GovernanceComplianceService
             $obligations = [];
         }
         $obligations = array_map(function (array $row) use ($ctx): array {
-            $row['access'] = $this->authorization()->accessMap($ctx, 'governance_compliance_obligation', GovernancePolicies::obligationObject($row));
+            $row['access'] = GovernancePolicies::accessMap($ctx, 'governance_compliance_obligation', GovernancePolicies::obligationObject($row));
             return $row;
         }, $obligations);
         $obligationCounts = ['total' => count($obligations), 'active' => 0, 'withClocks' => 0];
@@ -1747,7 +1747,7 @@ final class GovernanceComplianceService
         $templateId = trim((string) ($input['templateId'] ?? ''));
         $version = isset($input['templateVersion']) && is_numeric($input['templateVersion']) ? (int) $input['templateVersion'] : null;
         $template = $templateId !== '' ? $this->templateDefinition($tenantId, $templateId, $version) : null;
-        $createAllowed = $this->authorization()->can($ctx, 'governance_compliance_assessment', 'create', GovernancePolicies::assessmentCreateObject($template !== null ? (string) ($template['type'] ?? '') : null));
+        $createAllowed = GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'create', GovernancePolicies::assessmentCreateObject($template !== null ? (string) ($template['type'] ?? '') : null));
         if (!$createAllowed) {
             if (!$this->canManage($ctx)) {
                 if (!$this->canManageRisk($ctx)) {
@@ -2262,13 +2262,13 @@ final class GovernanceComplianceService
     /** @param array<string,mixed> $assessment */
     private function assessmentAccessible(AuthContextDTO $ctx, array $assessment): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance_assessment', 'read', $this->assessmentPolicyObject($ctx, $assessment));
+        return GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'read', $this->assessmentPolicyObject($ctx, $assessment));
     }
 
     /** @param array<string,mixed> $assessment */
     private function assessmentEditableBy(AuthContextDTO $ctx, array $assessment): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance_assessment', 'update', $this->assessmentPolicyObject($ctx, $assessment));
+        return GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'update', $this->assessmentPolicyObject($ctx, $assessment));
     }
 
     /** @param array<string,mixed> $assessment @return array<string,bool> */
@@ -2278,26 +2278,26 @@ final class GovernanceComplianceService
         $authorization = $this->authorization();
         $status = (string) ($assessment['status'] ?? 'draft');
         $editableStatus = in_array($status, ['draft', 'changes_requested'], true);
-        $editable = $editableStatus && $authorization->can($ctx, 'governance_compliance_assessment', 'update', $object);
+        $editable = $editableStatus && GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'update', $object);
         $migrationFramework = $this->framework($ctx->tenant->id, 'iso27001_2022');
         $sourceTemplateId = (string) ($assessment['templateId'] ?? '');
         return [
-            'read' => $authorization->can($ctx, 'governance_compliance_assessment', 'read', $object),
+            'read' => GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'read', $object),
             'update' => $editable,
             'submit' => $editable,
             'upload_evidence' => $editable,
             'withdraw' => in_array($status, ['draft', 'submitted', 'in_review', 'changes_requested'], true)
-                && $authorization->can($ctx, 'governance_compliance_assessment', 'withdraw', $object),
+                && GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'withdraw', $object),
             'review' => in_array($status, ['submitted', 'in_review', 'changes_requested'], true)
-                && $authorization->can($ctx, 'governance_compliance_assessment', 'review', $object),
+                && GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'review', $object),
             'approve' => in_array($status, ['submitted', 'in_review'], true)
-                && $authorization->can($ctx, 'governance_compliance_assessment', 'approve', $object),
-            'extend' => $authorization->can($ctx, 'governance_compliance_assessment', 'extend', $object),
-            'assign' => $authorization->can($ctx, 'governance_compliance_assessment', 'assign', $object),
-            'migrate' => $authorization->can($ctx, 'governance_compliance_assessment', 'migrate', $object)
+                && GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'approve', $object),
+            'extend' => GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'extend', $object),
+            'assign' => GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'assign', $object),
+            'migrate' => GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'migrate', $object)
                 && ($migrationFramework['active'] ?? false)
                 && in_array($sourceTemplateId, ['iso27001_controls', 'iso27001_2013_annex_a_full', 'iso27002_2013_controls'], true),
-            'manage_findings' => $authorization->can($ctx, 'governance_compliance_assessment', 'manage_findings', $object),
+            'manage_findings' => GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'manage_findings', $object),
         ];
     }
 
@@ -2970,7 +2970,7 @@ final class GovernanceComplianceService
             $selfApproved = false;
             if ((string) ($assessment['submittedById'] ?? '') === $ctx->user->id) {
                 if ($this->approvalPolicy !== null) {
-                    $verdict = $this->approvalPolicy->verdict($ctx, true, 'core:governance.review');
+                    $verdict = $this->approvalPolicy->verdict($ctx, true, 'app:governance:review');
                     if ($verdict['blocked']) {
                         throw HttpException::forbidden($verdict['strict']
                             ? 'Strict four-eyes is enabled; another reviewer must approve this assessment.'
@@ -3035,7 +3035,7 @@ final class GovernanceComplianceService
         if (!in_array((string) ($assessment['status'] ?? ''), ['draft', 'submitted', 'in_review', 'changes_requested'], true)) {
             throw HttpException::conflict('This assessment cannot be withdrawn.', 'governance_assessment_invalid_transition');
         }
-        if (!$this->authorization()->can($ctx, 'governance_compliance_assessment', 'withdraw', $this->assessmentPolicyObject($ctx, $assessment))) {
+        if (!GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'withdraw', $this->assessmentPolicyObject($ctx, $assessment))) {
             throw HttpException::forbidden('You do not have permission to withdraw this assessment.');
         }
         $note = trim((string) ($input['note'] ?? ''));
@@ -3057,7 +3057,7 @@ final class GovernanceComplianceService
     {
         $tenantId = $ctx->tenant->id;
         $assessment = $this->findAssessmentOrFail($tenantId, $id);
-        if (!$this->authorization()->can($ctx, 'governance_compliance_assessment', 'assign', $this->assessmentPolicyObject($ctx, $assessment))) {
+        if (!GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'assign', $this->assessmentPolicyObject($ctx, $assessment))) {
             throw HttpException::forbidden('Only governance managers or reviewers can reassign an assessment.');
         }
         $assignedId = trim((string) ($input['assignedUserId'] ?? ''));
@@ -3086,7 +3086,7 @@ final class GovernanceComplianceService
     {
         $tenantId = $ctx->tenant->id;
         $assessment = $this->findAssessmentOrFail($tenantId, $id);
-        if (!$this->authorization()->can($ctx, 'governance_compliance_assessment', 'extend', $this->assessmentPolicyObject($ctx, $assessment))) {
+        if (!GovernancePolicies::can($ctx, 'governance_compliance_assessment', 'extend', $this->assessmentPolicyObject($ctx, $assessment))) {
             throw HttpException::forbidden('Only governance managers or reviewers can extend an assessment deadline.');
         }
         $reason = trim((string) ($input['reason'] ?? ''));
@@ -3196,7 +3196,7 @@ final class GovernanceComplianceService
     /** @param array<string,mixed> $finding @param array<string,array<string,mixed>> $assessmentsById */
     private function findingAccessible(AuthContextDTO $ctx, array $finding, array $assessmentsById): bool
     {
-        return $this->authorization()->can($ctx, 'governance_compliance_finding', 'read', $this->findingPolicyObject($ctx, $finding, $assessmentsById));
+        return GovernancePolicies::can($ctx, 'governance_compliance_finding', 'read', $this->findingPolicyObject($ctx, $finding, $assessmentsById));
     }
 
     /** @param array<string,mixed> $finding @param array<string,array<string,mixed>> $assessmentsById @return array<string,bool> */
@@ -3204,13 +3204,13 @@ final class GovernanceComplianceService
     {
         $object = $this->findingPolicyObject($ctx, $finding, $assessmentsById);
         $authorization = $this->authorization();
-        $riskEditor = $authorization->can($ctx, 'governance_compliance_finding', 'update', $object);
+        $riskEditor = GovernancePolicies::can($ctx, 'governance_compliance_finding', 'update', $object);
         return [
-            'read' => $authorization->can($ctx, 'governance_compliance_finding', 'read', $object),
+            'read' => GovernancePolicies::can($ctx, 'governance_compliance_finding', 'read', $object),
             'update' => $riskEditor,
-            'accept' => $authorization->can($ctx, 'governance_compliance_finding', 'accept', $object),
-            'create_improvement' => $authorization->can($ctx, 'governance_compliance_finding', 'create_improvement', $object),
-            'create_task' => $authorization->can($ctx, 'governance_compliance_finding', 'create_task', $object),
+            'accept' => GovernancePolicies::can($ctx, 'governance_compliance_finding', 'accept', $object),
+            'create_improvement' => GovernancePolicies::can($ctx, 'governance_compliance_finding', 'create_improvement', $object),
+            'create_task' => GovernancePolicies::can($ctx, 'governance_compliance_finding', 'create_task', $object),
         ];
     }
 
@@ -3295,7 +3295,7 @@ final class GovernanceComplianceService
         }
         $assessmentExists = $assessment !== null;
         $assessmentAccessible = $assessmentExists && $this->assessmentAccessible($ctx, $assessment);
-        if (!$this->authorization()->can($ctx, 'governance_compliance_finding', 'create', GovernancePolicies::findingCreateObject($assessmentId, $assessmentExists, $assessmentAccessible))) {
+        if (!GovernancePolicies::can($ctx, 'governance_compliance_finding', 'create', GovernancePolicies::findingCreateObject($assessmentId, $assessmentExists, $assessmentAccessible))) {
             if ($assessmentId !== '' && $assessmentExists) {
                 throw HttpException::forbidden('You do not have permission to raise a finding on this assessment.');
             }
@@ -3427,7 +3427,7 @@ final class GovernanceComplianceService
             $assessmentsById[(string) ($assessment['id'] ?? '')] = $assessment;
         }
         $findingObject = GovernancePolicies::findingObject($finding, false);
-        $isRiskEditor = $this->authorization()->can($ctx, 'governance_compliance_finding', 'update', $findingObject);
+        $isRiskEditor = GovernancePolicies::can($ctx, 'governance_compliance_finding', 'update', $findingObject);
         $boardOnly = !$isRiskEditor && $this->canApprove($ctx);
         if (!$isRiskEditor && !$boardOnly) {
             throw HttpException::forbidden('You do not have permission to update this finding.');
@@ -3583,7 +3583,7 @@ final class GovernanceComplianceService
     {
         $tenantId = $ctx->tenant->id;
         $finding = $this->findFindingOrFail($tenantId, $findingId);
-        if (!$this->authorization()->can($ctx, 'governance_compliance_finding', 'create_improvement', GovernancePolicies::findingObject($finding, false))) {
+        if (!GovernancePolicies::can($ctx, 'governance_compliance_finding', 'create_improvement', GovernancePolicies::findingObject($finding, false))) {
             throw HttpException::forbidden('Only governance managers, risk managers or reviewers can promote a finding to an improvement action.');
         }
         if (!empty($finding['linkedImprovementActionId'])) {
@@ -3867,7 +3867,7 @@ final class GovernanceComplianceService
     {
         $tenantId = $ctx->tenant->id;
         $finding = $this->findFindingOrFail($tenantId, $findingId);
-        if (!$this->authorization()->can($ctx, 'governance_compliance_finding', 'create_task', GovernancePolicies::findingObject($finding, false))) {
+        if (!GovernancePolicies::can($ctx, 'governance_compliance_finding', 'create_task', GovernancePolicies::findingObject($finding, false))) {
             throw HttpException::forbidden('Only governance managers, risk managers or reviewers can create remediation tasks for findings.');
         }
         if ($this->tasks === null) {
@@ -3962,7 +3962,7 @@ final class GovernanceComplianceService
             $row['upcoming'] = ($row['active'] ?? true) && $nextDue !== '' && !Dates::isPast($nextDue, $now);
             $row['overdue'] = ($row['active'] ?? true) && $nextDue !== '' && Dates::isPast($nextDue, $now);
             $row['due'] = $row['upcoming'];
-            $row['access'] = $this->authorization()->accessMap($ctx, 'governance_compliance_schedule', GovernancePolicies::scheduleObject($row + ['tenantId' => $tenantId]));
+            $row['access'] = GovernancePolicies::accessMap($ctx, 'governance_compliance_schedule', GovernancePolicies::scheduleObject($row + ['tenantId' => $tenantId]));
             $out[] = $row;
         }
         usort($out, static fn (array $a, array $b): int => strcmp((string) ($a['nextDueAt'] ?? '9999'), (string) ($b['nextDueAt'] ?? '9999')));
@@ -4499,7 +4499,7 @@ final class GovernanceComplianceService
             if (!$user->active) {
                 continue;
             }
-            foreach (['core:governance_manager', 'core:governance_board', 'core:tenant_administrator'] as $role) {
+            foreach (['app:governance:manager', 'app:governance:board', 'core:tenant_administrator'] as $role) {
                 if (in_array($role, $user->roles, true)) {
                     $escalationRecipients[$user->email] = $user;
                     break;
@@ -4726,7 +4726,7 @@ final class GovernanceComplianceService
                 continue;
             }
             $dossierObject = GovernancePolicies::serviceDossierObject($tenantId, $asset->id, $asset->ownerId);
-            if (!$this->authorization()->can($ctx, 'governance_service_dossier', 'read', $dossierObject)) {
+            if (!GovernancePolicies::can($ctx, 'governance_service_dossier', 'read', $dossierObject)) {
                 continue;
             }
             $owner = $asset->ownerId !== null ? ($users[$asset->ownerId] ?? null) : null;
@@ -4794,7 +4794,7 @@ final class GovernanceComplianceService
                 'clockObligationCount' => count(array_filter($serviceObligations, static fn (array $o): bool => !empty($o['notificationClocks']))),
                 'maxRiskScore' => $this->maxRiskScore($serviceAssessments),
                 'ownerChanged' => $changed !== [],
-                'access' => $this->authorization()->accessMap($ctx, 'governance_service_dossier', $dossierObject),
+                'access' => GovernancePolicies::accessMap($ctx, 'governance_service_dossier', $dossierObject),
             ];
         }
         usort($services, static fn (array $a, array $b): int => strcmp((string) ($b['overdueAssessmentCount'] + $b['openFindingCount'] + ($b['unowned'] ? 1 : 0)), (string) ($a['overdueAssessmentCount'] + $a['openFindingCount'] + ($a['unowned'] ? 1 : 0))) ?: strnatcasecmp((string) $a['name'], (string) $b['name']));
@@ -4832,7 +4832,7 @@ final class GovernanceComplianceService
             throw HttpException::notFound('Governance service dossier not found.', 'governance_service_not_found');
         }
         $dossierObject = GovernancePolicies::serviceDossierObject($tenantId, $asset->id, $asset->ownerId);
-        if (!$this->authorization()->can($ctx, 'governance_service_dossier', 'read', $dossierObject)) {
+        if (!GovernancePolicies::can($ctx, 'governance_service_dossier', 'read', $dossierObject)) {
             throw HttpException::forbidden('You do not have access to this service compliance dossier.');
         }
         $owner = $asset->ownerId !== null ? $this->users->findById($asset->ownerId) : null;
@@ -5020,7 +5020,7 @@ final class GovernanceComplianceService
             'permissions' => $this->permissionPayload($ctx),
             'access' => array_merge(
                 $this->accessPayload($ctx),
-                $this->authorization()->accessMap($ctx, 'governance_service_dossier', $dossierObject)
+                GovernancePolicies::accessMap($ctx, 'governance_service_dossier', $dossierObject)
             ),
             'generatedAt' => $now,
         ];
@@ -5395,7 +5395,7 @@ final class GovernanceComplianceService
                 break;
             }
         }
-        if (!$this->authorization()->can($ctx, 'governance_evidence', 'verify', GovernancePolicies::evidenceObject($tenantId, $manifestId, $accessible))) {
+        if (!GovernancePolicies::can($ctx, 'governance_evidence', 'verify', GovernancePolicies::evidenceObject($tenantId, $manifestId, $accessible))) {
             throw HttpException::forbidden('You do not have permission to verify governance evidence manifests.');
         }
         $manifest = $this->drawers->governanceEvidenceManifest($tenantId, $manifestId);

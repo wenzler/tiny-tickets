@@ -15,27 +15,27 @@ final class GovernancePolicies
     private const RISK_TEMPLATE_TYPES = ['risk_assessment', 'control_self_assessment', 'third_party'];
 
     private const LIFECYCLE_VIEW_PERMISSIONS = [
-        'core:governance.view',
-        'core:governance.manage',
-        'core:governance.audit',
+        'app:governance:view',
+        'app:governance:manage',
+        'app:governance:audit',
     ];
 
     private const COMPLIANCE_VIEW_PERMISSIONS = [
-        'core:governance.view',
-        'core:governance.manage',
-        'core:governance.review',
-        'core:governance.approve',
-        'core:governance.risk.manage',
-        'core:governance.audit',
+        'app:governance:view',
+        'app:governance:manage',
+        'app:governance:review',
+        'app:governance:approve',
+        'app:governance:risk.manage',
+        'app:governance:audit',
     ];
 
     private const COMPLIANCE_RISK_EDITOR_PERMISSIONS = [
-        'core:governance.manage',
-        'core:governance.review',
-        'core:governance.risk.manage',
+        'app:governance:manage',
+        'app:governance:review',
+        'app:governance:risk.manage',
     ];
 
-    private const PRIVACY_MANAGE_PERMISSIONS = ['core:governance.privacy.manage'];
+    private const PRIVACY_MANAGE_PERMISSIONS = ['app:governance:privacy.manage'];
 
     /** @return array<string, mixed> */
     public static function lifecycleObject(string $tenantId, string $id = 'lifecycle'): array
@@ -227,27 +227,27 @@ final class GovernancePolicies
 
     public static function canManageCompliance($ctx): bool
     {
-        return $ctx->can('core:governance.manage');
+        return $ctx->can('app:governance:manage');
     }
 
     public static function canManageRiskCompliance($ctx): bool
     {
-        return $ctx->canAny(['core:governance.manage', 'core:governance.risk.manage']);
+        return $ctx->canAny(['app:governance:manage', 'app:governance:risk.manage']);
     }
 
     public static function canRespondCompliance($ctx): bool
     {
-        return $ctx->canAny(['core:governance.manage', 'core:governance.respond', 'core:governance.respond.assigned']);
+        return $ctx->canAny(['app:governance:manage', 'app:governance:respond', 'app:governance:respond.assigned']);
     }
 
     public static function canReviewCompliance($ctx): bool
     {
-        return $ctx->canAny(['core:governance.manage', 'core:governance.review']);
+        return $ctx->canAny(['app:governance:manage', 'app:governance:review']);
     }
 
     public static function canApproveCompliance($ctx): bool
     {
-        return $ctx->can('core:governance.approve');
+        return $ctx->can('app:governance:approve');
     }
 
     public static function canAuditCompliance($ctx): bool
@@ -262,12 +262,12 @@ final class GovernancePolicies
 
     public static function canManageLifecycle($ctx): bool
     {
-        return $ctx->can('core:governance.manage');
+        return $ctx->can('app:governance:manage');
     }
 
     public static function canApproveLifecycle($ctx): bool
     {
-        return $ctx->canAny(['core:governance.manage', 'core:governance.approve']);
+        return $ctx->canAny(['app:governance:manage', 'app:governance:approve']);
     }
 
     public static function canManagePrivacy($ctx): bool
@@ -275,8 +275,110 @@ final class GovernancePolicies
         return $ctx->canAny(self::PRIVACY_MANAGE_PERMISSIONS);
     }
 
+    /** Direct service-layer policy decision (no legacy authorization-policy descriptor). */
+    public static function can($ctx, string $objectType, string $operation, mixed $objectOrId = null): bool
+    {
+        return self::decideAllowed($ctx, $objectType, $operation, $objectOrId);
+    }
+
+    /** @return array<string, bool> */
+    public static function accessMap($ctx, string $objectType, mixed $objectOrId = null, ?array $operations = null): array
+    {
+        $definition = self::definitionFor($objectType);
+        $names = $operations ?? ($definition !== null ? array_keys($definition['operations'] ?? []) : []);
+        $out = [];
+        foreach ($names as $operation) {
+            $out[(string) $operation] = self::decideAllowed($ctx, $objectType, (string) $operation, $objectOrId);
+        }
+        return $out;
+    }
+
+    private static function definitionFor(string $objectType): ?array
+    {
+        $definitions = self::definitions()['objectTypes'] ?? [];
+        $key = strtolower(trim($objectType));
+        $policy = $definitions[$key] ?? null;
+        return is_array($policy) ? $policy : null;
+    }
+
+    private static function decideAllowed($ctx, string $objectType, string $operation, mixed $objectOrId): bool
+    {
+        $operation = strtolower(trim($operation));
+        $policy = self::definitionFor($objectType);
+        if ($policy === null) {
+            return false;
+        }
+        $op = $policy['operations'][$operation] ?? null;
+        if (!is_array($op)) {
+            return false;
+        }
+        if (is_array($objectOrId)) {
+            $tenantId = $objectOrId['tenantId'] ?? null;
+            if (is_scalar($tenantId) && trim((string) $tenantId) !== '' && (string) $tenantId !== $ctx->tenant->id) {
+                return false;
+            }
+        }
+        $allowed = false;
+        foreach (($op['permissions'] ?? []) as $permission) {
+            if (is_string($permission) && $ctx->can($permission)) {
+                $allowed = true;
+                break;
+            }
+        }
+        $objectPresent = $objectOrId !== null && $objectOrId !== '';
+        if ($objectPresent && !$ctx->isActorless()) {
+            foreach (($policy['ownership'] ?? []) as $hook) {
+                if (!is_array($hook) || !self::hookMatches($hook, $operation)) {
+                    continue;
+                }
+                $callback = $hook['matches'] ?? ($hook['callback'] ?? ($hook['check'] ?? null));
+                if (is_callable($callback) && $callback($ctx, $objectOrId, $operation, []) === true) {
+                    $allowed = true;
+                    break;
+                }
+            }
+        }
+        if ($objectPresent) {
+            foreach (($policy['constraints'] ?? []) as $hook) {
+                if (!is_array($hook) || !self::hookMatches($hook, $operation)) {
+                    continue;
+                }
+                $callback = $hook['check'] ?? ($hook['callback'] ?? ($hook['matches'] ?? null));
+                if (!is_callable($callback)) {
+                    continue;
+                }
+                $result = $callback($ctx, $objectOrId, $operation, []);
+                if ($result === null) {
+                    continue;
+                }
+                if ($result === true) {
+                    $allowed = true;
+                    continue;
+                }
+                if ($result === false) {
+                    return false;
+                }
+                if (is_array($result)) {
+                    if (!empty($result['allowed'])) {
+                        $allowed = true;
+                        continue;
+                    }
+                    return false;
+                }
+            }
+        }
+        return $allowed;
+    }
+
+    /** @param array<string,mixed> $hook */
+    private static function hookMatches(array $hook, string $operation): bool
+    {
+        $ops = is_array($hook['operations'] ?? null) ? $hook['operations'] : [];
+        return in_array('*', $ops, true) || in_array($operation, $ops, true);
+    }
+
     /** @return array<string, mixed> */
-    public static function policy(): array
+    private static function definitions(): array
     {
         $cap = static fn (array $permissions, bool $skipTokenCheck = false): array => [
             'permissions' => array_values(array_unique($permissions)),
@@ -285,14 +387,14 @@ final class GovernancePolicies
         ];
         $free = ['permissions' => [], 'capabilityOnly' => true, 'skipTokenCheck' => true];
         $lifecycleView = $cap(self::LIFECYCLE_VIEW_PERMISSIONS);
-        $lifecycleManage = $cap(['core:governance.manage']);
-        $lifecycleApprove = $cap(['core:governance.manage', 'core:governance.approve']);
+        $lifecycleManage = $cap(['app:governance:manage']);
+        $lifecycleApprove = $cap(['app:governance:manage', 'app:governance:approve']);
         $complianceView = $cap(self::COMPLIANCE_VIEW_PERMISSIONS);
-        $complianceManage = $cap(['core:governance.manage']);
-        $complianceManageRisk = $cap(['core:governance.manage', 'core:governance.risk.manage']);
-        $complianceRespond = $cap(['core:governance.manage', 'core:governance.respond', 'core:governance.respond.assigned']);
-        $complianceReview = $cap(['core:governance.manage', 'core:governance.review']);
-        $complianceApprove = $cap(['core:governance.approve']);
+        $complianceManage = $cap(['app:governance:manage']);
+        $complianceManageRisk = $cap(['app:governance:manage', 'app:governance:risk.manage']);
+        $complianceRespond = $cap(['app:governance:manage', 'app:governance:respond', 'app:governance:respond.assigned']);
+        $complianceReview = $cap(['app:governance:manage', 'app:governance:review']);
+        $complianceApprove = $cap(['app:governance:approve']);
         $riskEditors = $cap(self::COMPLIANCE_RISK_EDITOR_PERMISSIONS, true);
         $privacyManage = $cap(self::PRIVACY_MANAGE_PERMISSIONS);
 
@@ -561,18 +663,18 @@ final class GovernancePolicies
                 'label' => 'Governance compliance assessment',
                 'allowMasterOverride' => true,
                 'operations' => [
-                    'read' => $cap(array_merge(self::COMPLIANCE_VIEW_PERMISSIONS, ['core:governance.respond', 'core:governance.respond.assigned'])),
+                    'read' => $cap(array_merge(self::COMPLIANCE_VIEW_PERMISSIONS, ['app:governance:respond', 'app:governance:respond.assigned'])),
                     'create' => $complianceManageRisk,
-                    'update' => $cap(['core:governance.manage', 'core:governance.risk.manage', 'core:governance.respond', 'core:governance.respond.assigned'], true),
-                    'submit' => $cap(['core:governance.manage', 'core:governance.risk.manage', 'core:governance.respond', 'core:governance.respond.assigned'], true),
-                    'upload_evidence' => $cap(['core:governance.manage', 'core:governance.risk.manage', 'core:governance.respond', 'core:governance.respond.assigned'], true),
-                    'withdraw' => $cap(['core:governance.manage', 'core:governance.respond', 'core:governance.respond.assigned'], true),
+                    'update' => $cap(['app:governance:manage', 'app:governance:risk.manage', 'app:governance:respond', 'app:governance:respond.assigned'], true),
+                    'submit' => $cap(['app:governance:manage', 'app:governance:risk.manage', 'app:governance:respond', 'app:governance:respond.assigned'], true),
+                    'upload_evidence' => $cap(['app:governance:manage', 'app:governance:risk.manage', 'app:governance:respond', 'app:governance:respond.assigned'], true),
+                    'withdraw' => $cap(['app:governance:manage', 'app:governance:respond', 'app:governance:respond.assigned'], true),
                     'review' => $complianceReview,
-                    'approve' => $cap(['core:governance.manage', 'core:governance.review', 'core:governance.approve']),
+                    'approve' => $cap(['app:governance:manage', 'app:governance:review', 'app:governance:approve']),
                     'extend' => $complianceReview,
                     'assign' => $complianceReview,
                     'migrate' => $complianceManage,
-                    'manage_findings' => $cap(['core:governance.manage', 'core:governance.review', 'core:governance.respond', 'core:governance.respond.assigned'], true),
+                    'manage_findings' => $cap(['app:governance:manage', 'app:governance:review', 'app:governance:respond', 'app:governance:respond.assigned'], true),
                 ],
                 'constraints' => [
                     ['operations' => ['read'], 'check' => $assessmentRead],
@@ -587,7 +689,7 @@ final class GovernancePolicies
                 'label' => 'Governance compliance finding',
                 'allowMasterOverride' => true,
                 'operations' => [
-                    'read' => $cap(array_merge(self::COMPLIANCE_VIEW_PERMISSIONS, ['core:governance.respond', 'core:governance.respond.assigned'])),
+                    'read' => $cap(array_merge(self::COMPLIANCE_VIEW_PERMISSIONS, ['app:governance:respond', 'app:governance:respond.assigned'])),
                     'create' => $riskEditors,
                     'update' => $riskEditors,
                     'accept' => $complianceApprove,
@@ -609,7 +711,7 @@ final class GovernancePolicies
                     'create' => $complianceManageRisk,
                     'update' => $complianceManageRisk,
                     'delete' => $complianceManageRisk,
-                    'acknowledge' => $cap(['core:governance.manage', 'core:governance.risk.manage'], true),
+                    'acknowledge' => $cap(['app:governance:manage', 'app:governance:risk.manage'], true),
                 ],
                 'ownership' => array_merge($obligationReadOwnership, $obligationAckOwnership),
                 'constraints' => [

@@ -59,10 +59,15 @@ final class ObjectContextProvider implements ContextProviderInterface
         $objectType = is_string($explicitType) && trim($explicitType) !== '' ? trim($explicitType) : null;
         $objectId = $object['id'] ?? $object['objectId'] ?? $object['object_id'] ?? null;
         if ($objectType !== null) {
-            if ($type !== null && $type !== $objectType) {
+            $businessObjectType = $type !== null
+                && str_starts_with($type, 'app:')
+                && !str_starts_with($objectType, 'app:');
+            if ($type !== null && $type !== $objectType && !$businessObjectType) {
                 throw new RuntimeException('Target object type does not match the loaded object.');
             }
-            $type = $objectType;
+            if (!$businessObjectType) {
+                $type = $objectType;
+            }
         } elseif ($type === null && isset($object['type']) && is_string($object['type']) && trim($object['type']) !== '') {
             // Domain objects may carry a business `type` field (for example an
             // operation type). Only treat it as object identity when the request
