@@ -5,6 +5,7 @@
  * `renderPublicLayout`.
  */
 import { dataSource } from '../data/index.js';
+import { coreDataSource } from './core/data.js';
 import { store } from '../core/store.js';
 import { NAV_SECTIONS, applyResolvedNavActive } from '../config/navigation.js';
 import { activePluginForPath, brandForPath } from '../modules/index.js';
@@ -403,7 +404,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       const previous = store.state.meta?.platform?.mainApp?.current || '';
       userMainApp.disabled = true;
       try {
-        await dataSource.setPlatformMainApp(nextId);
+        await coreDataSource.setPlatformMainApp(nextId);
         const context = await dataSource.getContext();
         store.applyContext(context);
         toast(t('shell.mainAppUpdated', { name: nextLabel }), { type: 'success', title: t('shell.mainAppUpdatedTitle') });

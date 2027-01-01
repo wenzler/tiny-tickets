@@ -3,16 +3,16 @@
  * application ACL/scope principal. Tiny Tickets support-queue behaviour lives
  * in the Tiny Tickets app (Support queues).
  */
-import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert, renderCardHead } from '../ui/components.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { initDataTable } from '../ui/table.js';
-import { openFormModal } from '../ui/modal.js';
-import { toGroupRow } from '../transformers/view-models.js';
-import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { renderTableSkeleton, renderAlert, renderCardHead } from '../components.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { initDataTable } from '../table.js';
+import { openFormModal } from '../modal.js';
+import { toGroupRow } from '../../transformers/view-models.js';
+import { escapeHtml, badge, confirmDialog, toast } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderGroupsPage(navCtx) {
   const shell = renderShell({

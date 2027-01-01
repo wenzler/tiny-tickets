@@ -412,9 +412,9 @@ final class EffectiveAccessService
         return [
             'app' => [
                 'id' => $appId,
-                'label' => (string) ($pluginMeta['label'] ?? $appId),
-                'brand' => (string) ($pluginMeta['brand'] ?? $pluginMeta['label'] ?? $appId),
-                'icon' => (string) ($pluginMeta['railIcon'] ?? $pluginMeta['icon'] ?? 'bi-grid'),
+                'label' => (string) ($pluginMeta['label'] ?? $model->metadata['label'] ?? $appId),
+                'brand' => (string) ($pluginMeta['brand'] ?? $pluginMeta['label'] ?? $model->metadata['brand'] ?? $model->metadata['label'] ?? $appId),
+                'icon' => (string) ($pluginMeta['railIcon'] ?? $pluginMeta['icon'] ?? $model->metadata['icon'] ?? 'bi-grid'),
                 'enabled' => $enabled,
                 'schemaVersion' => $model->schemaVersion,
                 'modelVersion' => $model->modelVersion,

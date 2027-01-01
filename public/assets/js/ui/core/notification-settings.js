@@ -1,11 +1,11 @@
 /** Tiny Tickets app-level notification bindings to central mail accounts. */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { renderAlert, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { renderAlert, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderNotificationSettingsPage(navCtx) {
   const shell = renderShell({

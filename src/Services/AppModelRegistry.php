@@ -328,8 +328,11 @@ final class AppModelRegistry
                 if (isset($attributes[$attribute->id])) {
                     $this->fail($where, 'duplicate attribute id ' . $attribute->id);
                 }
-                if (!$this->isNamespaced($attribute->id, $model->appId)) {
-                    $this->fail($where, 'attribute id ' . $attribute->id . ' must be namespaced under app:' . $model->appId . ':');
+                $attributeOk = $model->appId === 'core'
+                    ? str_starts_with($attribute->id, 'core.attr.')
+                    : $this->isNamespaced($attribute->id, $model->appId);
+                if (!$attributeOk) {
+                    $this->fail($where, 'attribute id ' . $attribute->id . ' must be namespaced under ' . ($model->appId === 'core' ? 'core.attr.' : 'app:' . $model->appId . ':'));
                 }
                 $attributes[$attribute->id] = $attribute;
             }
@@ -337,8 +340,11 @@ final class AppModelRegistry
                 if (isset($relations[$relation->id])) {
                     $this->fail($where, 'duplicate relation id ' . $relation->id);
                 }
-                if (!$this->isNamespaced($relation->id, $model->appId)) {
-                    $this->fail($where, 'relation id ' . $relation->id . ' must be namespaced under app:' . $model->appId . ':');
+                $relationOk = $model->appId === 'core'
+                    ? str_starts_with($relation->id, 'core.rel.')
+                    : $this->isNamespaced($relation->id, $model->appId);
+                if (!$relationOk) {
+                    $this->fail($where, 'relation id ' . $relation->id . ' must be namespaced under ' . ($model->appId === 'core' ? 'core.rel.' : 'app:' . $model->appId . ':'));
                 }
                 $relations[$relation->id] = $relation;
                 $scopes[$relation->scopeKind] = true;
@@ -416,8 +422,11 @@ final class AppModelRegistry
                 if (isset($providers[$provider->id])) {
                     $this->fail($where, 'duplicate context provider id ' . $provider->id);
                 }
-                if (!$this->isNamespaced($provider->id, $model->appId)) {
-                    $this->fail($where, 'context provider id ' . $provider->id . ' must be namespaced under app:' . $model->appId . ':');
+                $providerOk = $model->appId === 'core'
+                    ? str_starts_with($provider->id, 'core:context.')
+                    : $this->isNamespaced($provider->id, $model->appId);
+                if (!$providerOk) {
+                    $this->fail($where, 'context provider id ' . $provider->id . ' must be namespaced under ' . ($model->appId === 'core' ? 'core:context.' : 'app:' . $model->appId . ':'));
                 }
                 $providers[$provider->id] = $provider;
             }

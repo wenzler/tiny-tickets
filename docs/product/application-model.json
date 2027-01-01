@@ -1058,7 +1058,7 @@
       "name": "Platform core, API shell and storage",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Composition root, auth/session/CSRF, router/module registry, MetaService/forms, platform control plane above physically isolated tenant volumes (JSON/SQLite/PostgreSQL, per-app storage/blob bindings), scoped full-text search, core object authorization policy registry/decision service, route policy/OpenAPI contract, durable jobs/events worker and shared utility support.",
+      "responsibility": "Composition root, auth/session/CSRF, router/module registry, MetaService/forms, platform control plane above physically isolated tenant volumes (JSON/SQLite/PostgreSQL, per-app storage/blob bindings), scoped full-text search, core object authorization policy registry/decision service, route policy/OpenAPI contract, durable jobs/events worker and shared utility support. Core identity/admin/platform/integration HTTP surfaces are declared by CoreAppModel/CoreDispatcher/CoreContextProvider (#150) with legacy modules/frontend descriptors removed.",
       "owns": [
         "App composition root",
         "module registry and routes",
@@ -1193,7 +1193,13 @@
         "bin/storage-benchmark",
         "src/Services/FederationPeerService.php",
         "src/Services/ExternalReferenceService.php",
-        "src/Support/ProviderApiContract.php"
+        "src/Support/ProviderApiContract.php",
+        "src/Apps/CoreAppModel.php",
+        "src/Apps/CoreDispatcher.php",
+        "src/Services/Context/CoreContextProvider.php",
+        "public/assets/js/ui/core/slots.js",
+        "public/assets/js/ui/core/data.js",
+        "public/assets/js/ui/core/shell.js"
       ]
     },
     {
@@ -1413,8 +1419,8 @@
         "src/Services/ChangeService.php",
         "src/Services/ChangeTemplateService.php",
         "src/Services/ChangeCalendarWindowService.php",
-        "public/assets/js/pages/changes.js",
-        "public/assets/js/pages/change-calendar.js"
+        "public/assets/js/ui/tiny-tickets/changes.js",
+        "public/assets/js/ui/tiny-tickets/change-calendar.js"
       ]
     },
     {
@@ -1471,7 +1477,7 @@
       ],
       "sourcePaths": [
         "src/Services/ProblemService.php",
-        "public/assets/js/pages/problems.js"
+        "public/assets/js/ui/tiny-tickets/problems.js"
       ]
     },
     {
@@ -1534,7 +1540,7 @@
         "src/Services/ServiceRequestService.php",
         "src/Services/ServiceCatalogService.php",
         "src/Services/WorkPlazaService.php",
-        "public/assets/js/pages/categories.js",
+        "public/assets/js/ui/core/categories.js",
         "public/assets/js/ui/tiny-tickets/service-requests.js",
         "public/assets/js/ui/work-plaza-slots.js"
       ],
@@ -1697,8 +1703,8 @@
       ],
       "sourcePaths": [
         "src/Services/AssetService.php",
-        "public/assets/js/pages/dcim.js",
-        "public/assets/js/pages/assets.js"
+        "public/assets/js/ui/tiny-tickets/dcim.js",
+        "public/assets/js/ui/tiny-tickets/assets.js"
       ]
     },
     {
@@ -1771,7 +1777,7 @@
       "sourcePaths": [
         "src/Services/CustomerService.php",
         "config/forms/customer_*.json",
-        "public/assets/js/pages/customers.js"
+        "public/assets/js/ui/tiny-tickets/customers.js"
       ]
     },
     {
@@ -1849,16 +1855,14 @@
         "src/Services/ReportingService.php",
         "src/Services/ReportingQueryService.php",
         "src/Services/ReportingReadModelService.php",
-        "src/Controllers/ReportingController.php",
         "bin/reporting-read-model",
         "config/itsm/reports.json",
-        "public/assets/js/pages/reports.js",
-        "public/assets/js/pages/report-kpis.js",
+        "public/assets/js/ui/tiny-tickets/reports.js",
+        "public/assets/js/ui/tiny-tickets/report-kpis.js",
         "public/assets/js/ui/tiny-tickets/services.js",
         "public/assets/js/ui/tiny-tickets/operations.js",
         "src/Services/ReportSubscriptionService.php",
         "src/Services/ReportDeliveryJobHandler.php",
-        "src/Controllers/ReportSubscriptionController.php",
         "bin/send-reports",
         "config/forms/report_subscription.json"
       ],
@@ -1929,7 +1933,7 @@
         "src/Services/FeedbackService.php",
         "src/Services/PirService.php",
         "src/Services/ImprovementActionService.php",
-        "public/assets/js/pages/improvement.js"
+        "public/assets/js/ui/tiny-tickets/improvement.js"
       ],
       "gapIds": [
         "gap_product_goals_backlog_roadmap"
@@ -2055,8 +2059,7 @@
       ],
       "sourcePaths": [
         "src/Services/VulnerabilityService.php",
-        "src/Security/NistNvdProvider.php",
-        "src/Controllers/VulnerabilityController.php"
+        "src/Security/NistNvdProvider.php"
       ]
     },
     {
@@ -3084,7 +3087,7 @@
       "name": "Tiny Tickets service desk, ITSM and customer operations",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Built-in Tiny Tickets service-desk and ITSM slices ported in place to the framework AppModel in #148/#149: incidents/timeline/comments/major-incident command, shared tasks/approvals, service catalogue/offers/requests/approvals/fulfilment, support queues/routing rules, SLA levels/calendars/policy/alerts, service profiles/operations dashboard, knowledge articles/feedback/versions/suggestions, saved views, shared attachments, assets/CMDB/DCIM, changes/templates/calendar windows, releases, problems, post-closure feedback/PIRs/improvement actions, vulnerabilities, customer organisations/contacts/sites/contracts, service-owner/KPI reports and scheduled report subscriptions through framework-projected screens and custom slots.",
+      "responsibility": "Built-in Tiny Tickets service-desk, ITSM, customer operations and portal/category/notification bindings ported in place to the framework AppModel in #148/#149/#150: incidents/timeline/comments/major-incident command, shared tasks/approvals, service catalogue/offers/requests/approvals/fulfilment, support queues/routing rules, SLA levels/calendars/policy/alerts, service profiles/operations dashboard, knowledge articles/feedback/versions/suggestions, saved views, shared attachments, assets/CMDB/DCIM, changes/templates/calendar windows, releases, problems, post-closure feedback/PIRs/improvement actions, vulnerabilities, customer organisations/contacts/sites/contracts, service-owner/KPI reports, scheduled report subscriptions, categories, notification bindings and delegated app-token portal routes through framework-projected screens and custom slots.",
       "owns": [
         "incidents, major-incident command, comments and dashboard",
         "shared tasks and approval chains",
@@ -3098,10 +3101,11 @@
         "problems, feedback, PIRs and improvement actions",
         "vulnerability definition imports, CI findings and exposure summaries",
         "customer organisations, contacts, sites, contracts and service-owner/KPI reporting with scheduled subscriptions",
-        "app-owned Tiny Tickets role pack, context provider and policy contributions"
+        "app-owned Tiny Tickets role pack, context provider and policy contributions",
+        "Tiny Tickets categories, notification mail bindings and delegated app-token portal routes"
       ],
       "doesNotOwn": [
-        "core identity/team/admin/platform/integration objects and remaining portal/notification/category administration (#150)",
+        "core identity/team/admin/platform/integration objects (owned by platform_core, ported in #150)",
         "external mail agents/providers"
       ],
       "entities": [
@@ -3235,6 +3239,53 @@
         "docs/architecture-modules.md",
         "docs/api-contract.md",
         "docs/api/bot-actors.md"
+      ]
+    },
+    {
+      "id": "core_platform_appmodel",
+      "label": "Core identity, administration, platform and integration AppModel",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "CoreAppModel declares 27 core objects, 151 authenticated methods, 16 framework screens/custom slots and 35 explicit public/auth/setup/identity/standalone/provider routes for users, teams/groups, access grants, tenants/control-plane/storage/quotas/auth config/directory, sessions/MFA/context/effective-access, platform apps/grants/credentials/endpoints, i18n/forms/data-admin/categories/option lists, mail accounts/agents/outbox/notification bindings/personal notifications, webhooks, SCIM and federation peers/references. CoreDispatcher binds shared services/controllers, CoreContextProvider supplies platform/admin/token/delegated/actorless/read-only/workspace/team context, and app:core:role_pack.core maps admin/data/gateway/integration/SCIM roles plus default member access with legacy permission aliases. CoreAppRuntimeProvider contributes policy/meta/DataAdmin resources; all legacy core/admin modules and frontend descriptors are removed with administration pages moved to ui/core projected slots/data/shell adapters.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Apps/CoreAppModel.php",
+        "src/Apps/CoreDispatcher.php",
+        "src/Apps/CoreAppRuntimeProvider.php",
+        "src/Services/Context/CoreContextProvider.php",
+        "public/assets/js/ui/core/slots.js",
+        "public/assets/js/ui/core/data.js",
+        "public/assets/js/ui/core/shell.js",
+        "public/assets/js/ui/core/platform.js",
+        "public/assets/js/ui/core/users.js",
+        "public/assets/js/ui/core/tenants.js",
+        "public/assets/js/ui/core/groups.js",
+        "public/assets/js/ui/core/categories.js",
+        "public/assets/js/ui/core/mail.js",
+        "public/assets/js/ui/core/notifications.js",
+        "public/assets/js/ui/core/notification-settings.js",
+        "public/assets/js/ui/core/integrations.js",
+        "public/assets/js/ui/core/i18n.js",
+        "public/assets/js/ui/core/account-security.js",
+        "tests/dom/core-port.test.mjs"
+      ],
+      "issues": [],
+      "docs": [
+        "docs/framework-redesign.md",
+        "docs/authorization-layering.md",
+        "docs/platform-shell.md",
+        "docs/roles-and-directory.md"
       ]
     },
     {
@@ -3526,7 +3577,7 @@
       ],
       "sourcePaths": [
         "src/Services/AssetService.php",
-        "public/assets/js/pages/dcim.js"
+        "public/assets/js/ui/tiny-tickets/dcim.js"
       ],
       "docs": [
         "docs/itsm-modules.md"
@@ -3978,7 +4029,6 @@
         "bin/openapi.php",
         "src/Services/WebhookService.php",
         "src/Services/WebhookDeliveryJobHandler.php",
-        "src/Modules/IntegrationModule.php",
         "config/itsm/webhooks.json",
         "docs/jobs.md",
         "docs/api-contract.md",
@@ -4020,7 +4070,7 @@
       "sourcePaths": [
         "src/Dto/ServiceCatalogItemDTO.php",
         "src/Services/ServiceCatalogService.php",
-        "public/assets/js/pages/categories.js",
+        "public/assets/js/ui/core/categories.js",
         "src/Services/WorkPlazaService.php",
         "docs/service-catalogue.md"
       ],
@@ -4129,9 +4179,8 @@
       "sourcePaths": [
         "docs/release-management.md",
         "src/Services/ReleaseService.php",
-        "src/Modules/ReleaseModule.php",
-        "public/assets/js/pages/releases.js",
-        "public/assets/js/pages/release-detail.js"
+        "public/assets/js/ui/tiny-tickets/releases.js",
+        "public/assets/js/ui/tiny-tickets/release-detail.js"
       ],
       "issues": [
         "#5"
@@ -4590,8 +4639,7 @@
       "sourcePaths": [
         "src/Services/DataAdminRegistry.php",
         "src/Controllers/DataAdminController.php",
-        "src/Modules/DataAdminModule.php",
-        "public/assets/js/pages/categories.js",
+        "public/assets/js/ui/core/categories.js",
         "public/assets/js/data/data-source.js"
       ],
       "docs": [
@@ -4660,7 +4708,6 @@
         "src/Services/ProviderOperationDispatcher.php",
         "src/Controllers/ProviderOperationController.php",
         "src/Controllers/FederationController.php",
-        "src/Modules/FederationModule.php",
         "src/Services/RemoteProviderEndpointService.php",
         "src/Services/FederationPeerService.php",
         "src/Services/ExternalReferenceService.php",
@@ -4674,7 +4721,7 @@
         "src/Apps/TinyTicketsAppProvider.php",
         "config/itsm/federation.json",
         "public/assets/js/ui/platform-widgets.js",
-        "public/assets/js/pages/platform.js",
+        "public/assets/js/ui/core/platform.js",
         "tests/run.php",
         "tests/dom/platform.test.mjs"
       ],
@@ -4715,7 +4762,6 @@
         "src/Services/StandaloneDeploymentService.php",
         "src/Services/StandaloneAuthService.php",
         "src/Controllers/StandaloneController.php",
-        "src/Modules/StandaloneModule.php",
         "src/Controllers/AuthController.php",
         "src/Services/OidcService.php",
         "src/Services/AppTokenService.php",
@@ -4780,11 +4826,10 @@
         "src/Services/FederationPeerService.php",
         "src/Services/AppGrantService.php",
         "src/Controllers/IdentityFederationController.php",
-        "src/Modules/IdentityFederationModule.php",
         "src/App.php",
         "config/plugins.json",
         "public/assets/js/ui/platform-widgets.js",
-        "public/assets/js/pages/platform.js",
+        "public/assets/js/ui/core/platform.js",
         "public/assets/js/data/data-source.js",
         "public/assets/js/i18n/locales/en.js",
         "public/assets/js/i18n/locales/de.js",
@@ -4841,7 +4886,6 @@
         "src/Data/Sql/PostgresSchema.php",
         "src/Data/Tenant/TenantStorageRouter.php",
         "src/App.php",
-        "src/Modules/CoreModule.php",
         "config/config.php",
         "bin/postgres-migrate",
         "tests/run.php"
@@ -4960,8 +5004,7 @@
         "src/Services/WebhookService.php",
         "src/Services/WebhookDeliveryJobHandler.php",
         "src/Controllers/WebhookController.php",
-        "src/Modules/IntegrationModule.php",
-        "public/assets/js/pages/integrations.js",
+        "public/assets/js/ui/core/integrations.js",
         "config/itsm/webhooks.json"
       ],
       "docs": [
@@ -5134,14 +5177,12 @@
         "src/Services/ReportingService.php",
         "src/Services/ReportingQueryService.php",
         "src/Services/ReportingReadModelService.php",
-        "src/Controllers/ReportingController.php",
         "config/itsm/reports.json",
         "bin/reporting-read-model",
-        "public/assets/js/pages/report-kpis.js",
-        "public/assets/js/pages/reports.js",
+        "public/assets/js/ui/tiny-tickets/report-kpis.js",
+        "public/assets/js/ui/tiny-tickets/reports.js",
         "src/Services/ReportSubscriptionService.php",
         "src/Services/ReportDeliveryJobHandler.php",
-        "src/Controllers/ReportSubscriptionController.php",
         "bin/send-reports",
         "config/forms/report_subscription.json"
       ],
@@ -5177,14 +5218,13 @@
         "src/Controllers/UserController.php",
         "public/assets/js/pages/login.js",
         "public/assets/js/pages/password-reset.js",
-        "public/assets/js/pages/account-security.js",
+        "public/assets/js/ui/core/account-security.js",
         "config/forms/auth_security.json",
         "docs/auth-hardening.md",
         "src/Services/ScimService.php",
         "src/Services/TenantQuotaService.php",
         "src/Controllers/ScimController.php",
         "src/Controllers/TenantQuotaController.php",
-        "src/Modules/ScimModule.php",
         "config/itsm/scim.json",
         "config/itsm/quotas.json",
         "config/forms/tenant_quotas.json",
@@ -5312,8 +5352,7 @@
       ],
       "sourcePaths": [
         "src/Services/ServiceProfileService.php",
-        "public/assets/js/ui/tiny-tickets/services.js",
-        "src/Modules/SlaModule.php"
+        "public/assets/js/ui/tiny-tickets/services.js"
       ],
       "gapIds": [],
       "docs": [
@@ -5343,8 +5382,7 @@
       ],
       "sourcePaths": [
         "src/Services/ServiceProfileService.php",
-        "public/assets/js/ui/tiny-tickets/operations.js",
-        "src/Modules/SlaModule.php"
+        "public/assets/js/ui/tiny-tickets/operations.js"
       ],
       "issues": [
         "#8",
@@ -5565,8 +5603,7 @@
         "config/plugins.json",
         "src/Services/PluginCatalog.php",
         "src/Services/PlatformService.php",
-        "src/Modules/PlatformModule.php",
-        "public/assets/js/pages/platform.js",
+        "public/assets/js/ui/core/platform.js",
         "public/assets/js/ui/plugin-sidebar.js",
         "public/assets/js/ui/shell.js"
       ],
@@ -5908,7 +5945,7 @@
       "label": "Tiny Tickets service desk and request workflow AppModel",
       "status": "implemented",
       "componentId": "tiny_tickets_service_desk",
-      "summary": "Built-in Tiny Tickets service-desk and ITSM/customer/reporting AppModel ports (#148/#149): 33 objects, 146 authenticated methods, 4 public tokenised feedback routes, 30 framework-projected screens/custom slots and app-owned app:tiny_tickets:role_pack.service_desk roles for incidents, major-incident command, tasks/approvals, service catalogue/requests, support queues/routing, SLA levels/calendars/policy/alerts, service profiles/operations, knowledge articles/feedback/versions, saved views, attachments, assets/CMDB/DCIM, changes/templates/calendar windows, releases, problems, feedback/PIRs/improvement, vulnerabilities, customers/contacts/sites/contracts, service-owner/KPI reports and report subscriptions; legacy #148/#149 modules/controllers/frontend modules/pages/dataSource methods removed while public knowledge/closure-feedback token methods remain; NotificationSettingsModule, CategoryModule and TinyTicketsPortalModule remain for #150.",
+      "summary": "Built-in Tiny Tickets service-desk, ITSM/customer/reporting and portal/category/notification AppModel ports (#148/#149/#150): 35 objects, 152 authenticated methods, 22 explicit tokenised feedback/portal provider routes, 30 framework-projected screens/custom slots and app-owned app:tiny_tickets:role_pack.service_desk roles (including derived tenant/workflow/notification administrator mappings) for incidents, major-incident command, tasks/approvals, service catalogue/requests, support queues/routing, SLA levels/calendars/policy/alerts, service profiles/operations, knowledge articles/feedback/versions, saved views, attachments, assets/CMDB/DCIM, changes/templates/calendar windows, releases, problems, feedback/PIRs/improvement, vulnerabilities, customers/contacts/sites/contracts, service-owner/KPI reports, report subscriptions, categories, notification bindings and delegated portal routes; all legacy Tiny Tickets modules/controllers/frontend modules/pages/dataSource methods removed while public knowledge/closure-feedback token methods remain.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5978,7 +6015,9 @@
         "docs/tasks-and-approvals.md",
         "docs/service-catalogue.md",
         "docs/sla-calendars.md",
-        "docs/service-profiles.md"
+        "docs/service-profiles.md",
+        "src/Apps/TinyTicketsItsmDispatcher.php",
+        "public/assets/js/ui/core/slots.js"
       ],
       "issues": [],
       "docs": [
@@ -7673,7 +7712,7 @@
     },
     {
       "id": "gap_framework_redesign_m17",
-      "title": "Framework redesign (AppModel, scoped capability RBAC, context-aware bounded ABAC/ReBAC, cache, framework-owned UI) is partly implemented: framework steps #133-#140/#152 plus Sale Sail (#141) and Work Plaza (#142) ports are done; remaining app ports #143-#150 and closure #151 are pending",
+      "title": "Framework redesign (AppModel, scoped capability RBAC, context-aware bounded ABAC/ReBAC, cache, framework-owned UI) is partly implemented: framework steps #133-#140/#152 plus Sale Sail (#141) and Work Plaza (#142) ports are done; app ports #141-#150 are implemented and closure #151 remains",
       "description": "Design finalized in docs/framework-redesign.md (DEC-101). Implementation is tracked step-by-step in GitHub milestone 17 as #133-#140 (AppModel contracts/validation, capability RBAC and app-owned role packs, team hierarchy/ownership, EvaluationContext/context providers/role slots, method/query/field/route/OpenAPI runtime, context-aware effective access and removal of provisional gatekeeping, framework UI runtime, offline migrations), #141-#150 (port Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets and core admin/platform objects in place with no compatibility adapter), and #151 closure/removal of legacy module/frontend/UI paths and full verification; #152 adds bounded relationship/attribute evaluation obligations/query pushdown and versioned resolved-access/query caching with dependency invalidation (DEC-102). #133 AppModel contracts/registries/startup validation is implemented (src/Model/, AppModelContributorInterface, AppModelRegistry, complex Skywriter-shaped fixture + invalid descriptor matrix); #134 scoped capability RBAC, core capability families and app-owned role packs are implemented (config/itsm/capabilities.json, CapabilityRegistry, RolePackRegistry, CapabilityRoleResolverInterface, CapabilityAssignmentDTO, CapabilityRbacService evaluate/allows/effectiveCapabilities with token/actor/scope/validity/version/resolver ceilings, obligations and versioned dependencies, CapabilityAssignmentService write/revoke invalidation signals, app role packs in AppModel registration); #135 shared team hierarchy, ownership/sharing and bounded relation resolvers are implemented (GroupDTO kind/parent/manager/deputy with data-driven team_kinds, TeamHierarchyService/TeamContextDTO, OwnershipService owner/ownerTeam/sharedWith capability ceilings, capability RBAC target-aware team_subtree/owner/consuming context, ScopedResourceService relation/ownership scopes, standard/app RelationResolverInterface registry/service with depth/cycle bounds, reverse indexes and tenant/epoch invalidation signals, team/user/grant canonical-write invalidations, transfer-clone-delete group hierarchy remapping); #136 EvaluationContext, standard/app context providers, typed attributes/declarative conditions, app-owned contextual role slots, typed policy hooks and obligation/precedence policy evaluation are implemented (config/itsm/attributes.json, AttributeRegistry, EvaluationContext, EvaluationContextRequestDTO, ContextProviderInterface/Registry, standard tenant/principal/team/app/object/operation/workflow/environment providers, ObjectContextLoaderRegistry, redacted DomainAuditService context snapshots, PolicyConditionEvaluator with context reference operands/dependencies, RoleSlotDefinition eligibility/workspace/delegation extensions, RoleSlotAssignmentDTO/RoleSlotService occupancy/incompatibility/four-eyes/decision rights, PolicyHookInterface, PolicyEvaluationService obligations/explanation/dependencies, CapabilityRbacService evaluateInContext); #137 generic AppModel method runtime, query/input/field enforcement, lifecycle hooks, versioned invalidation signals and generated route/policy/OpenAPI contracts are implemented (AppModelMethodRuntime, AppModelQueryCompiler, AppModelInputValidator, AppModelRecordStore, AppModelIdempotencyService, AppModelRouteCompiler, InvalidationSignalService, RoutePolicyCatalog/OpenAPI integration); #138 context-aware effective-access/query projection (`EffectiveAccessService`, `GET /api/auth/effective-access`, `tiny-tickets-effective-access-v1`, cache/fingerprint/ETag/304/scoped invalidation/redacted audit, endpoint parity tests) is implemented and the provisional UiGatekeeping*/access.ui/core/gatekeeping.js layer was deleted with no fallback; #152 versioned resolved-access/query cache with dependency invalidation is implemented (`AccessCacheInterface`, `InMemoryAccessCache`, `AccessCacheService`, request memoization, snapshot-versioned layers `effective_access`/`method_decision`/`query_scope`, reverse-index targeted invalidation, TTL/validUntil expiry, bypass parity, Fiber single-flight, shared/remote invalidation signals and query hidden-row/count safety tests); #139 framework-owned browser UI runtime is implemented (public/assets/js/framework/ runtime/method client/effective access client/slots, projected screen route registration, generic list/detail/form/action/custom-slot screens, context/URL switch re-evaluation, validation/read-only/denied/empty/error states and framework-ui DOM fixture tests); #140 offline migration tooling is implemented (`bin/migrate-framework-model`, `FrameworkModelMigrationService`, `FrameworkMigrationContributorInterface`, declarative ownership documents, `config/itsm/framework-migrations.json`, strict current-generation `UserDTO`/`GroupDTO`/`ResourceOwnership` readers, dry-run/idempotent/rollback validation across JSON/SQLite/TenantStorageRouter); #141 Sale Sail port is implemented as the first in-place AppModel app: `SaleSailAppModel` declares objects/methods/queries/screens/custom slots/capabilities/context/relations and app-owned role pack `app:sale_sail:role_pack.core`, `SaleSailAppProvider` binds runtime handlers/explicit auth routes and framework migration ownership declarations, `SaleSailContextProvider` supplies manager/member/owner/sharing context, `FrameworkCapabilityAssignmentResolver` merges persisted role assignments and role-pack `capabilityRoleMappings`, canonical `ownerId`/`ownerTeamId`/`sharedWith` ownership replaces and removes legacy `teamId`, legacy `SaleSailModule`/`SaleSailController`/`SaleSailPolicies::policy()` and frontend module/page/sidebar sources/metadata were deleted, framework generic screens render Sale Sail metadata, and bespoke widgets register as restricted custom slots in `public/assets/js/ui/sale-sail-slots.js`; PHP/DOM tests cover AppModel HTTP runtime/effective-access parity, scoped role-pack boundaries, four-eyes, mail sharing, read-only, isolation, transfer/clone/delete and projected screens/slots. #142 Work Plaza port is implemented as the second in-place AppModel app: `WorkPlazaAppModel` declares overview, offerings/catalogue, products/subscriptions, service-request portal projections, approvals, incidents, feedback and help objects/methods/queries/screens/custom slots/capabilities/context attributes/relations and app-owned role pack `app:work_plaza:role_pack.core` (portal viewer/requester/approver, product_manager, offering_owner and derived tenant_admin with tenant/team/owner/consuming scopes); `WorkPlazaContextProvider` supplies active catalogue/category/offering/workspace/requester/approval-step and product ownership/team context; `WorkPlazaAppProvider` binds AppModel methods to the existing WorkPlazaService/WorkPlazaInventoryService provider boundary, contributes metadata/transfer and framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`); `FrameworkCapabilityAssignmentResolver` supports app-scoped role mappings and default portal roles; legacy `WorkPlazaModule`/`WorkPlazaController`, `WorkPlazaPolicies::policy()` descriptors, frontend `modules/work-plaza.js`/`pages/work-plaza.js`, Work Plaza sidebar branch and old dataSource convenience calls were deleted; framework generic screens/nav and restricted custom slots (`public/assets/js/ui/work-plaza-slots.js`) render the portal, with a generic product-inventory list screen for `/plaza/admin/products`; effective-access projection supports provider-backed external target objects; PHP/DOM tests cover role-pack portal roles, team/owner/consuming product scopes, self-approval four-eyes, mail/grant boundaries, read-only, dynamic CI/request forms, custom slots, isolation, transfer/clone/delete and projected generic screens. #143 Skywriter fleet/compute/resource port is implemented in place: `SkywriterAppModel` declares overview, sites/snapshots, site cells, clusters, KVM hosts, host images/configs, storage clusters/pools, fabric profiles, networks/subnets, volumes/snapshots, quotas, IP allocations, network ACLs, VM specs/pools/templates/ISOs, guest images, virtual machines, console sessions and CMDB links with methods/queries/screens/custom slots/capabilities/context/relations and app-owned `app:skywriter:role_pack.core` (platform admin/operator, site/tenant operator, team manager/consumer, viewer, approver, billing admin/approver, provider agent and derived tenant admin with tenant/team/owner/consuming/platform scopes); `SkywriterContextProvider` supplies platform/tenant/workspace/resource ownership context; `SkywriterAppProvider` binds methods to the existing controller/service/provider boundary, contributes framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`) for tenant workload documents and transfer remapping; legacy fleet/resource module routes, frontend module/sidebar/page metadata and config role definitions were removed; framework generic screens and restricted custom slots (`public/assets/js/ui/skywriter-slots.js`, `skywriter-data.js`) render ported surfaces; operations/plans/usage/billing/recovery/observability/settings remain legacy until #144. #144 Skywriter operations/plans/approvals/billing/recovery/observability/settings port is implemented in place: SkywriterAppModel declares operation/observation/lease/plan/usage/rate-card/billing-account/invoice-draft/showback/backup/replication/restore/recovery/rollout/healing/alert/health/audit/secret-ref/enrollment/identity-credential/console-signing-key/production-readiness/control-plane/provider/settings objects plus explicit actorless provider callback routes (56 objects/302 methods/67 screens/five provider routes); app-owned roles/capabilities/scopes/context cover all surfaces; `SkywriterPolicies` provides direct capability/scope `can`/`accessMap` constraints used by services; legacy `SkywriterModule`, route-policy descriptors, config roles, frontend module/pages/sidebar and Skywriter dataSource convenience methods were deleted; rich screens are mounted as framework custom slots through `skywriter-slots.js`/`skywriter-screens.js`/`skywriter-billing-screen.js`/`skywriter-settings-screen.js` and `skywriter-data.js` projected method routing; generic list/CRUD screens cover templates; provider callback routes remain explicit provider-classified routes preserving actorless token/scope/idempotency enforcement. Remaining app port/closure steps #145-#151 are still pending. Existing unported apps still use pre-redesign modules until their port steps. #147 Governance and #148 Tiny Tickets service-desk/workflow ports are implemented (app-owned role packs/context, projected UI slots, direct public routes and provider-bound policy/DataAdmin contributions).",
       "affectedRoles": [
         "service_manager",
@@ -11167,7 +11206,7 @@
       "date": "2026-12-31",
       "context": "Tiny Tickets service desk still used manual IncidentModule/WorkflowModule/ServiceRequestModule/ServiceCatalogModule/SupportQueueModule/RoutingRuleModule/KnowledgeModule/ViewModule/AttachmentModule routes, controllers, config roles/permissions, route-policy modules, frontend module descriptors/pages and dataSource convenience methods, duplicating framework routing, capability RBAC, effective-access projection and UI.",
       "decision": "Declare TinyTicketsServiceDeskAppModel with 17 objects, 74 authenticated method routes, 2 explicit public knowledge-feedback routes, 13 screens/custom slots, typed service-desk attributes/relations, TinyTicketsContextProvider and app-owned app:tiny_tickets:role_pack.service_desk (20 Tiny Tickets roles plus derived non-assignable tenant_admin and workflow_partner mappings) in #148. Bind methods through TinyTicketsAppProvider/TinyTicketsServiceDeskDispatcher, keep service-layer row/queue/CI/ownership/approval/SLA/knowledge enforcement, contribute metadata/DataAdmin resources/policy descriptors through provider hooks, delete the nine legacy modules and controllers plus frontend modules/pages/ported dataSource methods (config Tiny Tickets roles/permissions stay as baseline for unported #149/#150 modules while the app role pack owns service-desk capability evaluation), and move rich screens to public/assets/js/ui/tiny-tickets with projected slots/data/shell adapters (FormData uploads/downloads, explicit public knowledge feedback). SlaModule remains only for unported report endpoints until #149.",
-      "consequences": "Tiny Tickets service-desk routes/screens/roles use one AppModel/effective-access surface with generated routes/OpenAPI and projected UI while existing service validation, SLA, approvals/four-eyes, requester-vs-staff/queue/CI/ownership scoping, read-only, isolation, transfer/clone/delete and protected attachment behavior remain intact; report routes remain legacy until #149 and no compatibility adapter remains for ported objects; config Tiny Tickets role/permission cleanup follows with #149/#150. OpenAPI policy object types change as service-desk routes move from legacy descriptors to generated AppModel capability metadata.",
+      "consequences": "Tiny Tickets service-desk routes/screens/roles use one AppModel/effective-access surface with generated routes/OpenAPI and projected UI while existing service validation, SLA, approvals/four-eyes, requester-vs-staff/queue/CI/ownership scoping, read-only, isolation, transfer/clone/delete and protected attachment behavior remain intact; report routes remain legacy until #149 and no compatibility adapter remains for ported objects; config Tiny Tickets role/permission files remain as the legacy service-check baseline while app role packs own AppModel capability evaluation; remaining portal/category/notification modules are completed in #150. OpenAPI policy object types change as service-desk routes move from legacy descriptors to generated AppModel capability metadata.",
       "rationale": "One declarative AppModel, app-owned role pack/context and framework-projected UI remove duplicated legacy service-desk routes, roles, pages and dataSource methods while keeping domain constraints in shared services.",
       "alternatives": [
         "Keep legacy service-desk modules/controllers/pages as a compatibility layer",
@@ -11192,7 +11231,7 @@
       "date": "2026-12-31",
       "context": "Tiny Tickets still used manual AssetModule, ChangeModule, ProblemModule, ReleaseModule, ImprovementModule, CustomerModule, SecurityModule and SlaModule routes/controllers/policy descriptors, frontend module descriptors/pages and dataSource convenience methods for changes/releases/problems/PIR/improvement/assets/DCIM/vulnerabilities/customers/contracts/reporting after the #148 service-desk port.",
       "decision": "Extend the Tiny Tickets AppModel via TinyTicketsItsmAppModel and TinyTicketsItsmDispatcher with 16 objects, 72 authenticated method routes, 2 explicit public closure-feedback routes and 17 screens/custom slots for assets/CMDB/DCIM, change templates/calendar windows/changes, releases, problems, feedback/PIRs/improvement actions, vulnerabilities, customer organisations/contacts/sites/contracts, service-owner/KPI reports and scheduled report subscriptions; contribute asset/DCIM, release, customer/contract, SLA/report metadata pickers, customers/sla_levels/sla_calendars/sla_policy DataAdmin resources and asset/change/problem/improvement/customer/report policy descriptors through TinyTicketsAppProvider; add change/problem/configuration/security actor flags and active asset/change/problem/release/customer/contract context attributes to TinyTicketsContextProvider; delete the eight legacy modules, thirteen controllers, frontend modules/pages and ported dataSource convenience methods (keeping public closure-feedback token methods); move pages to public/assets/js/ui/tiny-tickets with projected slot/data/shell adapters and register the 17 new slots.",
-      "consequences": "Tiny Tickets ITSM/CMDB/customer/reporting routes/screens use the same AppModel/effective-access surface as #148 with generated routes/OpenAPI/projected UI and 33 objects/146 authenticated methods/4 public tokenised routes/30 screens overall; service-layer validation, role/scope/CI/queue/ownership enforcement, data-admin maker-checker, CSV export and public feedback token behavior remain intact; only NotificationSettingsModule, CategoryModule and TinyTicketsPortalModule remain for #150; no compatibility adapter remains for #149 objects.",
+      "consequences": "Tiny Tickets ITSM/CMDB/customer/reporting routes/screens use the same AppModel/effective-access surface as #148 with generated routes/OpenAPI/projected UI and 33 objects/146 authenticated methods/4 public tokenised routes/30 screens overall; service-layer validation, role/scope/CI/queue/ownership enforcement, data-admin maker-checker, CSV export and public feedback token behavior remain intact; Tiny Tickets category, notification-binding and portal routes are completed in #150 with all Tiny Tickets legacy modules removed; no compatibility adapter remains for #149 objects.",
       "rationale": "Extending the declarative AppModel and projected UI removes duplicated legacy ITSM/customer/reporting module, controller, frontend and dataSource paths while preserving service-layer domain constraints and app-owned roles/context.",
       "alternatives": [
         "Keep legacy ITSM/assets/customer/reporting modules and pages as a compatibility layer",
@@ -11207,6 +11246,34 @@
         "product_owner",
         "product_area_owner",
         "portfolio_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-110",
+      "title": "Port core identity, team, administration, platform and integration objects to the framework AppModel",
+      "status": "accepted",
+      "date": "2027-01-01",
+      "context": "Core identity/admin/platform/integration routes still used AdminModule/CoreModule/PlatformModule/FederationModule/IntegrationModule/ScimModule/StandaloneModule/I18nModule/DataAdminModule/CategoryModule/NotificationSettingsModule/TinyTicketsPortalModule plus frontend module descriptors and dataSource conveniences, duplicating framework routing, capability RBAC, effective-access projection and UI. Tiny Tickets still had categories, notification bindings and portal provider routes on legacy modules.",
+      "decision": "Declare CoreAppModel with 27 objects, 151 authenticated method routes, 16 screens/custom slots and 35 explicit public/auth/setup/provider routes covering users, teams/groups, access grants, tenants/control-plane/storage/quotas/auth config/directory, sessions/MFA/context/effective-access, platform apps/grants/credentials/endpoints, i18n/forms/data-admin/categories/option lists, mail accounts/agents/outbox/notification bindings/personal notifications, webhooks, SCIM and federation peers/references. Bind through CoreDispatcher to existing services/controllers; add CoreContextProvider; add app:core:role_pack.core with core/delegated/data/gateway/integration/SCIM roles and default member mapping plus legacy permission aliases; contribute policy/meta/DataAdmin through CoreAppRuntimeProvider; move Tiny Tickets category/notification-binding/portal routes into TinyTicketsItsmAppModel/TinyTicketsAppProvider with explicit provider portal routes; delete all 15 core/admin modules and six frontend module descriptors, remove ported dataSource methods, and move administration pages to ui/core projected slots/data/shell adapters. Keep public setup/session/login/OIDC/standalone/privacy/feedback routes explicitly classified and keep config core/Tiny Tickets role files as the legacy service-check baseline while app packs own capability evaluation.",
+      "consequences": "Core/admin/platform/integration routes/screens share one AppModel/effective-access surface with generated routes/OpenAPI and projected UI while existing service-layer authorization, tenant isolation, read-only, audit, transfer/delete, SCIM/mail-agent/provider token and SAFE public/auth boundaries remain intact. OpenAPI stays at 680 paths/933 routes/54 policy object types; Tiny Tickets combined model is 35 objects/152 authenticated methods/22 explicit routes/30 screens and no legacy Tiny Tickets modules remain. PHP/DOM/i18n/OpenAPI tests cover the new core port and projected core screens.",
+      "rationale": "One declarative core AppModel/provider with app-owned core roles, context and projected administration UI removes the last manual module route/frontend metadata/routing duplication while preserving service-layer domain constraints and explicit public/auth/provider boundaries.",
+      "alternatives": [
+        "Keep legacy core/admin modules and frontend module descriptors as a compatibility layer",
+        "Port only backend routes while retaining bespoke page/sidebar/dataSource paths"
+      ],
+      "components": [
+        "platform_core",
+        "directory_identity",
+        "tiny_tickets_service_desk"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
         "people_manager_team_lead"
       ]
     }

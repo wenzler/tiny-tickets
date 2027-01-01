@@ -4,13 +4,13 @@
  * values directly in the static locale catalogs. User-generated data is never
  * part of these catalogs.
  */
-import { dataSource } from '../data/index.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { renderFilterBar, renderStatCard, renderAlert, renderCardHead } from '../ui/components.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { escapeHtml, toast, badge } from '../core/dom.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { renderFilterBar, renderStatCard, renderAlert, renderCardHead } from '../components.js';
+import { pageErrorHtml } from '../page-error.js';
+import { escapeHtml, toast, badge } from '../../core/dom.js';
+import { t } from '../../i18n/messages.js';
 
 const PAGE_SIZE = 100;
 const LOCALES = ['en', 'de', 'ru'];

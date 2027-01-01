@@ -128,7 +128,7 @@ final class AppModelMethodRuntime
             if (!$ctx->isAppToken()) {
                 throw new HttpException(403, 'app_token_required', 'A delegated app token is required for this provider route.');
             }
-            if ($ctx->appProvider !== $model->appId) {
+            if (empty($definition->metadata['delegatedAnyProvider']) && $ctx->appProvider !== $model->appId) {
                 throw new HttpException(403, 'app_token_audience', 'This delegated app token is not valid for this provider route.', [
                     'provider' => $ctx->appProvider,
                     'requiredProvider' => $model->appId,

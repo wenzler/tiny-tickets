@@ -46,14 +46,8 @@
           "contracts:write"
         ],
         "requestedGrants": [],
-        "moduleIds": [
-          "categories",
-          "notification_settings",
-          "tiny_tickets_portal"
-        ],
-        "frontendModules": [
-          "categories"
-        ],
+        "moduleIds": [],
+        "frontendModules": [],
         "apiPrefixes": [
           "/api/approvals",
           "/api/assets",
@@ -115,14 +109,8 @@
         "href": "/tickets/new",
         "permission": "tickets.create"
       },
-      "moduleIds": [
-        "categories",
-        "notification_settings",
-        "tiny_tickets_portal"
-      ],
-      "frontendModules": [
-        "categories"
-      ],
+      "moduleIds": [],
+      "frontendModules": [],
       "apiPrefixes": [
         "/api/approvals",
         "/api/assets",

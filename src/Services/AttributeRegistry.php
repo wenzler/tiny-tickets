@@ -145,7 +145,10 @@ final class AttributeRegistry
         if (trim($attribute->id) === '') {
             throw new RuntimeException('Attribute id is required in ' . $source);
         }
-        if ($appId !== null && !str_starts_with($attribute->id, 'app:' . $appId . ':')) {
+        if ($appId === 'core' && !str_starts_with($attribute->id, 'core.attr.')) {
+            throw new RuntimeException(sprintf('Core attribute id "%s" in %s must use core.attr. namespace.', $attribute->id, $source));
+        }
+        if ($appId !== null && $appId !== 'core' && !str_starts_with($attribute->id, 'app:' . $appId . ':')) {
             throw new RuntimeException(sprintf('Attribute id "%s" in %s must be namespaced under app:%s:.', $attribute->id, $source, $appId));
         }
         if ($attribute->type === 'enum' && $attribute->enum === []) {

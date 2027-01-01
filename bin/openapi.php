@@ -15,6 +15,7 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 require $root . '/src/Autoload.php';
 
+use TinyTickets\Apps\CoreAppRuntimeProvider;
 use TinyTickets\Contracts\AppModelContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Forms\FormRegistry;
@@ -90,7 +91,7 @@ function appModelRouteCompilerForRoot(string $root): ?AppModelRouteCompiler
         return $cache[$root];
     }
     $appsDoc = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
-    $contributors = [];
+    $contributors = [[new CoreAppRuntimeProvider(), 'core']];
     foreach (($appsDoc['apps'] ?? []) as $appDef) {
         if (!is_array($appDef)) {
             continue;
@@ -188,7 +189,7 @@ function extractRoutes(string $root): array
 function appRuntimeProvidersForRoot(string $root): array
 {
     $appsDoc = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
-    $providers = [];
+    $providers = [new CoreAppRuntimeProvider()];
     foreach (($appsDoc['apps'] ?? []) as $appDef) {
         if (!is_array($appDef)) {
             continue;

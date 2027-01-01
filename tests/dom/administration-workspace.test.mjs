@@ -9,14 +9,14 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
-const { renderCategoriesPage } = await import('../../public/assets/js/pages/categories.js');
+const { renderPlatformPage } = await import('../../public/assets/js/ui/core/platform.js');
+const { renderCategoriesPage } = await import('../../public/assets/js/ui/core/categories.js');
 const { renderReportsPage } = await import('../../public/assets/js/ui/tiny-tickets/reports.js');
 const { renderServicesPage } = await import('../../public/assets/js/ui/tiny-tickets/services.js');
 const { renderKpiReportPage } = await import('../../public/assets/js/ui/tiny-tickets/report-kpis.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
-const { renderI18nPage } = await import('../../public/assets/js/pages/i18n.js');
+const { renderI18nPage } = await import('../../public/assets/js/ui/core/i18n.js');
 const { NAV_SECTIONS, resolveActiveNavItem } = await import('../../public/assets/js/config/navigation.js');
 const dataListForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/data_list_item.json', import.meta.url), 'utf8'));
 
@@ -70,13 +70,13 @@ afterEach(() => {
   }
 });
 
-test('legacy Tiny Tickets admin sidebar retains only unported Data entries while framework projection owns service desk navigation', () => {
+test('legacy Tiny Tickets admin sidebar has no module-generated navigation while framework projection owns all app screens', () => {
   store.state.permissions = ['*'];
   store.state.meta = baseMeta();
   renderShell({ path: '/data', title: 'Data', subtitle: '', contentHtml: '' });
   const sidebar = document.querySelector('.tt-sidebar');
   const labels = Array.from(sidebar.querySelectorAll('.tt-nav-label')).map((el) => el.textContent.trim());
-  assert.deepEqual(labels, ['Data']);
+  assert.deepEqual(labels, []);
   assert.equal(sidebar.querySelector('a[href="#/privacy"]'), null, 'privacy is not a sidebar/trust section');
   assert.ok(document.querySelector('.tt-user-menu a[href="#/privacy"]'), 'privacy remains available from the user dropdown in every app shell');
   assert.equal(sidebar.querySelector('.tt-sidebar-nav a[href="#/dashboard"]'), null, 'Dashboard moved to framework projection');
@@ -91,30 +91,15 @@ test('legacy Tiny Tickets admin sidebar retains only unported Data entries while
   assert.equal(sidebar.querySelector('a[href="#/improvement"]'), null, 'Improvement moved into Reports');
   assert.equal(sidebar.querySelector('a[href="#/data/routing"]'), null, 'routing screen moved to framework projection');
   assert.equal(sidebar.querySelector('a[href="#/data/support-queues"]'), null, 'support-queue screen moved to framework projection');
-  assert.ok(sidebar.querySelector('a[href="#/data/groups"]'));
+  assert.equal(sidebar.querySelector('a[href="#/data/groups"]'), null, 'Teams & groups moved to framework projection');
 });
 
-test('shared nav resolver activates exactly the most specific sidebar item for Data and nested routes', () => {
+test('legacy sidebar emits no navigation for Data or other framework-owned paths', () => {
   store.state.permissions = ['*'];
-  const cases = [
-    ['/data', '#/data'],
-    ['/data/groups', '#/data/groups'],
-  ];
-  for (const [path, expectedHref] of cases) {
+  for (const path of ['/data', '/data/groups', '/changes/abc123', '/change-templates', '/change-calendar', '/unrelated/path']) {
     renderShell({ path, title: 'Test', subtitle: '', contentHtml: '' });
-    const active = Array.from(document.querySelectorAll('.tt-sidebar .tt-nav-link.active'));
-    assert.equal(active.length, 1, `${path} has exactly one active nav item`);
-    assert.equal(active[0].getAttribute('href'), expectedHref, `${path} activates ${expectedHref}`);
-    assert.equal(active[0].getAttribute('aria-current'), 'page');
+    assert.equal(document.querySelectorAll('.tt-sidebar .tt-nav-link').length, 0, `${path} is owned by the framework projection navigation`);
   }
-  for (const path of ['/changes/abc123', '/change-templates', '/change-calendar']) {
-    renderShell({ path, title: 'Test', subtitle: '', contentHtml: '' });
-    assert.equal(document.querySelectorAll('.tt-sidebar .tt-nav-link.active').length, 0, `${path} is owned by the framework projection navigation`);
-  }
-  renderShell({ path: '/data/groups', title: 'Teams', subtitle: '', contentHtml: '' });
-  assert.equal(document.querySelector('.tt-sidebar a[href="#/data"]').classList.contains('active'), false, '/data is not active on nested route');
-  renderShell({ path: '/unrelated/path', title: 'None', subtitle: '', contentHtml: '' });
-  assert.equal(document.querySelectorAll('.tt-sidebar .tt-nav-link.active').length, 0, 'unrelated path has no active nav item');
 });
 
 test('shared nav resolver selects by exact then most-specific prefix and keeps one active per section', () => {

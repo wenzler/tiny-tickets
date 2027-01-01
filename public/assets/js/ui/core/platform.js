@@ -3,17 +3,17 @@
  * authentication handler with directory configuration/backend switching and
  * app/plugin manifest configuration. Gated to master and tenant admins.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { authHandlerLabel, providerLabel } from '../ui/meta.js';
-import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { SECTIONS, authSummaryHtml, grantAuditHtml, appsCardsHtml, federationPeersHtml, overviewHtml, quotaSummaryHtml, directoryFormValues } from '../ui/platform-widgets.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../../core/dom.js';
+import { openFormModal, openModal } from '../modal.js';
+import { pageErrorHtml } from '../page-error.js';
+import { authHandlerLabel, providerLabel } from '../meta.js';
+import { renderAlert, renderChip, renderCardHead } from '../components.js';
+import { SECTIONS, authSummaryHtml, grantAuditHtml, appsCardsHtml, federationPeersHtml, overviewHtml, quotaSummaryHtml, directoryFormValues } from '../platform-widgets.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderPlatformPage(navCtx) {
   const path = navCtx.path || '/admin/overview';

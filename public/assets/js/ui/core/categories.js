@@ -1,16 +1,16 @@
-import { dataSource } from '../data/index.js';
-import { tinyTicketsDataSource } from '../ui/tiny-tickets/data.js';
-import { store } from '../core/store.js';
-import { canOperation, hasCapability } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { openRequestFieldsEditor, requestFieldsSummaryHtml } from '../ui/request-fields-editor.js';
-import { t } from '../i18n/messages.js';
-import { formatItemPricing } from '../ui/pricing.js';
-import { renderAlert, renderCardHead } from '../ui/components.js';
-import { initDataTable } from '../ui/table.js';
+import { coreDataSource as dataSource } from './data.js';
+import { tinyTicketsDataSource } from '../tiny-tickets/data.js';
+import { store } from '../../core/store.js';
+import { canOperation, hasCapability } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { openFormModal, openModal } from '../modal.js';
+import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { openRequestFieldsEditor, requestFieldsSummaryHtml } from '../request-fields-editor.js';
+import { t } from '../../i18n/messages.js';
+import { formatItemPricing } from '../pricing.js';
+import { renderAlert, renderCardHead } from '../components.js';
+import { initDataTable } from '../table.js';
 
 const TYPES = [['incident','pages.categories.typeIncidents'],['change','pages.categories.typeChanges'],['asset','pages.categories.typeAssets'],['problem','pages.categories.typeProblems'],['service_request','pages.categories.typeServiceRequests'],['knowledge','pages.categories.typeKnowledge']];
 

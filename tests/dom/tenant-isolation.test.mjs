@@ -8,8 +8,8 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderLoginPage } = await import('../../public/assets/js/pages/login.js');
-const { renderTenantStoragePage } = await import('../../public/assets/js/pages/tenant-storage.js');
-const { renderTenantsPage } = await import('../../public/assets/js/pages/tenants.js');
+const { renderTenantStoragePage } = await import('../../public/assets/js/ui/core/tenant-storage.js');
+const { renderTenantsPage } = await import('../../public/assets/js/ui/core/tenants.js');
 
 const original = {};
 function stub(name, impl) {

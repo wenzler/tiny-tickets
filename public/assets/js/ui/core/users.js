@@ -3,18 +3,18 @@
  * are stored in secrets.json by the backend; passwords are never returned.
  * Create/edit dialogs are rendered from config/forms/user.json.
  */
-import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { initDataTable } from '../ui/table.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { toUserRow } from '../transformers/view-models.js';
-import { escapeHtml, badge, avatar, confirmDialog, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { metaLabel, metaColor, API_TOKEN_TYPE_LABELS, apiTokenTypeLabel } from '../ui/meta.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { initDataTable } from '../table.js';
+import { openFormModal, openModal } from '../modal.js';
+import { toUserRow } from '../../transformers/view-models.js';
+import { escapeHtml, badge, avatar, confirmDialog, toast } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { metaLabel, metaColor, API_TOKEN_TYPE_LABELS, apiTokenTypeLabel } from '../meta.js';
+import { t } from '../../i18n/messages.js';
 
 function scopeLabel(assignment) {
   const type = assignment?.scopeType || 'tenant';

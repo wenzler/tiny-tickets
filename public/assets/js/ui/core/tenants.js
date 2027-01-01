@@ -3,16 +3,16 @@
  * the active workspace; tenant administrators can edit only their own
  * organisation settings (branding, timezone and service desk contact email).
  */
-import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { initDataTable } from '../ui/table.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { toTenantRow } from '../transformers/view-models.js';
-import { escapeHtml, badge, toast, setButtonLoading, confirmDialog } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { initDataTable } from '../table.js';
+import { openFormModal, openModal } from '../modal.js';
+import { toTenantRow } from '../../transformers/view-models.js';
+import { escapeHtml, badge, toast, setButtonLoading, confirmDialog } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { t } from '../../i18n/messages.js';
 
 function approvalPolicyControlHtml(strict) {
   const enabled = Boolean(strict);

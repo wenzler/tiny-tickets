@@ -8,7 +8,7 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
+const { renderPlatformPage } = await import('../../public/assets/js/ui/core/platform.js');
 const { createAttachmentsPanel } = await import('../../public/assets/js/ui/attachments.js');
 const quotaForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/tenant_quotas.json', import.meta.url), 'utf8'));
 const originalMethods = {};

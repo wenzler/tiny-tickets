@@ -3,7 +3,7 @@
  * data-contact-id opens a compact contact modal populated from the tenant
  * directory/user record (LDAP-mapped fields included).
  */
-import { dataSource } from '../data/index.js';
+import { coreDataSource as dataSource } from './core/data.js';
 import { t } from '../i18n/messages.js';
 import { openModal } from './modal.js';
 import { escapeHtml, badge, avatar, toast } from '../core/dom.js';

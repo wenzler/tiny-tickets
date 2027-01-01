@@ -5,7 +5,7 @@
  * submitted text/email fields. Selecting a suggestion fills name, email, job
  * title, phone and location fields when present in the form.
  */
-import { dataSource } from '../data/index.js';
+import { coreDataSource as dataSource } from './core/data.js';
 import { t } from '../i18n/messages.js';
 import { AutocompleteWidget } from './autocomplete.js';
 

@@ -2,7 +2,7 @@
  * Topbar personal notification inbox: latest notifications, unread badge,
  * mark-one/all read and safe internal navigation.
  */
-import { dataSource } from '../data/index.js';
+import { coreDataSource as dataSource } from './core/data.js';
 import { store } from '../core/store.js';
 import { escapeHtml, formatDateTime } from '../core/dom.js';
 import { t } from '../i18n/messages.js';

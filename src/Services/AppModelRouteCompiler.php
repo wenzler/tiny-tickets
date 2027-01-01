@@ -208,6 +208,7 @@ final class AppModelRouteCompiler
                 'coverageNote' => $note,
                 'classification' => $classification,
                 'actorless' => $actorless,
+                'appScopes' => is_array($definition->metadata['appScopes'] ?? null) ? array_values(array_map('strval', $definition->metadata['appScopes'])) : [],
                 'appId' => $entry['appId'],
                 'routeId' => $definition->id,
                 'methodVersion' => $entry['model']->modelVersion,

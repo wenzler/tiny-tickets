@@ -3,14 +3,14 @@
  * volume backend (JSON directory, SQLite file or PostgreSQL database) and its
  * blob storage/region. Credentials are write-only and never returned.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { renderCardHead, renderAlert, renderChip } from '../ui/components.js';
-import { renderTableSkeleton } from '../ui/components.js';
-import { escapeHtml, badge, toast, setButtonLoading } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { renderCardHead, renderAlert, renderChip } from '../components.js';
+import { renderTableSkeleton } from '../components.js';
+import { escapeHtml, badge, toast, setButtonLoading } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderTenantStoragePage(navCtx) {
   const path = '/admin/storage';

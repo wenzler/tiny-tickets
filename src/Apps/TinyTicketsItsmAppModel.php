@@ -448,6 +448,83 @@ final class TinyTicketsItsmAppModel
             ['id' => 'app:tiny_tickets:attr.contract.status', 'label' => 'Active contract status', 'namespace' => 'resource', 'type' => 'string', 'source' => 'context'],
         ];
 
+        $categoryFields = $fields(['id', 'tenantId', 'objectType', 'key', 'label', 'name', 'description', 'active', 'base', 'icon', 'color', 'sortOrder' => ['type' => 'integer'], 'version' => ['type' => 'integer'], 'objectTypes', 'categories', 'createdAt', 'updatedAt', 'search', 'sort', 'order', 'limit', 'offset']);
+        $notificationSettingFields = $fields(['id', 'tenantId', 'defaultMailAccountId', 'groupAccounts', 'mailAccounts', 'groups', 'settings', 'permissions', 'access', 'version' => ['type' => 'integer'], 'createdAt', 'updatedAt']);
+        $objects[] = [
+            'id' => $objectId('category'), 'label' => 'Category option', 'icon' => 'bi-tags-fill', 'scope' => 'tenant',
+            'description' => 'Tenant category entries layered over base option catalogues (incident, change, problem, service request, knowledge and asset categories).',
+            'fields' => $categoryFields, 'metadata' => ['target' => 'provider'],
+            'methods' => [
+                $method($objectId('category'), 'browse', 'GET', '/api/categories', 'app:tiny_tickets:data.manage', 'category.browse'),
+                $method($objectId('category'), 'create', 'POST', '/api/categories', 'app:tiny_tickets:data.manage', 'category.create'),
+                $method($objectId('category'), 'update', 'PATCH', '/api/categories/{id}', 'app:tiny_tickets:data.manage', 'category.update'),
+                $method($objectId('category'), 'deactivate', 'DELETE', '/api/categories/{id}', 'app:tiny_tickets:data.manage', 'category.deactivate'),
+            ],
+        ];
+        $objects[] = [
+            'id' => $objectId('notification_setting'), 'label' => 'Notification binding', 'icon' => 'bi-envelope-at-fill', 'scope' => 'tenant',
+            'description' => 'Tiny Tickets app-level default and per-support-queue mail account bindings.',
+            'fields' => $notificationSettingFields, 'metadata' => ['target' => 'provider'],
+            'methods' => [
+                $method($objectId('notification_setting'), 'read', 'GET', '/api/notifications/settings', 'app:tiny_tickets:notification_settings.manage', 'notification_settings.show'),
+                $method($objectId('notification_setting'), 'update', 'PATCH', '/api/notifications/settings', 'app:tiny_tickets:notification_settings.manage', 'notification_settings.update'),
+            ],
+        ];
+        $portalBase = '/api/tiny-tickets/v1/portal';
+        $portalScopes = [
+            'portal_overview' => [],
+            'portal_categories' => ['service_catalog:read'],
+            'portal_cis' => ['cmdb:reference'],
+            'portal_catalogue' => ['service_catalog:read'],
+            'portal_catalogue_show' => ['service_catalog:read'],
+            'portal_requests' => ['service_requests:read'],
+            'portal_create_request' => ['service_requests:write', 'service_catalog:read'],
+            'portal_show_request' => ['service_requests:read'],
+            'portal_action_request' => ['service_requests:write'],
+            'portal_message_request' => ['service_requests:write'],
+            'portal_incidents' => ['incidents:read'],
+            'portal_show_incident' => ['incidents:read'],
+            'portal_reply_incident' => ['incidents:write'],
+            'portal_feedback' => ['feedback:read'],
+            'portal_approvals' => ['approvals:read'],
+            'portal_decide_approval' => ['approvals:write'],
+            'portal_help' => ['knowledge:read'],
+            'portal_help_show' => ['knowledge:read'],
+        ];
+        $portalActorless = [
+            'portal_categories' => true, 'portal_cis' => true, 'portal_catalogue' => true, 'portal_catalogue_show' => true,
+            'portal_help' => true, 'portal_help_show' => true,
+        ];
+        $portalRoute = static function (string $id, string $httpMethod, string $path, string $description) use (&$routes, $routeHandler, $portalScopes, $portalActorless): void {
+            $routes[] = [
+                'id' => 'app:tiny_tickets:route.' . $id,
+                'httpMethod' => $httpMethod,
+                'path' => $path,
+                'classification' => 'provider',
+                'handler' => $routeHandler($id),
+                'description' => $description,
+                'metadata' => ['provider' => 'tiny_tickets', 'actorless' => (bool) ($portalActorless[$id] ?? false), 'appScopes' => $portalScopes[$id] ?? []],
+            ];
+        };
+        $portalRoute('portal_overview', 'GET', $portalBase . '/overview', 'Delegated app-token portal overview.');
+        $portalRoute('portal_categories', 'GET', $portalBase . '/categories', 'Delegated app-token catalogue categories.');
+        $portalRoute('portal_cis', 'GET', $portalBase . '/cis', 'Delegated app-token CMDB CI references.');
+        $portalRoute('portal_catalogue', 'GET', $portalBase . '/catalogue', 'Delegated app-token eligible catalogue list.');
+        $portalRoute('portal_catalogue_show', 'GET', $portalBase . '/catalogue/{id}', 'Delegated app-token catalogue detail.');
+        $portalRoute('portal_requests', 'GET', $portalBase . '/requests', 'Delegated app-token own service requests.');
+        $portalRoute('portal_create_request', 'POST', $portalBase . '/requests', 'Delegated app-token catalogue request submission.');
+        $portalRoute('portal_show_request', 'GET', $portalBase . '/requests/{id}', 'Delegated app-token service request detail.');
+        $portalRoute('portal_action_request', 'POST', $portalBase . '/requests/{id}/action', 'Delegated app-token service request action.');
+        $portalRoute('portal_message_request', 'POST', $portalBase . '/requests/{id}/messages', 'Delegated app-token service request message.');
+        $portalRoute('portal_incidents', 'GET', $portalBase . '/incidents', 'Delegated app-token own incidents.');
+        $portalRoute('portal_show_incident', 'GET', $portalBase . '/incidents/{id}', 'Delegated app-token incident detail.');
+        $portalRoute('portal_reply_incident', 'POST', $portalBase . '/incidents/{id}/replies', 'Delegated app-token public incident reply.');
+        $portalRoute('portal_feedback', 'GET', $portalBase . '/feedback', 'Delegated app-token closure feedback.');
+        $portalRoute('portal_approvals', 'GET', $portalBase . '/approvals', 'Delegated app-token approval inbox.');
+        $portalRoute('portal_decide_approval', 'POST', $portalBase . '/approvals/{id}/decision', 'Delegated app-token approval decision.');
+        $portalRoute('portal_help', 'GET', $portalBase . '/help', 'Delegated app-token help list.');
+        $portalRoute('portal_help_show', 'GET', $portalBase . '/help/{id}', 'Delegated app-token help detail.');
+
         $model['objects'] = array_merge($model['objects'], $objects);
         $model['screens'] = array_merge($model['screens'], $screens);
         $model['routes'] = array_merge($model['routes'], $routes);

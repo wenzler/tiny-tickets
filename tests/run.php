@@ -2816,14 +2816,20 @@ test('CMDB DCIM rooms/racks/servers, dependencies, compliance flags, custom fiel
 echo "\nModule registries, form discovery and per-domain config fragments\n";
 
 test('management modules register routes/meta through the shared registry and forms auto-discover from per-type JSON files', function () use ($app, &$adminCtx): void {
-    // Backend module registry has all management sub-systems, rejects duplicates and exposes modules by id.
-    foreach (['core', 'admin', 'categories', 'notification_settings', 'tiny_tickets_portal'] as $id) {
-        ok($app->modules->get($id) !== null, 'missing module ' . $id);
+    // Legacy core/admin modules are ported to AppModels; the registry remains available for isolated extensions and still rejects duplicates.
+    foreach (['core', 'admin', 'categories', 'notification_settings', 'tiny_tickets_portal', 'platform', 'data_admin', 'integrations', 'i18n', 'federation', 'scim', 'standalone', 'control'] as $id) {
+        same(null, $app->modules->get($id), 'legacy core/platform module removed: ' . $id);
     }
+    $probeRegistry = new \TinyTickets\Modules\ModuleRegistry();
+    $probeRegistry->register(new class implements \TinyTickets\Modules\ModuleInterface {
+        public function id(): string { return 'probe'; }
+        public function registerRoutes(\TinyTickets\Core\Router $router, \TinyTickets\App $app): void {}
+        public function contributeMeta(\TinyTickets\Dto\AuthContextDTO $ctx, array $meta, \TinyTickets\App $app): array { return $meta; }
+    });
     $duplicateRejected = false;
     try {
-        $app->modules->register(new class implements \TinyTickets\Modules\ModuleInterface {
-            public function id(): string { return 'categories'; }
+        $probeRegistry->register(new class implements \TinyTickets\Modules\ModuleInterface {
+            public function id(): string { return 'probe'; }
             public function registerRoutes(\TinyTickets\Core\Router $router, \TinyTickets\App $app): void {}
             public function contributeMeta(\TinyTickets\Dto\AuthContextDTO $ctx, array $meta, \TinyTickets\App $app): array { return $meta; }
         });
@@ -16734,6 +16740,11 @@ test('KPI reporting read models respect dates, timezones, filters, bounded limit
     $fb = $app->feedbackRepo->findForTicket($tenantId, $resolved->id);
     ok($fb !== null, 'resolved KPI fixture creates feedback invitation');
     $app->feedbackService->submit($app->feedbackService->tokenFor($fb), ['score' => 5, 'resolved' => true, 'comment' => 'Good']);
+    $submittedFeedback = $app->feedbackRepo->findForTicket($tenantId, $resolved->id);
+    ok($submittedFeedback !== null && $submittedFeedback->submittedAt !== null, 'KPI feedback submission stored');
+    $submittedFeedback->createdAt = '2026-06-15T02:30:00.000Z';
+    $submittedFeedback->submittedAt = '2026-06-15T02:30:00.000Z';
+    $app->feedbackRepo->save($submittedFeedback);
 
     // Aged open backlog incident linked to the same service.
     $oldOpen = $app->ticketService->create($adminCtx, [
@@ -16795,11 +16806,18 @@ test('KPI reporting read models respect dates, timezones, filters, bounded limit
     // PIR and improvement action.
     $pir = $app->pirService->create($adminCtx, ['ticketId' => $resolved->id, 'title' => 'KPI PIR ' . $tag, 'status' => 'published']);
     ok($pir->id !== '');
-    $app->improvementActionService->create($adminCtx, [
+    $storedPir = $app->pirRepo->find($tenantId, $pir->id); ok($storedPir !== null);
+    $storedPir->createdAt = '2026-06-16T00:00:00.000Z';
+    $app->pirRepo->save($storedPir);
+    $improvement = $app->improvementActionService->create($adminCtx, [
         'title' => 'KPI improvement action ' . $tag, 'description' => 'Improve KPI reporting.', 'sourceType' => 'other',
         'sourceLabel' => 'KPI fixture', 'priority' => 'high', 'status' => 'open', 'ownerId' => $ownerUser->id, 'dueDate' => '2020-01-01',
         'benefit' => 'Lower MTTR.',
     ]);
+    $storedImprovement = $app->improvementActionsRepo->find($tenantId, $improvement->id);
+    ok($storedImprovement !== null, 'KPI improvement fixture stored');
+    $storedImprovement->createdAt = '2026-06-16T00:00:00.000Z';
+    $app->improvementActionsRepo->save($storedImprovement);
 
     $range = ['from' => '2026-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC', 'serviceId' => $service->id];
     $report = $app->reportingService->kpiReport($adminCtx, $range);
@@ -17379,7 +17397,8 @@ test('core data administration registry exposes contributed resources, option li
         ok(in_array($listKey, array_column($appSharedCatalog['optionLists'], 'key'), true), 'app-filtered catalog with shared flag keeps app lists');
         ok(in_array('lists', array_column($appSharedCatalog['resources'], 'id'), true), 'app-filtered catalog with shared flag includes core resources');
         ok(in_array('doc_drawer', $app->dataAdminRegistry->appIdsWithContributions($tenantId), true), 'app contribution list includes contributing app');
-        $dataAdminMeta = $app->modules->get('data_admin')->contributeMeta($dataCtx, [], $app);
+        $coreProvider = null; foreach ($app->appRuntime->all() as $runtimeProvider) { if ($runtimeProvider->appId() === 'core') { $coreProvider = $runtimeProvider; break; } }
+        $dataAdminMeta = $coreProvider->contributeMeta($dataCtx, [], $app);
         ok(isset($dataAdminMeta['appDataAdmin']['doc_drawer']['catalog']), 'data-admin metadata exposes per-app catalog');
         same('Doc Drawer', $dataAdminMeta['appDataAdmin']['doc_drawer']['label'] ?? null);
         ok(in_array($listKey, array_column($dataAdminMeta['appDataAdmin']['doc_drawer']['catalog']['optionLists'] ?? [], 'key'), true), 'per-app metadata catalog contains app option list');
@@ -26070,12 +26089,12 @@ test('Tiny Tickets service-desk AppModel port drives incidents, workflow, reques
 
     $model = $app->appModels->get('tiny_tickets');
     ok($model !== null, 'Tiny Tickets declared as framework AppModel');
-    same(33, count($model->objects), 'Tiny Tickets AppModel declares 33 objects');
-    same(146, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Tiny Tickets AppModel declares 146 authenticated method routes');
+    same(35, count($model->objects), 'Tiny Tickets AppModel declares 35 objects');
+    same(152, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Tiny Tickets AppModel declares 152 authenticated method routes');
     same(30, count($model->screens), 'Tiny Tickets AppModel declares 30 screens');
-    same(4, count($model->routes), 'Tiny Tickets AppModel declares 4 explicit public tokenised feedback routes');
+    same(22, count($model->routes), 'Tiny Tickets AppModel declares explicit tokenised feedback and delegated portal routes');
     ok(isset($model->rolePacks['app:tiny_tickets:role_pack.service_desk']), 'Tiny Tickets app role pack declared');
-    foreach (['service_requester', 'support_agent', 'incident_manager', 'incident_coordinator', 'service_request_manager', 'service_request_coordinator', 'knowledge_manager', 'knowledge_coordinator', 'knowledge_user', 'data_admin', 'data_manager', 'configuration_manager', 'change_manager', 'change_coordinator', 'problem_manager', 'problem_coordinator', 'problem_user', 'security_manager', 'monitoring_ingestor', 'ci_discovery', 'tenant_admin', 'workflow_partner'] as $roleKey) {
+    foreach (['service_requester', 'support_agent', 'incident_manager', 'incident_coordinator', 'service_request_manager', 'service_request_coordinator', 'knowledge_manager', 'knowledge_coordinator', 'knowledge_user', 'data_admin', 'data_manager', 'configuration_manager', 'change_manager', 'change_coordinator', 'problem_manager', 'problem_coordinator', 'problem_user', 'security_manager', 'monitoring_ingestor', 'ci_discovery', 'tenant_admin', 'workflow_partner', 'notification_admin'] as $roleKey) {
         ok($app->rolePackRegistry->hasRole('app:tiny_tickets:' . $roleKey), 'Tiny Tickets app role registered: ' . $roleKey);
     }
     ok($app->rolePackRegistry->hasRole('app:tiny_tickets:support_agent'), 'Tiny Tickets service-desk role comes from the app-owned role pack');
@@ -26712,6 +26731,224 @@ test('Tiny Tickets ITSM, CMDB, customers and reporting AppModel port drives asse
     same(true, $projection['apps']['tiny_tickets']['objects']['app:tiny_tickets:report']['methods']['kpis']['allowed'] ?? false, 'data manager can read KPI report in projection');
 });
 
+test('Core identity, admin, platform and integration AppModel port drives users, teams, tenants, data admin, mail, webhooks, i18n, federation, SCIM and provider routes without legacy modules', function () use ($app, &$adminCtx): void {
+    $root = dirname(__DIR__);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $model = $app->appModels->get('core');
+    ok($model !== null, 'Core declared as framework AppModel');
+    same(27, count($model->objects), 'Core AppModel declares 27 objects');
+    same(151, array_sum(array_map(static fn ($object): int => count($object->methods), $model->objects)), 'Core AppModel declares 151 authenticated method routes');
+    same(16, count($model->screens), 'Core AppModel declares 16 screens');
+    same(35, count($model->routes), 'Core AppModel declares 35 explicit public/auth/provider routes');
+    ok(isset($model->rolePacks['app:core:role_pack.core']), 'Core app role pack declared');
+    foreach (['member', 'super_admin', 'platform_admin', 'tenant_admin', 'delegated_admin', 'data_admin', 'data_manager', 'message_gateway', 'integration_client', 'scim_provisioner'] as $roleKey) {
+        ok($app->rolePackRegistry->hasRole('app:core:' . $roleKey), 'Core app role registered: ' . $roleKey);
+    }
+    ok($app->contextProviders->get('core:context.platform') !== null, 'Core context provider registered');
+    foreach (['AppModuleContractTrait', 'AdminModule', 'CategoryModule', 'ControlModule', 'CoreModule', 'DataAdminModule', 'FederationModule', 'I18nModule', 'IdentityFederationModule', 'IntegrationModule', 'NotificationSettingsModule', 'PlatformModule', 'ScimModule', 'StandaloneModule', 'TinyTicketsPortalModule', 'UserNotificationModule', 'NotificationSettingsModule'] as $module) {
+        same(null, $app->modules->get(strtolower(preg_replace('/Module$/', '', $module))), 'legacy core module removed from registry: ' . $module);
+    }
+    foreach (['AdminModule.php', 'CategoryModule.php', 'ControlModule.php', 'CoreModule.php', 'DataAdminModule.php', 'FederationModule.php', 'I18nModule.php', 'IdentityFederationModule.php', 'IntegrationModule.php', 'NotificationSettingsModule.php', 'PlatformModule.php', 'ScimModule.php', 'StandaloneModule.php', 'TinyTicketsPortalModule.php', 'UserNotificationModule.php'] as $file) {
+        ok(!is_file($root . '/src/Modules/' . $file), 'legacy core module file removed: ' . $file);
+    }
+    foreach (['admin.js', 'categories.js', 'integrations.js', 'notification-settings.js', 'platform.js', 'privacy.js'] as $file) {
+        ok(!is_file($root . '/public/assets/js/modules/' . $file), 'legacy frontend module descriptor removed: ' . $file);
+    }
+    foreach (['account-security.js', 'categories.js', 'groups.js', 'i18n.js', 'integrations.js', 'mail.js', 'notification-settings.js', 'notifications.js', 'platform.js', 'tenant-storage.js', 'tenants.js', 'users.js'] as $file) {
+        ok(is_file($root . '/public/assets/js/ui/core/' . $file), 'moved core administration page exists: ' . $file);
+        ok(!is_file($root . '/public/assets/js/pages/' . $file), 'old core page path removed: ' . $file);
+    }
+    $dataSourceJs = (string) file_get_contents($root . '/public/assets/js/data/data-source.js');
+    foreach (['listUsers', 'getPlatformOverview', 'getMfaStatus', 'listGroups', 'getWebhooksOverview', 'getI18nCatalog', 'listTenantDirectory', 'listMailQueues', 'listMyNotifications', 'listWorkspacePlugins'] as $method) {
+        ok(!str_contains($dataSourceJs, 'async ' . $method . '('), 'ported core dataSource method removed: ' . $method);
+    }
+    ok(str_contains($dataSourceJs, 'async session(') && str_contains($dataSourceJs, 'async callAppMethod('), 'public auth/session and framework method transport remain');
+    ok($app->authorizationPolicies->hasObjectType('core_platform') && $app->authorizationPolicies->hasObjectType('core_user') && $app->authorizationPolicies->hasObjectType('core_tenant'), 'core authorization policy descriptors remain registered from provider');
+    $meta = $app->metaService->build($adminCtx);
+    ok(isset($meta['dataAdmin']['resources']) && in_array('lists', array_column($meta['dataAdmin']['resources'], 'id'), true) && in_array('groups', array_column($meta['dataAdmin']['resources'], 'id'), true), 'core provider contributes data-admin resources');
+    ok(in_array('categories', array_column($meta['dataAdmin']['resources'], 'id'), true), 'Tiny Tickets provider contributes category resource alongside core contributions');
+    ok(isset($meta['platform']['access']['setup_access'], $meta['webhookEvents'], $meta['categories'], $meta['dataListKeys']), 'core provider contributes platform/webhook/category/data-list metadata');
+
+    $callHttp = function (string $method, string $path, ?string $bearer = null, ?array $body = null, array $query = [], array $files = [], array $form = []) use ($app): array {
+        $_SESSION = [];
+        $headers = ['accept' => 'application/json'];
+        if ($bearer !== null && $bearer !== '') {
+            $headers['authorization'] = 'Bearer ' . $bearer;
+        }
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '127.0.0.1', null, null, null, '', $form, $files));
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data, $response->headers];
+    };
+    $mkUser = static function (string $key, string $role, array $extra = []) use ($app, $adminCtx, $tag): array {
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' Core ' . $tag,
+            'email' => strtolower($key) . '.core.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'roles' => [$role],
+            'active' => true,
+        ], $extra));
+        $user = $app->usersRepo->findById($user->id);
+        $ctx = $app->auth->contextForUser($user);
+        $token = $app->userService->createApiToken($adminCtx, $user->id, ['name' => $key . ' core ' . $tag, 'type' => 'full'])['token'];
+        return [$user, $ctx, $token];
+    };
+    [$tenantAdmin, $tenantAdminCtx, $tenantAdminToken] = $mkUser('tenantadmin', 'core:tenant_administrator');
+    [$requester, $requesterCtx, $requesterToken] = $mkUser('requester', 'app:tiny_tickets:service_requester');
+    [$dataAdmin, $dataAdminCtx, $dataAdminToken] = $mkUser('dataadmin', 'app:tiny_tickets:data_admin');
+    [$dataManager, $dataManagerCtx, $dataManagerToken] = $mkUser('datamanager', 'app:tiny_tickets:data_manager');
+    [$scimUser, $scimCtx, $scimToken] = $mkUser('scim', 'core:scim_provisioner');
+    $scimToken = $app->userService->createApiToken($adminCtx, $scimUser->id, ['name' => 'scim scoped ' . $tag, 'type' => 'scim'])['token'];
+    [$gateway, $gatewayCtx, $gatewayToken] = $mkUser('gateway', 'core:message_gateway');
+    $gatewayToken = $app->userService->createApiToken($adminCtx, $gateway->id, ['name' => 'gateway scoped ' . $tag, 'type' => 'mail_gateway'])['token'];
+    [$integration, $integrationCtx, $integrationToken] = $mkUser('integration', 'core:integration_client');
+    $integrationToken = $app->userService->createApiToken($adminCtx, $integration->id, ['name' => 'integration scoped ' . $tag, 'type' => 'integration'])['token'];
+    $masterToken = $app->userService->createApiToken($adminCtx, $adminCtx->user->id, ['name' => 'Core master ' . $tag, 'type' => 'full'])['token'];
+
+    // Public/auth/setup boundaries are explicitly classified and remain usable without a session.
+    [$status] = $callHttp('GET', '/api/health');
+    same(200, $status, 'public health route responds without auth');
+    [$status] = $callHttp('GET', '/api/auth/session');
+    same(200, $status, 'public session route responds without auth');
+    [$status] = $callHttp('GET', '/api/setup/status');
+    same(200, $status, 'public setup status route responds');
+    [$status] = $callHttp('GET', '/api/users', $requesterToken);
+    same(403, $status, 'requester lacks core users capability on AppModel route');
+    [$status, $usersPayload] = $callHttp('GET', '/api/users', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads users through AppModel: ' . json_encode($usersPayload));
+    ok(in_array($requester->id, array_column($usersPayload['rows'] ?? [], 'id'), true), 'user list includes created tenant users');
+
+    // Effective access includes core app screens and respects role-pack capability mapping.
+    [$status, $accessPayload] = $callHttp('GET', '/api/auth/effective-access', $tenantAdminToken, null, ['app' => 'core']);
+    same(200, $status, 'tenant admin effective-access works: ' . json_encode($accessPayload));
+    $coreApp = $accessPayload['data']['apps']['core'] ?? [];
+    same('Administration', $coreApp['label'] ?? null, 'core app projection exposes administration label');
+    ok(($coreApp['screens']['app:core:screen.admin_users']['allowed'] ?? false) === true, 'tenant admin sees users screen in projection');
+    [$status, $requesterAccess] = $callHttp('GET', '/api/auth/effective-access', $requesterToken, null, ['app' => 'core']);
+    same(200, $status, 'requester effective-access works: ' . json_encode($requesterAccess));
+    ok(($requesterAccess['data']['apps']['core']['screens']['app:core:screen.admin_users']['allowed'] ?? true) === false, 'requester does not see users screen in projection');
+
+    // Groups/teams and tenant/platform settings.
+    [$status, $groupPayload] = $callHttp('POST', '/api/groups', $tenantAdminToken, ['name' => 'Core Desk ' . $tag, 'code' => 'CD-' . $tag, 'description' => 'Core AppModel group']);
+    same(202, $status, 'tenant admin team/group create is staged by data-admin maker-checker through AppModel: ' . json_encode($groupPayload));
+    $groupChangeId = (string) ($groupPayload['data']['change']['id'] ?? '');
+    ok($groupChangeId !== '', 'pending group change id returned');
+    [$status] = $callHttp('POST', '/api/data-changes/' . $groupChangeId . '/approve', $dataManagerToken, ['note' => 'Approved core team']);
+    same(200, $status, 'data manager approves staged team/group');
+    [$status, $groupList] = $callHttp('GET', '/api/groups', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads team picker list through AppModel');
+    $groupId = '';
+    foreach (($groupList['rows'] ?? []) as $groupRow) {
+        if (($groupRow['name'] ?? '') === 'Core Desk ' . $tag) { $groupId = (string) ($groupRow['id'] ?? ''); break; }
+    }
+    ok($groupId !== '', 'approved group appears in list');
+    [$status] = $callHttp('PATCH', '/api/groups/' . $groupId, $dataManagerToken, ['description' => 'Updated core team']);
+    same(200, $status, 'data manager updates team/group through AppModel');
+    [$status, $tenantsPayload] = $callHttp('GET', '/api/tenants', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads tenant settings: ' . json_encode($tenantsPayload));
+    [$status] = $callHttp('GET', '/api/tenants/' . $adminCtx->tenant->id . '/quotas', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads tenant quotas through AppModel');
+    [$status, $overviewPayload] = $callHttp('GET', '/api/platform/overview', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads platform overview through AppModel');
+    ok(isset($overviewPayload['data']['auth']['handler'], $overviewPayload['data']['permissions']['canAccessSetup']), 'platform overview payload retains metadata');
+    [$status, $pluginsPayload] = $callHttp('GET', '/api/workspace/plugins', $requesterToken);
+    same(200, $status, 'authenticated member reads workspace plugin summary');
+    [$status] = $callHttp('GET', '/api/workspace/plugins', $tenantAdminToken);
+    same(200, $status);
+
+    // Data administration maker-checker, categories and option lists through AppModel.
+    [$status, $pendingCategory] = $callHttp('POST', '/api/categories', $dataAdminToken, [
+        'objectType' => 'problem', 'id' => 'core-cat-' . strtolower($tag), 'label' => 'Core category ' . $tag, 'description' => 'Staged through core AppModel',
+    ]);
+    same(202, $status, 'data admin category create is staged through AppModel: ' . json_encode($pendingCategory));
+    $changeId = (string) ($pendingCategory['data']['change']['id'] ?? '');
+    ok($changeId !== '', 'pending data change id returned');
+    [$status, $changesPayload] = $callHttp('GET', '/api/data-changes', $dataManagerToken);
+    same(200, $status);
+    ok(in_array($changeId, array_column($changesPayload['data']['changes'] ?? [], 'id'), true), 'data manager sees pending category change');
+    [$status] = $callHttp('POST', '/api/data-changes/' . $changeId . '/approve', $dataAdminToken, ['note' => 'Self approve']);
+    same(403, $status, 'data admin cannot approve own change through AppModel');
+    [$status, $approvedPayload] = $callHttp('POST', '/api/data-changes/' . $changeId . '/approve', $dataManagerToken, ['note' => 'Approved core category']);
+    same(200, $status, 'data manager approves staged category change: ' . json_encode($approvedPayload));
+    [$status, $categoriesPayload] = $callHttp('GET', '/api/categories', $tenantAdminToken, null, ['objectType' => 'problem']);
+    same(200, $status, 'categories metadata readable through AppModel');
+    ok(in_array('core-cat-' . strtolower($tag), array_column($categoriesPayload['data']['categories'] ?? [], 'id'), true), 'approved category is live');
+    $locationId = 'core-loc-' . strtolower($tag);
+    [$status, $listPayload] = $callHttp('POST', '/api/lists', $dataManagerToken, [
+        'listKey' => 'asset_locations', 'id' => $locationId, 'label' => 'Core location ' . $tag, 'description' => 'Core AppModel option',
+    ]);
+    same(201, $status, 'data manager creates option-list entry through AppModel: ' . json_encode($listPayload));
+    [$status, $listsPayload] = $callHttp('GET', '/api/lists', $tenantAdminToken, null, ['listKey' => 'asset_locations']);
+    same(200, $status);
+    ok(in_array($locationId, array_column($listsPayload['data']['entries'] ?? [], 'id'), true), 'option-list entry readable through AppModel');
+
+    // Mail accounts, notification bindings, outbox and mail-agent protocol.
+    [$status, $mailPayload] = $callHttp('POST', '/api/mail-queues', $tenantAdminToken, [
+        'name' => 'Core Mail ' . $tag, 'email' => 'core.mail.' . strtolower($tag) . '@northwind.example', 'isDefault' => false, 'outboundEnabled' => true, 'inboundEnabled' => false,
+    ]);
+    same(201, $status, 'tenant admin creates mail account through AppModel: ' . json_encode($mailPayload));
+    $mailId = (string) ($mailPayload['data']['id'] ?? '');
+    [$status, $mailList] = $callHttp('GET', '/api/mail-queues', $tenantAdminToken);
+    same(200, $status);
+    ok(in_array($mailId, array_column($mailList['rows'] ?? [], 'id'), true), 'mail account list includes created account');
+    [$status, $settingsPayload] = $callHttp('GET', '/api/notifications/settings', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads notification bindings through AppModel');
+    $existingDefaultMail = $settingsPayload['data']['settings']['defaultMailAccountId'] ?? null;
+    [$status] = $callHttp('PATCH', '/api/notifications/settings', $tenantAdminToken, ['defaultMailAccountId' => $existingDefaultMail, 'groupAccounts' => []]);
+    same(200, $status, 'tenant admin saves notification bindings through AppModel');
+    [$status, $outboxPayload] = $callHttp('GET', '/api/notifications', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads email outbox through AppModel');
+    [$status, $agentQueues] = $callHttp('GET', '/api/agent/mail/queues', $gatewayToken);
+    same(200, $status, 'mail gateway token reads agent queues through AppModel: ' . json_encode($agentQueues));
+    [$status] = $callHttp('GET', '/api/agent/mail/queues', $requesterToken);
+    same(403, $status, 'requester cannot call mail-agent protocol');
+
+    // Personal notification inbox and self-service token management.
+    [$status, $inboxPayload] = $callHttp('GET', '/api/me/notifications', $requesterToken, null, ['limit' => 5]);
+    same(200, $status, 'requester reads own notification inbox through AppModel: ' . json_encode($inboxPayload));
+    [$status] = $callHttp('POST', '/api/me/notifications/read-all', $requesterToken);
+    same(200, $status, 'requester marks own notifications read');
+    [$status] = $callHttp('GET', '/api/users/' . $requester->id . '/tokens', $requesterToken);
+    same(200, $status, 'requester lists own API tokens through AppModel');
+
+    // Webhooks, i18n, federation and SCIM boundaries.
+    $secret = 'whsec_core_' . bin2hex(random_bytes(8));
+    [$status, $subPayload] = $callHttp('POST', '/api/webhooks/subscriptions', $tenantAdminToken, [
+        'name' => 'Core receiver ' . $tag, 'url' => 'https://hooks.example.test/core-' . strtolower($tag), 'secret' => $secret, 'eventTypes' => ['ticket.created'], 'active' => true,
+    ]);
+    same(201, $status, 'tenant admin creates webhook subscription through AppModel: ' . json_encode($subPayload));
+    [$status, $webhooksPayload] = $callHttp('GET', '/api/webhooks', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads webhook overview through AppModel');
+    [$status] = $callHttp('GET', '/api/webhooks/events', $integrationToken);
+    same(200, $status, 'integration token reads webhook event stream through AppModel');
+    [$status] = $callHttp('GET', '/api/webhooks/events', $requesterToken);
+    same(403, $status, 'requester cannot read webhook event stream');
+    [$status, $i18nPayload] = $callHttp('GET', '/api/admin/i18n', $masterToken);
+    same(200, $status, 'master administrator reads translation catalog through AppModel: ' . json_encode($i18nPayload));
+    [$status] = $callHttp('GET', '/api/admin/i18n', $tenantAdminToken);
+    same(403, $status, 'tenant admin cannot read master-only translation catalog');
+    [$status, $federationPayload] = $callHttp('GET', '/api/federation/peers', $tenantAdminToken);
+    same(200, $status, 'tenant admin reads federation peers through AppModel: ' . json_encode($federationPayload));
+    [$status, $scimPayload] = $callHttp('GET', '/api/scim/v2/Users', $scimToken);
+    same(200, $status, 'SCIM token lists users through AppModel: ' . json_encode($scimPayload));
+    ok(isset($scimPayload['schemas']) || isset($scimPayload['Resources']), 'SCIM response keeps SCIM envelope');
+    [$status] = $callHttp('GET', '/api/scim/v2/Users', $requesterToken);
+    same(403, $status, 'requester cannot call SCIM provisioning');
+
+    // Delegated app-token provider route and tiny-tickets portal alias are explicit provider routes.
+    [$status, $exchangePayload] = $callHttp('POST', '/api/platform/app-tokens/exchange', $requesterToken, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets']);
+    same(200, $status, 'app token exchange works through core AppModel: ' . json_encode($exchangePayload));
+    $appToken = (string) ($exchangePayload['data']['token'] ?? '');
+    ok(str_starts_with($appToken, 'ttapp_'), 'delegated app token issued');
+    [$status, $portalPayload] = $callHttp('GET', '/api/tiny-tickets/v1/portal/overview', $appToken);
+    same(200, $status, 'delegated token calls portal provider route: ' . json_encode($portalPayload));
+});
+
 test('core kernel, platform, data administration and app grant policies enforce scoped administration and token composition', function () use ($app, &$adminCtx): void {
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $registry = $app->authorizationPolicies;
@@ -26817,9 +27054,10 @@ test('core kernel, platform, data administration and app grant policies enforce 
     ok($app->dataChangeService->canSubmit($dataCtx) && !$app->dataChangeService->canApprove($dataCtx), 'data change policies separate submit and approve');
     ok($app->dataChangeService->canApprove($managerCtx), 'data manager approves data changes');
     ok($app->dataAuditService->canView($dataCtx) && !$app->dataAuditService->canView($requesterCtx), 'data audit log gated to data administrators/approvers');
-    $platformMeta = $app->modules->get('platform')->contributeMeta($tenantAdminCtx, [], $app);
+    $coreProvider = null; foreach ($app->appRuntime->all() as $runtimeProvider) { if ($runtimeProvider->appId() === 'core') { $coreProvider = $runtimeProvider; break; } }
+    $platformMeta = $coreProvider->contributeMeta($tenantAdminCtx, [], $app);
     ok(isset($platformMeta['platform']['access']['setup_access'], $platformMeta['platform']['access']['manage_plugins'], $platformMeta['platform']['access']['manage_directory']), 'platform meta exposes standard access map');
-    $adminMeta = $app->modules->get('data_admin')->contributeMeta($dataCtx, [], $app);
+    $adminMeta = $coreProvider->contributeMeta($dataCtx, [], $app);
     ok(isset($adminMeta['dataAdmin']['access'], $adminMeta['dataAdmin']['resources'][0]['access']), 'data-admin meta exposes catalog and resource access maps');
 
     // Unified app-call resolution: grants, delegated scopes and token audience share one policy path.
@@ -27032,7 +27270,7 @@ test('final authorization cutover audit verifies route coverage, standard fronte
     $coverage = $spec['x-tiny-tickets-authorization']['routeCoverage'] ?? [];
     same([], $coverage['uncoveredRoutes'] ?? null, 'every registered module route has policy metadata or explicit public/auth/dynamic classification');
     same([], $coverage['routesMissingOperations'] ?? null, 'every policy-mapped route resolves to at least one core operation');
-    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 150, 'route coverage maps the remaining non-AppModel module API surface to core policies');
+    same(0, (int) ($coverage['policyMappedRoutes'] ?? -1), 'no legacy policy-mapped module routes remain after #150');
     $appModelMapped = (int) ($coverage['byCoverage']['appmodel'] ?? 0);
     $legacyMapped = (int) ($coverage['byCoverage']['policy'] ?? 0);
     ok($legacyMapped + $appModelMapped >= 850, 'policy and framework AppModel route coverage together map the module API surface');

@@ -3,17 +3,17 @@
  * configuration. Mail accounts are sender/mailbox identities; messages are
  * queued in the outbox and leased by delivery agents via SMTP.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
-import { initDataTable } from '../ui/table.js';
-import { openFormModal, openModal } from '../ui/modal.js';
-import { escapeHtml, badge, relativeTime, formatDateTime, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { metaLabel, apiTokenTypeLabel } from '../ui/meta.js';
-import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { canOperation } from '../../core/authorization.js';
+import { renderShell } from './shell.js';
+import { initDataTable } from '../table.js';
+import { openFormModal, openModal } from '../modal.js';
+import { escapeHtml, badge, relativeTime, formatDateTime, toast } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { metaLabel, apiTokenTypeLabel } from '../meta.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 function downloadMailBlob(filename, blob) {
   const url = window.URL.createObjectURL(blob);

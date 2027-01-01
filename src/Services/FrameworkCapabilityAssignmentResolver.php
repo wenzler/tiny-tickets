@@ -59,7 +59,7 @@ final class FrameworkCapabilityAssignmentResolver
             if (!$assignment instanceof RoleAssignmentDTO) {
                 continue;
             }
-            $target = $this->targetRole($assignment, $mappings, $defaults);
+            $target = $this->targetRole($assignment, $mappings, $defaults, $appId);
             if ($target === null) {
                 continue;
             }
@@ -169,7 +169,7 @@ final class FrameworkCapabilityAssignmentResolver
      * @return array{0:string,1:string,2:?string}|null
      */
     /** @param array<string,mixed> $mappings @param array<string,mixed>|null $defaultMapping */
-    private function targetRole(RoleAssignmentDTO $assignment, array $mappings, ?array $defaultMapping = null): ?array
+    private function targetRole(RoleAssignmentDTO $assignment, array $mappings, ?array $defaultMapping = null, ?string $appId = null): ?array
     {
         $mapping = $mappings[$assignment->role] ?? null;
         if (is_string($mapping) && trim($mapping) !== '') {
@@ -183,7 +183,8 @@ final class FrameworkCapabilityAssignmentResolver
                 return [$roleId, $scopeType, $scopeId];
             }
         }
-        if ($this->rolePacks->hasRole($assignment->role)) {
+        $directRoleAllowed = $appId === null || $appId === '' || str_starts_with($assignment->role, 'app:' . $appId . ':');
+        if ($directRoleAllowed && $this->rolePacks->hasRole($assignment->role)) {
             return [$assignment->role, $assignment->scopeType, $assignment->scopeId];
         }
         if ($defaultMapping !== null) {

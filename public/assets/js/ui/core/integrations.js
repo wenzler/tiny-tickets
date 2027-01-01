@@ -3,14 +3,14 @@
  * webhook subscriptions, test pings and the delivery log. Signing secrets are
  * write-only in the browser and are never returned by the API.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { renderAlert, renderCardHead } from '../ui/components.js';
-import { escapeHtml, badge, toast, confirmDialog, formatDateTime, setButtonLoading } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { openFormModal } from '../ui/modal.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { renderAlert, renderCardHead } from '../components.js';
+import { escapeHtml, badge, toast, confirmDialog, formatDateTime, setButtonLoading } from '../../core/dom.js';
+import { pageErrorHtml } from '../page-error.js';
+import { openFormModal } from '../modal.js';
+import { t } from '../../i18n/messages.js';
 
 const DELIVERY_STATUS_TONES = {
   queued: 'info',

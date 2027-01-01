@@ -70,7 +70,14 @@ final class CapabilityRbacService
         }
         $canonicalCapability = $capability->id;
         $baseDeps[] = new DependencyDefinition('policy', $canonicalCapability, true, isset($capability->metadata['version']) ? (string) $capability->metadata['version'] : null);
-        if (!$ctx->tokenAllows($capabilityId) || !$ctx->tokenAllows($canonicalCapability)) {
+        $tokenAllowed = false;
+        foreach (array_merge([$capabilityId, $canonicalCapability], $capability->aliases) as $tokenAbilityId) {
+            if ($ctx->tokenAllows((string) $tokenAbilityId)) {
+                $tokenAllowed = true;
+                break;
+            }
+        }
+        if (!$tokenAllowed) {
             return $this->deny(self::DENIED_TOKEN_ABILITY, $baseDeps, null, $fingerprint);
         }
         if ($capability->actorKinds !== [] && !in_array($actorKind, $capability->actorKinds, true)) {

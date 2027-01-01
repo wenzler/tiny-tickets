@@ -9,7 +9,7 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { renderIntegrationsPage } = await import('../../public/assets/js/pages/integrations.js');
+const { renderIntegrationsPage } = await import('../../public/assets/js/ui/core/integrations.js');
 const webhookForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/webhook_subscription.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};

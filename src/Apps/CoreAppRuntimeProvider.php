@@ -4,9 +4,22 @@ declare(strict_types=1);
 
 namespace TinyTickets\Apps;
 
-/** Kernel-owned tenant lifecycle/storage metadata (not a manifest app). */
-final class CoreAppRuntimeProvider extends AbstractAppRuntimeProvider
+use TinyTickets\App;
+use TinyTickets\Contracts\AppMetaContributorInterface;
+use TinyTickets\Contracts\AppModelContributorInterface;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
+use TinyTickets\Contracts\DataAdminContributorInterface;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Services\Context\CoreContextProvider;
+use TinyTickets\Services\CorePolicies;
+
+/** Kernel-owned core identity/admin/platform/integration AppModel and storage metadata. */
+final class CoreAppRuntimeProvider extends AbstractAppRuntimeProvider implements AppModelContributorInterface, AppMetaContributorInterface, AuthorizationPolicyContributorInterface, DataAdminContributorInterface
 {
+    private ?App $app = null;
+    private ?CoreDispatcher $dispatcher = null;
+    private ?CoreContextProvider $contextProvider = null;
+
     public function appId(): string
     {
         return 'core';
@@ -57,22 +70,165 @@ final class CoreAppRuntimeProvider extends AbstractAppRuntimeProvider
             'domain_audit.json' => $this->doc('domain_audit.json', ['namespace' => 'core']),
         ];
     }
+
     public function modules(): array
     {
-        return [
-            new \TinyTickets\Modules\CoreModule(),
-            new \TinyTickets\Modules\ScimModule(),
-            new \TinyTickets\Modules\IntegrationModule(),
-            new \TinyTickets\Modules\ControlModule(),
-            new \TinyTickets\Modules\DataAdminModule(),
-            new \TinyTickets\Modules\UserNotificationModule(),
-            new \TinyTickets\Modules\PlatformModule(),
-            new \TinyTickets\Modules\FederationModule(),
-            new \TinyTickets\Modules\StandaloneModule(),
-            new \TinyTickets\Modules\IdentityFederationModule(),
-            new \TinyTickets\Modules\I18nModule(),
-            new \TinyTickets\Modules\AdminModule(),
-        ];
+        return [];
     }
 
+    public function registerSupportServices(App $app): void
+    {
+        $this->app = $app;
+        $this->dispatcher = new CoreDispatcher($app);
+        $this->contextProvider = new CoreContextProvider($app->teamHierarchy);
+    }
+
+    public function contextProviders(): array
+    {
+        return $this->contextProvider !== null ? [$this->contextProvider] : [];
+    }
+
+    public function appModel(): array
+    {
+        return CoreAppModel::definition(
+            fn (string $objectId, string $operation, string $kind): mixed => $this->methodBinding($kind),
+            fn (string $id): mixed => $this->explicitBinding($id)
+        );
+    }
+
+    private function methodBinding(string $kind): mixed
+    {
+        if ($this->dispatcher === null) {
+            return 'core.method.' . $kind;
+        }
+        return function (array $params, \TinyTickets\Core\Request $request, \TinyTickets\Model\EvaluationContext $context, \TinyTickets\Model\PolicyDecisionResult $decision) use ($kind): \TinyTickets\Core\Response {
+            unset($context, $decision);
+            return $this->dispatcher->dispatchMethod($kind, $request, $params);
+        };
+    }
+
+    private function explicitBinding(string $id): mixed
+    {
+        if ($this->dispatcher === null) {
+            return 'core.route.' . $id;
+        }
+        return function (array $params, \TinyTickets\Core\Request $request, ?AuthContextDTO $ctx, $definition, $model) use ($id): \TinyTickets\Core\Response {
+            unset($ctx, $definition, $model);
+            return $this->dispatcher->dispatchExplicit($id, $request, $params);
+        };
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return CorePolicies::policy();
+    }
+
+    public function contributeDataAdmin(App $app): array
+    {
+        unset($app);
+        return ['resources' => [
+            [
+                'id' => 'groups',
+                'label' => 'Teams/groups',
+                'description' => 'Support groups and teams used for routing, assignment and notifications.',
+                'group' => 'Core',
+                'area' => 'groups',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/groups'],
+                    'create' => ['method' => 'POST', 'path' => '/api/groups'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/groups/{id}'],
+                    'deactivate' => ['method' => 'DELETE', 'path' => '/api/groups/{id}'],
+                ],
+                'route' => '/data/groups',
+                'approval' => true,
+            ],
+            [
+                'id' => 'lists',
+                'label' => 'Option lists',
+                'description' => 'Shared tenant option lists and controlled vocabularies used by forms across built-in apps and plugins.',
+                'kind' => 'option_lists',
+                'group' => 'Core',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/lists'],
+                    'create' => ['method' => 'POST', 'path' => '/api/lists'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/lists/{listKey}/{id}'],
+                    'deactivate' => ['method' => 'DELETE', 'path' => '/api/lists/{listKey}/{id}'],
+                ],
+                'route' => '/data?tab=lists',
+                'approval' => true,
+            ],
+        ]];
+    }
+
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $categories = [];
+        foreach (($meta['categories'] ?? []) as $cat) {
+            $categories[] = $cat;
+        }
+        foreach ($app->categoryService->listFor($ctx, 'incident') as $cat) {
+            if (!$cat['base']) {
+                $categories[] = ['id' => $cat['id'], 'label' => $cat['label'], 'subcategories' => []];
+            }
+        }
+        $meta['categories'] = $categories;
+        $meta['changeCategories'] = $app->categoryService->optionsFor($tenantId, 'change');
+        $meta['problemCategories'] = $app->categoryService->optionsFor($tenantId, 'problem');
+        $meta['serviceRequestCategories'] = $app->categoryService->optionsFor($tenantId, 'service_request');
+        $meta['knowledgeCategories'] = $app->categoryService->optionsFor($tenantId, 'knowledge');
+        $meta['assetCategories'] = $app->categoryService->optionsFor($tenantId, 'asset');
+        $listOptions = $app->dataListService->optionsAll($tenantId);
+        foreach ([
+            'asset_locations' => 'assetLocations', 'asset_countries' => 'assetCountries', 'service_hours' => 'serviceHours',
+            'availability_targets' => 'availabilityTargets', 'asset_vendors' => 'assetVendors',
+            'asset_operating_systems' => 'operatingSystems', 'environments' => 'environments',
+            'service_catalog' => 'serviceCatalog', 'service_catalog_categories' => 'serviceCatalogCategories',
+            'team_kinds' => 'teamKinds',
+        ] as $listKey => $metaKey) {
+            $meta[$metaKey] = $listOptions[$listKey] ?? [];
+        }
+        $meta['dataListKeys'] = array_map(
+            static fn (array $d): array => [
+                'id' => $d['key'], 'key' => $d['key'], 'label' => $d['label'],
+                'actions' => $d['actions'] ?? [], 'allowedActions' => $d['allowedActions'] ?? [],
+            ],
+            array_values($app->dataListService->descriptors($ctx))
+        );
+
+        $catalog = $app->dataAdminRegistry->catalogForContext($ctx);
+        $meta['dataAdmin'] = $catalog;
+        $meta['dataAdminResources'] = $catalog['resources'];
+        $appDataAdmin = [];
+        foreach ($app->dataAdminRegistry->appIdsWithContributions($ctx->tenant->id) as $appId) {
+            $appCatalog = $app->dataAdminRegistry->catalogForContext($ctx, $appId, false);
+            if ($appCatalog['resources'] === [] && $appCatalog['optionLists'] === []) {
+                continue;
+            }
+            $manifest = $app->pluginCatalog->find($appId);
+            $appDataAdmin[$appId] = [
+                'app' => $appId,
+                'label' => (string) ($manifest['label'] ?? ucfirst(str_replace('_', ' ', $appId))),
+                'brand' => (string) ($manifest['brand'] ?? $manifest['label'] ?? ucfirst(str_replace('_', ' ', $appId))),
+                'catalog' => $appCatalog,
+            ];
+        }
+        $meta['appDataAdmin'] = $appDataAdmin;
+
+        $events = [['id' => '*', 'label' => 'All events (*)']];
+        foreach ($app->webhooks->eventCatalog() as $entry) {
+            $events[] = ['id' => $entry['id'], 'label' => $entry['id']];
+        }
+        $meta['webhookEvents'] = $events;
+
+        $meta['platform'] = [
+            'mainApp' => $app->platformService->mainApp($ctx),
+            'canAccessSetup' => $app->platformService->canAccessSetup($ctx),
+            'setupRoute' => '/admin/overview',
+            'adminSections' => $app->platformService->adminSectionsFor($ctx),
+            'manifestCatalog' => 'config/plugins.json',
+            'access' => $app->authorization->accessMap($ctx, 'core_platform', CorePolicies::tenantObject($ctx->tenant->id)),
+        ];
+        return $meta;
+    }
 }

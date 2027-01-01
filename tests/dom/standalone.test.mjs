@@ -7,7 +7,7 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
+const { renderPlatformPage } = await import('../../public/assets/js/ui/core/platform.js');
 const { appEnabled, MODULES } = await import('../../public/assets/js/modules/index.js');
 const { renderAppRail } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const { ApiError, StandaloneAppClient, createPkcePair } = await import('../../public/assets/js/standalone/client.js');

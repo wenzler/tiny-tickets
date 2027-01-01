@@ -11,6 +11,9 @@ use TinyTickets\Core\Response;
 use TinyTickets\Dto\AssetDTO;
 use TinyTickets\Support\Input;
 use TinyTickets\Transformers\AssetTransformer;
+use TinyTickets\Controllers\CategoryController;
+use TinyTickets\Controllers\NotificationSettingsController;
+use TinyTickets\Controllers\TinyTicketsPortalController;
 
 /** AppModel handler bindings for Tiny Tickets ITSM/CMDB/customer/reporting (#149). */
 final class TinyTicketsItsmDispatcher
@@ -38,9 +41,19 @@ final class TinyTicketsItsmDispatcher
         'report_subscription.list' => true, 'report_subscription.create' => true, 'report_subscription.show' => true,
         'report_subscription.update' => true, 'report_subscription.delete' => true, 'report_subscription.run' => true,
         'report_subscription.runs' => true,
+        'category.browse' => true, 'category.create' => true, 'category.update' => true, 'category.deactivate' => true,
+        'notification_settings.show' => true, 'notification_settings.update' => true,
     ];
 
-    private const ROUTES = ['feedback_view' => true, 'feedback_submit' => true];
+    private const ROUTES = [
+        'feedback_view' => true, 'feedback_submit' => true,
+        'portal_overview' => true, 'portal_categories' => true, 'portal_cis' => true, 'portal_catalogue' => true,
+        'portal_catalogue_show' => true, 'portal_requests' => true, 'portal_create_request' => true,
+        'portal_show_request' => true, 'portal_action_request' => true, 'portal_message_request' => true,
+        'portal_incidents' => true, 'portal_show_incident' => true, 'portal_reply_incident' => true,
+        'portal_feedback' => true, 'portal_approvals' => true, 'portal_decide_approval' => true,
+        'portal_help' => true, 'portal_help_show' => true,
+    ];
 
     public function __construct(private readonly App $app)
     {
@@ -389,6 +402,14 @@ final class TinyTicketsItsmDispatcher
             'report_subscription.run' => $data($app->reportSubscriptions->enqueueNow($ctx(), $id), 202),
             'report_subscription.runs' => $data($app->reportSubscriptions->listRuns($ctx(), $request->query)),
 
+            // Categories and app-level notification bindings.
+            'category.browse' => (new CategoryController($app->categoryService, $app->auth))->index($request),
+            'category.create' => (new CategoryController($app->categoryService, $app->auth))->create($request),
+            'category.update' => (new CategoryController($app->categoryService, $app->auth))->update($request, $params),
+            'category.deactivate' => (new CategoryController($app->categoryService, $app->auth))->deactivate($request, $params),
+            'notification_settings.show' => (new NotificationSettingsController($app->notificationSettingsService, $app->auth))->show($request),
+            'notification_settings.update' => (new NotificationSettingsController($app->notificationSettingsService, $app->auth))->update($request),
+
             default => throw new \RuntimeException('Unknown Tiny Tickets ITSM AppModel handler: ' . $kind),
         };
     }
@@ -396,6 +417,30 @@ final class TinyTicketsItsmDispatcher
     public function dispatchExplicit(string $id, Request $request, array $params): Response
     {
         $token = (string) ($params['token'] ?? '');
+        if (str_starts_with($id, 'portal_')) {
+            $portal = new TinyTicketsPortalController($this->app->providerOperationController);
+            return match ($id) {
+                'portal_overview' => $portal->overview($request),
+                'portal_categories' => $portal->categories($request),
+                'portal_cis' => $portal->ciReferences($request),
+                'portal_catalogue' => $portal->catalogue($request),
+                'portal_catalogue_show' => $portal->catalogueShow($request, $params),
+                'portal_requests' => $portal->requests($request),
+                'portal_create_request' => $portal->createRequest($request),
+                'portal_show_request' => $portal->showRequest($request, $params),
+                'portal_action_request' => $portal->actionRequest($request, $params),
+                'portal_message_request' => $portal->messageRequest($request, $params),
+                'portal_incidents' => $portal->incidents($request),
+                'portal_show_incident' => $portal->showIncident($request, $params),
+                'portal_reply_incident' => $portal->replyIncident($request, $params),
+                'portal_feedback' => $portal->feedback($request),
+                'portal_approvals' => $portal->approvals($request),
+                'portal_decide_approval' => $portal->decideApproval($request, $params),
+                'portal_help' => $portal->help($request),
+                'portal_help_show' => $portal->helpShow($request, $params),
+                default => throw new \RuntimeException('Unknown Tiny Tickets portal route: ' . $id),
+            };
+        }
         return match ($id) {
             'feedback_view' => Response::json(['data' => $this->app->feedbackService->publicView($token)]),
             'feedback_submit' => Response::json(['data' => $this->app->feedbackService->submit($token, $request->json())]),

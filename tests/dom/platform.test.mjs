@@ -9,7 +9,7 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { mainAppHash } = await import('../../public/assets/js/core/main-app.js');
-const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
+const { renderPlatformPage } = await import('../../public/assets/js/ui/core/platform.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { pluginSidebarFootHtml } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const { drawerSidebarBodyHtml } = await import('../../public/assets/js/ui/drawer/sidebar.js');

@@ -120,6 +120,7 @@ final class TinyTicketsServiceDeskAppModel
             'app:tiny_tickets:knowledge.viewAll' => 'Knowledge Viewall',
             'app:tiny_tickets:knowledge.viewPublished' => 'Knowledge Viewpublished',
             'app:tiny_tickets:major_incidents.manage' => 'Major Incidents Manage',
+            'app:tiny_tickets:notification_settings.manage' => 'Notification Settings Manage',
             'app:tiny_tickets:problems.close' => 'Problems Close',
             'app:tiny_tickets:problems.create' => 'Problems Create',
             'app:tiny_tickets:problems.manage' => 'Problems Manage',
@@ -296,10 +297,17 @@ final class TinyTicketsServiceDeskAppModel
                 'metadata' => ['rank' => 10, 'color' => 'secondary', 'authContextPermissions' => ['app:governance:respond.assigned', 'app:governance:compliance.access']],
             ];
 
+        $roleDefs['app:tiny_tickets:notification_admin'] = [
+            'id' => 'app:tiny_tickets:notification_admin', 'label' => 'Tiny Tickets notification administrator',
+            'description' => 'Derived binding for tenant administrators/delegated mail administrators managing app notification bindings; mail/notification service policy enforces the bounded area.',
+            'capabilities' => ['app:tiny_tickets:notification_settings.manage', 'app:tiny_tickets:service_desk.access'],
+            'allowedScopes' => ['tenant', 'all_tenants', 'platform', 'global'], 'allowedActorKinds' => ['user', 'service_account'],
+            'metadata' => ['assignable' => false, 'rank' => 45, 'color' => 'secondary'],
+        ];
         $roleDefs['app:tiny_tickets:tenant_admin'] = [
             'id' => 'app:tiny_tickets:tenant_admin', 'label' => 'Tiny Tickets tenant administrator',
             'description' => 'Derived tenant administrator binding for Tiny Tickets service-desk routes; not directly assignable.',
-            'capabilities' => ['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:assets.view', 'app:tiny_tickets:changes.viewBasic', 'app:tiny_tickets:contracts.manage', 'app:tiny_tickets:contracts.view', 'app:tiny_tickets:customers.manage', 'app:tiny_tickets:customers.sale_sail.read', 'app:tiny_tickets:customers.sale_sail.transfer', 'app:tiny_tickets:customers.view', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:improvement.manage', 'app:tiny_tickets:improvement.view', 'app:tiny_tickets:knowledge.access', 'app:tiny_tickets:knowledge.archive', 'app:tiny_tickets:knowledge.create', 'app:tiny_tickets:knowledge.manage', 'app:tiny_tickets:knowledge.publish', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:major_incidents.manage', 'app:tiny_tickets:problems.close', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.viewAll', 'app:tiny_tickets:reports.view', 'app:tiny_tickets:service_catalog.manage', 'app:tiny_tickets:service_desk.access', 'app:tiny_tickets:service_requests.approve', 'app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:sla.access', 'app:tiny_tickets:tasks.manage', 'app:tiny_tickets:tasks.update', 'app:tiny_tickets:tasks.view', 'app:tiny_tickets:tickets.assign', 'app:tiny_tickets:tickets.commentInternal', 'app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:views.manage', 'app:tiny_tickets:vulnerabilities.manage', 'app:tiny_tickets:vulnerabilities.view', 'app:tiny_tickets:workflow.access'],
+            'capabilities' => ['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:assets.view', 'app:tiny_tickets:changes.viewBasic', 'app:tiny_tickets:contracts.manage', 'app:tiny_tickets:contracts.view', 'app:tiny_tickets:customers.manage', 'app:tiny_tickets:customers.sale_sail.read', 'app:tiny_tickets:customers.sale_sail.transfer', 'app:tiny_tickets:customers.view', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:improvement.manage', 'app:tiny_tickets:improvement.view', 'app:tiny_tickets:knowledge.access', 'app:tiny_tickets:knowledge.archive', 'app:tiny_tickets:knowledge.create', 'app:tiny_tickets:knowledge.manage', 'app:tiny_tickets:knowledge.publish', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:major_incidents.manage', 'app:tiny_tickets:notification_settings.manage', 'app:tiny_tickets:problems.close', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.viewAll', 'app:tiny_tickets:reports.view', 'app:tiny_tickets:service_catalog.manage', 'app:tiny_tickets:service_desk.access', 'app:tiny_tickets:service_requests.approve', 'app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:sla.access', 'app:tiny_tickets:tasks.manage', 'app:tiny_tickets:tasks.update', 'app:tiny_tickets:tasks.view', 'app:tiny_tickets:tickets.assign', 'app:tiny_tickets:tickets.commentInternal', 'app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:views.manage', 'app:tiny_tickets:vulnerabilities.manage', 'app:tiny_tickets:vulnerabilities.view', 'app:tiny_tickets:workflow.access'],
             'allowedScopes' => ['tenant', 'all_tenants', 'platform', 'global'], 'allowedActorKinds' => ['user', 'service_account'],
             'metadata' => ['assignable' => false, 'rank' => 50, 'color' => 'primary'],
         ];
@@ -320,6 +328,7 @@ final class TinyTicketsServiceDeskAppModel
                     'core:master_administrator' => ['roleId' => 'app:tiny_tickets:tenant_admin', 'scopeType' => 'tenant'],
                     'core:tenant_administrator' => ['roleId' => 'app:tiny_tickets:tenant_admin', 'scopeType' => 'tenant'],
                     'core:platform_administrator' => ['roleId' => 'app:tiny_tickets:tenant_admin', 'scopeType' => 'tenant'],
+                    'core:delegated_admin' => ['roleId' => 'app:tiny_tickets:notification_admin', 'scopeType' => 'tenant'],
                     'app:governance:manager' => ['roleId' => 'app:tiny_tickets:workflow_partner', 'scopeType' => 'tenant'],
                     'app:governance:risk_manager' => ['roleId' => 'app:tiny_tickets:workflow_partner', 'scopeType' => 'tenant'],
                     'app:governance:reviewer' => ['roleId' => 'app:tiny_tickets:workflow_partner', 'scopeType' => 'tenant'],

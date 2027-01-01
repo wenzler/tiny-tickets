@@ -16,9 +16,9 @@ import { renderLoginPage } from './pages/login.js';
 import { renderForgotPasswordPage, renderResetPasswordPage } from './pages/password-reset.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderFeedbackPage } from './ui/tiny-tickets/feedback.js';
+import { renderPrivacyPage } from './ui/governance/privacy.js';
 import { renderKnowledgeFeedbackPage } from './ui/tiny-tickets/knowledge-feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
-import { MODULES } from './modules/index.js';
 import { routeDecision } from './core/authorization.js';
 import { initContactLinks } from './ui/contacts.js';
 import { mainAppHash } from './core/main-app.js';
@@ -32,6 +32,7 @@ import './ui/projects/slots.js';
 import './ui/drawer/slots.js';
 import './ui/governance/slots.js';
 import './ui/tiny-tickets/slots.js';
+import './ui/core/slots.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 
@@ -140,22 +141,11 @@ router
   .add('/knowledge-feedback', safe(async (ctx) => {
     if (!store.state.initialized) return redirect('/setup');
     return renderKnowledgeFeedbackPage(ctx);
+  }))
+  .add('/privacy', safe(async (ctx) => {
+    if (!store.state.initialized) return redirect('/setup');
+    return renderPrivacyPage(ctx);
   }));
-
-// Module routes are registered from the shared frontend registry. Each page is
-// loaded lazily from the module's own descriptor so adding a sub-system does
-// not require editing this entry point.
-for (const module of MODULES) {
-  for (const route of module.routes || []) {
-    const page = async (ctx) => {
-      const loaded = await route.load();
-      const render = loaded[route.exportName];
-      if (typeof render !== 'function') throw new Error(`Page handler ${route.exportName} is missing for ${route.path}.`);
-      await render({ ...ctx, routeView: route.view || null });
-    };
-    router.add(route.path, guard(page, route.permissions || [], route.plugin || module.plugin || null, route.app || module.app || null, route.view || null));
-  }
-}
 
 http.setUnauthorizedHandler(() => {
   if (!store.state.authenticated) return;

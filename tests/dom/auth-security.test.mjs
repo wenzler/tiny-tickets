@@ -10,8 +10,8 @@ const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderLoginPage } = await import('../../public/assets/js/pages/login.js');
 const { renderForgotPasswordPage, renderResetPasswordPage } = await import('../../public/assets/js/pages/password-reset.js');
-const { renderAccountSecurityPage } = await import('../../public/assets/js/pages/account-security.js');
-const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
+const { renderAccountSecurityPage } = await import('../../public/assets/js/ui/core/account-security.js');
+const { renderPlatformPage } = await import('../../public/assets/js/ui/core/platform.js');
 const authSecurityForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/auth_security.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};

@@ -3,16 +3,18 @@
  * notification outbox. Recipients are masked in the UI and rendered bodies are
  * never exposed by the list endpoint.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { refreshServerTable } from '../ui/table.js';
-import { escapeHtml, badge, relativeTime, formatDateTime, toast, setButtonLoading } from '../core/dom.js';
-import { renderListScreen } from '../ui/list-screen.js';
-import { renderChip } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { refreshServerTable } from '../table.js';
+import { escapeHtml, badge, relativeTime, formatDateTime, toast, setButtonLoading } from '../../core/dom.js';
+import { renderListScreen } from '../list-screen.js';
+import { renderShell } from './shell.js';
+import { renderChip } from '../components.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderNotificationsPage(navCtx) {
   const { shell, tableId } = await renderListScreen('notifications', navCtx, {
+    shellRenderer: renderShell,
     params: { tenant: store.state.tenant.name },
     fetchPage: (params) => dataSource.listNotifications(params),
     onError: (error) => {

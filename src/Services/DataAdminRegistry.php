@@ -60,6 +60,9 @@ final class DataAdminRegistry
             return true;
         }
         $app = isset($entry['app']) && is_string($entry['app']) && $entry['app'] !== '' ? $entry['app'] : null;
+        if ($app === 'core') {
+            $app = null;
+        }
         if ($app === $appId) {
             return true;
         }
@@ -290,7 +293,7 @@ final class DataAdminRegistry
 
     private function appEnabled(?string $tenantId, ?string $appId): bool
     {
-        if ($appId === null || $appId === '' || $tenantId === null) {
+        if ($appId === null || $appId === '' || $appId === 'core' || $tenantId === null) {
             return true;
         }
         return $this->plugins->isEnabled($tenantId, $appId);

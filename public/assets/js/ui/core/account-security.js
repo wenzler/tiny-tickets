@@ -2,14 +2,14 @@
  * Personal account security: MFA (TOTP + recovery codes) and active session
  * listing/revocation. API responses never expose secrets or token hashes.
  */
-import { dataSource } from '../data/index.js';
-import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { openModal, openFormModal } from '../ui/modal.js';
-import { escapeHtml, badge, formatDateTime, toast, confirmDialog } from '../core/dom.js';
-import { renderAlert, renderCardHead } from '../ui/components.js';
-import { pageErrorHtml } from '../ui/page-error.js';
-import { t } from '../i18n/messages.js';
+import { coreDataSource as dataSource } from './data.js';
+import { store } from '../../core/store.js';
+import { renderShell } from './shell.js';
+import { openModal, openFormModal } from '../modal.js';
+import { escapeHtml, badge, formatDateTime, toast, confirmDialog } from '../../core/dom.js';
+import { renderAlert, renderCardHead } from '../components.js';
+import { pageErrorHtml } from '../page-error.js';
+import { t } from '../../i18n/messages.js';
 
 export async function renderAccountSecurityPage(navCtx) {
   const shell = renderShell({

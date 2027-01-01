@@ -199,7 +199,8 @@ final class I18nCatalogService
         if (!preg_match('/^\s*export\s+default\s+(\{[\s\S]*\})\s*;?\s*$/', $source, $matches)) {
             throw new HttpException(500, 'i18n_catalog_invalid', "Locale catalog {$locale} is not in the expected format.");
         }
-        $decoded = json_decode($matches[1], true);
+        $json = (string) preg_replace('/,\s*([}\]])/', '$1', $matches[1]);
+        $decoded = json_decode($json, true);
         if (!is_array($decoded)) {
             throw new HttpException(500, 'i18n_catalog_invalid', "Locale catalog {$locale} could not be parsed.");
         }

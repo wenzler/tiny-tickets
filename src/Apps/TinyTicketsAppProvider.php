@@ -434,11 +434,7 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
 
     public function modules(): array
     {
-        return [
-            new \TinyTickets\Modules\NotificationSettingsModule(),
-            new \TinyTickets\Modules\CategoryModule(),
-            new \TinyTickets\Modules\TinyTicketsPortalModule(),
-        ];
+        return [];
     }
 
     public function appModel(): array
@@ -847,8 +843,48 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
 
     public function contributeDataAdmin(App $app): array
     {
-        unset($app);
-        return ['resources' => [
+        $optionLists = [];
+        $configured = $app->itsm->get('optionLists', []);
+        if (is_array($configured)) {
+            foreach ($configured as $key => $definition) {
+                if (is_array($definition)) {
+                    $optionLists[(string) $key] = $definition;
+                }
+            }
+        }
+        $optionLists['environments'] = [
+            'label' => 'Environments',
+            'description' => 'Deployment environments offered for configuration items and the SLA level matrix.',
+            'base' => array_map(static fn (array $e): array => [
+                'id' => (string) $e['id'], 'label' => (string) $e['label'], 'description' => 'Deployment environment',
+            ], $app->itsm->environments()),
+            'group' => 'Tiny Tickets',
+        ];
+        $optionLists['service_catalog'] = [
+            'label' => 'Service catalogue items',
+            'description' => 'Items offered on the service request form and catalogue.',
+            'base' => array_map(static fn (array $c): array => [
+                'id' => (string) $c['id'], 'label' => (string) $c['label'], 'description' => (string) ($c['description'] ?? ''),
+            ], $app->itsm->get('serviceCatalog', [])),
+            'group' => 'Tiny Tickets',
+        ];
+        return ['optionLists' => $optionLists, 'resources' => [
+            [
+                'id' => 'categories',
+                'label' => 'Categories',
+                'description' => 'Incident, change, problem, asset, service request and knowledge categories (base catalogue plus tenant entries).',
+                'kind' => 'resource',
+                'group' => 'Tiny Tickets',
+                'area' => 'categories',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/categories'],
+                    'create' => ['method' => 'POST', 'path' => '/api/categories'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/categories/{id}'],
+                    'deactivate' => ['method' => 'DELETE', 'path' => '/api/categories/{id}'],
+                ],
+                'route' => '/data?tab=categories',
+                'approval' => true,
+            ],
             [
                 'id' => 'service_catalog',
                 'label' => 'Service catalogue',

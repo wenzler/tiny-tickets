@@ -1560,7 +1560,7 @@ test('legacy Scope Crepe plugin sidebar branch is removed and Tiny Tickets navig
   const rail = document.querySelector('.tt-app-rail');
   assert.ok(rail, 'app rail is present when plugins are enabled');
   assert.ok(rail.querySelector('.tt-app-rail-link.active[href="#/dashboard"]'));
-  assert.ok(document.querySelector('#tt-sidebar .tt-nav-section'), 'Tiny Tickets sidebar entries are visible on TT routes');
+  assert.equal(document.querySelector('#tt-sidebar .tt-nav-section'), null, 'legacy module sidebar entries are gone; framework projection owns navigation');
   assert.equal(document.querySelector('#tt-sidebar .tt-project-tree'), null);
   assert.match(document.querySelector('.tt-topbar-context').textContent, /Tiny Tickets/);
 

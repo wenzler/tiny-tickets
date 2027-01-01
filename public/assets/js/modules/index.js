@@ -1,30 +1,14 @@
 /**
- * Frontend module registry. Each management sub-system describes its own
- * routes (lazy page chunks) and navigation entries; app.js and navigation.js
- * consume the registry instead of hard-coding imports and route tables.
+ * Legacy frontend module registry. All built-in administration, workspace and
+ * domain routes now come from framework AppModel projections and custom slots;
+ * MODULES stays empty so shell/legacy helper imports remain explicit no-ops.
  */
-import admin from './admin.js';
-import categories from './categories.js';
-import privacy from './privacy.js';
-import platform from './platform.js';
-import notificationSettings from './notification-settings.js';
-import integrations from './integrations.js';
-
-export const MODULES = [
-  admin,
-  categories,
-  privacy,
-  platform,
-  notificationSettings,
-  integrations,
-];
+export const MODULES = [];
 
 export function appEnabled(appId, meta) {
   if (!appId) return true;
   const available = meta?.workspacePlugins?.available || {};
   const app = available[appId];
-  // Remote/standalone apps run on their own origin and are intentionally not
-  // merged into the in-shell navigation/module registry.
   if (app && (app.frontend?.mode === 'remote' || app.standaloneDeployment?.mode === 'remote')) return false;
   if (app && typeof app.enabled === 'boolean') return app.enabled;
   if (!app && appId === 'tiny_tickets') return true;
@@ -38,27 +22,11 @@ export function moduleEnabled(module, meta) {
   const appId = module.app || module.plugin || null;
   return appEnabled(appId, meta);
 }
-function moduleMatchesPath(module, path) {
-  const matches = [...(module.routes || []).map((r) => r.path), ...(module.nav || []).map((n) => n.item?.match).filter(Boolean)];
-  for (const route of matches) {
-    const prefix = route.replace(/\/[^/]*:.*$/, '');
-    if (path === route || path.startsWith(prefix + '/') || (route.includes(':') && path.startsWith(prefix))) return true;
-  }
-  return false;
-}
 
-export function activePluginForPath(path, meta = null) {
-  for (const module of MODULES) {
-    if (!module.plugin || !moduleEnabled(module, meta)) continue;
-    if (moduleMatchesPath(module, path)) return module.plugin;
-  }
+export function activePluginForPath(_path, _meta = null) {
   return null;
 }
 
-export function brandForPath(path, meta) {
-  for (const module of MODULES) {
-    if (!module.brand || !moduleEnabled(module, meta)) continue;
-    if (moduleMatchesPath(module, path)) return module.brand;
-  }
+export function brandForPath(_path, _meta = null) {
   return null;
 }
