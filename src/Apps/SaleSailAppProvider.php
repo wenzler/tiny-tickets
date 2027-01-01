@@ -112,10 +112,6 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider implements Ap
         return $defs;
     }
 
-    public function modules(): array
-    {
-        return [];
-    }
 
     public function contextProviders(): array
     {

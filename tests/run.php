@@ -76,6 +76,22 @@ function ok(bool $condition, string $message = 'Assertion failed'): void
     }
 }
 
+
+function assertLegacyModuleArchitectureRemoved(string $root, App $app): void
+{
+    ok(!property_exists($app, 'modules'), 'legacy module registry removed from App');
+    ok(!method_exists($app->pluginCatalog, 'appForModule'), 'legacy module-to-app catalog lookup removed');
+    foreach ([
+        'src/Modules',
+        'src/Contracts/AppModuleInterface.php',
+        'public/assets/js/modules/index.js',
+        'public/assets/js/config/navigation.js',
+        'public/assets/js/ui/plugin-sidebar.js',
+    ] as $legacyPath) {
+        ok(!file_exists($root . '/' . $legacyPath), 'legacy module/frontend registry path removed: ' . $legacyPath);
+    }
+}
+
 function same(mixed $expected, mixed $actual, string $message = ''): void
 {
     if ($expected !== $actual) {
@@ -2864,28 +2880,64 @@ test('CMDB DCIM rooms/racks/servers, dependencies, compliance flags, custom fiel
 
 echo "\nModule registries, form discovery and per-domain config fragments\n";
 
-test('management modules register routes/meta through the shared registry and forms auto-discover from per-type JSON files', function () use ($app, &$adminCtx): void {
-    // Legacy core/admin modules are ported to AppModels; the registry remains available for isolated extensions and still rejects duplicates.
-    foreach (['core', 'admin', 'categories', 'notification_settings', 'tiny_tickets_portal', 'platform', 'data_admin', 'integrations', 'i18n', 'federation', 'scim', 'standalone', 'control'] as $id) {
-        same(null, $app->modules->get($id), 'legacy core/platform module removed: ' . $id);
+test('framework closure has no legacy module, frontend navigation/sidebar, route guard or UI gatekeeping references', function () use ($app): void {
+    $root = dirname(__DIR__);
+    assertLegacyModuleArchitectureRemoved($root, $app);
+    ok(!is_dir($root . '/public/assets/js/modules'), 'frontend modules directory removed');
+    ok(!is_dir($root . '/public/assets/js/config'), 'frontend config/navigation directory removed');
+    $plugins = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    foreach ($plugins['apps'] as $appDef) {
+        foreach (['moduleId', 'moduleIds', 'frontendModules'] as $legacyKey) {
+            ok(!array_key_exists($legacyKey, $appDef), 'legacy manifest key removed: ' . $legacyKey . ' / ' . ($appDef['id'] ?? ''));
+            ok(!array_key_exists($legacyKey, is_array($appDef['manifest'] ?? null) ? $appDef['manifest'] : []), 'legacy manifest metadata removed: ' . $legacyKey . ' / ' . ($appDef['id'] ?? ''));
+        }
     }
-    $probeRegistry = new \TinyTickets\Modules\ModuleRegistry();
-    $probeRegistry->register(new class implements \TinyTickets\Modules\ModuleInterface {
-        public function id(): string { return 'probe'; }
-        public function registerRoutes(\TinyTickets\Core\Router $router, \TinyTickets\App $app): void {}
-        public function contributeMeta(\TinyTickets\Dto\AuthContextDTO $ctx, array $meta, \TinyTickets\App $app): array { return $meta; }
-    });
-    $duplicateRejected = false;
-    try {
-        $probeRegistry->register(new class implements \TinyTickets\Modules\ModuleInterface {
-            public function id(): string { return 'probe'; }
-            public function registerRoutes(\TinyTickets\Core\Router $router, \TinyTickets\App $app): void {}
-            public function contributeMeta(\TinyTickets\Dto\AuthContextDTO $ctx, array $meta, \TinyTickets\App $app): array { return $meta; }
-        });
-    } catch (RuntimeException $e) {
-        $duplicateRejected = str_contains($e->getMessage(), 'already registered');
+    $files = [
+        $root . '/public/index.php',
+        $root . '/public/.htaccess',
+        $root . '/bin/openapi.php',
+        $root . '/src/App.php',
+        $root . '/public/assets/js/app.js',
+        $root . '/public/assets/js/core/authorization.js',
+        $root . '/public/assets/js/ui/shell.js',
+        $root . '/public/assets/js/ui/page-error.js',
+    ];
+    foreach ($files as $file) {
+        ok(is_file($file), 'closure source exists: ' . substr($file, strlen($root) + 1));
     }
-    ok($duplicateRejected, 'duplicate module ids must be rejected');
+    $scanDirs = [$root . '/src', $root . '/public/assets/js', $root . '/config'];
+    $scanFiles = $files;
+    foreach ($scanDirs as $dir) {
+        $inner = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+        foreach ($inner as $item) {
+            if (!$item->isFile()) continue;
+            $ext = strtolower($item->getExtension());
+            if (in_array($ext, ['php', 'js', 'mjs', 'json', 'htaccess'], true)) {
+                $scanFiles[] = $item->getPathname();
+            }
+        }
+    }
+    $scanFiles = array_values(array_unique($scanFiles));
+    $forbidden = [
+        'TinyTickets\\Modules', 'src/Modules', 'ModuleRegistry', 'ModuleInterface',
+        'AppModuleInterface', 'AppModuleContractTrait', 'appForModule', 'moduleIds', 'frontendModules',
+        'modules/index.js', 'config/navigation', 'ui/plugin-sidebar.js', 'plugin-sidebar.js',
+        'routeDecision', 'canAccessRoute', 'canSeeNavItem', 'UiGatekeeping', 'access.ui', 'core/gatekeeping',
+    ];
+    foreach ($scanFiles as $file) {
+        $content = (string) file_get_contents($file);
+        $relative = ltrim(substr($file, strlen($root)), '/');
+        foreach ($forbidden as $token) {
+            ok(!str_contains($content, $token), 'legacy reference removed: ' . $token . ' in ' . $relative);
+        }
+    }
+    foreach (['gatekeeping', 'access-ui', 'legacy-modules'] as $legacyPublicDir) {
+        ok(!is_dir($root . '/public/assets/js/' . $legacyPublicDir), 'legacy public directory removed: ' . $legacyPublicDir);
+    }
+});
+
+test('legacy module registries are removed and forms auto-discover from per-type JSON files', function () use ($app, &$adminCtx): void {
+    assertLegacyModuleArchitectureRemoved(dirname(__DIR__), $app);
 
     // Forms are discovered from config/forms/*.json with no central allow-list: a new file works immediately.
     $formDir = sys_get_temp_dir() . '/tiny-tickets-forms-' . bin2hex(random_bytes(4));
@@ -14984,7 +15036,7 @@ test('Work Plaza AppModel, role pack, context provider and direct access maps co
     }
     $model = $app->appModels->get('work_plaza');
     ok($model !== null, 'Work Plaza AppModel is registered');
-    ok(!$app->modules->get('work_plaza') instanceof \TinyTickets\Contracts\AppModuleInterface, 'Work Plaza has no legacy module');
+    assertLegacyModuleArchitectureRemoved(dirname(__DIR__), $app);
     foreach (['app:work_plaza:overview', 'app:work_plaza:offering', 'app:work_plaza:request', 'app:work_plaza:product', 'app:work_plaza:incident', 'app:work_plaza:approval', 'app:work_plaza:feedback', 'app:work_plaza:help'] as $objectId) {
         ok(isset($model->objects[$objectId]), 'AppModel object declared: ' . $objectId);
     }
@@ -15734,52 +15786,23 @@ test('platform shell manifests, auth handler summary and main-app preference wor
         $apps[$appRow['id']] = $appRow;
     }
     ok(isset($apps['tiny_tickets'], $apps['scope_crepe'], $apps['doc_drawer'], $apps['work_plaza']), 'manifest catalogue includes core and workspace apps');
-    same([], $apps['work_plaza']['manifest']['moduleIds'], 'Work Plaza is an AppModel app without a legacy module');
+    ok(!array_key_exists('moduleIds', $apps['work_plaza']['manifest']) && !array_key_exists('frontendModules', $apps['work_plaza']['manifest']), 'Work Plaza is an AppModel app without legacy module metadata');
     ok(in_array('/api/plaza', $apps['work_plaza']['manifest']['apiPrefixes'], true), 'Work Plaza owns its API prefix');
     ok(isset($apps['work_plaza']['manifest']['requestedGrants'][0]['scopes']), 'Work Plaza declares requested domain grants');
     same('app', $apps['tiny_tickets']['kind']);
     ok($apps['tiny_tickets']['builtIn'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['canToggle']);
     same(1, $apps['tiny_tickets']['manifest']['manifestVersion']);
-    foreach (['incidents', 'service_requests', 'knowledge', 'views', 'routing_rules', 'support_queues', 'service_catalog', 'changes', 'releases', 'problems', 'improvement', 'customers', 'slm', 'assets', 'security'] as $portedModule) {
-        ok(!in_array($portedModule, $apps['tiny_tickets']['manifest']['moduleIds'], true), 'ported service-desk/ITSM module removed from manifest: ' . $portedModule);
-        same(null, $app->modules->get($portedModule), 'ported service-desk/ITSM legacy module removed: ' . $portedModule);
-    }
+    ok(!array_key_exists('moduleIds', $apps['tiny_tickets']['manifest']) && !array_key_exists('frontendModules', $apps['tiny_tickets']['manifest']), 'Tiny Tickets manifest has no legacy module metadata');
     ok(in_array('/api/tickets', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
     ok(in_array('/api/tasks', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
     ok(in_array('/api/approvals', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
     ok(in_array('/api/attachments', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
-    ok(!in_array('releases', $apps['tiny_tickets']['manifest']['moduleIds'], true));
     foreach (['/api/releases', '/api/sla-calendars', '/api/sla-policy', '/api/sla-alerts'] as $ttPrefix) {
         ok(in_array($ttPrefix, $apps['tiny_tickets']['manifest']['apiPrefixes'], true), 'TT manifest owns ' . $ttPrefix);
     }
-    same(null, $app->modules->get('slm'), 'reporting/SLM legacy module ported and removed');
-    same(null, $app->pluginCatalog->appForModule('slm'));
-    $appModuleContracts = $app->modules->appModules();
-    foreach ($app->modules->all() as $module) {
-        if ($app->pluginCatalog->appForModule($module->id()) !== null) {
-            ok($module instanceof \TinyTickets\Contracts\AppModuleInterface, 'app module implements contract: ' . $module->id());
-        }
-    }
+    assertLegacyModuleArchitectureRemoved(dirname(__DIR__), $app);
     foreach ($app->pluginCatalog->contracts() as $appId => $contract) {
-        $module = $appModuleContracts[$appId] ?? null;
-        $provider = $app->appRuntime->all()[array_search($appId, array_map(static fn ($p) => $p->appId(), $app->appRuntime->all()), true)] ?? null;
-        if ($app->appModels->has($appId) && ($contract['moduleIds'] ?? []) === []) {
-            ok($module === null, 'ported AppModel app has no legacy module contract: ' . $appId);
-            continue;
-        }
-        ok($module instanceof \TinyTickets\Contracts\AppModuleInterface, 'app module contract registered: ' . $appId);
-        if ($module === null) {
-            continue;
-        }
-        same($appId, $module->appId());
-        same($contract['storage']['namespace'], $module->storageNamespace());
-        same($contract['storage']['migrations'], $module->migrations());
-        same($contract['provides'], $module->provides());
-        same($contract['requires'], $module->requires());
-        same($contract['events'], $module->events());
-        same($contract['frontend'], $module->frontend());
-        same($contract['api'], $module->api());
-        ok($module->events() !== [], 'app contract declares events: ' . $appId);
+        ok(!array_key_exists('moduleId', $contract) && !array_key_exists('moduleIds', $contract) && !array_key_exists('frontendModules', $contract), 'app contract has no legacy module metadata: ' . $appId);
     }
     $sharedIds = array_column($overview['sharedAdmin'], 'id');
     foreach (['users', 'auth', 'tenants', 'apps', 'mail', 'notifications', 'notification_settings'] as $sharedId) {
@@ -17331,7 +17354,7 @@ echo "\nShared core data administration\n";
 test('core data administration registry exposes contributed resources, option lists, actions and permissions for built-ins and plugins', function () use ($app, &$adminCtx, &$requesterCtx): void {
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $tenantId = $adminCtx->tenant->id;
-    same(null, $app->pluginCatalog->appForModule('data_admin'), 'data_admin module is core and not gated by an app plugin');
+    ok(!method_exists($app->pluginCatalog, 'appForModule'), 'legacy data_admin module lookup removed');
     same(null, $app->pluginCatalog->appForApiPath('/api/lists'), 'core option-list API is not gated by Tiny Tickets app');
     same(null, $app->pluginCatalog->appForApiPath('/api/data-changes'), 'core maker-checker API is not gated by Tiny Tickets app');
     $catalog = $app->dataAdminRegistry->catalogForContext($adminCtx);
@@ -18412,7 +18435,7 @@ test('Sale Sail manifest, permissions, checklist assistant, transfer, grants and
     ok($catalog !== null, 'Sale Sail is registered as a built-in plugin app');
     same('app', $catalog['kind'] ?? null);
     same('/sale-sail', $catalog['entryRoute'] ?? null);
-    same([], $catalog['moduleIds'] ?? null, 'Sale Sail routes come from its AppModel, not a legacy module');
+    ok(!array_key_exists('moduleIds', $catalog) && !array_key_exists('frontendModules', $catalog), 'Sale Sail routes come from its AppModel without legacy module metadata');
     same(['/api/sale-sail'], $catalog['apiPrefixes'] ?? null);
     same(['leads:read', 'leads:write', 'opportunities:read', 'opportunities:write'], $catalog['manifest']['exposedScopes'] ?? null);
     same(['customers:read', 'customers:write', 'contracts:read', 'contracts:write'], $app->appGrants->requestedScopes('sale_sail', 'tiny_tickets'));
@@ -20021,7 +20044,7 @@ test('Sale Sail AppModel HTTP runtime drives role-pack scopes, team pipeline, ma
     $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
     $model = $app->appModels->get('sale_sail');
     ok($model !== null, 'Sale Sail AppModel is registered');
-    ok(!$app->modules->get('sale_sail') instanceof \TinyTickets\Contracts\AppModuleInterface, 'Sale Sail has no legacy module');
+    assertLegacyModuleArchitectureRemoved(dirname(__DIR__), $app);
     ok(!$app->authorizationPolicies->hasObjectType('sale_sail_lead'), 'Sale Sail legacy route-policy object types are removed');
     foreach (['app:sale_sail:lead', 'app:sale_sail:opportunity', 'app:sale_sail:offer', 'app:sale_sail:company', 'app:sale_sail:contact', 'app:sale_sail:activity', 'app:sale_sail:campaign', 'app:sale_sail:mail_thread', 'app:sale_sail:mail_message', 'app:sale_sail:report', 'app:sale_sail:mail_settings'] as $objectId) {
         ok(isset($model->objects[$objectId]), 'AppModel object declared: ' . $objectId);
@@ -21070,7 +21093,7 @@ test('Governance built-in app manages data lifecycle policies and Doc Drawer nea
         }
     }
     ok($governanceApp !== null && $governanceApp['enabled'] && $governanceApp['alwaysEnabled'] && !$governanceApp['canToggle'], 'platform overview exposes governance as enabled always-on app without toggle');
-    same(null, $app->pluginCatalog->appForModule('governance'), 'legacy governance module ownership removed');
+    ok(!method_exists($app->pluginCatalog, 'appForModule'), 'legacy governance module ownership lookup removed');
     same('governance', $app->platformService->appForApiPath('/api/governance/lifecycle'), 'governance API prefix mapped');
 
     // Role separation: governance manager manages lifecycle, board has read-only visibility, requester has neither.
@@ -24769,7 +24792,7 @@ test('Doc Drawer AppModel port drives drawers, revisions, workflow, comments, ma
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $root = dirname(__DIR__);
 
-    ok($app->modules->get('drawer') === null, 'legacy DrawerModule removed from module registry');
+    assertLegacyModuleArchitectureRemoved($root, $app);
     foreach (['src/Modules/DrawerModule.php', 'src/Controllers/DrawerController.php', 'src/Controllers/DrawerConnectorController.php'] as $legacyFile) {
         ok(!is_file($root . '/' . $legacyFile), 'legacy Doc Drawer backend file deleted: ' . $legacyFile);
     }
@@ -25264,7 +25287,7 @@ test('Scope Crepe AppModel port projects delivery, PRINCE2 role slots, context a
     $root = dirname(__DIR__);
 
     // Legacy backend artifacts are removed and the AppModel owns the app surface.
-    ok($app->modules->get('projects') === null, 'legacy ProjectModule removed from module registry');
+    assertLegacyModuleArchitectureRemoved($root, $app);
     foreach (['src/Modules/ProjectModule.php', 'src/Controllers/ProjectController.php', 'src/Controllers/Prince2Controller.php'] as $legacyFile) {
         ok(!is_file($root . '/' . $legacyFile), 'legacy project backend file deleted: ' . $legacyFile);
     }
@@ -25880,7 +25903,7 @@ test('Governance AppModel port drives lifecycle, compliance, privacy, audit, dos
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $root = dirname(__DIR__);
 
-    ok($app->modules->get('governance') === null, 'legacy GovernanceModule removed from module registry');
+    assertLegacyModuleArchitectureRemoved($root, $app);
     foreach ([
         'src/Modules/GovernanceModule.php', 'src/Controllers/GovernanceController.php', 'src/Controllers/GovernancePrivacyController.php',
         'public/assets/js/modules/governance.js', 'public/assets/js/pages/governance.js', 'public/assets/js/pages/governance-compliance.js',
@@ -26147,9 +26170,7 @@ test('Tiny Tickets service-desk AppModel port drives incidents, workflow, reques
         ok($app->rolePackRegistry->hasRole('app:tiny_tickets:' . $roleKey), 'Tiny Tickets app role registered: ' . $roleKey);
     }
     ok($app->rolePackRegistry->hasRole('app:tiny_tickets:support_agent'), 'Tiny Tickets service-desk role comes from the app-owned role pack');
-    foreach (['incidents', 'workflow', 'service_requests', 'service_catalog', 'support_queues', 'routing_rules', 'knowledge', 'views', 'attachments', 'assets', 'changes', 'problems', 'releases', 'improvement', 'customers', 'security', 'slm'] as $legacyModule) {
-        ok($app->modules->get($legacyModule) === null, 'legacy service-desk module removed: ' . $legacyModule);
-    }
+    assertLegacyModuleArchitectureRemoved($root, $app);
     foreach ([
         'src/Modules/IncidentModule.php', 'src/Modules/WorkflowModule.php', 'src/Modules/ServiceRequestModule.php',
         'src/Modules/ServiceCatalogModule.php', 'src/Modules/SupportQueueModule.php', 'src/Modules/RoutingRuleModule.php',
@@ -26794,9 +26815,7 @@ test('Core identity, admin, platform and integration AppModel port drives users,
         ok($app->rolePackRegistry->hasRole('app:core:' . $roleKey), 'Core app role registered: ' . $roleKey);
     }
     ok($app->contextProviders->get('core:context.platform') !== null, 'Core context provider registered');
-    foreach (['AppModuleContractTrait', 'AdminModule', 'CategoryModule', 'ControlModule', 'CoreModule', 'DataAdminModule', 'FederationModule', 'I18nModule', 'IdentityFederationModule', 'IntegrationModule', 'NotificationSettingsModule', 'PlatformModule', 'ScimModule', 'StandaloneModule', 'TinyTicketsPortalModule', 'UserNotificationModule', 'NotificationSettingsModule'] as $module) {
-        same(null, $app->modules->get(strtolower(preg_replace('/Module$/', '', $module))), 'legacy core module removed from registry: ' . $module);
-    }
+    assertLegacyModuleArchitectureRemoved($root, $app);
     foreach (['AdminModule.php', 'CategoryModule.php', 'ControlModule.php', 'CoreModule.php', 'DataAdminModule.php', 'FederationModule.php', 'I18nModule.php', 'IdentityFederationModule.php', 'IntegrationModule.php', 'NotificationSettingsModule.php', 'PlatformModule.php', 'ScimModule.php', 'StandaloneModule.php', 'TinyTicketsPortalModule.php', 'UserNotificationModule.php'] as $file) {
         ok(!is_file($root . '/src/Modules/' . $file), 'legacy core module file removed: ' . $file);
     }
@@ -29747,22 +29766,6 @@ final class M11ProbeAppProvider extends \TinyTickets\Apps\AbstractAppRuntimeProv
         return ['probe_m11_notes.json' => $this->doc('probe_m11_notes.json')];
     }
 
-    public function modules(): array
-    {
-        return [new class implements \TinyTickets\Modules\ModuleInterface {
-            public function id(): string { return 'probe_m11_module'; }
-            public function registerRoutes(\TinyTickets\Core\Router $router, \TinyTickets\App $app): void
-            {
-                $router->get('/api/probe-m11/ping', static fn (\TinyTickets\Core\Request $r, array $p = []) => \TinyTickets\Core\Response::json(['data' => ['ok' => true]]));
-            }
-            public function contributeMeta(\TinyTickets\Dto\AuthContextDTO $ctx, array $meta, \TinyTickets\App $app): array
-            {
-                $meta['probeM11'] = true;
-                return $meta;
-            }
-        }];
-    }
-
     public function operations(): array
     {
         return [
@@ -29854,7 +29857,7 @@ test('service registry validates dependencies, cycles and missing services and a
     }
     unset($appEntry);
     $plugins['apps'][] = [
-        'id' => 'probe_m11', 'kind' => 'app', 'label' => 'Probe M11', 'moduleIds' => ['probe_m11_module'],
+        'id' => 'probe_m11', 'kind' => 'app', 'label' => 'Probe M11',
         'apiPrefixes' => ['/api/probe-m11'], 'builtIn' => true, 'alwaysEnabled' => true, 'runtimeProvider' => 'M11ProbeAppProvider',
         'storage' => ['namespace' => 'probe_m11', 'migrations' => []],
         'frontend' => ['mode' => 'bundled', 'mount' => '/apps/probe-m11'],
@@ -29869,7 +29872,7 @@ test('service registry validates dependencies, cycles and missing services and a
     $probeConfig['data_dir'] = $probeData;
     $probeConfig['cold_archive_dir'] = $probeData . '/cold-archive';
     $probeApp = new \TinyTickets\App($probeConfig);
-    ok($probeApp->modules->get('probe_m11_module') !== null, 'manifest provider module auto-registered without App.php edits');
+    assertLegacyModuleArchitectureRemoved($root, $probeApp);
     ok($probeApp->appRuntime->has('probe_m11'), 'manifest runtime provider auto-registered');
     same('probe_m11', $probeApp->appRuntime->appForFile('probe_m11_notes.json'));
     same('service:dependency-value', $probeApp->services()->get('probe_service')->value(), 'provider lazy services resolve through registry');
@@ -29937,7 +29940,7 @@ test('generic provider operation dispatcher exposes provider operations locally 
     }
     unset($appEntry);
     $plugins['apps'][] = [
-        'id' => 'probe_m11', 'kind' => 'app', 'label' => 'Probe M11', 'moduleIds' => ['probe_m11_module'],
+        'id' => 'probe_m11', 'kind' => 'app', 'label' => 'Probe M11',
         'apiPrefixes' => ['/api/probe-m11'], 'builtIn' => true, 'alwaysEnabled' => true, 'runtimeProvider' => 'M11ProbeAppProvider',
         'storage' => ['namespace' => 'probe_m11', 'migrations' => []],
         'frontend' => ['mode' => 'bundled', 'mount' => '/apps/probe-m11'],
@@ -30784,10 +30787,10 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     same('app', $manifest['kind']);
     same(true, $manifest['builtIn']);
     same(false, $manifest['alwaysEnabled']);
-    same([], $manifest['moduleIds']);
-    same([], $manifest['frontendModules']);
-    same(null, $manifest['moduleId'] ?? null);
-    same([], $manifest['manifest']['moduleIds']);
+    ok(!array_key_exists('moduleId', $manifest));
+    ok(!array_key_exists('moduleIds', $manifest));
+    ok(!array_key_exists('frontendModules', $manifest));
+    ok(!array_key_exists('moduleIds', $manifest['manifest']));
     ok(!array_key_exists('frontendModules', $manifest['manifest']));
     same(['/api/skywriter'], $manifest['apiPrefixes']);
     same('skywriter', $manifest['storage']['namespace']);
@@ -30798,8 +30801,7 @@ test('Skywriter app manifest, roles, policies, settings, forms and vocabulary ar
     same('Add site', $manifest['primaryAction']['label'] ?? null);
     ok(array_filter($manifest['adminSections'], static fn (array $section): bool => $section['label'] === 'Skywriter settings' && $section['href'] === '/admin/skywriter/settings') !== [], 'Skywriter settings admin section registered');
     ok(in_array('site.created', $manifest['events'], true) && in_array('observation.recorded', $manifest['events'], true));
-    $module = $app->modules->get('skywriter');
-    ok(!$module instanceof \TinyTickets\Contracts\AppModuleInterface, 'Skywriter has no legacy module contract');
+    assertLegacyModuleArchitectureRemoved(dirname(__DIR__), $app);
     ok(!is_file(dirname(__DIR__) . '/src/Modules/SkywriterModule.php'), 'legacy Skywriter module deleted');
     same(['/api/skywriter'], $manifest['apiPrefixes']);
 
@@ -31139,8 +31141,18 @@ test('Effective-access projection is context-aware, endpoint-parity enforced, ca
         'query' => json_encode(['state' => 'open']),
         'input' => json_encode(['name' => 'Created', 'state' => 'open']),
     ];
+    $evaluationAuditBefore = count(array_filter(
+        $app->domainAuditService->rowsForTenant($tenant->id),
+        static fn (array $row): bool => ($row['type'] ?? '') === 'evaluation_context'
+    ));
     $response = $accessCall($tokenA, $contextQuery);
     same(200, $response->status, 'effective-access endpoint succeeds for team member');
+    $evaluationAuditAfter = count(array_filter(
+        $app->domainAuditService->rowsForTenant($tenant->id),
+        static fn (array $row): bool => ($row['type'] ?? '') === 'evaluation_context'
+    ));
+    $evaluationAuditDelta = $evaluationAuditAfter - $evaluationAuditBefore;
+    ok($evaluationAuditDelta >= 0 && $evaluationAuditDelta <= 1, 'effective-access projection does not persist per-method evaluation_context audit snapshots (only endpoint dispatch audit is allowed): delta=' . $evaluationAuditDelta);
     $projection = $response->data['data'] ?? [];
     same('tiny-tickets-effective-access-v1', $projection['schema'] ?? null);
     same(1, $projection['schemaVersion'] ?? null);

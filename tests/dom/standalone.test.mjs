@@ -8,8 +8,9 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderPlatformPage } = await import('../../public/assets/js/ui/core/platform.js');
-const { appEnabled, MODULES } = await import('../../public/assets/js/modules/index.js');
-const { renderAppRail } = await import('../../public/assets/js/ui/plugin-sidebar.js');
+const { appEnabled } = await import('../../public/assets/js/core/authorization.js');
+const { renderAppRail } = await import('../../public/assets/js/ui/shell.js');
+const fs = await import('node:fs');
 const { ApiError, StandaloneAppClient, createPkcePair } = await import('../../public/assets/js/standalone/client.js');
 
 const originalFetch = globalThis.fetch;
@@ -213,6 +214,8 @@ test('PKCE helper produces S256 challenge and remote apps stay out of the in-she
     },
     platform: { canAccessSetup: false },
   };
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy in-shell module registry deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin sidebar deleted');
   assert.equal(appEnabled('scope_crepe', meta), false, 'remote app is not merged into in-shell module registry');
   assert.equal(appEnabled('doc_drawer', meta), true, 'bundled app remains enabled');
   const rail = renderAppRail('/dashboard', meta);

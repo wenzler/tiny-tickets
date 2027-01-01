@@ -12,8 +12,6 @@ const { createFrameworkRuntime } = await import('../../public/assets/js/framewor
 const { clearFrameworkSlots, hasFrameworkSlot } = await import('../../public/assets/js/framework/slots.js');
 const { registerWorkPlazaSlots } = await import('../../public/assets/js/ui/work-plaza-slots.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { hydratePluginSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
-const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
 
@@ -245,20 +243,21 @@ test('Work Plaza is an AppModel app without legacy module, page or sidebar metad
   assert.ok(manifest, 'work_plaza manifest app exists');
   assert.equal(manifest.kind, 'app');
   assert.equal(manifest.entryRoute, '/plaza');
-  assert.deepEqual(manifest.moduleIds, []);
-  assert.deepEqual(manifest.frontendModules, []);
+  assert.equal(Object.hasOwn(manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(manifest, 'frontendModules'), false);
   assert.equal(manifest.moduleId, undefined);
-  assert.equal(manifest.manifest.moduleIds.length, 0);
-  assert.equal(manifest.manifest.frontendModules, undefined);
+  assert.equal(Object.hasOwn(manifest.manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(manifest.manifest, 'frontendModules'), false);
   assert.deepEqual(manifest.apiPrefixes, ['/api/plaza']);
-  assert.equal(activePluginForPath('/plaza/help', baseMeta()), null, 'Work Plaza routes come from the projected AppModel, not a frontend module');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy frontend module registry deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin sidebar deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/work-plaza.js', import.meta.url)), false, 'legacy frontend module descriptor deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/pages/work-plaza.js', import.meta.url)), false, 'legacy page shell deleted');
   for (const id of ['work-plaza-offerings', 'work-plaza-requests', 'work-plaza-products', 'work-plaza-incidents', 'work-plaza-approvals', 'work-plaza-feedback', 'work-plaza-help']) {
     assert.equal(hasFrameworkSlot(id), true, `Work Plaza custom slot registered: ${id}`);
   }
   const shell = renderShell({ path: '/plaza', title: 'Work Plaza', subtitle: '', contentHtml: '' });
-  assert.equal(hydratePluginSidebar(shell, '/plaza/help', 'work_plaza'), false, 'legacy Work Plaza sidebar branch removed');
+  assert.equal(typeof shell.hydratePluginSidebar, 'undefined', 'legacy Work Plaza sidebar branch removed');
   assert.equal(document.querySelector('[data-work-plaza-sidebar]'), null);
 
   stubDataSource({ getPlazaOverview: async () => overview(), listPlazaHelp: async () => ({ items: [], counts: { total: 0 } }) });

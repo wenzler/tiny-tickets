@@ -79,10 +79,6 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider implements \
             ]],
         ];
     }
-    public function modules(): array
-    {
-        return [];
-    }
 
     public function contextProviders(): array
     {

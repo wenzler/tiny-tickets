@@ -22,7 +22,6 @@ const {
 const { renderSkywriterSettingsScreen } = await import('../../public/assets/js/ui/skywriter-settings-screen.js');
 const { renderSkywriterBillingScreen } = await import('../../public/assets/js/ui/skywriter-billing-screen.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
 const siteForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site.json', import.meta.url), 'utf8'));
@@ -308,20 +307,19 @@ test('Skywriter manifest uses the framework AppModel with no legacy module, fron
   assert.equal(adminSection.group, 'Infrastructure');
   assert.equal(adminSection.href, '/admin/skywriter/settings');
   assert.match(skywriterManifest.runtimeProvider, /SkywriterAppProvider$/);
-  assert.deepEqual(skywriterManifest.moduleIds, []);
-  assert.deepEqual(skywriterManifest.frontendModules, []);
+  assert.equal(Object.hasOwn(skywriterManifest, 'moduleIds'), false, 'legacy moduleIds metadata removed');
+  assert.equal(Object.hasOwn(skywriterManifest, 'frontendModules'), false, 'legacy frontendModules metadata removed');
   assert.equal(skywriterManifest.moduleId, undefined);
-  assert.deepEqual(skywriterManifest.manifest.moduleIds, []);
-  assert.equal(skywriterManifest.manifest.frontendModules, undefined);
+  assert.equal(Object.hasOwn(skywriterManifest.manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(skywriterManifest.manifest, 'frontendModules'), false);
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy frontend module registry deleted');
   assert.ok(skywriterManifest.events.includes('site.created') && skywriterManifest.events.includes('observation.recorded'));
   for (const eventType of ['alert_rule.created', 'alert_rule.updated', 'alert_rule.deleted', 'alert.opened', 'alert.acknowledged', 'alert.suppressed', 'alert.resolved', 'alert.escalated']) assert.ok(skywriterManifest.events.includes(eventType), `manifest declares ${eventType}`);
   assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/skywriter.js', import.meta.url)), false, 'legacy Skywriter frontend module descriptor deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/pages/skywriter.js', import.meta.url)), false, 'legacy Skywriter page deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/pages/skywriter-settings.js', import.meta.url)), false, 'legacy Skywriter settings page deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/pages/skywriter-billing.js', import.meta.url)), false, 'legacy Skywriter billing page deleted');
-  for (const path of ['/skywriter', '/skywriter/sites', '/skywriter/operations', '/skywriter/plans', '/skywriter/billing', '/admin/skywriter/settings']) {
-    assert.equal(activePluginForPath(path, baseMeta()), null, `Skywriter path comes from the AppModel, not a legacy frontend module: ${path}`);
-  }
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin sidebar deleted');
 });
 
 test('Skywriter overview, sites CRUD modal, operation retry and audit log render and call the API', async () => {

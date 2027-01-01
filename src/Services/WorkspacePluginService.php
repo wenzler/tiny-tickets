@@ -55,7 +55,6 @@ final class WorkspacePluginService
         ],
         self::SALE_SAIL => [
             'id' => self::SALE_SAIL,
-            'moduleId' => 'sale_sail',
             'label' => 'Sale Sail',
             'brand' => 'Sale Sail',
             'description' => 'Sales CRM workspace: leads, companies, contacts, opportunities, activities, a cold-call-to-sale checklist assistant, inbound email capture and qualified-lead transfer into Tiny Tickets.',

@@ -1,7 +1,7 @@
 /**
  * Slot/view shell adapter for core administration screens. In framework slots
  * it renders content/header into the framework-owned shell; in direct page
- * tests it delegates to the legacy standalone shell renderer.
+ * tests it delegates to the generic fallback shell renderer.
  */
 import { renderShell as renderLegacyShell, renderPublicLayout } from '../shell.js';
 

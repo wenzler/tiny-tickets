@@ -118,10 +118,6 @@ abstract class AbstractAppRuntimeProvider implements AppRuntimeProviderInterface
         return [];
     }
 
-    public function modules(): array
-    {
-        return [];
-    }
 
     /** @return array<int, AppProviderOperation> */
     public function operations(): array

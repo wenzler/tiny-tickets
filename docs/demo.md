@@ -1,6 +1,6 @@
 # Demo tenant and sandbox deployment
 
-`bin/seed-demo` populates a complete demo tenant - **Northwind Technology Group** - for a typical ~100-server managed IT services company. It is intended for throwaway demo/sandbox installations (for example a public GitHub deployment) and creates a short `demo@northwind.example / demo` login on purpose.
+`bin/seed-demo` populates a complete demo tenant - **Northwind Technology Group** - for a typical ~100-server managed IT services company. It is intended for throwaway demo/sandbox installations (for example a public GitHub deployment) and creates a short `demo@northwind.example / demo` login on purpose. All seeded apps are rendered through framework AppModel projections and restricted custom slots; the legacy module/frontend registries, navigation registry and app sidebars were deleted in #151, and the demo fixtures exercise the projected screens, custom slots, effective-access projection and tenant-aware root/base paths.
 
 ## Quick start
 

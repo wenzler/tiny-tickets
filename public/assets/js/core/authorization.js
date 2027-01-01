@@ -8,7 +8,6 @@
  * object-gated actions deny by default when no standard decision exists.
  */
 import { store } from './store.js';
-import { appEnabled } from '../modules/index.js';
 
 const OPERATION_ALIASES = {
   read: ['view'],
@@ -173,56 +172,19 @@ export function visibleObjects(objects, options = {}) {
   return list.filter((object) => isVisible(object, options));
 }
 
+export function appEnabled(appId, meta = store.state.meta) {
+  if (!appId) return true;
+  const available = meta?.workspacePlugins?.available || {};
+  const app = available[appId];
+  if (app && (app.frontend?.mode === 'remote' || app.standaloneDeployment?.mode === 'remote')) return false;
+  if (app && typeof app.enabled === 'boolean') return app.enabled;
+  if (!app && appId === 'tiny_tickets') return true;
+  const enabled = Array.isArray(meta?.workspacePlugins?.enabled) ? meta.workspacePlugins.enabled : null;
+  if (enabled) return enabled.includes(appId);
+  return false;
+}
+
 export function isAppEnabled(appId, meta = store.state.meta) {
   if (!appId) return true;
   return appEnabled(appId, meta);
-}
-
-/**
- * Route guard decision. Checks app enablement first, then coarse any-of/all-of
- * capabilities from the shared catalog. Route guards are UX only; server
- * endpoints remain the security boundary.
- */
-export function routeDecision(route = {}, options = {}) {
-  const appId = options.app || route.app || options.plugin || route.plugin || null;
-  if (appId && !isAppEnabled(appId)) {
-    return { allowed: false, reason: 'disabled', pluginId: appId };
-  }
-  const anyPermissions = [
-    ...permissionList(options.permissions),
-    ...permissionList(route.permissions),
-    ...permissionList(route.anyPermission),
-    ...permissionList(route.anyPermissions),
-  ];
-  const allPermissions = [
-    ...permissionList(route.permission),
-    ...permissionList(route.allPermissions),
-  ];
-  if (allPermissions.length && !allPermissions.every((permission) => hasCapability(permission))) {
-    return { allowed: false, reason: 'forbidden', pluginId: appId || '' };
-  }
-  if (anyPermissions.length && !anyPermissions.some((permission) => hasCapability(permission))) {
-    return { allowed: false, reason: 'forbidden', pluginId: appId || '' };
-  }
-  return { allowed: true, reason: null, pluginId: appId || '' };
-}
-
-export function canAccessRoute(route = {}, options = {}) {
-  return routeDecision(route, options).allowed;
-}
-
-/** Shared navigation entry evaluator (capability, owner-only and app enablement). */
-export function canSeeNavItem(item) {
-  if (!item || typeof item !== 'object') return false;
-  const appId = item.app || item.plugin || null;
-  if (appId && !isAppEnabled(appId)) return false;
-  if (item.ownerOnly) {
-    const ownedAssets = Array.isArray(store.state.meta?.ownedAssets) ? store.state.meta.ownedAssets : [];
-    return !hasCapability('app:tiny_tickets:assets.view') && ownedAssets.length > 0;
-  }
-  if (item.permission && !hasCapability(item.permission)) return false;
-  if (Array.isArray(item.anyPermission) && item.anyPermission.length && !item.anyPermission.some((permission) => hasCapability(permission))) return false;
-  if (Array.isArray(item.anyPermissions) && item.anyPermissions.length && !item.anyPermissions.some((permission) => hasCapability(permission))) return false;
-  if (Array.isArray(item.allPermissions) && item.allPermissions.length && !item.allPermissions.every((permission) => hasCapability(permission))) return false;
-  return true;
 }

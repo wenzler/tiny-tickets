@@ -405,10 +405,6 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider implements A
         return $defs;
     }
 
-    public function modules(): array
-    {
-        return [];
-    }
 
     public function contextProviders(): array
     {

@@ -71,11 +71,6 @@ final class CoreAppRuntimeProvider extends AbstractAppRuntimeProvider implements
         ];
     }
 
-    public function modules(): array
-    {
-        return [];
-    }
-
     public function registerSupportServices(App $app): void
     {
         $this->app = $app;

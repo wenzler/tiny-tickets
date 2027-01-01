@@ -13,8 +13,6 @@ const { createFrameworkRuntime } = await import('../../public/assets/js/framewor
 const { clearFrameworkSlots, hasFrameworkSlot } = await import('../../public/assets/js/framework/slots.js');
 const { registerSaleSailSlots } = await import('../../public/assets/js/ui/sale-sail-slots.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { hydratePluginSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
-const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 const { offersCardHtml, mailThreadsHtml } = await import('../../public/assets/js/ui/sale-sail-widgets.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
@@ -202,19 +200,20 @@ test('Sale Sail is an AppModel app without legacy module, page or sidebar metada
   assert.ok(manifest, 'sale_sail manifest app exists');
   assert.equal(manifest.kind, 'app');
   assert.equal(manifest.entryRoute, '/sale-sail');
-  assert.deepEqual(manifest.moduleIds, []);
-  assert.deepEqual(manifest.frontendModules, []);
+  assert.equal(Object.hasOwn(manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(manifest, 'frontendModules'), false);
   assert.equal(manifest.moduleId, undefined);
-  assert.equal(manifest.manifest.moduleIds.length, 0);
-  assert.equal(manifest.manifest.frontendModules, undefined);
+  assert.equal(Object.hasOwn(manifest.manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(manifest.manifest, 'frontendModules'), false);
   assert.deepEqual(manifest.apiPrefixes, ['/api/sale-sail']);
   assert.ok(Array.isArray(manifest.adminSections) && manifest.adminSections.some((section) => section.id === 'sale_sail_mail' && section.href === '/admin/sale-sail/mail'));
-  assert.equal(activePluginForPath('/sale-sail/leads/ssl_1', baseMeta()), null, 'Sale Sail path metadata is not provided by a legacy frontend module');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy frontend module registry deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin sidebar deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/sale-sail.js', import.meta.url)), false, 'legacy frontend module descriptor deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/pages/sale-sail.js', import.meta.url)), false, 'legacy page shell deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/pages/sale-sail-mail-settings.js', import.meta.url)), false, 'legacy mail settings page shell deleted');
   const shell = renderShell({ path: '/sale-sail', title: 'Sale Sail', subtitle: '', contentHtml: '' });
-  assert.equal(hydratePluginSidebar(shell, '/sale-sail/leads/ssl_1', 'sale_sail'), false, 'legacy Sale Sail sidebar branch removed');
+  assert.equal(typeof shell.hydratePluginSidebar, 'undefined', 'legacy Sale Sail sidebar branch removed');
   assert.equal(document.querySelector('[data-sale-sail-sidebar]'), null);
   for (const id of ['sale-sail-overview', 'sale-sail-lead-workspace', 'sale-sail-opportunity-workspace', 'sale-sail-approvals', 'sale-sail-mailbox', 'sale-sail-mail-settings', 'sale-sail-cold-calling', 'sale-sail-follow-ups', 'sale-sail-customers', 'sale-sail-reports']) {
     assert.equal(hasFrameworkSlot(id), true, `Sale Sail custom slot registered: ${id}`);

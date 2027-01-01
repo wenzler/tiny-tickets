@@ -11,7 +11,6 @@ const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { mainAppHash } = await import('../../public/assets/js/core/main-app.js');
 const { renderPlatformPage } = await import('../../public/assets/js/ui/core/platform.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { pluginSidebarFootHtml } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const { drawerSidebarBodyHtml } = await import('../../public/assets/js/ui/drawer/sidebar.js');
 const { governanceSidebarBodyHtml } = await import('../../public/assets/js/ui/governance/sidebar.js');
 
@@ -669,19 +668,16 @@ test('shared admin stays in Setup, TT sidebar drops duplicates and Setup overvie
 });
 
 test('drawer sidebar roots use switcher dropdowns without redundant footer/all links and legacy project sidebar helpers are removed', async () => {
-  const sidebar = await import('../../public/assets/js/ui/plugin-sidebar.js');
-  assert.equal(sidebar.projectSidebarBodyHtml, undefined, 'legacy project sidebar helper removed');
-  assert.equal(sidebar.renderProjectSidebar, undefined, 'legacy project sidebar renderer removed');
-  assert.equal(sidebar.portfolioSidebarBodyHtml, undefined, 'legacy portfolio sidebar helper removed');
-  assert.equal(sidebar.drawerSidebarBodyHtml, undefined, 'legacy drawer sidebar helper removed from plugin-sidebar');
-  assert.equal(sidebar.renderDrawerSidebar, undefined, 'legacy drawer sidebar renderer removed from plugin-sidebar');
-  assert.equal(sidebar.renderPortfolioSidebar, undefined, 'legacy portfolio sidebar renderer removed');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin-sidebar deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy module registry deleted');
   const newSidebar = await import('../../public/assets/js/ui/drawer/sidebar.js');
   assert.equal(typeof newSidebar.drawerSidebarBodyHtml, 'function');
   assert.equal(typeof newSidebar.renderDrawerSidebar, 'function');
-  const foot = pluginSidebarFootHtml({ id: 'doc_drawer', sidebarNote: 'Documentation workspace' });
-  assert.equal(foot.includes('tt-plugin-foot-links'), false);
-  assert.doesNotMatch(foot, /All projects|All drawers|Setup &/);
+  const shell = renderShell({ path: '/drawer', title: 'Doc Drawer', subtitle: '', contentHtml: '', pluginId: 'doc_drawer' });
+  const foot = shell.app.querySelector('.tt-sidebar-foot');
+  assert.ok(foot, 'generic shell footer present');
+  assert.equal(foot.querySelector('.tt-plugin-foot-links'), null);
+  assert.doesNotMatch(foot.textContent, /All projects|All drawers|Setup &/);
 
   const drawerHost = document.createElement('div');
   drawerHost.innerHTML = drawerSidebarBodyHtml({
@@ -700,9 +696,7 @@ test('drawer sidebar roots use switcher dropdowns without redundant footer/all l
 });
 
 test('governance sidebar helpers moved out of plugin-sidebar and use app capabilities', async () => {
-  const sidebar = await import('../../public/assets/js/ui/plugin-sidebar.js');
-  assert.equal(sidebar.governanceSidebarBodyHtml, undefined, 'legacy governance sidebar helper removed from plugin-sidebar');
-  assert.equal(sidebar.renderGovernanceSidebar, undefined, 'legacy governance sidebar renderer removed from plugin-sidebar');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin-sidebar deleted');
   const newSidebar = await import('../../public/assets/js/ui/governance/sidebar.js');
   assert.equal(typeof newSidebar.governanceSidebarBodyHtml, 'function');
   assert.equal(typeof newSidebar.renderGovernanceSidebar, 'function');
@@ -714,7 +708,8 @@ test('governance sidebar helpers moved out of plugin-sidebar and use app capabil
   assert.ok(host.querySelector('[data-governance-sidebar] a[href="#/governance/audit"]'), 'audit link visible for governance viewer');
   assert.equal(host.querySelector('[data-governance-sidebar] a[href="#/governance/privacy"]'), null, 'privacy link requires privacy manage capability');
   const shell = renderShell({ path: '/governance', title: 'Governance', subtitle: '', contentHtml: '<p>x</p>', pluginId: 'governance' });
-  assert.equal(sidebar.hydratePluginSidebar(shell, '/governance', 'governance'), false, 'legacy governance sidebar branch removed');
+  assert.equal(typeof shell.hydratePluginSidebar, 'undefined', 'legacy governance sidebar branch removed');
+  assert.equal(document.querySelector('[data-governance-sidebar]'), null, 'legacy plugin sidebar does not inject governance navigation');
 });
 
 test('Administration sprocket is hidden for non-admin users', () => {

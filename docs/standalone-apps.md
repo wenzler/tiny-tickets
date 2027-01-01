@@ -1,6 +1,6 @@
 # Standalone and remote app deployments (#88)
 
-Tiny Tickets keeps its bundled in-shell UI, and also defines a deployment/auth contract for an app such as Scope Crepe, Doc Drawer, Work Plaza or Sale Sail running on its own origin or backend. A standalone app serves only its own frontend/static assets, authenticates through the tenant's OIDC IdP with PKCE, obtains short-lived delegated provider tokens, and calls the versioned `/api/provider/v1` APIs. It does **not** register its pages in `public/assets/js/modules/index.js`, use Tiny Tickets' PHP session cookie, or embed itself in the Tiny Tickets shell.
+Tiny Tickets keeps its bundled in-shell UI, and also defines a deployment/auth contract for an app such as Scope Crepe, Doc Drawer, Work Plaza or Sale Sail running on its own origin or backend. A standalone app serves only its own frontend/static assets, authenticates through the tenant's OIDC IdP with PKCE, obtains short-lived delegated provider tokens, and calls the versioned `/api/provider/v1` APIs. It does **not** register pages in a legacy frontend module registry (deleted in #151), use Tiny Tickets' PHP session cookie, or embed itself in the Tiny Tickets shell; bundled apps use AppModel-projected framework screens/custom slots.
 
 ## 1. Deployment modes and manifest contract
 
@@ -22,7 +22,7 @@ Tiny Tickets keeps its bundled in-shell UI, and also defines a deployment/auth c
 }
 ```
 
-- `frontend.mode`: `bundled` keeps the existing in-shell frontend module. `remote` means the app is not merged into the in-shell module registry/navigation/rail; its own deployment hosts the frontend. `frontend.mount` remains the reverse-proxy path convention (`/apps/<app-id>/`).
+- `frontend.mode`: `bundled` keeps the in-shell framework-projected frontend. `remote` means the app is not merged into the in-shell module registry/navigation/rail; its own deployment hosts the frontend. `frontend.mount` remains the reverse-proxy path convention (`/apps/<app-id>/`).
 - `standalone.enabled`: exposes the standalone deployment/auth contract. Defaults to `true` when normalized; set `false` to refuse standalone login/bootstrap for that app.
 - `origin`: optional absolute origin. Empty means the recommended **same-origin reverse proxy** deployment: the proxy serves the standalone assets under `frontend.mount` and forwards the app's API calls/or Tiny Tickets API calls to the Tiny Tickets installation. A non-empty origin enables a cross-origin deployment; only normalized HTTP(S) origins are accepted (HTTP only for local/test hosts; no wildcards, userinfo, paths, queries or fragments).
 - `allowedOrigins`: exact cross-origin browser origins allowed to call standalone/provider endpoints. `origin` is added automatically. No wildcard or `Access-Control-Allow-Credentials` is supported for cross-origin mode.

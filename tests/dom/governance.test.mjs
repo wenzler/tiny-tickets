@@ -262,9 +262,12 @@ test('Governance legacy module/page shells and dataSource methods are removed; p
   }
   const manifest = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8')).apps.find((app) => app.id === 'governance');
   assert.ok(manifest, 'governance manifest present');
-  assert.deepEqual(manifest.moduleIds, []);
-  assert.deepEqual(manifest.frontendModules, []);
-  assert.deepEqual(manifest.manifest.moduleIds, []);
+  assert.equal(Object.hasOwn(manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(manifest, 'frontendModules'), false);
+  assert.equal(Object.hasOwn(manifest.manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(manifest.manifest, 'frontendModules'), false);
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy frontend module registry deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin sidebar deleted');
   for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'listGovernanceObligations', 'createGovernanceObligation', 'updateGovernanceObligation', 'deleteGovernanceObligation', 'getGovernanceObligationClocks', 'migrateGovernanceAssessment2022', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier', 'acknowledgeGovernanceObligation', 'getGovernanceManagementReviewPack', 'downloadGovernanceManagementReviewPack', 'createGovernanceComplianceTemplate', 'createGovernanceComplianceTemplateVersion', 'getGovernanceAuditLedger', 'downloadGovernanceAuditExport', 'listPrivacyRequests', 'downloadPrivacyExport']) {
     assert.equal(typeof dataSource[name], 'undefined', `legacy dataSource.${name} removed`);
     assert.ok(GOVERNANCE_DATA_CALLS[name], `projected Governance data call exists for ${name}`);

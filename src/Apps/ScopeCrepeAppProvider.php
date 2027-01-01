@@ -85,10 +85,6 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider implements 
         ];
     }
 
-    public function modules(): array
-    {
-        return [];
-    }
 
     public function contextProviders(): array
     {

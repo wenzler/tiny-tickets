@@ -1,59 +1,27 @@
 /**
- * Application shell assembled in JavaScript: sidebar navigation, top bar with
- * dark-mode toggle, tenant switcher (master administrators), user menu and the
- * page header. Public pages (login, setup, unsubscribe) share the lighter
- * `renderPublicLayout`.
+ * Shared fallback shell and public layout renderer. Authenticated application
+ * screens are rendered by the framework runtime from the effective-access
+ * projection; page components rendered directly (tests/embeds) use this
+ * lightweight generic container without app-specific navigation metadata.
  */
 import { dataSource } from '../data/index.js';
 import { coreDataSource } from './core/data.js';
 import { store } from '../core/store.js';
-import { NAV_SECTIONS, applyResolvedNavActive } from '../config/navigation.js';
-import { activePluginForPath, brandForPath } from '../modules/index.js';
-import { canSeeNavItem, hasAnyCapability, hasCapability, isAppEnabled } from '../core/authorization.js';
-import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarNoteLabel, pluginSidebarPlaceholderHtml, primaryActionLabel, renderAppRail } from './plugin-sidebar.js';
+import { appEnabled, canOperation, hasAnyCapability, hasCapability } from '../core/authorization.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 import { initNotificationInbox } from './notification-inbox.js';
 import { renderTemplate } from './view.js';
-import { t, getLocale, setLocale, loadCatalog, SUPPORTED_LOCALES } from '../i18n/messages.js';
+import { t, tOptional, getLocale, setLocale, loadCatalog, SUPPORTED_LOCALES } from '../i18n/messages.js';
 import { metaLabel } from './meta.js';
 
-
-/**
- * Return a fresh #app root for each rendered layout. Replacing the element
- * (rather than only innerHTML) drops delegated listeners installed by the
- * previous page; otherwise old page handlers survive navigation and trigger
- * stale actions/modals.
- */
 function freshAppRoot() {
   const current = document.getElementById('app');
   if (!current) return document.body.appendChild(Object.assign(document.createElement('div'), { id: 'app' }));
-  const next = current.cloneNode(false);
+  const next = current.cloneNode(true );
+  next.innerHTML = '';
   current.replaceWith(next);
   return next;
-}
-
-function canSeeItem(item) {
-  if ((item.app && item.app !== 'tiny_tickets') || (item.plugin && item.plugin !== 'tiny_tickets')) return false;
-  return canSeeNavItem(item);
-}
-
-function translated(label, labelKey) {
-  if (labelKey) {
-    const value = t(labelKey);
-    if (value !== labelKey) return value;
-  }
-  return label;
-}
-
-function navItemLabel(item) {
-  if (item.ownerLabel && !hasCapability('app:tiny_tickets:changes.viewAll')) {
-    return translated(item.ownerLabel, item.ownerLabelKey);
-  }
-  if (item.tenantAdminLabel && !store.isMasterAdmin() && hasCapability('core:admin.tenant')) {
-    return translated(item.tenantAdminLabel, item.tenantAdminLabelKey);
-  }
-  return translated(item.label, item.labelKey);
 }
 
 function localeSelectHtml(className = '') {
@@ -66,12 +34,11 @@ function bindLocaleSelectors(root) {
     if (select.dataset.localeBound === '1') return;
     select.dataset.localeBound = '1';
     select.addEventListener('change', async () => {
-      const locale = select.value;
       select.disabled = true;
       try {
-        await loadCatalog(locale);
-        setLocale(locale);
-        window.dispatchEvent(new CustomEvent('tt:locale-changed', { detail: { locale } }));
+        await loadCatalog(select.value);
+        setLocale(select.value);
+        window.dispatchEvent(new CustomEvent('tt:locale-changed', { detail: { locale: select.value } }));
       } catch (error) {
         console.error('Locale change failed', error);
       } finally {
@@ -81,25 +48,149 @@ function bindLocaleSelectors(root) {
   });
 }
 
-function buildNavHtml(path) {
-  return NAV_SECTIONS.map((section) => {
-    const visible = section.items.filter(canSeeItem);
-    if (!visible.length) return '';
-    const items = applyResolvedNavActive(visible, path);
-    return `
-      <div class="tt-nav-section">
-        <div class="tt-nav-label">${escapeHtml(translated(section.label, section.labelKey))}</div>
-        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(translated(section.label, section.labelKey))}">
-          ${items.map((item) => {
-            const active = Boolean(item.active);
-            return `<a class="tt-nav-link${active ? ' active' : ''}" href="#${escapeHtml(item.route)}"${active ? ' aria-current="page"' : ''}>
-              <i class="bi ${escapeHtml(item.icon)}" aria-hidden="true"></i>
-              <span>${escapeHtml(navItemLabel(item))}</span>
-            </a>`;
-          }).join('')}
-        </nav>
-      </div>`;
-  }).join('');
+function primaryActionLabel(action) {
+  if (!action) return '';
+  const labelKey = action.labelKey || ({ 'new-incident': 'shell.defaultNewIncident' }[action.id] || '');
+  const translated = labelKey ? tOptional(labelKey) : null;
+  return translated ?? String(action.label || '');
+}
+
+function pluginEntries(meta) {
+  const available = meta?.workspacePlugins?.available || {};
+  const enabled = Array.isArray(meta?.workspacePlugins?.enabled) ? meta.workspacePlugins.enabled : [];
+  const entries = [];
+  for (const id of enabled) {
+    if (id === 'tiny_tickets') continue;
+    const plugin = available[id];
+    if (!plugin || plugin.enabled === false) continue;
+    if (plugin.frontend?.mode === 'remote' || plugin.standaloneDeployment?.mode === 'remote') continue;
+    entries.push({
+      id: plugin.id || id,
+      label: plugin.label || plugin.brand || id,
+      brand: plugin.brand || plugin.label || id,
+      shortLabel: plugin.railShortLabel || (plugin.brand || plugin.label || id).split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(),
+      icon: plugin.railIcon || 'bi-puzzle',
+      route: plugin.entryRoute || '/',
+      sidebarNote: plugin.sidebarNote || t('ui.pluginSidebar.workspacePlugin'),
+      primaryAction: plugin.primaryAction || null,
+    });
+  }
+  return entries;
+}
+
+function pluginEntryFromManifest(id, plugin) {
+  if (!plugin) return null;
+  return {
+    id: plugin.id || id,
+    label: plugin.label || plugin.brand || id,
+    brand: plugin.brand || plugin.label || id,
+    shortLabel: plugin.railShortLabel || (plugin.brand || plugin.label || id).split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(),
+    icon: plugin.railIcon || 'bi-puzzle',
+    route: plugin.entryRoute || metaEntryRoute(id, plugin),
+    sidebarNote: plugin.sidebarNote || t('ui.pluginSidebar.workspacePlugin'),
+    primaryAction: plugin.primaryAction || null,
+  };
+}
+
+function metaEntryRoute(id, plugin) {
+  return plugin.entryRoute || (id === 'tiny_tickets' ? '/dashboard' : '/');
+}
+
+function activePluginEntry(meta, forcedPluginId = '') {
+  if (!forcedPluginId || forcedPluginId === 'tiny_tickets') return null;
+  const available = meta?.workspacePlugins?.available || {};
+  const enabledEntry = pluginEntries(meta).find((entry) => entry.id === forcedPluginId);
+  if (enabledEntry) return enabledEntry;
+  return pluginEntryFromManifest(forcedPluginId, available[forcedPluginId]);
+}
+
+export function renderAppRail(path, meta = store.state.meta, forcedPluginId = '') {
+  const plugins = pluginEntries(meta);
+  const activePlugin = activePluginEntry(meta, forcedPluginId);
+  const setupActive = path === '/admin' || String(path || '').startsWith('/admin/');
+  const ttEnabled = appEnabled('tiny_tickets', meta);
+  const ttMeta = meta?.workspacePlugins?.available?.tiny_tickets || {};
+  const ttItem = {
+    id: 'tiny_tickets',
+    label: ttMeta.label || 'Tiny Tickets',
+    shortLabel: ttMeta.railShortLabel || 'TT',
+    icon: ttMeta.railIcon || 'bi-ticket-perforated-fill',
+    route: ttMeta.entryRoute || '/dashboard',
+    active: activePlugin === null && !setupActive && ttEnabled,
+  };
+  const setupVisible = meta?.platform?.canAccessSetup !== false;
+  const items = [
+    ...(ttEnabled ? [ttItem] : []),
+    ...plugins.map((plugin) => ({ ...plugin, active: activePlugin?.id === plugin.id })),
+    ...(setupVisible ? [{ id: 'platform', label: t('shell.administration'), icon: 'bi-gear-wide-connected', route: '/admin/overview', active: setupActive, setup: true }] : []),
+  ];
+  return `<nav class="tt-app-rail" aria-label="${escapeHtml(t('ui.pluginSidebar.applicationsAria'))}">
+    ${items.map((item) => `<a class="tt-app-rail-link${item.active ? ' active' : ''}${item.setup ? ' tt-app-rail-setup' : ''}" href="#${escapeHtml(item.route)}" title="${escapeHtml(item.label)}" aria-label="${escapeHtml(item.label)}"${item.active ? ' aria-current="true"' : ''}>
+      <span class="tt-app-rail-icon"><i class="bi ${escapeHtml(item.icon)}" aria-hidden="true"></i></span>
+      ${item.shortLabel ? `<span class="tt-app-rail-code">${escapeHtml(item.shortLabel)}</span>` : ''}
+    </a>`).join('')}
+  </nav>`;
+}
+
+function canUsePrimaryAction(action, meta = store.state.meta) {
+  if (!action) return false;
+  if (action.id === 'new-document' && meta?.drawerPermissions) {
+    return canOperation('drawer', 'edit_any', meta.drawerPermissions, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] });
+  }
+  if (action.id === 'new-drawer' && meta?.drawerPermissions) {
+    return canOperation('drawer', 'manage_drawers', meta.drawerPermissions, { capabilityFallback: ['app:doc_drawer:drawer.manage'] });
+  }
+  return !action.permission || hasCapability(action.permission);
+}
+
+function pluginSidebarHeadHtml(plugin, tenant, meta = store.state.meta) {
+  const action = plugin?.primaryAction;
+  const showAction = canUsePrimaryAction(action, meta);
+  const label = primaryActionLabel(action);
+  return `<div class="tt-sidebar-head tt-plugin-sidebar-head">
+    <a class="tt-brand" href="#${escapeHtml(plugin?.route || '/')}" aria-label="${escapeHtml(t('ui.pluginSidebar.brandOverview', { brand: plugin?.brand || plugin?.label || '' }))}">
+      <span class="tt-brand-mark"><i class="bi ${escapeHtml(plugin?.icon || 'bi-grid')}" aria-hidden="true"></i></span>
+      <span class="tt-brand-text">
+        <span class="tt-brand-name">${escapeHtml(plugin?.brand || plugin?.label || '')}</span>
+        <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
+      </span>
+    </a>
+    ${showAction ? `<a class="btn btn-primary tt-new-btn" data-plugin-primary-action="${escapeHtml(action.id || '')}" href="#${escapeHtml(action.href || plugin?.route || '/')}"><i class="bi ${escapeHtml(action.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></a>` : ''}
+  </div>`;
+}
+
+function pluginSidebarFootHtml(plugin) {
+  return `<div class="tt-sidebar-foot">
+    <div class="tt-sidebar-note">
+      <i class="bi bi-people" aria-hidden="true"></i>
+      <span>${escapeHtml(plugin?.sidebarNote || t('ui.pluginSidebar.workspacePlugin'))}<br><span class="text-body-secondary">${escapeHtml(t('ui.pluginSidebar.workspacePluginNote'))}</span></span>
+    </div>
+  </div>`;
+}
+
+function pluginSidebarPlaceholderHtml(plugin = null) {
+  const label = plugin?.brand || plugin?.label || '';
+  return `<div class="tt-sidebar-loading" data-plugin-sidebar-loading>
+    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(label ? t('ui.pluginSidebar.loadingNamed', { label }) : t('ui.pluginSidebar.loading'))}
+  </div>`;
+}
+
+function applyActiveLink(links, path) {
+  const score = (route) => {
+    const clean = String(route || '').replace(/\/+$/, '');
+    if (!clean) return 0;
+    if (path === clean) return 10000 + clean.length;
+    if (String(path || '').startsWith(clean + '/')) return 1000 + clean.length;
+    return 0;
+  };
+  let best = -1;
+  let bestScore = 0;
+  links.forEach((link, index) => {
+    const raw = link.match || link.path || String(link.href || '').replace(/^#/, '');
+    const value = score(raw);
+    if (value > bestScore) { bestScore = value; best = index; }
+  });
+  return links.map((link, index) => ({ ...link, active: index === best }));
 }
 
 function buildTenantSwitcher() {
@@ -115,54 +206,49 @@ function buildTenantSwitcher() {
 }
 
 /**
- * Render the authenticated application shell into #app and return handles for
- * the page script. The page header can be updated later via setHeader().
+ * Generic authenticated fallback shell for direct component rendering. The
+ * framework runtime owns real navigation/screens; this container deliberately
+ * renders no app-specific sidebar or route metadata.
  */
 export function renderShell({ path, title = '', subtitle = '', actionsHtml = '', contentHtml = '', pluginId: forcedPluginId = '', hideSidebar = false } = {}) {
   const app = freshAppRoot();
   const user = store.state.user;
   const tenant = store.state.tenant;
   const roleLabel = metaLabel('roles', user?.role, '');
-  const canCreate = hasCapability('app:tiny_tickets:tickets.create');
   const meta = store.state.meta || {};
-  const setupMode = path === '/admin' || path.startsWith('/admin/');
-  const routePluginId = activePluginForPath(path, meta);
-  const activePluginId = forcedPluginId || routePluginId;
-  const activePlugin = activePluginId ? pluginById(activePluginId, meta, { includeDisabled: Boolean(forcedPluginId) }) : null;
+  const setupMode = path === '/admin' || String(path || '').startsWith('/admin/');
+  const activePlugin = activePluginEntry(meta, forcedPluginId);
   const pluginMode = activePlugin !== null && !setupMode;
-  const ttEnabled = isAppEnabled('tiny_tickets', meta);
-  const ttApp = meta.workspacePlugins?.available?.tiny_tickets || {};
-  const ttPrimary = ttApp.primaryAction || { label: t('shell.defaultNewIncident'), icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' };
+  const ttEnabled = appEnabled('tiny_tickets', meta);
+  const ttApp = meta?.workspacePlugins?.available?.tiny_tickets || {};
+  const ttPrimary = ttApp.primaryAction || { id: 'new-incident', label: t('shell.defaultNewIncident'), labelKey: 'shell.defaultNewIncident', icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' };
   const ttPrimaryLabel = primaryActionLabel(ttPrimary) || t('shell.defaultNewIncident');
   const ttPrimaryVisible = ttEnabled && (!ttPrimary.permission || hasCapability(ttPrimary.permission));
-  const tinyTicketsSidebar = `<div class="tt-sidebar-head">
-      <a class="tt-brand" href="#${escapeHtml(ttApp.entryRoute || '/dashboard')}" aria-label="${escapeHtml(ttApp.brand || 'Tiny Tickets')} dashboard">
+  const setupFallback = setupMode || (!pluginMode && !ttEnabled);
+
+  const primarySidebar = `<div class="tt-sidebar-head">
+      <a class="tt-brand" href="#${escapeHtml(ttApp.entryRoute || '/dashboard')}" aria-label="${escapeHtml(ttApp.brand || ttApp.label || 'Tiny Tickets')}">
         <span class="tt-brand-mark"><i class="bi ${escapeHtml(ttApp.railIcon || 'bi-ticket-perforated-fill')}" aria-hidden="true"></i></span>
         <span class="tt-brand-text">
-          <span class="tt-brand-name">${escapeHtml(ttApp.brand || 'Tiny Tickets')}</span>
+          <span class="tt-brand-name">${escapeHtml(ttApp.brand || ttApp.label || 'Tiny Tickets')}</span>
           <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
         </span>
       </a>
       ${ttPrimaryVisible ? `<a class="btn btn-primary tt-new-btn" href="#${escapeHtml(ttPrimary.href || '/tickets/new')}"><i class="bi ${escapeHtml(ttPrimary.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(ttPrimaryLabel)}</span></a>` : ''}
     </div>
-    <div class="tt-sidebar-nav">
-      ${buildNavHtml(path)}
-    </div>
+    <div class="tt-sidebar-nav"></div>
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">
         <i class="bi bi-shield-lock" aria-hidden="true"></i>
-        <span>${escapeHtml(pluginSidebarNoteLabel({ id: 'tiny_tickets', sidebarNote: ttApp.sidebarNote }) || t('shell.defaultSidebarNote'))}<br><span class="text-body-secondary">${escapeHtml(t('locale.' + getLocale()))} - v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
+        <span>${escapeHtml(t('shell.defaultSidebarNote'))}<br><span class="text-body-secondary">${escapeHtml(t('locale.' + getLocale()))} - v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
       </div>
     </div>`;
-  // When Tiny Tickets is disabled and no workspace plugin owns the route,
-  // fall back to the Setup shell rather than rendering an app sidebar for a disabled app.
-  const setupFallback = setupMode || (!pluginMode && !ttEnabled);
-  const hasRail = true;
   const pluginSidebar = pluginMode ? `${pluginSidebarHeadHtml(activePlugin, tenant, meta)}
     <div class="tt-sidebar-nav tt-plugin-sidebar-nav">
       <div data-plugin-sidebar-body>${pluginSidebarPlaceholderHtml(activePlugin)}</div>
     </div>
-    ${pluginSidebarFootHtml(activePlugin, meta)}` : '';
+    ${pluginSidebarFootHtml(activePlugin)}` : '';
+
   const canAnyPermission = (permissions = []) => hasAnyCapability(permissions);
   const setupLinks = [
     { href: '#/admin/overview', path: '/admin/overview', matchAliases: ['/admin'], label: 'Overview', labelKey: 'shell.overview', icon: 'bi-grid-1x2', permissions: ['core:admin.users', 'core:admin.tenant', 'core:admin.tenants', 'core:admin.auth', 'core:delegated.users', 'core:delegated.groups', 'core:delegated.mail', 'core:delegated.audit'] },
@@ -198,13 +284,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     if (!section || !section.href || !section.label) continue;
     const permissions = Array.isArray(section.permissions) ? section.permissions : [];
     if (permissions.length && !canAnyPermission(permissions)) continue;
-    const href = `#${String(section.href)}`;
-    const link = {
-      href,
-      path: String(section.href),
-      label: String(section.label),
-      icon: section.icon || 'bi-grid',
-    };
+    const link = { href: `#${String(section.href)}`, path: String(section.href), label: String(section.label), icon: section.icon || 'bi-grid' };
     const groupLabel = String(section.group || 'Apps');
     let group = adminGroups.find((candidate) => candidate.label === groupLabel);
     if (!group) {
@@ -213,13 +293,11 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     }
     group.links.push(link);
   }
-  for (const group of adminGroups) {
-    group.links = applyResolvedNavActive(group.links, path);
-  }
+  for (const group of adminGroups) group.links = applyActiveLink(group.links, path);
   const navSectionHtml = (label, labelKey, links) => links.length ? `<div class="tt-nav-section" data-admin-section="${escapeHtml(label)}">
-        <div class="tt-nav-label">${escapeHtml(translated(label, labelKey))}</div>
-        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(translated(label, labelKey))}">
-          ${links.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${escapeHtml(link.href)}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${escapeHtml(link.icon)}" aria-hidden="true"></i><span>${escapeHtml(translated(link.label, link.labelKey))}</span></a>`).join('')}
+        <div class="tt-nav-label">${escapeHtml(labelKey && tOptional(labelKey) ? tOptional(labelKey) : label)}</div>
+        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(labelKey && tOptional(labelKey) ? tOptional(labelKey) : label)}">
+          ${links.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${escapeHtml(link.href)}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${escapeHtml(link.icon)}" aria-hidden="true"></i><span>${escapeHtml(link.labelKey && tOptional(link.labelKey) ? tOptional(link.labelKey) : link.label)}</span></a>`).join('')}
         </nav>
       </div>` : '';
   const setupSidebar = `<div class="tt-sidebar-head">
@@ -243,7 +321,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 
   const mainApp = meta?.platform?.mainApp || {};
   const mainAppOptions = Array.isArray(mainApp.options) ? mainApp.options : [];
-  const canDataAdmin = hasAnyCapability(['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']);
+  const canDataAdmin = hasAnyCapability(['core:data.manage', 'core:data.approve']);
   const userMainAppMenu = mainAppOptions.length > 1
     ? `<li class="px-3 py-2">
         <label class="form-label small fw-semibold mb-1" for="tt-user-main-app"><i class="bi bi-window-stack me-1" aria-hidden="true"></i>${escapeHtml(t('shell.mainApp'))}</label>
@@ -254,11 +332,12 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       </li>
       <li><hr class="dropdown-divider"></li>`
     : '';
+  const contextBrand = setupFallback ? t('shell.administration') : (activePlugin?.brand || meta?.app?.name || 'Tiny Tickets');
   app.innerHTML = `
-    <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}${hideSidebar ? ' is-sidebar-hidden' : ''}" data-workspace-app="${setupFallback ? 'platform' : (pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets')}">
+    <div class="tt-shell has-app-rail${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}${hideSidebar ? ' is-sidebar-hidden' : ''}" data-workspace-app="${setupFallback ? 'platform' : escapeHtml(activePlugin?.id || 'tiny_tickets')}">
       ${renderAppRail(path, meta, forcedPluginId)}
-      ${hideSidebar ? '' : `<aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? escapeHtml(t('shell.administrationNavigation')) : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : escapeHtml(t('shell.mainNavigation')))}">
-        ${setupFallback ? setupSidebar : (pluginMode ? pluginSidebar : tinyTicketsSidebar)}
+      ${hideSidebar ? '' : `<aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? escapeHtml(t('shell.administrationNavigation')) : escapeHtml(contextBrand + ' navigation')}">
+        ${setupFallback ? setupSidebar : (pluginMode ? pluginSidebar : primarySidebar)}
       </aside>
       <div class="tt-sidebar-backdrop" id="tt-sidebar-backdrop" hidden></div>`}
       <div class="tt-main">
@@ -270,7 +349,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
             <div class="tt-topbar-context text-truncate">
               <i class="bi bi-buildings me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">${escapeHtml(tenant?.name || '')}</span>
               <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">-</span>
-              <span class="text-body-secondary" data-context-brand>${escapeHtml(setupFallback ? t('shell.administration') : (activePlugin?.brand || brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
+              <span class="text-body-secondary" data-context-brand>${escapeHtml(contextBrand)}</span>
             </div>
           </div>
           <div class="d-flex align-items-center gap-2">
@@ -350,19 +429,15 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const titleEl = app.querySelector('[data-page-title]');
   const subtitleEl = app.querySelector('[data-page-subtitle]');
   const actionsEl = app.querySelector('[data-page-actions]');
-
   const setHeader = ({ title: nextTitle, subtitle: nextSubtitle, actionsHtml: nextActions } = {}) => {
-    if (nextTitle !== undefined) titleEl.textContent = nextTitle;
-    if (nextSubtitle !== undefined) subtitleEl.textContent = nextSubtitle;
-    if (nextActions !== undefined) actionsEl.innerHTML = nextActions;
+    if (nextTitle !== undefined && titleEl) titleEl.textContent = nextTitle;
+    if (nextSubtitle !== undefined && subtitleEl) subtitleEl.textContent = nextSubtitle;
+    if (nextActions !== undefined && actionsEl) actionsEl.innerHTML = nextActions;
   };
   setHeader({ title, subtitle, actionsHtml });
-
   bindThemeToggles(app);
   bindLocaleSelectors(app);
   void initNotificationInbox(app);
-
-  // Mobile sidebar
   const sidebar = app.querySelector('#tt-sidebar');
   const sidebarBodyEl = app.querySelector('[data-plugin-sidebar-body]');
   const backdrop = app.querySelector('#tt-sidebar-backdrop');
@@ -381,21 +456,16 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       if (event.target.closest('a')) setSidebar(false);
     });
   }
-
-  // Sign out
-  app.querySelector('[data-action="logout"]').addEventListener('click', async () => {
-    try {
-      await dataSource.logout();
-    } catch (error) {
-      /* Even if the network call fails, clear the local session UI. */
-    }
-    store.clearAuth();
-    dataSource.clearFormCache();
-    window.location.hash = '#/login';
-    window.location.reload();
-  });
-
-  // Personal main-app preference (applies to next sign-in / root redirect)
+  const logoutButton = app.querySelector('[data-action="logout"]');
+  if (logoutButton) {
+    logoutButton.addEventListener('click', async () => {
+      try { await dataSource.logout(); } catch (error) { /* clear local session regardless */ }
+      store.clearAuth();
+      dataSource.clearFormCache();
+      window.location.hash = '#/login';
+      window.location.reload();
+    });
+  }
   const userMainApp = app.querySelector('#tt-user-main-app');
   if (userMainApp) {
     userMainApp.addEventListener('change', async () => {
@@ -417,8 +487,6 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       }
     });
   }
-
-  // Master tenant switcher
   const tenantSelect = app.querySelector('#tt-tenant-select');
   if (tenantSelect) {
     tenantSelect.addEventListener('change', async () => {
@@ -430,11 +498,8 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
         store.applyContext(context);
         dataSource.clearFormCache();
         toast(t('shell.tenantChanged', { name: store.state.tenant.name }), { type: 'success', title: t('shell.tenantChangedTitle') });
-        if (window.location.hash === '#/dashboard') {
-          window.dispatchEvent(new HashChangeEvent('hashchange'));
-        } else {
-          window.location.hash = '#/dashboard';
-        }
+        if (window.location.hash === '#/dashboard') window.dispatchEvent(new HashChangeEvent('hashchange'));
+        else window.location.hash = '#/dashboard';
       } catch (error) {
         tenantSelect.value = previous;
         tenantSelect.disabled = false;
@@ -442,11 +507,8 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       }
     });
   }
-
-  const setSidebarBody = (html) => {
-    if (sidebarBodyEl) sidebarBodyEl.innerHTML = html;
-  };
-  return { app, contentEl, titleEl, subtitleEl, actionsEl, setHeader, sidebarBodyEl, setSidebarBody, pluginId: activePluginId, closeSidebar: () => setSidebar(false) };
+  const setSidebarBody = (html) => { if (sidebarBodyEl) sidebarBodyEl.innerHTML = html; };
+  return { app, contentEl, titleEl, subtitleEl, actionsEl, setHeader, sidebarBodyEl, setSidebarBody, pluginId: activePlugin?.id || '', closeSidebar: () => setSidebar(false) };
 }
 
 /** Full-page layout for unauthenticated screens (login, setup, unsubscribe, public privacy). */

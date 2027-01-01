@@ -4,7 +4,6 @@
     {
       "id": "tiny_tickets",
       "kind": "app",
-      "moduleId": "incidents",
       "label": "Tiny Tickets",
       "brand": "Tiny Tickets",
       "version": "1.0.0",
@@ -46,8 +45,6 @@
           "contracts:write"
         ],
         "requestedGrants": [],
-        "moduleIds": [],
-        "frontendModules": [],
         "apiPrefixes": [
           "/api/approvals",
           "/api/assets",
@@ -109,8 +106,6 @@
         "href": "/tickets/new",
         "permission": "tickets.create"
       },
-      "moduleIds": [],
-      "frontendModules": [],
       "apiPrefixes": [
         "/api/approvals",
         "/api/assets",
@@ -245,7 +240,6 @@
             ]
           }
         ],
-        "moduleIds": [],
         "apiPrefixes": [
           "/api/projects",
           "/api/work-items",
@@ -254,8 +248,6 @@
       },
       "builtIn": true,
       "alwaysEnabled": false,
-      "moduleIds": [],
-      "frontendModules": [],
       "apiPrefixes": [
         "/api/projects",
         "/api/work-items",
@@ -346,15 +338,12 @@
             ]
           }
         ],
-        "moduleIds": [],
         "apiPrefixes": [
           "/api/drawer"
         ]
       },
       "builtIn": true,
       "alwaysEnabled": false,
-      "moduleIds": [],
-      "frontendModules": [],
       "apiPrefixes": [
         "/api/drawer"
       ],
@@ -443,13 +432,10 @@
             ]
           }
         ],
-        "moduleIds": [],
         "apiPrefixes": [
           "/api/plaza"
         ]
       },
-      "moduleIds": [],
-      "frontendModules": [],
       "apiPrefixes": [
         "/api/plaza"
       ],
@@ -543,15 +529,12 @@
             ]
           }
         ],
-        "moduleIds": [],
         "apiPrefixes": [
           "/api/sale-sail"
         ]
       },
       "builtIn": true,
       "alwaysEnabled": false,
-      "moduleIds": [],
-      "frontendModules": [],
       "apiPrefixes": [
         "/api/sale-sail"
       ],
@@ -660,7 +643,6 @@
             ]
           }
         ],
-        "moduleIds": [],
         "apiPrefixes": [
           "/api/skywriter"
         ],
@@ -674,8 +656,6 @@
       },
       "builtIn": true,
       "alwaysEnabled": false,
-      "moduleIds": [],
-      "frontendModules": [],
       "apiPrefixes": [
         "/api/skywriter"
       ],
@@ -1007,14 +987,11 @@
           "data_lifecycle:write"
         ],
         "requestedGrants": [],
-        "moduleIds": [],
         "apiPrefixes": [
           "/api/governance"
         ]
       },
       "builtIn": true,
-      "moduleIds": [],
-      "frontendModules": [],
       "apiPrefixes": [
         "/api/governance"
       ],

@@ -300,6 +300,8 @@ final class EffectiveAccessService
                     $input,
                     $query,
                     $scopeContext,
+                    null,
+                    false,
                 );
                 /** @var EvaluationContext $methodContext */
                 $methodContext = $evaluated['context'];
@@ -386,7 +388,7 @@ final class EffectiveAccessService
         }
 
         foreach ($model->routes as $route) {
-            $routeDecision = $this->explicitRouteDecision($route, $ctx, $appId, $enabled);
+            $explicitDecision = $this->explicitRouteDecision($route, $ctx, $appId, $enabled);
             $routeKey = $route->httpMethod . ' ' . $route->path;
             $routes[$routeKey] = [
                 'method' => $route->httpMethod,
@@ -396,8 +398,8 @@ final class EffectiveAccessService
                 'appId' => $appId,
                 'routeId' => $route->id,
                 'actorless' => (bool) ($route->metadata['actorless'] ?? false),
-                'allowed' => $routeDecision[0],
-                'reason' => $routeDecision[1],
+                'allowed' => $explicitDecision[0],
+                'reason' => $explicitDecision[1],
             ];
             $dependencies['route:' . $route->id] = true;
         }

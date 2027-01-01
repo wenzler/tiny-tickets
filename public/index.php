@@ -72,14 +72,28 @@ if ($request->path !== '/' && !str_starts_with($request->path, '/index.php') && 
     return;
 }
 
-$version = (string) max(
-    (int) @filemtime(__DIR__ . '/assets/css/tokens.css'),
-    (int) @filemtime(__DIR__ . '/assets/css/app.css'),
-    (int) @filemtime(__DIR__ . '/assets/css/components.css'),
-    (int) @filemtime(__DIR__ . '/assets/css/plugins.css'),
-    (int) @filemtime(__DIR__ . '/assets/js/app.js'),
-    1
-);
+$assetVersionFiles = [
+    __DIR__ . '/assets/css/tokens.css',
+    __DIR__ . '/assets/css/app.css',
+    __DIR__ . '/assets/css/components.css',
+    __DIR__ . '/assets/css/plugins.css',
+    __DIR__ . '/assets/js/app.js',
+];
+foreach (['/assets/js', '/assets/css'] as $assetDir) {
+    $dir = __DIR__ . $assetDir;
+    if (!is_dir($dir)) {
+        continue;
+    }
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
+    );
+    foreach ($iterator as $file) {
+        if ($file instanceof SplFileInfo && $file->isFile() && in_array(strtolower($file->getExtension()), ['js', 'mjs', 'css'], true)) {
+            $assetVersionFiles[] = $file->getPathname();
+        }
+    }
+}
+$version = (string) max(array_map(static fn (string $file): int => (int) @filemtime($file), $assetVersionFiles) ?: [1]);
 
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache');

@@ -13,7 +13,6 @@ import {
 } from '../ui/decorators/sales.js';
 import { store } from '../core/store.js';
 import { canOperation } from '../core/authorization.js';
-import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog, browserTimeZone, toDateTimeLocalInput as toInputDateTime, dateTimeLocalInputToIso as localInputToIso } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';

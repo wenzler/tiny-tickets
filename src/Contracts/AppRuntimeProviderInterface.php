@@ -11,8 +11,7 @@ use TinyTickets\Services\AppTransferExport;
 /**
  * Runtime ownership contract for a built-in platform app.
  *
- * The manifest (`config/plugins.json` + AppModuleInterface) remains the
- * declarative deployment contract. Runtime providers own the executable side:
+ * The manifest (`config/plugins.json`) remains the declarative deployment contract. Runtime providers own the executable side:
  * repositories/services, storage collections/file ownership, deletion and
  * migration lists, transfer section export/import handlers and archive/privacy
  * contributions. The kernel only orchestrates these providers.
@@ -55,9 +54,6 @@ interface AppRuntimeProviderInterface
 
     /** @return array<string, array{factory:callable, dependencies?:string[]}> lazy service definitions */
     public function serviceDefinitions(): array;
-
-    /** @return array<int, \TinyTickets\Modules\ModuleInterface|string> modules owned by this app */
-    public function modules(): array;
 
     /** @return array<int, \TinyTickets\Apps\AppProviderOperation> declared provider operations */
     public function operations(): array;

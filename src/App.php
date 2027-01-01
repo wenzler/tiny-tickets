@@ -27,20 +27,6 @@ use TinyTickets\Core\Session;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\StorageCapabilitiesDTO;
 use TinyTickets\Forms\FormRegistry;
-use TinyTickets\Modules\AdminModule;
-use TinyTickets\Modules\AttachmentModule;
-use TinyTickets\Modules\CategoryModule;
-use TinyTickets\Modules\ControlModule;
-use TinyTickets\Modules\ScimModule;
-use TinyTickets\Modules\CoreModule;
-use TinyTickets\Modules\IncidentModule;
-use TinyTickets\Modules\KnowledgeModule;
-use TinyTickets\Modules\ViewModule;
-use TinyTickets\Modules\ModuleRegistry;
-use TinyTickets\Modules\WorkflowModule;
-use TinyTickets\Modules\UserNotificationModule;
-use TinyTickets\Modules\RoutingRuleModule;
-use TinyTickets\Modules\DataAdminModule;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Contracts\AppModelContributorInterface;
@@ -125,12 +111,6 @@ use TinyTickets\Services\DrawerArchiveService;
 use TinyTickets\Services\DataChangeService;
 use TinyTickets\Services\ReportingQueryService;
 use TinyTickets\Services\ReportingReadModelService;
-use TinyTickets\Modules\NotificationSettingsModule;
-use TinyTickets\Modules\SupportQueueModule;
-use TinyTickets\Modules\PlatformModule;
-use TinyTickets\Modules\I18nModule;
-use TinyTickets\Modules\ServiceRequestModule;
-use TinyTickets\Modules\ServiceCatalogModule;
 use TinyTickets\Data\Json\JsonAssetRepository;
 use TinyTickets\Data\Json\JsonSaleSailRepository;
 use TinyTickets\Data\Json\JsonAttachmentRepository;
@@ -301,7 +281,6 @@ use TinyTickets\Services\TicketService;
 use TinyTickets\Services\MajorIncidentService;
 use TinyTickets\Services\WorkPlazaService;
 use TinyTickets\Services\WorkPlazaInventoryService;
-use TinyTickets\Modules\IntegrationModule;
 use TinyTickets\Support\StreamHttpTransport;
 use TinyTickets\Contracts\HttpTransportInterface;
 use TinyTickets\Services\FulfilmentHookRegistry;
@@ -315,7 +294,6 @@ use TinyTickets\Services\AppGrantService;
 use TinyTickets\Services\AppCredentialService;
 use TinyTickets\Services\RemoteProviderEndpointService;
 use TinyTickets\Services\AppTokenService;
-use TinyTickets\Modules\TinyTicketsPortalModule;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
 use TinyTickets\Services\UserNotificationService;
@@ -347,7 +325,6 @@ final class App
     public ?string $sharedBlobRoot = null;
     public \TinyTickets\Services\HaRuntimeService $haRuntime;
     public FormRegistry $forms;
-    public ModuleRegistry $modules;
     public AppRuntimeRegistry $appRuntime;
     public PluginCatalog $pluginCatalog;
     public AuthorizationPolicyRegistry $authorizationPolicies;
@@ -836,20 +813,8 @@ final class App
             $provider->registerGovernance($this);
         }
 
-        // --- Modules and routes --------------------------------------------
+        // --- AppModel runtime and routes ------------------------------------
         $this->providerOperationController = new ProviderOperationController($this, $this->providerOperationDispatcher, $this->auth, $this->workspacePlugins, $this->pluginCatalog, $this->providerIdempotency);
-        $this->modules = new ModuleRegistry();
-        foreach ($this->appRuntime->all() as $provider) {
-            foreach ($provider->modules() as $module) {
-                if (is_string($module) && class_exists($module)) {
-                    $module = new $module();
-                }
-                if (!$module instanceof \TinyTickets\Modules\ModuleInterface) {
-                    throw new \RuntimeException('Provider ' . $provider->appId() . ' returned an invalid module.');
-                }
-                $this->modules->register($module);
-            }
-        }
         foreach ($this->appRuntime->all() as $provider) {
             if (!$provider instanceof AppModelContributorInterface) {
                 continue;
@@ -913,14 +878,6 @@ final class App
                         ]);
                     }
                 }
-            }
-        }
-        foreach ($this->modules->all() as $module) {
-            if ($module instanceof AuthorizationPolicyContributorInterface) {
-                $this->authorizationPolicies->registerContributor(
-                    $module,
-                    $this->pluginCatalog->appForModule($module->id()) ?? 'core'
-                );
             }
         }
         foreach ($this->appRuntime->all() as $provider) {
@@ -1116,15 +1073,6 @@ final class App
             $this->fieldAccess,
             $this->domainAuditService,
         );
-        foreach ($this->modules->all() as $module) {
-            if ($module instanceof DataAdminContributorInterface) {
-                $this->dataAdminRegistry->registerContribution(
-                    $module->id(),
-                    $this->pluginCatalog->appForModule($module->id()),
-                    $module->contributeDataAdmin($this)
-                );
-            }
-        }
         foreach ($this->appRuntime->all() as $provider) {
             if ($provider instanceof DataAdminContributorInterface) {
                 $this->dataAdminRegistry->registerContribution(
@@ -1143,7 +1091,6 @@ final class App
             new AssetTransformer($this->itsm, $this->dataListService, $this->authorization),
             $this->directoriesRepo,
             function (AuthContextDTO $ctx, array $meta): array {
-                $meta = $this->modules->contributeMeta($ctx, $meta, $this);
                 foreach ($this->appRuntime->all() as $provider) {
                     if ($provider instanceof AppMetaContributorInterface) {
                         $meta = $provider->contributeMeta($ctx, $meta, $this);
@@ -1213,7 +1160,6 @@ final class App
 
         $this->serviceRegistry->validate();
         $router = new Router();
-        $this->modules->registerRoutes($router, $this);
         $this->router = $router;
         $this->registerModelRoutes();
     }

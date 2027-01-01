@@ -3,8 +3,6 @@ import { t } from '../i18n/messages.js';
 import { store } from '../core/store.js';
 import { mainAppHash, mainAppLabel } from '../core/main-app.js';
 import { renderShell } from './shell.js';
-import { hydratePluginSidebar } from './plugin-sidebar.js';
-import { activePluginForPath } from '../modules/index.js';
 
 /** Friendly inline error card used when a page cannot load its data. */
 export function pageErrorHtml(error, title = t('ui.pageError.defaultTitle')) {
@@ -57,7 +55,7 @@ function errorCardHtml({ code, heading, message, hint, mainHref, mainLabel, back
  * follows the current route's app context and points back to the user's
  * configured main app. 403 pages for plugin apps intentionally omit the
  * sidebar/tree entirely so denied users cannot see project, drawer or lead
- * names; other error pages hydrate the plugin sidebar with a safe fallback.
+ * names; the generic fallback shell renders no app-specific navigation.
  */
 export function renderErrorPage({
   path = '',
@@ -107,7 +105,7 @@ export function renderErrorPage({
     canReload = true;
   }
 
-  const routePluginId = pluginId || activePluginForPath(path, meta) || '';
+  const routePluginId = pluginId || '';
   const hideSidebar = status === 403 && routePluginId !== '';
   const shell = renderShell({
     path,
@@ -127,7 +125,6 @@ export function renderErrorPage({
       canReload,
     }),
   });
-  if (!hideSidebar) hydratePluginSidebar(shell, path, routePluginId);
   return shell;
 }
 

@@ -71,10 +71,6 @@ final class WorkPlazaAppProvider extends AbstractAppRuntimeProvider implements A
         ];
     }
 
-    public function modules(): array
-    {
-        return [];
-    }
 
     public function contextProviders(): array
     {

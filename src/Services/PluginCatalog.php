@@ -30,7 +30,6 @@ final class PluginCatalog
             $app['builtIn'] = (bool) ($app['builtIn'] ?? ($app['kind'] === 'core'));
             $app['runtimeProvider'] = is_string($app['runtimeProvider'] ?? null) ? trim($app['runtimeProvider']) : '';
             $app['alwaysEnabled'] = (bool) ($app['alwaysEnabled'] ?? false);
-            $app['moduleIds'] = is_array($app['moduleIds'] ?? null) ? array_values(array_map('strval', $app['moduleIds'])) : [];
             $app['apiPrefixes'] = is_array($app['apiPrefixes'] ?? null) ? array_values(array_map('strval', $app['apiPrefixes'])) : [];
             $app['manifest'] = is_array($app['manifest'] ?? null) ? $app['manifest'] : [];
             $app['storage'] = is_array($app['storage'] ?? null) ? $app['storage'] : [];
@@ -126,28 +125,6 @@ final class PluginCatalog
         return $this->byId()[$id] ?? null;
     }
 
-    /** @return string[] */
-    public function moduleIds(): array
-    {
-        $ids = [];
-        foreach ($this->apps as $app) {
-            foreach ($app['moduleIds'] as $moduleId) {
-                $ids[$moduleId] = (string) $app['id'];
-            }
-        }
-        return $ids;
-    }
-
-    public function appForModule(string $moduleId): ?string
-    {
-        foreach ($this->apps as $app) {
-            if (in_array($moduleId, $app['moduleIds'], true)) {
-                return (string) $app['id'];
-            }
-        }
-        return null;
-    }
-
     /** @return array<string, mixed> */
     public function contract(string $appId): array
     {
@@ -164,7 +141,6 @@ final class PluginCatalog
             'requires' => $app['requires'],
             'events' => $app['events'],
             'actorlessOperations' => $app['actorlessOperations'],
-            'moduleIds' => $app['moduleIds'],
             'apiPrefixes' => $app['apiPrefixes'],
             'manifest' => $app['manifest'],
         ];

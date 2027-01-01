@@ -8,19 +8,18 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const {
-  canAccessRoute,
+  appEnabled,
   canAnyOperation,
   canOperation,
-  canSeeNavItem,
   getAuthorizationCatalog,
   hasAllCapabilities,
   hasAnyCapability,
   hasCapability,
   isVisible,
   operationAccess,
-  routeDecision,
   visibleObjects,
 } = await import('../../public/assets/js/core/authorization.js');
+const auth = await import('../../public/assets/js/core/authorization.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { renderWorkItemDetailPage } = await import('../../public/assets/js/ui/projects/work-item-detail.js');
 const { PROJECT_DATA_CALLS, setProjectDataContext, clearProjectDataContext } = await import('../../public/assets/js/ui/projects/data.js');
@@ -243,37 +242,17 @@ test('shared authorization helper consumes the security catalog and denies missi
   assert.deepEqual(visibleObjects([editable, readOnly, hidden, null]).map((row) => row.id), ['w1', 'w2']);
 });
 
-test('route guards and navigation shell share capability and app-enablement evaluation', () => {
-  store.state.permissions = ['app:tiny_tickets:reports.view', 'app:scope_crepe:projects.view'];
-  const allowedRoute = routeDecision({ permissions: ['app:tiny_tickets:reports.view', 'app:tiny_tickets:missing'] });
-  assert.equal(allowedRoute.allowed, true);
-  assert.equal(canAccessRoute({ permissions: [] }), true);
-  const forbiddenRoute = routeDecision({ permissions: ['app:tiny_tickets:missing'] });
-  assert.equal(forbiddenRoute.allowed, false);
-  assert.equal(forbiddenRoute.reason, 'forbidden');
-  const disabledRoute = routeDecision({ app: 'doc_drawer', permissions: ['app:doc_drawer:drawer.view'] });
-  assert.equal(disabledRoute.allowed, false);
-  assert.equal(disabledRoute.reason, 'disabled');
-  assert.equal(disabledRoute.pluginId, 'doc_drawer');
-  assert.equal(routeDecision({ plugin: 'doc_drawer' }).reason, 'disabled');
-  assert.equal(routeDecision({ permissions: ['app:scope_crepe:projects.view'], allPermissions: ['app:scope_crepe:projects.view', 'core:missing'] }).reason, 'forbidden');
-  assert.equal(routeDecision({ permissions: ['app:scope_crepe:projects.view'], allPermissions: ['app:scope_crepe:projects.view'] }).allowed, true);
-
-  assert.equal(canSeeNavItem({ app: 'tiny_tickets', permission: 'app:tiny_tickets:reports.view' }), true);
-  assert.equal(canSeeNavItem({ app: 'tiny_tickets', permission: 'core:missing' }), false);
-  assert.equal(canSeeNavItem({ app: 'tiny_tickets', anyPermission: ['core:missing', 'app:scope_crepe:projects.view'] }), true);
-  assert.equal(canSeeNavItem({ app: 'tiny_tickets', anyPermission: ['core:missing'] }), false);
-  assert.equal(canSeeNavItem({ app: 'tiny_tickets', allPermissions: ['app:tiny_tickets:reports.view', 'core:missing'] }), false);
-  assert.equal(canSeeNavItem({ app: 'doc_drawer', permission: 'app:doc_drawer:drawer.view' }), false, 'disabled app nav item hidden');
-  assert.equal(canSeeNavItem({ app: 'scope_crepe', permission: 'app:scope_crepe:projects.view' }), true);
-  store.state.meta = baseMeta({ ownedAssets: [{ id: 'ast_1' }] });
-  assert.equal(canSeeNavItem({ app: 'tiny_tickets', ownerOnly: true }), true, 'owner-only My CIs entry visible to owners without all-view capability');
-  store.state.permissions = ['app:tiny_tickets:assets.view'];
-  assert.equal(canSeeNavItem({ app: 'tiny_tickets', ownerOnly: true }), false);
-
-  // Sidebar hides capability-gated entries and disabled app rail entries using the shared evaluator.
+test('legacy route/navigation guards are removed while shared app enablement remains', () => {
+  assert.equal(auth.routeDecision, undefined, 'legacy route guard removed');
+  assert.equal(auth.canAccessRoute, undefined, 'legacy route access helper removed');
+  assert.equal(auth.canSeeNavItem, undefined, 'legacy nav item gatekeeping removed');
   store.state.permissions = ['app:tiny_tickets:reports.view'];
   store.state.meta = baseMeta();
+  assert.equal(appEnabled('tiny_tickets'), true);
+  assert.equal(appEnabled('scope_crepe'), true);
+  assert.equal(appEnabled('doc_drawer'), false);
+
+  // Generic fallback shell renders no app-specific navigation; framework projection owns nav links.
   renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
   const sidebar = document.querySelector('.tt-sidebar');
   assert.equal(sidebar.querySelector('a[href="#/reports"]'), null, 'ported Reports nav is owned by the framework projection');

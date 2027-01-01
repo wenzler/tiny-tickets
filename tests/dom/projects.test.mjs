@@ -26,7 +26,6 @@ const { renderProjectCeremoniesPage } = await import('../../public/assets/js/ui/
 const { renderProjectCeremonyRecordsPage } = await import('../../public/assets/js/ui/projects/project-ceremony-records.js');
 const { renderProjectPrince2Page } = await import('../../public/assets/js/ui/projects/project-prince2.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { brandForPath, activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 const { openProjectAccessModal } = await import('../../public/assets/js/ui/project-access-modal.js');
 const projectsManifest = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8')).apps.find((app) => app.id === 'scope_crepe');
 
@@ -201,15 +200,14 @@ test('Scope Crepe manifest uses the framework AppModel with projected slots and 
   assert.equal(projectsManifest.builtIn, true);
   assert.equal(projectsManifest.label, 'Scope Crepe');
   assert.equal(projectsManifest.entryRoute, '/projects');
-  assert.deepEqual(projectsManifest.moduleIds, []);
-  assert.deepEqual(projectsManifest.frontendModules, []);
+  assert.equal(Object.hasOwn(projectsManifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(projectsManifest, 'frontendModules'), false);
   assert.equal(projectsManifest.moduleId, undefined);
-  assert.deepEqual(projectsManifest.manifest.moduleIds, []);
-  assert.equal(projectsManifest.manifest.frontendModules, undefined);
+  assert.equal(Object.hasOwn(projectsManifest.manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(projectsManifest.manifest, 'frontendModules'), false);
   assert.match(projectsManifest.runtimeProvider, /ScopeCrepeAppProvider$/);
-  for (const path of ['/projects', '/projects/prj_1/board', '/projects/prj_1/prince2', '/portfolio/roadmap', '/portfolio/report']) {
-    assert.equal(activePluginForPath(path, baseMeta()), null, `Scope Crepe path comes from the AppModel, not a legacy frontend module: ${path}`);
-  }
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy frontend module registry deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin sidebar deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/projects.js', import.meta.url)), false, 'legacy Scope Crepe frontend module descriptor deleted');
   for (const page of ['projects', 'project-overview', 'project-backlog', 'project-board', 'project-planning', 'project-standup', 'project-ceremonies', 'project-ceremony-records', 'project-prince2', 'roadmap', 'portfolio-report', 'sprint-review', 'work-item-detail']) {
     assert.equal(fs.existsSync(new URL(`../../public/assets/js/pages/${page}.js`, import.meta.url)), false, `legacy page shell deleted: ${page}`);
@@ -1423,10 +1421,8 @@ test('work item detail renders planning fields, child links, comments and timeli
 
 
 test('Scope Crepe brand and navigation come from the framework projection rather than a legacy frontend module', async () => {
-  assert.equal(brandForPath('/projects/prj_1', baseMeta()), null);
-  assert.equal(brandForPath('/projects/prj_1/ceremonies', baseMeta()), null);
-  assert.equal(brandForPath('/tickets', baseMeta()), null);
-  assert.equal(activePluginForPath('/projects', baseMeta()), null);
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy frontend module registry deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/projects.js', import.meta.url)), false, 'legacy Scope Crepe module metadata deleted');
   assert.equal(projectsManifest.brand, 'Scope Crepe');
   assert.equal(projectsManifest.railIcon, 'bi-kanban-fill');
 });

@@ -2,7 +2,7 @@
  * Slot/view shell adapter for Governance screen components. In framework slots
  * it renders content/header into the framework-owned shell and a custom
  * Governance navigation region inside the framework sidebar; in direct view
- * tests it delegates to the legacy standalone shell renderer with Governance context.
+ * tests it delegates to the generic fallback shell renderer with Governance context.
  */
 import { renderShell as renderLegacyShell } from '../shell.js';
 

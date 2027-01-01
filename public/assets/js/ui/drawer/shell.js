@@ -2,7 +2,7 @@
  * Slot/view shell adapter for Doc Drawer screen components. In framework slots
  * it renders content/header into the framework-owned shell and a custom drawer
  * tree region inside the framework sidebar; in direct view tests it delegates
- * to the legacy standalone shell renderer with the Doc Drawer context.
+ * to the generic fallback shell renderer with the Doc Drawer context.
  */
 import { renderShell as renderLegacyShell } from '../shell.js';
 

@@ -432,10 +432,6 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider implements
         return $defs;
     }
 
-    public function modules(): array
-    {
-        return [];
-    }
 
     public function appModel(): array
     {

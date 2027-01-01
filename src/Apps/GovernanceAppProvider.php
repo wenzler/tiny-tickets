@@ -66,10 +66,6 @@ final class GovernanceAppProvider extends AbstractAppRuntimeProvider implements 
     {
         return ['governance_', 'privacy_'];
     }
-    public function modules(): array
-    {
-        return [];
-    }
 
     public function contextProviders(): array
     {

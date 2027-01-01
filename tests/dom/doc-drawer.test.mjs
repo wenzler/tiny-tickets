@@ -20,7 +20,6 @@ const { renderDrawerEditorPage } = await import('../../public/assets/js/ui/drawe
 const { renderDrawerHistoryPage } = await import('../../public/assets/js/ui/drawer/drawer-history.js');
 const { renderDrawerFilePage } = await import('../../public/assets/js/ui/drawer/drawer-file.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
-const { brandForPath, activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 const drawerManifest = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8')).apps.find((app) => app.id === 'doc_drawer');
 
 const drawerForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/drawer.json', import.meta.url), 'utf8'));
@@ -228,14 +227,14 @@ test('Doc Drawer manifest uses the framework AppModel with projected slots and n
   assert.equal(drawerManifest.builtIn, true);
   assert.equal(drawerManifest.label, 'Doc Drawer');
   assert.equal(drawerManifest.entryRoute, '/drawer');
-  assert.deepEqual(drawerManifest.moduleIds, []);
-  assert.deepEqual(drawerManifest.frontendModules, []);
+  assert.equal(Object.hasOwn(drawerManifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(drawerManifest, 'frontendModules'), false);
   assert.equal(drawerManifest.moduleId, undefined);
-  assert.deepEqual(drawerManifest.manifest.moduleIds, []);
-  assert.equal(drawerManifest.manifest.frontendModules, undefined);
+  assert.equal(Object.hasOwn(drawerManifest.manifest, 'moduleIds'), false);
+  assert.equal(Object.hasOwn(drawerManifest.manifest, 'frontendModules'), false);
   assert.match(drawerManifest.runtimeProvider, /DocDrawerAppProvider$/);
-  assert.equal(activePluginForPath('/drawer', baseMeta()), null);
-  assert.equal(brandForPath('/drawer', baseMeta()), null);
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy frontend module registry deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/ui/plugin-sidebar.js', import.meta.url)), false, 'legacy plugin sidebar deleted');
   assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/doc-drawer.js', import.meta.url)), false, 'legacy Doc Drawer frontend module descriptor deleted');
   for (const page of ['drawer', 'drawer-space', 'drawer-page', 'drawer-editor', 'drawer-history', 'drawer-file']) {
     assert.equal(fs.existsSync(new URL(`../../public/assets/js/pages/${page}.js`, import.meta.url)), false, `legacy page shell deleted: ${page}`);

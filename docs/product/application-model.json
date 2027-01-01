@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.30.3",
+  "modelVersion": "2027.01.01.1",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -1058,17 +1058,17 @@
       "name": "Platform core, API shell and storage",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Composition root, auth/session/CSRF, router/module registry, MetaService/forms, platform control plane above physically isolated tenant volumes (JSON/SQLite/PostgreSQL, per-app storage/blob bindings), scoped full-text search, core object authorization policy registry/decision service, route policy/OpenAPI contract, durable jobs/events worker and shared utility support. Core identity/admin/platform/integration HTTP surfaces are declared by CoreAppModel/CoreDispatcher/CoreContextProvider (#150) with legacy modules/frontend descriptors removed.",
+      "responsibility": "Composition root, auth/session/CSRF, AppModel/runtime registries, MetaService/forms, platform control plane above physically isolated tenant volumes (JSON/SQLite/PostgreSQL, per-app storage/blob bindings), scoped full-text search, core object authorization policy registry/decision service, route policy/OpenAPI contract, durable jobs/events worker and shared utility support. Core identity/admin/platform/integration HTTP surfaces are declared by CoreAppModel/CoreDispatcher/CoreContextProvider (#150); legacy module/frontend registries and descriptors were removed in #151.",
       "owns": [
         "App composition root",
-        "module registry and routes",
+        "AppModel runtime registries and generated routes",
+        "App runtime provider/AppModel contract (objects/methods/screens/capabilities/context, storage namespace/migrations, provider/consumer scopes, events, frontend/API mount metadata)",
         "request/response/exception envelope",
         "tenant/auth/app runtime contexts",
         "platform control plane (local JSON bootstrap; PlatformControlClient seam for HA control service)",
         "per-tenant JSON/SQLite/PostgreSQL volumes with default volume, blob store and per-app bindings",
         "tenant-aware login/realms, domains/branding and path-scoped sessions",
         "portable tenant backup/restore into fresh volumes and cascade deletion across all bindings",
-        "app module contract (storage namespace/migrations, provider/consumer scopes, events, frontend/API mount metadata)",
         "cross-app provider contracts with local/remote adapters and delegated app tokens/grants",
         "tenant-scoped app event outbox/inbox with deduplication",
         "scoped ticket/archive full-text search with recent defaults and bounded history queries",
@@ -1110,9 +1110,9 @@
           "source": "src/Contracts/PlatformControlClientInterface.php"
         },
         {
-          "name": "AppApiClientInterface / AppModuleInterface",
+          "name": "AppApiClientInterface / AppRuntimeProviderInterface",
           "contractVersion": "1",
-          "source": "src/Contracts/AppApiClientInterface.php"
+          "source": "src/Contracts/AppRuntimeProviderInterface.php"
         }
       ],
       "interfaces": [
@@ -1169,7 +1169,6 @@
       "sourcePaths": [
         "src/App.php",
         "src/Core",
-        "src/Modules",
         "src/Data/Json",
         "src/Data/Sql",
         "src/Support",
@@ -1199,7 +1198,8 @@
         "src/Services/Context/CoreContextProvider.php",
         "public/assets/js/ui/core/slots.js",
         "public/assets/js/ui/core/data.js",
-        "public/assets/js/ui/core/shell.js"
+        "public/assets/js/ui/core/shell.js",
+        "src/Apps/AppRuntimeRegistry.php"
       ]
     },
     {
@@ -3175,10 +3175,10 @@
   "capabilities": [
     {
       "id": "tenant_isolation_and_rbac",
-      "label": "Tenant isolation, scoped RBAC and module registry",
+      "label": "Tenant isolation, scoped RBAC and AppModel runtime",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Platform control plane above physically isolated tenant volumes (JSON directory, SQLite file or dedicated PostgreSQL database) with default volume, blob store and optional per-app storage/blob bindings; tenant-aware login/realms, duplicate emails, pre-auth branding and path-scoped sessions; additive scoped roles (platform/tenant/queue/ci/project/drawer), deny-by-default core object authorization policy descriptors/standard access maps/JSON security catalog, access grants, CSRF, read-only mode, route/OpenAPI metadata and plug-in module/meta registries.",
+      "summary": "Platform control plane above physically isolated tenant volumes (JSON directory, SQLite file or dedicated PostgreSQL database) with default volume, blob store and optional per-app storage/blob bindings; tenant-aware login/realms, duplicate emails, pre-auth branding and path-scoped sessions; additive scoped roles (platform/tenant/queue/ci/project/drawer), deny-by-default core object authorization policy descriptors/standard access maps/JSON security catalog, access grants, CSRF, read-only mode, route/OpenAPI metadata and AppModel runtime/meta registries.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3194,7 +3194,8 @@
       ],
       "sourcePaths": [
         "src/App.php",
-        "src/Modules",
+        "src/Apps/AppRuntimeRegistry.php",
+        "src/Contracts/AppRuntimeProviderInterface.php",
         "src/Services/AuthService.php",
         "config/itsm/permissions.json",
         "src/Services/AuthorizationPolicyRegistry.php",
@@ -3290,10 +3291,10 @@
     },
     {
       "id": "data_driven_forms_and_modules",
-      "label": "Data-driven forms, modules and metadata registries",
+      "label": "Data-driven forms, AppModel registries and metadata",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "JSON form definitions auto-discovered by FormRegistry; module descriptors register backend routes/meta and frontend lazy routes/nav; options resolve from metadata bundle.",
+      "summary": "JSON form definitions auto-discovered by FormRegistry; AppModel runtime providers declare objects/methods/screens/navigation/capabilities/context; routes, OpenAPI and effective access compile from the same model; options resolve from the metadata bundle. Legacy module/frontend registries were deleted in #151.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3309,9 +3310,11 @@
       ],
       "sourcePaths": [
         "src/Forms/FormRegistry.php",
-        "src/Modules/ModuleRegistry.php",
+        "src/Services/AppModelRegistry.php",
+        "src/Services/AppModelRouteCompiler.php",
+        "src/Apps/AppRuntimeRegistry.php",
         "public/assets/js/ui/form-renderer.js",
-        "public/assets/js/modules/index.js"
+        "public/assets/js/framework/runtime.js"
       ],
       "docs": [
         "docs/architecture-modules.md"
@@ -3670,7 +3673,7 @@
         "src/Services/AppEventService.php",
         "src/Contracts/PlatformControlClientInterface.php",
         "src/Contracts/AppApiClientInterface.php",
-        "src/Contracts/AppModuleInterface.php",
+        "src/Contracts/AppRuntimeProviderInterface.php",
         "bin/tenant-backup",
         "bin/tenant-restore"
       ],
@@ -4747,7 +4750,7 @@
       "label": "Standalone/remote app frontend deployment and auth contract",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Implemented standalone/remote app frontend deployment and sessionless auth contract (#88): config/plugins.json frontend.mode (bundled|remote) and normalized frontend.standalone manifest metadata (origin, exact allowedOrigins, registered redirectUris, entry/assetBase, cacheBusting, locales, CSP/auth/build), remote-mode apps excluded from the in-shell rail/module registry, public tenant-aware bootstrap/health deployment contracts (tenant branding/OIDC readiness, provider API v1 + registry-derived provider operation descriptors, no duplicate endpoint map or secrets). Sessionless OIDC authorization-code + PKCE S256 login mediated by tenant IdP (start -> /api/auth/oidc/callback without PHP session -> registered redirect with one-time hashed ttsac_ code -> /api/auth/standalone/token) issues short-lived delegated ttapp_ tokens plus rotating hashed ttsrt_ refresh tokens (refresh/revoke endpoints, replay/expiry/rotation errors, live user/app/grant checks); standalone_auth_codes.json/standalone_auth_refresh.json are hashed, bounded, excluded from exports/clones and purged on deletion, read-only rejects token writes and audit events contain no raw tokens. Exact normalized origin allowlist/CORS/preflight with no wildcard or credentialed cross-origin access, origin checks rejecting unregistered origins and cross-origin cookie-session API calls (403 origin_not_allowed), CSP guidance, same-origin reverse-proxy docs and lightweight metadata-driven client public/assets/js/standalone/client.js + configurable core/http.js (PKCE exchange, auto refresh/retry, provider calls, pagination, idempotency/preconditions, upload/download, errors). OpenAPI x-tiny-tickets-standalone, Admin app deployment metadata, PHP simulated-origin/OIDC tests and DOM client/rail/deployment tests; bundled mode remains unchanged.",
+      "summary": "Implemented standalone/remote app frontend deployment and sessionless auth contract (#88): config/plugins.json frontend.mode (bundled|remote) and normalized frontend.standalone manifest metadata (origin, exact allowedOrigins, registered redirectUris, entry/assetBase, cacheBusting, locales, CSP/auth/build), remote-mode apps excluded from the in-shell framework rail, public tenant-aware bootstrap/health deployment contracts (tenant branding/OIDC readiness, provider API v1 + registry-derived provider operation descriptors, no duplicate endpoint map or secrets). Sessionless OIDC authorization-code + PKCE S256 login mediated by tenant IdP (start -> /api/auth/oidc/callback without PHP session -> registered redirect with one-time hashed ttsac_ code -> /api/auth/standalone/token) issues short-lived delegated ttapp_ tokens plus rotating hashed ttsrt_ refresh tokens (refresh/revoke endpoints, replay/expiry/rotation errors, live user/app/grant checks); standalone_auth_codes.json/standalone_auth_refresh.json are hashed, bounded, excluded from exports/clones and purged on deletion, read-only rejects token writes and audit events contain no raw tokens. Exact normalized origin allowlist/CORS/preflight with no wildcard or credentialed cross-origin access, origin checks rejecting unregistered origins and cross-origin cookie-session API calls (403 origin_not_allowed), CSP guidance, same-origin reverse-proxy docs and lightweight metadata-driven client public/assets/js/standalone/client.js + configurable core/http.js (PKCE exchange, auto refresh/retry, provider calls, pagination, idempotency/preconditions, upload/download, errors). OpenAPI x-tiny-tickets-standalone, Admin app deployment metadata, PHP simulated-origin/OIDC tests and DOM client/rail/deployment tests; bundled mode remains unchanged.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4771,9 +4774,8 @@
         "config/config.php",
         "public/assets/js/core/http.js",
         "public/assets/js/standalone/client.js",
-        "public/assets/js/modules/index.js",
+        "public/assets/js/framework/runtime.js",
         "public/assets/js/ui/platform-widgets.js",
-        "public/assets/js/ui/plugin-sidebar.js",
         "public/assets/js/data/data-source.js",
         "public/assets/js/i18n/locales/en.js",
         "public/assets/js/i18n/locales/de.js",
@@ -5585,7 +5587,7 @@
       "label": "Platform shell, app manifests and Setup hub",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Shared shell with unified app manifests (Tiny Tickets, Scope Crepe, Doc Drawer equally toggleable), module/API-prefix ownership and gating, always-present rail with enabled apps + Setup sprocket, Setup hub for auth summary, app configuration, shared kernel admin/mail (users, groups, workspace/directory, mail queues, email outbox) and per-user main-app selection with Setup fallback.",
+      "summary": "Shared shell with unified app manifests (Tiny Tickets, Scope Crepe, Doc Drawer equally toggleable), AppModel/API-prefix ownership and gating, framework-projected rail with enabled apps + Setup sprocket, Setup hub for auth summary, app configuration, shared kernel admin/mail (users, groups, workspace/directory, mail queues, email outbox) and per-user main-app selection with Setup fallback.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5604,7 +5606,7 @@
         "src/Services/PluginCatalog.php",
         "src/Services/PlatformService.php",
         "public/assets/js/ui/core/platform.js",
-        "public/assets/js/ui/plugin-sidebar.js",
+        "public/assets/js/framework/runtime.js",
         "public/assets/js/ui/shell.js"
       ],
       "docs": [
@@ -7712,8 +7714,8 @@
     },
     {
       "id": "gap_framework_redesign_m17",
-      "title": "Framework redesign (AppModel, scoped capability RBAC, context-aware bounded ABAC/ReBAC, cache, framework-owned UI) is partly implemented: framework steps #133-#140/#152 plus Sale Sail (#141) and Work Plaza (#142) ports are done; app ports #141-#150 are implemented and closure #151 remains",
-      "description": "Design finalized in docs/framework-redesign.md (DEC-101). Implementation is tracked step-by-step in GitHub milestone 17 as #133-#140 (AppModel contracts/validation, capability RBAC and app-owned role packs, team hierarchy/ownership, EvaluationContext/context providers/role slots, method/query/field/route/OpenAPI runtime, context-aware effective access and removal of provisional gatekeeping, framework UI runtime, offline migrations), #141-#150 (port Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets and core admin/platform objects in place with no compatibility adapter), and #151 closure/removal of legacy module/frontend/UI paths and full verification; #152 adds bounded relationship/attribute evaluation obligations/query pushdown and versioned resolved-access/query caching with dependency invalidation (DEC-102). #133 AppModel contracts/registries/startup validation is implemented (src/Model/, AppModelContributorInterface, AppModelRegistry, complex Skywriter-shaped fixture + invalid descriptor matrix); #134 scoped capability RBAC, core capability families and app-owned role packs are implemented (config/itsm/capabilities.json, CapabilityRegistry, RolePackRegistry, CapabilityRoleResolverInterface, CapabilityAssignmentDTO, CapabilityRbacService evaluate/allows/effectiveCapabilities with token/actor/scope/validity/version/resolver ceilings, obligations and versioned dependencies, CapabilityAssignmentService write/revoke invalidation signals, app role packs in AppModel registration); #135 shared team hierarchy, ownership/sharing and bounded relation resolvers are implemented (GroupDTO kind/parent/manager/deputy with data-driven team_kinds, TeamHierarchyService/TeamContextDTO, OwnershipService owner/ownerTeam/sharedWith capability ceilings, capability RBAC target-aware team_subtree/owner/consuming context, ScopedResourceService relation/ownership scopes, standard/app RelationResolverInterface registry/service with depth/cycle bounds, reverse indexes and tenant/epoch invalidation signals, team/user/grant canonical-write invalidations, transfer-clone-delete group hierarchy remapping); #136 EvaluationContext, standard/app context providers, typed attributes/declarative conditions, app-owned contextual role slots, typed policy hooks and obligation/precedence policy evaluation are implemented (config/itsm/attributes.json, AttributeRegistry, EvaluationContext, EvaluationContextRequestDTO, ContextProviderInterface/Registry, standard tenant/principal/team/app/object/operation/workflow/environment providers, ObjectContextLoaderRegistry, redacted DomainAuditService context snapshots, PolicyConditionEvaluator with context reference operands/dependencies, RoleSlotDefinition eligibility/workspace/delegation extensions, RoleSlotAssignmentDTO/RoleSlotService occupancy/incompatibility/four-eyes/decision rights, PolicyHookInterface, PolicyEvaluationService obligations/explanation/dependencies, CapabilityRbacService evaluateInContext); #137 generic AppModel method runtime, query/input/field enforcement, lifecycle hooks, versioned invalidation signals and generated route/policy/OpenAPI contracts are implemented (AppModelMethodRuntime, AppModelQueryCompiler, AppModelInputValidator, AppModelRecordStore, AppModelIdempotencyService, AppModelRouteCompiler, InvalidationSignalService, RoutePolicyCatalog/OpenAPI integration); #138 context-aware effective-access/query projection (`EffectiveAccessService`, `GET /api/auth/effective-access`, `tiny-tickets-effective-access-v1`, cache/fingerprint/ETag/304/scoped invalidation/redacted audit, endpoint parity tests) is implemented and the provisional UiGatekeeping*/access.ui/core/gatekeeping.js layer was deleted with no fallback; #152 versioned resolved-access/query cache with dependency invalidation is implemented (`AccessCacheInterface`, `InMemoryAccessCache`, `AccessCacheService`, request memoization, snapshot-versioned layers `effective_access`/`method_decision`/`query_scope`, reverse-index targeted invalidation, TTL/validUntil expiry, bypass parity, Fiber single-flight, shared/remote invalidation signals and query hidden-row/count safety tests); #139 framework-owned browser UI runtime is implemented (public/assets/js/framework/ runtime/method client/effective access client/slots, projected screen route registration, generic list/detail/form/action/custom-slot screens, context/URL switch re-evaluation, validation/read-only/denied/empty/error states and framework-ui DOM fixture tests); #140 offline migration tooling is implemented (`bin/migrate-framework-model`, `FrameworkModelMigrationService`, `FrameworkMigrationContributorInterface`, declarative ownership documents, `config/itsm/framework-migrations.json`, strict current-generation `UserDTO`/`GroupDTO`/`ResourceOwnership` readers, dry-run/idempotent/rollback validation across JSON/SQLite/TenantStorageRouter); #141 Sale Sail port is implemented as the first in-place AppModel app: `SaleSailAppModel` declares objects/methods/queries/screens/custom slots/capabilities/context/relations and app-owned role pack `app:sale_sail:role_pack.core`, `SaleSailAppProvider` binds runtime handlers/explicit auth routes and framework migration ownership declarations, `SaleSailContextProvider` supplies manager/member/owner/sharing context, `FrameworkCapabilityAssignmentResolver` merges persisted role assignments and role-pack `capabilityRoleMappings`, canonical `ownerId`/`ownerTeamId`/`sharedWith` ownership replaces and removes legacy `teamId`, legacy `SaleSailModule`/`SaleSailController`/`SaleSailPolicies::policy()` and frontend module/page/sidebar sources/metadata were deleted, framework generic screens render Sale Sail metadata, and bespoke widgets register as restricted custom slots in `public/assets/js/ui/sale-sail-slots.js`; PHP/DOM tests cover AppModel HTTP runtime/effective-access parity, scoped role-pack boundaries, four-eyes, mail sharing, read-only, isolation, transfer/clone/delete and projected screens/slots. #142 Work Plaza port is implemented as the second in-place AppModel app: `WorkPlazaAppModel` declares overview, offerings/catalogue, products/subscriptions, service-request portal projections, approvals, incidents, feedback and help objects/methods/queries/screens/custom slots/capabilities/context attributes/relations and app-owned role pack `app:work_plaza:role_pack.core` (portal viewer/requester/approver, product_manager, offering_owner and derived tenant_admin with tenant/team/owner/consuming scopes); `WorkPlazaContextProvider` supplies active catalogue/category/offering/workspace/requester/approval-step and product ownership/team context; `WorkPlazaAppProvider` binds AppModel methods to the existing WorkPlazaService/WorkPlazaInventoryService provider boundary, contributes metadata/transfer and framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`); `FrameworkCapabilityAssignmentResolver` supports app-scoped role mappings and default portal roles; legacy `WorkPlazaModule`/`WorkPlazaController`, `WorkPlazaPolicies::policy()` descriptors, frontend `modules/work-plaza.js`/`pages/work-plaza.js`, Work Plaza sidebar branch and old dataSource convenience calls were deleted; framework generic screens/nav and restricted custom slots (`public/assets/js/ui/work-plaza-slots.js`) render the portal, with a generic product-inventory list screen for `/plaza/admin/products`; effective-access projection supports provider-backed external target objects; PHP/DOM tests cover role-pack portal roles, team/owner/consuming product scopes, self-approval four-eyes, mail/grant boundaries, read-only, dynamic CI/request forms, custom slots, isolation, transfer/clone/delete and projected generic screens. #143 Skywriter fleet/compute/resource port is implemented in place: `SkywriterAppModel` declares overview, sites/snapshots, site cells, clusters, KVM hosts, host images/configs, storage clusters/pools, fabric profiles, networks/subnets, volumes/snapshots, quotas, IP allocations, network ACLs, VM specs/pools/templates/ISOs, guest images, virtual machines, console sessions and CMDB links with methods/queries/screens/custom slots/capabilities/context/relations and app-owned `app:skywriter:role_pack.core` (platform admin/operator, site/tenant operator, team manager/consumer, viewer, approver, billing admin/approver, provider agent and derived tenant admin with tenant/team/owner/consuming/platform scopes); `SkywriterContextProvider` supplies platform/tenant/workspace/resource ownership context; `SkywriterAppProvider` binds methods to the existing controller/service/provider boundary, contributes framework ownership migration (`ownerId`/`ownerTeamId`/`sharedWith`) for tenant workload documents and transfer remapping; legacy fleet/resource module routes, frontend module/sidebar/page metadata and config role definitions were removed; framework generic screens and restricted custom slots (`public/assets/js/ui/skywriter-slots.js`, `skywriter-data.js`) render ported surfaces; operations/plans/usage/billing/recovery/observability/settings remain legacy until #144. #144 Skywriter operations/plans/approvals/billing/recovery/observability/settings port is implemented in place: SkywriterAppModel declares operation/observation/lease/plan/usage/rate-card/billing-account/invoice-draft/showback/backup/replication/restore/recovery/rollout/healing/alert/health/audit/secret-ref/enrollment/identity-credential/console-signing-key/production-readiness/control-plane/provider/settings objects plus explicit actorless provider callback routes (56 objects/302 methods/67 screens/five provider routes); app-owned roles/capabilities/scopes/context cover all surfaces; `SkywriterPolicies` provides direct capability/scope `can`/`accessMap` constraints used by services; legacy `SkywriterModule`, route-policy descriptors, config roles, frontend module/pages/sidebar and Skywriter dataSource convenience methods were deleted; rich screens are mounted as framework custom slots through `skywriter-slots.js`/`skywriter-screens.js`/`skywriter-billing-screen.js`/`skywriter-settings-screen.js` and `skywriter-data.js` projected method routing; generic list/CRUD screens cover templates; provider callback routes remain explicit provider-classified routes preserving actorless token/scope/idempotency enforcement. Remaining app port/closure steps #145-#151 are still pending. Existing unported apps still use pre-redesign modules until their port steps. #147 Governance and #148 Tiny Tickets service-desk/workflow ports are implemented (app-owned role packs/context, projected UI slots, direct public routes and provider-bound policy/DataAdmin contributions).",
+      "title": "Framework redesign (AppModel, scoped capability RBAC, context-aware bounded ABAC/ReBAC, cache, framework-owned UI) is fully implemented (milestone 17 complete)",
+      "description": "Implemented docs/framework-redesign.md (DEC-101/DEC-111): milestone 17 (#133–#152) is complete, including #151 closure. All apps and core surfaces declare AppModel objects/methods/queries/screens/role packs/context/providers and execute through the generic AppModel method/query/access/UI runtime; effective access is context-aware with versioned caching/invalidation; Sale Sail, Work Plaza, Skywriter, Scope Crepe, Doc Drawer, Governance, Tiny Tickets service desk/ITSM and core identity/admin/platform/integration ports are complete with no compatibility adapter. #151 deleted legacy ModuleRegistry/ModuleInterface/AppModuleInterface/moduleIds/frontendModules paths, frontend modules/navigation/plugin-sidebar registries, legacy route/nav guards, and verified PHP/DOM/i18n/OpenAPI/Python/compose suites. Effective-access projection no longer writes per-method audit rows (preventing the all-page 404 timeout), asset cache-busting covers nested JS/CSS assets, and docs/demo/product model/design guides reflect the final framework model.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -7724,7 +7726,7 @@
         "platform_core"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#133",
         "#134",
@@ -11274,6 +11276,30 @@
         "product_area_owner",
         "portfolio_manager",
         "strategic_product_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-111",
+      "title": "Close framework redesign milestone 17 by deleting legacy module/frontend/UI paths and verifying the live runtime",
+      "status": "accepted",
+      "date": "2027-01-01",
+      "context": "After app ports #141–#150 every built-in surface was declared in AppModels, but legacy module registries/contracts, manifest module metadata, frontend module/navigation/plugin-sidebar files, route/nav guards and OpenAPI module scanning still existed as dead or fallback paths. A live install also exposed /api/auth/effective-access timing out at 30s because projection persisted one evaluation_context audit row per method, causing the browser boot to fail and fallback routing to render NotFound on every page.",
+      "decision": "Delete legacy src/Modules/* and AppModuleInterface, provider modules() declarations, App::$modules/ModuleRegistry wiring, PluginCatalog moduleIds/appForModule, config moduleId/moduleIds/frontendModules keys, bin/openapi module scanning, frontend modules/index.js, config/navigation.js, ui/plugin-sidebar.js, legacy routeDecision/canAccessRoute/canSeeNavItem guards and unused app.js route guard. Keep appEnabled in core/authorization.js; framework runtime owns authenticated routes/navigation/screens and ui/shell.js remains public-layout/lightweight fallback. Suppress per-method audit persistence during EffectiveAccessService projection while direct endpoint resolution still audits; scan all nested JS/CSS asset mtimes for cache busting and send no-cache headers for JS/CSS. Add closure assertions and full PHP/DOM/i18n/OpenAPI/Python/compose verification plus docs/product-model/demo updates.",
+      "consequences": "Every app and core surface runs through one AppModel/effective-access/framework UI path with no compatibility adapter or dual metadata source. Effective-access projection returns successfully on a real install without per-method audit explosion; browser assets revalidate so stale module JS cannot mask updates. Full test matrix, OpenAPI baseline (680 paths/933 routes/54 policy object types), i18n, Python Skywriter tests and compose static checks pass; milestone 17 closes only after acceptance checks.",
+      "rationale": "Dead legacy fallbacks contradict the single-model framework design and can mask regressions; removing them with closure assertions proves all apps use the generic runtime. Fixing the audit write amplification addresses the real boot timeout root cause instead of relying only on browser cache behavior.",
+      "alternatives": [
+        "Keep legacy module/frontend/UI paths as dormant compatibility fallbacks",
+        "Treat all-page 404s as only a browser JS cache issue and skip live effective-access verification",
+        "Lower the effective-access audit/persistence cost by removing projection methods instead of suppressing projection audit writes"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
         "people_manager_team_lead"
       ]
     }

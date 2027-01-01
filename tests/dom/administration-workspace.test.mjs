@@ -17,7 +17,6 @@ const { renderKpiReportPage } = await import('../../public/assets/js/ui/tiny-tic
 const { renderServiceRequestsPage } = await import('../../public/assets/js/ui/tiny-tickets/service-requests.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const { renderI18nPage } = await import('../../public/assets/js/ui/core/i18n.js');
-const { NAV_SECTIONS, resolveActiveNavItem } = await import('../../public/assets/js/config/navigation.js');
 const dataListForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/data_list_item.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
@@ -102,35 +101,14 @@ test('legacy sidebar emits no navigation for Data or other framework-owned paths
   }
 });
 
-test('shared nav resolver selects by exact then most-specific prefix and keeps one active per section', () => {
-  const items = [
-    { id: 'data', route: '/data', match: '/data' },
-    { id: 'routing', route: '/data/routing', match: '/data/routing' },
-    { id: 'queues', route: '/data/routing/queues', match: '/data/routing/queues' },
-    { id: 'tickets', route: '/tickets', match: '/tickets' },
-  ];
-  assert.equal(resolveActiveNavItem(items, '/data').id, 'data');
-  assert.equal(resolveActiveNavItem(items, '/data/routing').id, 'routing');
-  assert.equal(resolveActiveNavItem(items, '/data/routing/queues').id, 'queues');
-  assert.equal(resolveActiveNavItem(items, '/data/routing/queues/42').id, 'queues');
-  assert.equal(resolveActiveNavItem(items, '/tickets/42').id, 'tickets');
-  assert.equal(resolveActiveNavItem(items, '/elsewhere'), null);
+test('legacy navigation registry is removed and framework projection owns route/navigation metadata', () => {
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/config/navigation.js', import.meta.url)), false, 'legacy frontend navigation registry deleted');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/modules/index.js', import.meta.url)), false, 'legacy frontend module registry deleted');
   store.state.permissions = ['*'];
-  const paths = new Set();
-  for (const section of NAV_SECTIONS) {
-    for (const item of section.items) {
-      paths.add(item.route);
-      paths.add(item.route + '/detail-id');
-      for (const alias of item.matchAliases || []) paths.add(alias);
-    }
-  }
-  for (const path of paths) {
+  for (const path of ['/data', '/data/routing', '/data/routing/queues', '/tickets/42', '/projects', '/drawer', '/governance']) {
     renderShell({ path, title: 'Nav regression', subtitle: '', contentHtml: '' });
-    const sections = Array.from(document.querySelectorAll('.tt-sidebar .tt-nav-section'));
-    for (const section of sections) {
-      const activeCount = section.querySelectorAll('.tt-nav-link.active').length;
-      assert.ok(activeCount <= 1, `${path} has at most one active item in section ${section.querySelector('.tt-nav-label')?.textContent}`);
-    }
+    assert.equal(document.querySelectorAll('.tt-sidebar .tt-nav-link').length, 0, `${path} has no legacy app navigation`);
+    assert.equal(document.querySelectorAll('.tt-sidebar .tt-nav-section').length, 0, `${path} has no legacy app nav sections`);
   }
 });
 
@@ -141,8 +119,7 @@ test('Reports navigation moved to the framework projection and remains gated by 
   store.state.permissions = ['app:tiny_tickets:reports.view'];
   renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
   assert.equal(document.querySelector('.tt-sidebar a[href="#/reports"]'), null, 'legacy sidebar no longer duplicates ported Reports navigation');
-  const reportsEntry = NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.route === '/reports');
-  assert.equal(reportsEntry, undefined, 'ported Reports nav entry is generated from the AppModel projection');
+  assert.equal(fs.existsSync(new URL('../../public/assets/js/config/navigation.js', import.meta.url)), false, 'ported Reports nav entry is generated from the AppModel projection with no legacy registry');
 });
 
 test('Administration shell groups Messaging and orders reports under reports.view', async () => {

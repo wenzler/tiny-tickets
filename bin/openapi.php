@@ -4,8 +4,8 @@
 declare(strict_types=1);
 
 /**
- * Generate or verify docs/api/openapi.json from registered module routes and
- * core authorization policy descriptors. No external dependencies are used.
+ * Generate or verify docs/api/openapi.json from AppModel routes and
+ * authorization policy descriptors. No external dependencies are used.
  *
  * Usage:
  *   php bin/openapi.php --write
@@ -27,62 +27,6 @@ use TinyTickets\Services\CapabilityRegistry;
 use TinyTickets\Services\RolePackRegistry;
 use TinyTickets\Services\RoutePolicyCatalog;
 use TinyTickets\Support\ItsmConfig;
-
-function moduleClasses(string $root): array
-{
-    $out = [];
-    foreach (glob($root . '/src/Modules/*Module.php') ?: [] as $file) {
-        $class = 'TinyTickets\\Modules\\' . basename($file, '.php');
-        if (!class_exists($class)) {
-            continue;
-        }
-        $reflection = new ReflectionClass($class);
-        if ($reflection->isAbstract()) {
-            continue;
-        }
-        $out[$class] = $file;
-    }
-    ksort($out);
-    return $out;
-}
-
-function moduleCatalog(string $root): array
-{
-    $doc = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
-    $moduleApp = [];
-    $apps = [];
-    foreach (($doc['apps'] ?? []) as $app) {
-        if (!is_array($app) || !isset($app['id'])) {
-            continue;
-        }
-        $appId = (string) $app['id'];
-        $apps[$appId] = $app;
-        foreach (($app['moduleIds'] ?? []) as $moduleId) {
-            $moduleApp[(string) $moduleId] = $appId;
-        }
-    }
-    return [$moduleApp, $apps];
-}
-
-function routeExpression(string $expr, array $vars, string $file): string
-{
-    $expr = trim($expr);
-    $parts = preg_split('/\s*\.\s*/', $expr);
-    $out = '';
-    foreach (is_array($parts) ? $parts : [] as $part) {
-        $part = trim($part);
-        if (preg_match("/^'([^']*)'$/", $part, $m) === 1) {
-            $out .= $m[1];
-            continue;
-        }
-        if (preg_match('/^\$([A-Za-z_][A-Za-z0-9_]*)$/', $part, $m) === 1 && isset($vars[$m[1]])) {
-            $out .= $vars[$m[1]];
-            continue;
-        }
-        throw new RuntimeException('Unsupported route expression "' . $expr . '" in ' . $file);
-    }
-    return $out;
-}
 
 function appModelRouteCompilerForRoot(string $root): ?AppModelRouteCompiler
 {
@@ -131,46 +75,13 @@ function appModelRouteCompilerForRoot(string $root): ?AppModelRouteCompiler
 
 function extractRoutes(string $root): array
 {
-    [$moduleApp, $apps] = moduleCatalog($root);
     $routes = [];
-    foreach (moduleClasses($root) as $class => $file) {
-        $instance = new $class();
-        $moduleId = method_exists($instance, 'id') ? (string) $instance->id() : strtolower(str_replace('Module', '', basename($file, '.php')));
-        $appId = $moduleApp[$moduleId] ?? (isset($apps[$moduleId]) ? $moduleId : 'core');
-        $source = (string) file_get_contents($file);
-        $vars = [];
-        if (preg_match_all('/^\s*\$([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\'([^\']*)\';\s*$/m', $source, $varMatches, PREG_SET_ORDER) > 0) {
-            foreach ($varMatches as $match) {
-                $vars[$match[1]] = $match[2];
-            }
-        }
-        if (preg_match_all('/\$router->(get|post|patch|put|delete)\(\s*([^,\n]+),/', $source, $matches, PREG_SET_ORDER) > 0) {
-            foreach ($matches as $match) {
-                $method = strtoupper($match[1]);
-                $path = routeExpression($match[2], $vars, $file);
-                if (!str_starts_with($path, '/api')) {
-                    throw new RuntimeException('Route path must start with /api in ' . $file . ': ' . $path);
-                }
-                $key = $method . ' ' . $path;
-                if (isset($routes[$key])) {
-                    throw new RuntimeException('Duplicate route ' . $key . ' in ' . $file);
-                }
-                $routes[$key] = [
-                    'method' => $method,
-                    'path' => $path,
-                    'module' => $moduleId,
-                    'appId' => $appId,
-                    'source' => basename($file),
-                ];
-            }
-        }
-    }
     $appModelCompiler = appModelRouteCompilerForRoot($root);
     if ($appModelCompiler !== null) {
         foreach ($appModelCompiler->routes() as $modelRoute) {
             $key = $modelRoute['method'] . ' ' . $modelRoute['path'];
             if (isset($routes[$key])) {
-                throw new RuntimeException('Duplicate route ' . $key . ' between AppModel app ' . $modelRoute['appId'] . ' and module routes.');
+                throw new RuntimeException('Duplicate route ' . $key . ' in AppModel ' . $modelRoute['appId']);
             }
             $routes[$key] = $modelRoute;
         }
@@ -209,7 +120,6 @@ function appRuntimeProvidersForRoot(string $root): array
 
 function policyRegistry(string $root): AuthorizationPolicyRegistry
 {
-    [$moduleApp] = moduleCatalog($root);
     $registry = new AuthorizationPolicyRegistry(ItsmConfig::fromPath($root . '/config/itsm'));
     foreach (appRuntimeProvidersForRoot($root) as $provider) {
         if (!$provider instanceof \TinyTickets\Contracts\AppModelContributorInterface) {
@@ -258,15 +168,6 @@ function policyRegistry(string $root): AuthorizationPolicyRegistry
                 }
             }
         }
-    }
-    foreach (moduleClasses($root) as $class => $file) {
-        $instance = new $class();
-        if (!$instance instanceof AuthorizationPolicyContributorInterface) {
-            continue;
-        }
-        $moduleId = method_exists($instance, 'id') ? (string) $instance->id() : 'core';
-        $appId = $moduleApp[$moduleId] ?? 'core';
-        $registry->registerContributor($instance, $appId);
     }
     foreach (appRuntimeProvidersForRoot($root) as $provider) {
         if ($provider instanceof AuthorizationPolicyContributorInterface) {
@@ -446,7 +347,7 @@ function buildSpec(string $root): array
         $moduleCounts[$route['module']] = ($moduleCounts[$route['module']] ?? 0) + 1;
         $tags[$route['module']] = [
             'name' => $route['module'],
-            'description' => 'Routes registered by module ' . $route['module'] . ' (app ' . $route['appId'] . ').',
+            'description' => 'Routes owned by app ' . $route['appId'] . '.',
         ];
 
         $parameters = [];
@@ -475,7 +376,7 @@ function buildSpec(string $root): array
             'tags' => [$route['module']],
             'summary' => $route['method'] . ' ' . $path,
             'description' => botRouteDescription($route['method'], $path, $route['module'])
-                ?? ($route['method'] . ' endpoint owned by module ' . $route['module'] . ' (app ' . $route['appId'] . '). Authentication: ' . $auth['mode'] . '.'),
+                ?? ($route['method'] . ' endpoint owned by app ' . $route['appId'] . '. Authentication: ' . $auth['mode'] . '.'),
             'parameters' => $parameters,
             'responses' => [
                 '200' => [
@@ -1017,7 +918,7 @@ function validateSpec(array $spec, string $root): array
     }
     foreach (array_keys($documented) as $key) {
         if (!isset($routeKeys[$key])) {
-            $errors[] = 'documented route not registered by any module: ' . $key;
+            $errors[] = 'documented route not registered by any AppModel: ' . $key;
         }
     }
     $specCatalog = $spec['x-tiny-tickets-authorization'] ?? null;

@@ -391,6 +391,7 @@ final class AppModelMethodRuntime
         array $query,
         array $scopeContext,
         ?array $workflow = null,
+        bool $persistAudit = true,
     ): EvaluationContext {
         $workspaceId = isset($scopeContext['workspaceId']) && is_scalar($scopeContext['workspaceId']) && trim((string) $scopeContext['workspaceId']) !== ''
             ? trim((string) $scopeContext['workspaceId'])
@@ -421,7 +422,7 @@ final class AppModelMethodRuntime
             context: $scopeContext,
             httpMethod: $method->httpMethod,
         );
-        return $this->contexts->resolve($requestDto);
+        return $this->contexts->resolve($requestDto, $persistAudit);
     }
 
     /**
@@ -442,8 +443,9 @@ final class AppModelMethodRuntime
         array $query = [],
         array $scopeContext = [],
         ?array $workflow = null,
+        bool $persistAudit = true,
     ): array {
-        $context = $this->resolveContext($model, $object, $method, $ctx, $row, $target, $fields, $input, $query, $scopeContext, $workflow);
+        $context = $this->resolveContext($model, $object, $method, $ctx, $row, $target, $fields, $input, $query, $scopeContext, $workflow, $persistAudit);
         $decision = $this->decisionFor($context, $method);
         if (!$this->appEnabled($ctx, $model->appId)) {
             $decision = new PolicyDecisionResult(

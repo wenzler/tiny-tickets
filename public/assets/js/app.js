@@ -19,7 +19,6 @@ import { renderFeedbackPage } from './ui/tiny-tickets/feedback.js';
 import { renderPrivacyPage } from './ui/governance/privacy.js';
 import { renderKnowledgeFeedbackPage } from './ui/tiny-tickets/knowledge-feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
-import { routeDecision } from './core/authorization.js';
 import { initContactLinks } from './ui/contacts.js';
 import { mainAppHash } from './core/main-app.js';
 import { ensureTemplates } from './ui/view.js';
@@ -79,32 +78,6 @@ const safe = (pageFn) => async (ctx) => {
     if (ctx.isCurrent()) renderFatal(error);
   }
 };
-
-/**
- * Wrap a page with session and permission checks. Permissions are enforced by
- * the API as well; this guard only avoids rendering pages a user cannot use.
- */
-const guard = (pageFn, permissions = [], plugin = null, app = null, routeView = null) => safe(async (ctx) => {
-  if (!store.state.authenticated) {
-    rememberIntendedRoute();
-    redirect('/login');
-    return;
-  }
-  if (store.state.mfaEnrollmentRequired && ctx.path !== '/account/security') {
-    redirect('/account/security');
-    return;
-  }
-  const decision = routeDecision({ permissions, plugin, app, view: routeView || ctx.routeView || null, path: ctx.path });
-  if (!decision.allowed) {
-    renderForbiddenPage({
-      path: ctx.path,
-      pluginId: decision.pluginId || plugin || app || '',
-      message: decision.reason === 'disabled' ? t('app.disabledApp') : t('app.forbidden'),
-    });
-    return;
-  }
-  await pageFn({ ...ctx, routeView });
-});
 
 router
   .add('/', safe(async () => {

@@ -63,8 +63,8 @@ Scoped CI/queue assignments follow the same rules as changes: releases are match
 
 ## UI
 
-- **Releases** (`#/releases`, `public/assets/js/pages/releases.js`, module descriptor `modules/releases.js`) lists scoped releases with Active/Past/All tabs and status/outcome counters, opens create/edit modals from `config/forms/release.json`, and links to detail pages.
-- **Release detail** (`#/releases/{id}`, `pages/release-detail.js`) shows linked changes, UTC window, maintenance window/owner/group, inline go/no-go checkboxes, deployment-check warnings (collisions/freezes), linked incidents, PIRs and improvement actions, audit timeline and action buttons (Edit, Mark ready, Start deployment, Record outcome, Cancel). Outcome uses `config/forms/release_outcome.json`; cancellation uses `config/forms/release_reason.json`.
+- **Releases** (`#/releases`, framework-projected screen rendered from the Tiny Tickets AppModel with `public/assets/js/ui/tiny-tickets/` components) lists scoped releases with Active/Past/All tabs and status/outcome counters, opens create/edit modals from `config/forms/release.json`, and links to detail pages. Legacy `pages/releases.js` and `modules/releases.js` descriptors were deleted in the framework port/closure.
+- **Release detail** (`#/releases/{id}`, framework slot `ui/tiny-tickets/release-detail.js`) shows linked changes, UTC window, maintenance window/owner/group, inline go/no-go checkboxes, deployment-check warnings (collisions/freezes), linked incidents, PIRs and improvement actions, audit timeline and action buttons (Edit, Mark ready, Start deployment, Record outcome, Cancel). Outcome uses `config/forms/release_outcome.json`; cancellation uses `config/forms/release_reason.json`.
 - **Change calendar** (`#/change-calendar`) renders release markers and a release-window section with linked change counts and warning badges.
 - **KPI report** (`#/reports/kpis`) includes a Releases & deployment section alongside change metrics (success/failure/rollback rates, emergency ratio, lead time and on-time completion).
 
@@ -92,4 +92,4 @@ The demo seeder adds three standing releases:
 ## Tests
 
 - PHP (`tests/run.php`): release validation and permissions; go/no-go gating; unapproved-change blocking; ready/start transitions; freeze and collision 409 codes; linked change start/completion/failure; outcome validation, verification result, linked incidents and audit events; PIR/improvement linking; KPI/release definitions; CI-scoped visibility; blueprint/full export, clone remapping and cascade deletion; demo fixtures.
-- DOM (`tests/dom/releases.test.mjs`): module descriptor/routes/nav and list page create modal; detail go/no-go toggle, edit, mark ready, start, outcome recording; warning blockers and linked draft PIR/improvement action creation; calendar release markers/window section warnings.
+- DOM (`tests/dom/releases.test.mjs`): framework slot registration/removal of legacy module descriptor and list page create modal; detail go/no-go toggle, edit, mark ready, start, outcome recording; warning blockers and linked draft PIR/improvement action creation; calendar release markers/window section warnings.

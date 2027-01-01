@@ -29,7 +29,7 @@ The **Service profile workspace** is the first role-oriented governance read vie
   - `profile(AuthContextDTO $ctx, string $serviceId)` builds the full profile;
   - `listServices(AuthContextDTO $ctx)` feeds the list view.
 - `ReportingService::serviceOwnerReport()` delegates per-service rows and backlog extraction to the same `ServiceProfileService` analysis, so profile and report calculations do not drift.
-- `src/Controllers/ServiceProfileController.php` and `src/Modules/SlaModule.php` expose the routes.
+- The service-profile and reporting methods are declared on `TinyTicketsAppModel`/`TinyTicketsAppProvider` and exposed through the generated AppModel runtime; the legacy `ServiceProfileController`/`SlaModule` route wrappers were removed.
 - `public/assets/js/ui/tiny-tickets/services.js` renders both framework-projected AppModel screens (`/services`, `/services/:id`); projected calls route through `ui/tiny-tickets/data.js` (`listServiceProfiles()` / `getServiceProfile(id)`).
 - No new persisted files/format: the profile is computed live from current components. Operational risk signals here and Governance risk/control assessments/findings provide foundations; a unified service/product risk register with owners, mitigations and portfolio rollup remains `gap_service_risk_register` in `docs/product/application-model.json`.
 
