@@ -98,6 +98,64 @@ Serve Tiny Tickets only over HTTPS at the web server/reverse proxy. API response
 - **HA / multi-node operations:** HA deployment uses one shared PostgreSQL primary/standby, shared control plane/session/rate-limit/job state, shared blob root and the same app secret across nodes; run `php bin/postgres-migrate` once per database and see [`ha-operations.md`](ha-operations.md) for env variables, readiness checks, failover/fencing, drain, rotation and backup runbooks.
 - **Standalone/remote apps:** serve a standalone app on the same origin reverse-proxy path first (route `/apps/<app>/` to its own static/backend server), or configure exact `frontend.standalone.allowedOrigins`/`redirectUris` in `config/plugins.json` for cross-origin deployments. Cross-origin access is exact-allowlist CORS without credentials and limited to standalone/provider API routes; provide an app CSP with explicit `connect-src`. See [`standalone-apps.md`](standalone-apps.md).
 
+### ModSecurity and OWASP CRS
+
+Tiny Tickets can run behind Apache ModSecurity with the OWASP Core Rule Set (CRS 3.x). Keep the WAF enabled for the whole site, including `/api/`; do not bypass ModSecurity for API or JSON routes. Put app-specific rules in the server configuration (`VirtualHost`, `Directory` or `Location`/`LocationMatch`), not in `public/.htaccess`: that file is for rewrites and headers, and per-directory ModSecurity directives are commonly ignored or disallowed depending on `AllowOverride`.
+
+Recommended baseline:
+
+- Validate in `SecRuleEngine DetectionOnly` first, review alerts, then switch to `On`. Keep CRS includes and anomaly thresholds; do not globally remove the `942xxx`/`949xxx` rules or lower the threshold.
+- `SecRequestBodyAccess On` is required for ModSecurity to inspect JSON login/API bodies. `SecResponseBodyAccess Off` is normally enough because responses are HTML, JSON, static assets and file downloads.
+- Size limits must fit Tiny Tickets uploads. The default attachment/Doc Drawer limit is 10 MiB (`config/itsm/attachments.json`, `config/itsm/drawer.json`); keep `SecRequestBodyLimit`, `SecRequestBodyNoFilesLimit`, PHP `post_max_size` and `upload_max_filesize` aligned with headroom for multipart overhead. The values in the example below give headroom for the default 10 MiB limit once PHP is configured to match.
+- CRS rule `942140` ("Common DB Names Detected") matches legitimate values such as `northwind`, `tempdb` or `information_schema`. The seeded Northwind demo login (`demo-tenant-admin@northwind.example` / tenant `northwind-tech`) hits this rule as a critical false positive on `/api/auth/login`. Exclude only the login `email` and `tenant` JSON fields from rule `942140` on that endpoint; keep all other fields and CRS rules active. If other fields trigger the same rule (for example free-text search, ticket descriptions or knowledge content containing database names), add separate narrow exclusions for those specific routes/parameters after checking DetectionOnly logs - never disable `942140` globally.
+
+Recommended Apache `VirtualHost` (or server config) example:
+
+```apache
+<VirtualHost *:443>
+    ServerName support.example.com
+    DocumentRoot /var/www/tiny-tickets/public
+
+    # Keep your existing CRS include and SecRuleEngine configuration. Tune these
+    # limits to PHP post_max_size/upload_max_filesize and the app upload limits.
+    SecRequestBodyAccess On
+    SecRequestBodyLimit 33554432
+    SecRequestBodyNoFilesLimit 16777216
+    SecResponseBodyAccess Off
+
+    # CRS 942140 flags legitimate "northwind" values in login JSON. Exclude
+    # only email and tenant on the login route; this also matches
+    # /t/<slug>/api/auth/login and subdirectory installs such as /tickets/api/auth/login.
+    SecRule REQUEST_URI "@rx /api/auth/login(?:\?|$)" \
+        "id:100150,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942140;ARGS:email"
+    SecRule REQUEST_URI "@rx /api/auth/login(?:\?|$)" \
+        "id:100151,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942140;ARGS:tenant"
+</VirtualHost>
+```
+
+Equivalent `LocationMatch` form if you keep endpoint-specific rules in a separate server include (use this **or** the `VirtualHost` `SecRule` pair above, not both):
+
+```apache
+<LocationMatch "(?:^|/)api/auth/login$">
+    SecRuleUpdateTargetById 942140 "!ARGS:email"
+    SecRuleUpdateTargetById 942140 "!ARGS:tenant"
+</LocationMatch>
+```
+
+Fallback only when the host exposes per-directory `.htaccess` configuration and explicitly permits ModSecurity there (`AllowOverride` plus the host's ModSecurity policy): put the same request-scoped rules in `public/.htaccess` wrapped in `<IfModule mod_security2.c>`. Prefer the server-level configuration above; `.htaccess` rules can be silently ignored or blocked by a host that does not allow them, and are harder to audit. `<Files>` is not a substitute for URL matching because Tiny Tickets routes `/api/...` requests through `public/index.php`.
+
+```apache
+# public/.htaccess - only if your host allows ModSecurity directives per directory.
+<IfModule mod_security2.c>
+    SecRule REQUEST_URI "@rx /api/auth/login(?:\?|$)" \
+        "id:100150,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942140;ARGS:email"
+    SecRule REQUEST_URI "@rx /api/auth/login(?:\?|$)" \
+        "id:100151,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942140;ARGS:tenant"
+</IfModule>
+```
+
+After changing the configuration, run `apachectl configtest` and reload Apache, then verify in the ModSecurity audit/debug log that a demo login no longer triggers `942140` on `email`/`tenant` while other SQLi/XSS rules remain active. Rule IDs `100150`/`100151` are examples; pick unused IDs in your local rule range.
+
 ## Runtime configuration overrides
 
 | CLI option | Applies before config load |

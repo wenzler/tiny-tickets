@@ -59,6 +59,22 @@ final class Request
         return '/' . trim($path, '/');
     }
 
+    /**
+     * Split an application-relative path into its optional /t/<slug> tenant
+     * realm prefix and the remaining application path.
+     *
+     * @return array{slug:?string,prefix:string,remainder:string}
+     */
+    public static function tenantPathParts(string $path): array
+    {
+        if (preg_match('#^/t/([A-Za-z0-9][A-Za-z0-9-]{0,31})(/.*)?$#', $path, $matches) === 1) {
+            $slug = strtolower($matches[1]);
+            $remainder = isset($matches[2]) && $matches[2] !== '' ? $matches[2] : '/';
+            return ['slug' => $slug, 'prefix' => '/t/' . $slug, 'remainder' => $remainder];
+        }
+        return ['slug' => null, 'prefix' => '', 'remainder' => $path];
+    }
+
     public static function capture(string $basePath = ''): self
     {
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));

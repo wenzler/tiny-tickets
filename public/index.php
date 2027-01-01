@@ -18,7 +18,6 @@ $config = require $root . '/config/config.php';
 $basePath = (string) ($config['base_path'] ?? '');
 $esc = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $assetBase = $basePath . '/assets';
-$apiBasePath = $basePath . $tenantPrefix;
 
 // Security headers for both the API and the HTML shell.
 header('X-Content-Type-Options: nosniff');
@@ -35,12 +34,10 @@ $request = \TinyTickets\Core\Request::capture($basePath);
 // Tenant realm path prefix /t/<slug>/...: API requests are dispatched to the
 // app (which resolves and strips the prefix); shell requests keep the prefix
 // in the API base meta so the SPA always talks to the same tenant realm.
-$tenantPrefix = '';
-$tenantRemainder = $request->path;
-if (preg_match('#^/t/([A-Za-z0-9][A-Za-z0-9-]{0,31})(/.*)?$#', $request->path, $tenantMatch) === 1) {
-    $tenantPrefix = '/t/' . strtolower($tenantMatch[1]);
-    $tenantRemainder = isset($tenantMatch[2]) && $tenantMatch[2] !== '' ? $tenantMatch[2] : '/';
-}
+$tenantPath = \TinyTickets\Core\Request::tenantPathParts($request->path);
+$tenantPrefix = $tenantPath['prefix'];
+$tenantRemainder = $tenantPath['remainder'];
+$apiBasePath = $basePath . $tenantPrefix;
 
 if (str_starts_with($request->path, '/api/') || $request->path === '/api' || str_starts_with($tenantRemainder, '/api/') || $tenantRemainder === '/api') {
     $app = new \TinyTickets\App($config);
@@ -63,7 +60,7 @@ if ($tenantPrefix !== '') {
         $request->basePath,
         $request->form,
         $request->files,
-        strtolower(substr($tenantPrefix, 3))
+        $tenantPath['slug']
     );
 }
 

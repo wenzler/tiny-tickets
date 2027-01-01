@@ -22,9 +22,9 @@ final class TenantResolver
     /** @return array{slug:string,path:string}|null */
     public function pathTenant(Request $request): ?array
     {
-        if (preg_match('#^/t/([A-Za-z0-9][A-Za-z0-9-]{0,31})(/.*)?$#', $request->path, $m) === 1) {
-            $rest = isset($m[2]) && $m[2] !== '' ? $m[2] : '/';
-            return ['slug' => strtolower($m[1]), 'path' => $rest];
+        $tenantPath = Request::tenantPathParts($request->path);
+        if ($tenantPath['slug'] !== null) {
+            return ['slug' => $tenantPath['slug'], 'path' => $tenantPath['remainder']];
         }
         return null;
     }

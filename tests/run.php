@@ -1793,6 +1793,55 @@ test('subdirectory installs strip the base path in requests and include it in ap
     }
 });
 
+test('front controller shell API base path includes tenant realm and subdirectory without warnings', function () use ($root): void {
+    $renderShell = static function (string $uri, string $scriptName) use ($root): string {
+        $code = '$_SERVER["REQUEST_METHOD"]="GET";'
+            . '$_SERVER["REQUEST_URI"]=' . var_export($uri, true) . ';'
+            . '$_SERVER["SCRIPT_NAME"]=' . var_export($scriptName, true) . ';'
+            . '$_SERVER["HTTP_HOST"]="tickets.test";'
+            . '$_SERVER["REMOTE_ADDR"]="127.0.0.1";'
+            . 'require ' . var_export($root . '/public/index.php', true) . ';';
+        $env = getenv();
+        if (!is_array($env)) { $env = []; }
+        unset($env['TINY_TICKETS_BASE_PATH']);
+        $proc = proc_open(
+            [PHP_BINARY, '-d', 'display_errors=1', '-d', 'log_errors=0', '-r', $code],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            $root,
+            $env
+        );
+        ok(is_resource($proc), 'front controller test process could not start');
+        fclose($pipes[0]);
+        $stdout = (string) stream_get_contents($pipes[1]);
+        $stderr = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+        ok($exit === 0, 'front controller process exited ' . $exit . ': ' . trim($stderr . $stdout));
+        ok(
+            !str_contains($stdout . $stderr, 'Undefined variable') && !str_contains($stdout . $stderr, 'PHP Warning'),
+            'front controller shell request emitted a PHP warning'
+        );
+        ok(preg_match('/<meta name="tiny-tickets-base-path" content="([^"]*)">/', $stdout, $matches) === 1, 'shell renders API base meta tag');
+        return $matches[1];
+    };
+    same('', $renderShell('/', '/index.php'), 'web-root shell has empty API base path');
+    same('/t/acme', $renderShell('/t/acme/', '/index.php'), 'tenant realm shell keeps /t/<slug> in API base meta');
+    same('/tickets', $renderShell('/tickets/', '/tickets/index.php'), 'subdirectory shell keeps base path in API base meta');
+    same('/tickets/t/acme', $renderShell('/tickets/t/ACME/', '/tickets/index.php'), 'subdirectory tenant shell keeps both prefixes in API base meta');
+    same(
+        ['slug' => 'acme', 'prefix' => '/t/acme', 'remainder' => '/api/tickets'],
+        \TinyTickets\Core\Request::tenantPathParts('/t/Acme/api/tickets'),
+        'tenant path helper normalizes prefix and remainder'
+    );
+    same(
+        ['slug' => null, 'prefix' => '', 'remainder' => '/api/health'],
+        \TinyTickets\Core\Request::tenantPathParts('/api/health'),
+        'tenant path helper leaves non-realm paths unchanged'
+    );
+});
+
 test('input helpers normalise slugs, booleans and passwords', function (): void {
     same('service-desk-2', Input::slugify('Service Desk #2'));
     same(true, Input::bool('true'));
