@@ -4,7 +4,8 @@
   "scripts": {
     "test": "php tests/run.php",
     "test:dom": "node --test tests/dom/*.test.mjs",
-    "test:all": "php tests/run.php && node bin/i18n-check.mjs && php bin/openapi.php --check && node --test tests/dom/*.test.mjs",
+    "test:all": "node bin/ui-spec-check.mjs && php tests/run.php && node bin/i18n-check.mjs && php bin/openapi.php --check && node --test tests/dom/*.test.mjs",
+    "test:ui-spec": "node bin/ui-spec-check.mjs",
     "test:i18n": "node bin/i18n-check.mjs",
     "test:openapi": "php bin/openapi.php --check",
     "test:skywriter-mvp": "python3 -m unittest discover -s services/skywriter/tests -p 'test_*.py'"
