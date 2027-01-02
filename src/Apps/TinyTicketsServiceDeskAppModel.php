@@ -684,6 +684,12 @@ final class TinyTicketsServiceDeskAppModel
             'metadata' => [
                 'apiPrefix' => '/api',
                 'workspaceType' => 'service_desk',
+                'navigationGroups' => [
+                    ['id' => 'service_desk', 'label' => 'Service desk', 'labelKey' => 'nav.section.service_desk', 'icon' => 'bi-ticket-perforated-fill', 'order' => 10],
+                    ['id' => 'service_management', 'label' => 'Service management', 'labelKey' => 'nav.section.service_management', 'icon' => 'bi-diagram-3', 'order' => 20],
+                    ['id' => 'data', 'label' => 'Data', 'labelKey' => 'nav.section.data', 'icon' => 'bi-database', 'order' => 30],
+                    ['id' => 'reports', 'label' => 'Reports', 'labelKey' => 'nav.section.reports', 'icon' => 'bi-graph-up-arrow', 'order' => 40],
+                ],
             ],
         ];
     }

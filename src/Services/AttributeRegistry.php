@@ -25,6 +25,7 @@ final class AttributeRegistry
 
     /** @var array<string,AttributeDefinition> */
     private array $definitions = [];
+    private ?string $snapshotVersionCache = null;
 
     public function __construct(?ItsmConfig $config = null)
     {
@@ -57,6 +58,7 @@ final class AttributeRegistry
     {
         $this->validateSingle($attribute, $source);
         $this->definitions[$attribute->id] = $attribute;
+        $this->snapshotVersionCache = null;
     }
 
     public function validateModelAttributes(AppModelDefinition $model, string $source = 'descriptor'): void
@@ -75,6 +77,7 @@ final class AttributeRegistry
         foreach ($model->attributes as $attribute) {
             $this->definitions[$attribute->id] = $attribute;
         }
+        $this->snapshotVersionCache = null;
     }
 
     /** @return array<string,AttributeDefinition> */
@@ -127,7 +130,10 @@ final class AttributeRegistry
 
     public function snapshotVersion(): string
     {
-        return hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        if ($this->snapshotVersionCache !== null) {
+            return $this->snapshotVersionCache;
+        }
+        return $this->snapshotVersionCache = hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /** @return array<string,mixed> */

@@ -24,12 +24,12 @@ function freshAppRoot() {
   return next;
 }
 
-function localeSelectHtml(className = '') {
+export function localeSelectHtml(className = '') {
   const selected = getLocale();
   return `<select class="${escapeHtml(className)}" data-locale-select aria-label="${escapeHtml(t('shell.language'))}">${SUPPORTED_LOCALES.map((entry) => `<option value="${escapeHtml(entry.id)}"${entry.id === selected ? ' selected' : ''}>${escapeHtml(entry.label)}</option>`).join('')}</select>`;
 }
 
-function bindLocaleSelectors(root) {
+export function bindLocaleSelectors(root) {
   root.querySelectorAll('[data-locale-select]').forEach((select) => {
     if (select.dataset.localeBound === '1') return;
     select.dataset.localeBound = '1';
@@ -48,7 +48,7 @@ function bindLocaleSelectors(root) {
   });
 }
 
-function primaryActionLabel(action) {
+export function primaryActionLabel(action) {
   if (!action) return '';
   const labelKey = action.labelKey || ({ 'new-incident': 'shell.defaultNewIncident' }[action.id] || '');
   const translated = labelKey ? tOptional(labelKey) : null;
@@ -104,10 +104,10 @@ function activePluginEntry(meta, forcedPluginId = '') {
   return pluginEntryFromManifest(forcedPluginId, available[forcedPluginId]);
 }
 
-export function renderAppRail(path, meta = store.state.meta, forcedPluginId = '') {
+export function renderAppRail(path, meta = store.state.meta, forcedPluginId = '', activeAppId = null) {
   const plugins = pluginEntries(meta);
   const activePlugin = activePluginEntry(meta, forcedPluginId);
-  const setupActive = path === '/admin' || String(path || '').startsWith('/admin/');
+  const setupActive = activeAppId === 'core' || path === '/admin' || String(path || '').startsWith('/admin/');
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttMeta = meta?.workspacePlugins?.available?.tiny_tickets || {};
   const ttItem = {
@@ -116,12 +116,12 @@ export function renderAppRail(path, meta = store.state.meta, forcedPluginId = ''
     shortLabel: ttMeta.railShortLabel || 'TT',
     icon: ttMeta.railIcon || 'bi-ticket-perforated-fill',
     route: ttMeta.entryRoute || '/dashboard',
-    active: activePlugin === null && !setupActive && ttEnabled,
+    active: activeAppId !== null ? activeAppId === 'tiny_tickets' : (activePlugin === null && !setupActive && ttEnabled),
   };
   const setupVisible = meta?.platform?.canAccessSetup !== false;
   const items = [
     ...(ttEnabled ? [ttItem] : []),
-    ...plugins.map((plugin) => ({ ...plugin, active: activePlugin?.id === plugin.id })),
+    ...plugins.map((plugin) => ({ ...plugin, active: activeAppId !== null ? activeAppId === plugin.id : (activePlugin?.id === plugin.id) })),
     ...(setupVisible ? [{ id: 'platform', label: t('shell.administration'), icon: 'bi-gear-wide-connected', route: '/admin/overview', active: setupActive, setup: true }] : []),
   ];
   return `<nav class="tt-app-rail" aria-label="${escapeHtml(t('ui.pluginSidebar.applicationsAria'))}">
@@ -132,7 +132,7 @@ export function renderAppRail(path, meta = store.state.meta, forcedPluginId = ''
   </nav>`;
 }
 
-function canUsePrimaryAction(action, meta = store.state.meta) {
+export function canUsePrimaryAction(action, meta = store.state.meta, appId = '') {
   if (!action) return false;
   if (action.id === 'new-document' && meta?.drawerPermissions) {
     return canOperation('drawer', 'edit_any', meta.drawerPermissions, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] });
@@ -140,12 +140,16 @@ function canUsePrimaryAction(action, meta = store.state.meta) {
   if (action.id === 'new-drawer' && meta?.drawerPermissions) {
     return canOperation('drawer', 'manage_drawers', meta.drawerPermissions, { capabilityFallback: ['app:doc_drawer:drawer.manage'] });
   }
-  return !action.permission || hasCapability(action.permission);
+  const permission = String(action.permission || '').trim();
+  if (!permission) return true;
+  if (hasCapability(permission)) return true;
+  if (!permission.includes(':') && appId) return hasCapability('app:' + appId + ':' + permission);
+  return false;
 }
 
 function pluginSidebarHeadHtml(plugin, tenant, meta = store.state.meta) {
   const action = plugin?.primaryAction;
-  const showAction = canUsePrimaryAction(action, meta);
+  const showAction = canUsePrimaryAction(action, meta, plugin?.id || '');
   const label = primaryActionLabel(action);
   return `<div class="tt-sidebar-head tt-plugin-sidebar-head">
     <a class="tt-brand" href="#${escapeHtml(plugin?.route || '/')}" aria-label="${escapeHtml(t('ui.pluginSidebar.brandOverview', { brand: plugin?.brand || plugin?.label || '' }))}">
@@ -210,20 +214,35 @@ function buildTenantSwitcher() {
  * framework runtime owns real navigation/screens; this container deliberately
  * renders no app-specific sidebar or route metadata.
  */
-export function renderShell({ path, title = '', subtitle = '', actionsHtml = '', contentHtml = '', pluginId: forcedPluginId = '', hideSidebar = false } = {}) {
+export function renderShell({
+  path,
+  title = '',
+  subtitle = '',
+  actionsHtml = '',
+  contentHtml = '',
+  pluginId: forcedPluginId = '',
+  hideSidebar = false,
+  appId = null,
+  sidebarHtml = null,
+  appRailHtml = null,
+  framework = null,
+  onTenantChanged = null,
+  onMainAppChanged = null,
+} = {}) {
   const app = freshAppRoot();
   const user = store.state.user;
   const tenant = store.state.tenant;
   const roleLabel = metaLabel('roles', user?.role, '');
   const meta = store.state.meta || {};
-  const setupMode = path === '/admin' || String(path || '').startsWith('/admin/');
-  const activePlugin = activePluginEntry(meta, forcedPluginId);
+  const resolvedAppId = appId || forcedPluginId || null;
+  const setupMode = resolvedAppId === 'core' || path === '/admin' || String(path || '').startsWith('/admin/');
+  const activePlugin = activePluginEntry(meta, resolvedAppId || forcedPluginId);
   const pluginMode = activePlugin !== null && !setupMode;
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttApp = meta?.workspacePlugins?.available?.tiny_tickets || {};
   const ttPrimary = ttApp.primaryAction || { id: 'new-incident', label: t('shell.defaultNewIncident'), labelKey: 'shell.defaultNewIncident', icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' };
   const ttPrimaryLabel = primaryActionLabel(ttPrimary) || t('shell.defaultNewIncident');
-  const ttPrimaryVisible = ttEnabled && (!ttPrimary.permission || hasCapability(ttPrimary.permission));
+  const ttPrimaryVisible = ttEnabled && canUsePrimaryAction(ttPrimary, meta, 'tiny_tickets');
   const setupFallback = setupMode || (!pluginMode && !ttEnabled);
 
   const primarySidebar = `<div class="tt-sidebar-head">
@@ -321,7 +340,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 
   const mainApp = meta?.platform?.mainApp || {};
   const mainAppOptions = Array.isArray(mainApp.options) ? mainApp.options : [];
-  const canDataAdmin = hasAnyCapability(['core:data.manage', 'core:data.approve']);
+  const canDataAdmin = hasAnyCapability(['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']);
   const userMainAppMenu = mainAppOptions.length > 1
     ? `<li class="px-3 py-2">
         <label class="form-label small fw-semibold mb-1" for="tt-user-main-app"><i class="bi bi-window-stack me-1" aria-hidden="true"></i>${escapeHtml(t('shell.mainApp'))}</label>
@@ -332,12 +351,16 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       </li>
       <li><hr class="dropdown-divider"></li>`
     : '';
-  const contextBrand = setupFallback ? t('shell.administration') : (activePlugin?.brand || meta?.app?.name || 'Tiny Tickets');
+  const resolvedAppMeta = resolvedAppId ? (meta?.workspacePlugins?.available?.[resolvedAppId] || null) : null;
+  const contextBrand = setupFallback ? t('shell.administration') : (activePlugin?.brand || resolvedAppMeta?.brand || resolvedAppMeta?.label || meta?.app?.name || 'Tiny Tickets');
+  const frameworkAttrs = framework
+    ? ` data-framework-shell data-framework-app="${escapeHtml(framework.appId || resolvedAppId || '')}" data-framework-projection-etag="${escapeHtml(framework.etag || '')}" data-framework-context-fingerprint="${escapeHtml(framework.fingerprint || '')}" data-framework-context="${escapeHtml(framework.context || '')}"`
+    : '';
   app.innerHTML = `
-    <div class="tt-shell has-app-rail${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}${hideSidebar ? ' is-sidebar-hidden' : ''}" data-workspace-app="${setupFallback ? 'platform' : escapeHtml(activePlugin?.id || 'tiny_tickets')}">
-      ${renderAppRail(path, meta, forcedPluginId)}
-      ${hideSidebar ? '' : `<aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? escapeHtml(t('shell.administrationNavigation')) : escapeHtml(contextBrand + ' navigation')}">
-        ${setupFallback ? setupSidebar : (pluginMode ? pluginSidebar : primarySidebar)}
+    <div class="tt-shell has-app-rail${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}${hideSidebar ? ' is-sidebar-hidden' : ''}${framework ? ' tt-framework-shell' : ''}" data-workspace-app="${setupFallback ? 'platform' : escapeHtml(activePlugin?.id || resolvedAppId || 'tiny_tickets')}"${frameworkAttrs}>
+      ${appRailHtml || renderAppRail(path, meta, forcedPluginId, resolvedAppId)}
+      ${hideSidebar ? '' : `<aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}${framework ? ' tt-framework-sidebar' : ''}" id="tt-sidebar" aria-label="${setupFallback ? escapeHtml(t('shell.administrationNavigation')) : escapeHtml(contextBrand + ' navigation')}">
+        ${sidebarHtml || (setupFallback ? setupSidebar : (pluginMode ? pluginSidebar : primarySidebar))}
       </aside>
       <div class="tt-sidebar-backdrop" id="tt-sidebar-backdrop" hidden></div>`}
       <div class="tt-main">
@@ -439,7 +462,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   bindLocaleSelectors(app);
   void initNotificationInbox(app);
   const sidebar = app.querySelector('#tt-sidebar');
-  const sidebarBodyEl = app.querySelector('[data-plugin-sidebar-body]');
+  const sidebarBodyEl = app.querySelector('[data-plugin-sidebar-body]') || app.querySelector('.tt-framework-sidebar .tt-sidebar-nav') || app.querySelector('#tt-sidebar .tt-sidebar-nav');
   const backdrop = app.querySelector('#tt-sidebar-backdrop');
   const toggle = app.querySelector('#tt-sidebar-toggle');
   const setSidebar = (open) => {
@@ -477,6 +500,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
         await coreDataSource.setPlatformMainApp(nextId);
         const context = await dataSource.getContext();
         store.applyContext(context);
+        if (typeof onMainAppChanged === 'function') onMainAppChanged(context);
         toast(t('shell.mainAppUpdated', { name: nextLabel }), { type: 'success', title: t('shell.mainAppUpdatedTitle') });
         userMainApp.disabled = false;
       } catch (error) {
@@ -497,6 +521,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
         const context = await dataSource.switchTenant(nextId);
         store.applyContext(context);
         dataSource.clearFormCache();
+        if (typeof onTenantChanged === 'function') onTenantChanged(context);
         toast(t('shell.tenantChanged', { name: store.state.tenant.name }), { type: 'success', title: t('shell.tenantChangedTitle') });
         if (window.location.hash === '#/dashboard') window.dispatchEvent(new HashChangeEvent('hashchange'));
         else window.location.hash = '#/dashboard';

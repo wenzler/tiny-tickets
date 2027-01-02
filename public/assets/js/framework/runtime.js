@@ -10,9 +10,11 @@
  */
 import { store } from '../core/store.js';
 import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
-import { t, tOptional } from '../i18n/messages.js';
+import { hasAnyCapability } from '../core/authorization.js';
+import { t, tOptional, getLocale } from '../i18n/messages.js';
 import { renderEmptyState, renderAlert, renderChip, renderLoadingCard } from '../ui/components.js';
 import { FormRenderer } from '../ui/form-renderer.js';
+import { renderShell as renderAppShell, primaryActionLabel, canUsePrimaryAction } from '../ui/shell.js';
 import { getFrameworkSlot } from './slots.js';
 import {
   EffectiveAccessClient,
@@ -76,6 +78,56 @@ function pathSpecificity(path) {
   return String(path || '').split('/').filter(Boolean).reduce((score, part) => score + (part.startsWith(':') ? 1 : 10), 0);
 }
 
+const DEFAULT_PRIMARY_ACTIONS = {
+  tiny_tickets: { id: 'new-incident', label: 'New incident', labelKey: 'shell.defaultNewIncident', icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' },
+  scope_crepe: { id: 'new-project', label: 'New project', labelKey: 'pages.projects.newProject', icon: 'bi-plus-lg', href: '/projects?new=1', permission: 'projects.manage' },
+  doc_drawer: { id: 'new-drawer', label: 'New drawer', labelKey: 'pages.drawer.newDrawer', icon: 'bi-plus-lg', href: '/drawer?new=1', permission: 'app:doc_drawer:drawer.manage' },
+  sale_sail: { id: 'new-lead', label: 'New lead', labelKey: 'pages.saleSail.newLead', icon: 'bi-plus-lg', href: '/sale-sail?new=1', permission: 'app:sale_sail:manage' },
+  skywriter: { id: 'add-site', label: 'Add site', labelKey: 'pages.skywriter.addSite', icon: 'bi-plus-lg', href: '/skywriter/sites?new=1', permission: 'app:skywriter:site.manage' },
+};
+
+const NAV_LABEL_KEYS = {
+  Dashboard: 'nav.dashboard',
+  Incidents: 'nav.incidents',
+  Changes: 'nav.changes',
+  'Configuration items': 'nav.configurationItems',
+  Customers: 'nav.customers',
+  'Data management': 'nav.dataManagement',
+  'Data resources': 'nav.dataResources',
+  DCIM: 'nav.dcim',
+  Knowledge: 'nav.knowledge',
+  Problems: 'nav.problems',
+  Projects: 'nav.projects',
+  Releases: 'nav.releases',
+  Reports: 'nav.reports',
+  'Routing rules': 'nav.routingRules',
+  'Service requests': 'nav.serviceRequests',
+  Services: 'nav.services',
+  'SLA & calendars': 'nav.slaCalendars',
+  'Support queues': 'nav.supportQueues',
+  'Teams & groups': 'nav.teamsGroups',
+  Views: 'nav.views',
+};
+
+function navLabel(link) {
+  const label = link?.label;
+  const labelKey = link?.labelKey || NAV_LABEL_KEYS[String(label || '')] || '';
+  return translated(label, labelKey, link?.key || link?.screen || '');
+}
+
+function navRouteScore(route, path) {
+  const cleanRoute = String(route || '').split('?')[0].replace(/\/+$/, '') || '/';
+  const cleanPath = String(path || '').split('?')[0].replace(/\/+$/, '') || '/';
+  if (cleanRoute === '/') return cleanPath === '/' ? 5000 : 0;
+  if (cleanPath === cleanRoute) return 10000 + cleanRoute.length;
+  if (cleanPath.startsWith(cleanRoute + '/')) return 1000 + cleanRoute.length;
+  const regexSource = cleanRoute.split('/').map((part) => (part.startsWith(':') || part.startsWith('{') ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/');
+  try {
+    if (new RegExp('^' + regexSource + '$').test(cleanPath)) return 9000 + cleanRoute.length;
+  } catch (error) { /* ignore malformed route patterns */ }
+  return 0;
+}
+
 function rowHref(app, objectType, rowId, context) {
   if (!rowId) return null;
   const detail = findScreenForObject(app, objectType, ['detail', 'edit']);
@@ -101,6 +153,9 @@ export class FrameworkRuntime {
     this.accessClient = dataSource ? new EffectiveAccessClient(dataSource) : null;
     this.projection = null;
     this.context = {};
+    this.projectionContextKey = '';
+    this.appProjections = new Map();
+    this.forceProjectionRefresh = false;
     this.currentNav = null;
     this.currentRoute = null;
     this.registeredPaths = new Map();
@@ -118,11 +173,59 @@ export class FrameworkRuntime {
     return this;
   }
 
-  async loadProjection(context = {}) {
+  contextKey(context = this.context) {
+    return CONTEXT_KEYS.map((key) => `${key}=${context?.[key] ?? ''}`).join('&');
+  }
+
+  hasAppDetail(appId, projection = this.projection) {
+    const app = projection?.apps?.[appId];
+    if (!isObject(app) || !isObject(app.objects)) return false;
+    return Object.values(app.objects).some((object) => isObject(object?.methods));
+  }
+
+  mergeAppProjection(appProjection, appId) {
+    if (!isObject(this.projection) || !isObject(appProjection)) return this.projection;
+    const app = appProjection?.apps?.[appId];
+    if (!isObject(app)) return this.projection;
+    this.projection = {
+      ...this.projection,
+      etag: appProjection.etag || this.projection.etag,
+      cache: isObject(appProjection.cache) ? appProjection.cache : this.projection.cache,
+      apps: { ...(this.projection.apps || {}), [appId]: app },
+      routes: { ...(this.projection.routes || {}), ...(appProjection.routes || {}) },
+    };
+    if (isObject(store?.state)) {
+      store.state.frameworkAccess = this.projection;
+    }
+    return this.projection;
+  }
+
+  async ensureAppProjection(appId, { force = false } = {}) {
     if (!this.accessClient) throw new Error('Framework runtime requires a data source.');
-    this.context = normalizeFrameworkContext({ ...this.context, ...context });
-    const projection = await this.accessClient.fetch(this.context);
+    if (!appId) return this.projection;
+    const cacheKey = `${this.projectionContextKey}|${appId}`;
+    if (!force && this.appProjections.has(cacheKey)) {
+      return this.mergeAppProjection(this.appProjections.get(cacheKey), appId);
+    }
+    const appProjection = await this.accessClient.fetch(this.context, { app: appId });
+    this.appProjections.set(cacheKey, appProjection);
+    return this.mergeAppProjection(appProjection, appId);
+  }
+
+  async loadProjection(context = {}, { force = false, view = 'shell' } = {}) {
+    if (!this.accessClient) throw new Error('Framework runtime requires a data source.');
+    const next = normalizeFrameworkContext({ ...this.context, ...context });
+    const nextKey = this.contextKey(next);
+    const contextChanged = nextKey !== this.projectionContextKey;
+    this.context = next;
+    if (!force && !contextChanged && this.projection) {
+      return this.projection;
+    }
+    const options = view === 'shell' ? { view: 'shell' } : {};
+    const projection = await this.accessClient.fetch(this.context, options);
     this.projection = projection;
+    this.projectionContextKey = nextKey;
+    this.appProjections.clear();
     if (isObject(store?.state)) {
       store.state.frameworkAccess = projection;
     }
@@ -175,7 +278,7 @@ export class FrameworkRuntime {
   async bootstrap(router = this.router) {
     if (router) this.router = router;
     this.context = this.contextFromLocation();
-    const projection = await this.loadProjection(this.context);
+    const projection = await this.loadProjection(this.context, { force: true, view: 'shell' });
     this.registerRoutes(this.router, projection);
     return projection;
   }
@@ -209,9 +312,151 @@ export class FrameworkRuntime {
     return next;
   }
 
-  renderShell({ app, appId, projection, screen, object, title, subtitle, actionsHtml = '', contentHtml = '', denied = false }) {
-    const root = this.createRoot();
-    const apps = Object.entries(projection?.apps || {}).filter(([, candidate]) => isObject(candidate));
+  appRailHtml(projection, activeAppId) {
+    const meta = store.state.meta || {};
+    const available = meta?.workspacePlugins?.available || {};
+    const enabled = Array.isArray(meta?.workspacePlugins?.enabled) ? meta.workspacePlugins.enabled : [];
+    const candidates = isObject(projection?.apps) ? projection.apps : {};
+    const orderedIds = [];
+    const addId = (id) => {
+      if (!id || orderedIds.includes(id) || !isObject(candidates[id])) return;
+      if (candidates[id].enabled === false && id !== 'core') return;
+      const pluginMeta = isObject(available[id]) ? available[id] : {};
+      if (pluginMeta.frontend?.mode === 'remote' || pluginMeta.standaloneDeployment?.mode === 'remote') return;
+      orderedIds.push(id);
+    };
+    addId('tiny_tickets');
+    for (const id of enabled) {
+      if (id === 'tiny_tickets' || id === 'core') continue;
+      addId(id);
+    }
+    for (const id of Object.keys(candidates)) {
+      if (id !== 'core') addId(id);
+    }
+    if (meta?.platform?.canAccessSetup !== false && isObject(candidates.core)) {
+      orderedIds.push('core');
+    }
+    const items = orderedIds.map((id) => {
+      const candidate = candidates[id] || {};
+      const entry = isObject(available[id]) ? available[id] : {};
+      const isCore = id === 'core';
+      const label = isCore
+        ? text('shell.administration', 'Administration')
+        : (entry.label || entry.brand || candidate.label || candidate.brand || id);
+      const icon = isCore ? 'bi-gear-wide-connected' : (entry.railIcon || entry.icon || candidate.icon || 'bi-grid');
+      const route = isCore ? '/admin/overview' : (candidate.landing?.route || entry.entryRoute || '/');
+      const shortLabel = isCore ? '' : (entry.railShortLabel || String(candidate.brand || candidate.label || id).split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase());
+      const active = id === activeAppId;
+      const href = route ? routeHref(route, this.context) : '#';
+      return `<a class="tt-app-rail-link${active ? ' active' : ''}${isCore ? ' tt-app-rail-setup' : ''}" data-framework-app="${escapeHtml(id)}" href="${escapeHtml(href)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${active ? ' aria-current="true"' : ''}>
+        <span class="tt-app-rail-icon"><i class="bi ${escapeHtml(icon)}" aria-hidden="true"></i></span>
+        ${shortLabel ? `<span class="tt-app-rail-code">${escapeHtml(shortLabel)}</span>` : ''}
+      </a>`;
+    }).join('');
+    return `<nav class="tt-app-rail tt-framework-app-rail" data-framework-app-rail aria-label="${escapeHtml(text('framework.appRail', 'Applications'))}">${items}</nav>`;
+  }
+
+  navigationGroups(appId, app) {
+    const groups = (Array.isArray(app?.navigation) ? app.navigation : [])
+      .filter((group) => isObject(group))
+      .map((group) => ({
+        id: String(group.id || group.label || 'general'),
+        label: group.label || group.id || '',
+        labelKey: group.labelKey || '',
+        icon: group.icon || 'bi-folder2',
+        links: (Array.isArray(group.links) ? group.links : []).filter((link) => isObject(link) && link.route).map((link) => ({ ...link })),
+      }));
+    const ensureGroup = (id, label, icon = 'bi-folder2') => {
+      let group = groups.find((candidate) => candidate.id === id || candidate.label.toLowerCase() === String(label).toLowerCase());
+      if (!group) {
+        group = { id, label, labelKey: '', icon, links: [] };
+        groups.push(group);
+      }
+      return group;
+    };
+    if (appId === 'tiny_tickets') {
+      const dataGroup = ensureGroup('data', 'Data', 'bi-database');
+      const insertBefore = (route, link) => {
+        const index = dataGroup.links.findIndex((candidate) => String(candidate.route || '') === route);
+        if (index >= 0) dataGroup.links.splice(index, 0, link);
+        else dataGroup.links.push(link);
+      };
+      if (hasAnyCapability(['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:service_catalog.manage', 'app:tiny_tickets:service_catalog.manageOwn'])) {
+        if (!dataGroup.links.some((link) => link.route === '/data')) {
+          insertBefore('/data/routing', { key: 'data', route: '/data', label: 'Data management', labelKey: 'nav.dataManagement', icon: 'bi-tags-fill' });
+        }
+      }
+      if (hasAnyCapability(['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'core:delegated.groups'])) {
+        if (!dataGroup.links.some((link) => link.route === '/data/groups')) {
+          insertBefore('/customers', { key: 'groups', route: '/data/groups', label: 'Teams & groups', labelKey: 'nav.teamsGroups', icon: 'bi-diagram-3-fill' });
+        }
+      }
+    }
+    if (appId === 'core') {
+      const sections = Array.isArray(store.state.meta?.platform?.adminSections) ? store.state.meta.platform.adminSections : [];
+      for (const section of sections) {
+        if (!isObject(section) || typeof section.href !== 'string' || !section.href) continue;
+        const permissions = Array.isArray(section.permissions) ? section.permissions : [];
+        if (permissions.length && !hasAnyCapability(permissions)) continue;
+        const groupId = String(section.group || 'Apps').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        const group = ensureGroup(groupId, String(section.group || 'Apps'), section.icon || 'bi-grid');
+        if (!group.links.some((link) => link.route === section.href)) {
+          group.links.push({
+            key: String(section.id || section.href),
+            route: section.href,
+            label: String(section.label || section.id || section.href),
+            icon: section.icon || 'bi-grid',
+          });
+        }
+      }
+    }
+    const activeScores = new Map();
+    let best = { score: 0, key: null };
+    const path = this.currentNav?.path || '';
+    for (const group of groups) {
+      for (const link of group.links) {
+        const score = navRouteScore(link.route, path);
+        activeScores.set(link, score);
+        if (score > best.score) best = { score, key: link };
+      }
+    }
+    return groups.filter((group) => group.links.length).map((group) => ({
+      ...group,
+      links: group.links.map((link) => ({ ...link, active: link === best.key && best.score > 0 })),
+    }));
+  }
+
+  sidebarHtml(app, appId, projection, path) {
+    if (!appId || !isObject(app)) return null;
+    const meta = store.state.meta || {};
+    const plugin = isObject(meta?.workspacePlugins?.available?.[appId]) ? meta.workspacePlugins.available[appId] : {};
+    const isCore = appId === 'core';
+    const isTiny = appId === 'tiny_tickets';
+    const pluginLike = !isCore && !isTiny;
+    const tenant = store.state.tenant || {};
+    const brand = isCore
+      ? text('shell.administration', 'Administration')
+      : (plugin.brand || plugin.label || app.brand || app.label || appId);
+    const icon = isCore ? 'bi-gear-wide-connected' : (plugin.railIcon || app.icon || 'bi-grid');
+    const landing = isCore ? '/admin/overview' : (app.landing?.route || plugin.entryRoute || '/');
+    const sidebarNote = isCore
+      ? text('shell.installationTenantAdmin', 'Installation & tenant administration')
+      : (plugin.sidebarNote || text('shell.defaultSidebarNote', 'Service desk workspace'));
+    let action = isObject(plugin.primaryAction) ? plugin.primaryAction : (DEFAULT_PRIMARY_ACTIONS[appId] || null);
+    if (!action && isTiny) action = DEFAULT_PRIMARY_ACTIONS.tiny_tickets;
+    const actionHtml = action && canUsePrimaryAction(action, meta, appId)
+      ? `<a class="btn btn-primary tt-new-btn" data-plugin-primary-action="${escapeHtml(action.id || '')}" href="#${escapeHtml(action.href || landing)}"><i class="bi ${escapeHtml(action.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(primaryActionLabel(action))}</span></a>`
+      : '';
+    const head = `<div class="tt-sidebar-head${pluginLike ? ' tt-plugin-sidebar-head' : ''}">
+      <a class="tt-brand" href="${escapeHtml(routeHref(landing, {}))}" aria-label="${escapeHtml(pluginLike ? text('ui.pluginSidebar.brandOverview', '{{brand}} overview', { brand }) : brand)}">
+        <span class="tt-brand-mark${pluginLike ? ' tt-plugin-brand-mark' : ''}"><i class="bi ${escapeHtml(icon)}" aria-hidden="true"></i></span>
+        <span class="tt-brand-text">
+          <span class="tt-brand-name">${escapeHtml(brand)}</span>
+          <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
+        </span>
+      </a>
+      ${actionHtml}
+    </div>`;
     const actor = projection?.actor || {};
     const teamIds = Array.from(new Set([
       ...(Array.isArray(actor.teamIds) ? actor.teamIds : []),
@@ -219,85 +464,115 @@ export class FrameworkRuntime {
       ...(this.context.activeTeamId ? [this.context.activeTeamId] : []),
     ])).filter(Boolean);
     const activeTeam = this.context.activeTeamId || actor.activeTeamId || '';
-    const railHtml = apps.map(([id, candidate]) => {
-      const landing = candidate.landing?.route || candidate.navigation?.[0]?.links?.[0]?.route || '';
-      const href = landing ? routeHref(landing, this.context) : '#';
-      const active = id === appId;
-      return `<a class="tt-app-rail-link${active ? ' active' : ''}" data-framework-app="${escapeHtml(id)}" href="${escapeHtml(href)}" title="${escapeHtml(translated(candidate.label, '', id))}"${active ? ' aria-current="page"' : ''}>
-        <span class="tt-app-rail-icon"><i class="bi ${escapeHtml(candidate.icon || 'bi-grid')}" aria-hidden="true"></i></span>
-        <span class="tt-app-rail-code">${escapeHtml(String(candidate.brand || candidate.label || id).slice(0, 2).toUpperCase())}</span>
-      </a>`;
-    }).join('');
-    const navGroups = (app?.navigation || []).map((group) => {
-      const links = (group.links || []).filter((link) => link && link.route).map((link) => `<a class="tt-tree-link" data-framework-nav="${escapeHtml(link.key || link.screen)}" href="${escapeHtml(routeHref(link.route, this.context))}">
-        <i class="bi ${escapeHtml(link.icon || 'bi-square')}" aria-hidden="true"></i><span>${escapeHtml(translated(link.label, link.labelKey, link.key || ''))}</span>
-      </a>`).join('');
-      if (!links) return '';
-      return `<div class="tt-tree-group" data-framework-nav-group="${escapeHtml(group.id)}">
-        <div class="tt-tree-label"><i class="bi ${escapeHtml(group.icon || 'bi-folder2')}" aria-hidden="true"></i>${escapeHtml(translated(group.label, group.labelKey, group.id))}</div>
-        <div class="tt-tree-links">${links}</div>
+    const teamHtml = teamIds.length
+      ? `<div class="tt-sidebar-context px-2 pb-2" data-framework-context-switcher>
+          <label class="form-label small fw-semibold" for="tt-framework-team">${escapeHtml(text('framework.context.team', 'Team context'))}</label>
+          <select class="form-select form-select-sm" id="tt-framework-team" data-framework-context-team aria-label="${escapeHtml(text('framework.context.team', 'Team context'))}">${['', ...teamIds].map((id) => `<option value="${escapeHtml(id)}"${id === activeTeam ? ' selected' : ''}>${escapeHtml(id || text('framework.context.defaultTeam', 'All teams'))}</option>`).join('')}</select>
+        </div>`
+      : '';
+    const groups = this.navigationGroups(appId, app);
+    const navClass = pluginLike ? 'tt-tree-group' : 'tt-nav-section';
+    const groupsHtml = groups.map((group) => {
+      const groupLabel = translated(group.label, group.labelKey, group.id);
+      const linksHtml = group.links.map((link) => {
+        const screen = link.screen ? app.screens?.[link.screen] : null;
+        const objectId = screen?.object || '';
+        const href = routeHref(link.route, this.context);
+        const attrs = `data-framework-nav="${escapeHtml(link.key || link.screen || link.route)}"${objectId ? ` data-framework-tree-node="${escapeHtml(objectId)}"` : ''} href="${escapeHtml(href)}"${link.active ? ' aria-current="page"' : ''}`;
+        if (pluginLike) {
+          return `<a class="tt-tree-link${link.active ? ' active' : ''}" ${attrs}><i class="bi ${escapeHtml(link.icon || 'bi-square')}" aria-hidden="true"></i><span>${escapeHtml(navLabel(link))}</span></a>`;
+        }
+        return `<a class="tt-nav-link${link.active ? ' active' : ''}" ${attrs}><i class="bi ${escapeHtml(link.icon || 'bi-square')}" aria-hidden="true"></i><span>${escapeHtml(navLabel(link))}</span></a>`;
+      }).join('');
+      if (pluginLike) {
+        return `<div class="${navClass}" data-framework-nav-group="${escapeHtml(group.id)}">
+          <div class="tt-tree-label"><i class="bi ${escapeHtml(group.icon || 'bi-folder2')}" aria-hidden="true"></i>${escapeHtml(groupLabel)}</div>
+          <div class="tt-tree-links">${linksHtml}</div>
+        </div>`;
+      }
+      return `<div class="${navClass}" data-framework-nav-group="${escapeHtml(group.id)}">
+        <div class="tt-nav-label">${escapeHtml(pluginLike ? groupLabel : (group.labelKey ? translated(group.label, group.labelKey, group.label) : groupLabel))}</div>
+        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(groupLabel)}">${linksHtml}</nav>
       </div>`;
     }).join('');
-    const treeHtml = (nodes) => (Array.isArray(nodes) ? nodes : []).map((node) => {
-      const nodeObj = app?.objects?.[node.id] || null;
-      const listScreen = nodeObj ? findScreenForObject(app, node.id, ['list']) : null;
-      const label = translated(node.label, '', nodeObj?.label || node.id);
-      const active = node.id === object?.id;
-      const content = listScreen?.route
-        ? `<a class="tt-tree-link${active ? ' active' : ''}" data-framework-tree-node="${escapeHtml(node.id)}" href="${escapeHtml(routeHref(listScreen.route, this.context))}"><i class="bi ${escapeHtml(node.icon || 'bi-square')}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></a>`
-        : `<span class="tt-tree-link" data-framework-tree-node="${escapeHtml(node.id)}"><i class="bi ${escapeHtml(node.icon || 'bi-square')}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></span>`;
-      return `<li>${content}${Array.isArray(node.children) && node.children.length ? `<ul class="tt-tree-children">${treeHtml(node.children)}</ul>` : ''}</li>`;
-    }).join('');
-    const teamOptions = [`<option value="">${escapeHtml(text('framework.context.defaultTeam', 'All teams'))}</option>`]
-      .concat(teamIds.map((id) => `<option value="${escapeHtml(id)}"${id === activeTeam ? ' selected' : ''}>${escapeHtml(id)}</option>`)).join('');
-    const breadcrumbs = [
+    const navHtml = `<div class="tt-sidebar-nav${pluginLike ? ' tt-plugin-sidebar-nav' : ''}" data-framework-sidebar-nav>${teamHtml}${groupsHtml}</div>`;
+    const noteIcon = isCore ? 'bi-gear-wide-connected' : (pluginLike ? 'bi-people' : 'bi-shield-lock');
+    const noteSub = isTiny
+      ? `${text('locale.' + getLocale(), getLocale())} - v${store.state.meta?.app?.version || '1.0.0'}`
+      : (pluginLike ? text('ui.pluginSidebar.workspacePluginNote', 'Workspace plugin') : text('shell.installationTenantAdmin', 'Installation & tenant administration'));
+    const foot = `<div class="tt-sidebar-foot"><div class="tt-sidebar-note"><i class="bi ${noteIcon}" aria-hidden="true"></i><span>${escapeHtml(sidebarNote)}<br><span class="text-body-secondary">${escapeHtml(noteSub)}</span></span></div></div>`;
+    return head + navHtml + foot;
+  }
+
+  renderShell({ app, appId, projection, screen, object, title, subtitle, actionsHtml = '', contentHtml = '', denied = false }) {
+    const path = this.currentNav?.path || screen?.route || '';
+    let shellAppId = appId;
+    let shellApp = app;
+    if (appId === 'core' && !String(path || '').startsWith('/admin')) {
+      const tinyApp = projection?.apps?.tiny_tickets;
+      if (isObject(tinyApp) && tinyApp.enabled !== false && Object.values(tinyApp.objects || {}).some((candidate) => isObject(candidate?.methods))) {
+        shellAppId = 'tiny_tickets';
+        shellApp = tinyApp;
+      }
+    }
+    const contextMeta = JSON.stringify({ activeTeamId: this.context.activeTeamId || null, workspaceId: this.context.workspaceId || null, workspaceType: this.context.workspaceType || null, scopeType: this.context.scopeType || null });
+    const sidebarHtml = shellAppId === 'core' ? null : this.sidebarHtml(shellApp, shellAppId, projection, path);
+    const appRailHtml = Object.keys(projection?.apps || {}).length ? this.appRailHtml(projection, shellAppId) : null;
+    const shell = renderAppShell({
+      path,
+      title,
+      subtitle,
+      actionsHtml,
+      contentHtml,
+      appId: shellAppId || null,
+      sidebarHtml,
+      appRailHtml,
+      framework: {
+        appId: appId || '',
+        etag: projection?.etag || '',
+        fingerprint: projection?.contextFingerprint || '',
+        context: contextMeta,
+      },
+      onTenantChanged: () => {
+        this.forceProjectionRefresh = true;
+        this.appProjections.clear();
+      },
+    });
+    const shellEl = shell.app.querySelector('[data-framework-shell]');
+    if (shellEl && denied) shellEl.classList.add('is-framework-denied');
+    shell.titleEl?.setAttribute('data-framework-title', '');
+    shell.subtitleEl?.setAttribute('data-framework-subtitle', '');
+    shell.actionsEl?.setAttribute('data-framework-page-actions', '');
+    shell.contentEl?.removeAttribute('data-page-body');
+    shell.contentEl?.setAttribute('data-framework-content', '');
+    const breadcrumbsHtml = [
       app ? `<a href="${escapeHtml(routeHref(app.landing?.route || '/', this.context))}" data-framework-breadcrumb="app">${escapeHtml(translated(app.label, '', appId))}</a>` : '',
       object ? `<span data-framework-breadcrumb="object">${escapeHtml(translated(object.label, '', object.id))}</span>` : '',
       screen ? `<span data-framework-breadcrumb="screen">${escapeHtml(translated(screen.title, screen.titleKey, screen.id))}</span>` : '',
     ].filter(Boolean).join('<span class="mx-1">/</span>');
-    const contextMeta = JSON.stringify({ activeTeamId: this.context.activeTeamId || null, workspaceId: this.context.workspaceId || null, workspaceType: this.context.workspaceType || null, scopeType: this.context.scopeType || null });
-    root.innerHTML = `<div class="tt-shell has-app-rail tt-framework-shell${denied ? ' is-framework-denied' : ''}" data-framework-shell data-framework-app="${escapeHtml(appId || '')}" data-framework-projection-etag="${escapeHtml(projection?.etag || '')}" data-framework-context-fingerprint="${escapeHtml(projection?.contextFingerprint || '')}" data-framework-context="${escapeHtml(contextMeta)}">
-      <nav class="tt-app-rail tt-framework-app-rail" data-framework-app-rail aria-label="${escapeHtml(text('framework.appRail', 'Applications'))}">${railHtml}</nav>
-      <aside class="tt-sidebar tt-sidebar-plugin tt-framework-sidebar" id="tt-sidebar" aria-label="${escapeHtml(text('framework.navigation', 'Framework navigation'))}">
-        <div class="tt-sidebar-head tt-plugin-sidebar-head">
-          <a class="tt-brand" href="${escapeHtml(app?.landing?.route ? routeHref(app.landing.route, this.context) : '#')}">
-            <span class="tt-brand-mark tt-plugin-brand-mark"><i class="bi ${escapeHtml(app?.icon || 'bi-grid')}" aria-hidden="true"></i></span>
-            <span class="tt-brand-text"><span class="tt-brand-name">${escapeHtml(translated(app?.brand || app?.label, '', appId || ''))}</span><span class="tt-brand-tenant">${escapeHtml(store?.state?.tenant?.name || '')}</span></span>
-          </a>
-        </div>
-        <div class="tt-sidebar-nav tt-plugin-sidebar-nav">
-          <div data-framework-context-switcher>
-            <label class="form-label small fw-semibold" for="tt-framework-team">${escapeHtml(text('framework.context.team', 'Team context'))}</label>
-            <select class="form-select form-select-sm" id="tt-framework-team" data-framework-context-team aria-label="${escapeHtml(text('framework.context.team', 'Team context'))}">${teamOptions}</select>
-          </div>
-          <div class="tt-framework-tree" data-framework-object-tree><div class="tt-tree-label">${escapeHtml(text('framework.objectTree', 'Objects'))}</div><ul>${treeHtml(app?.tree || [])}</ul></div>
-          ${navGroups}
-        </div>
-      </aside>
-      <div class="tt-main">
-        <header class="tt-topbar"><div class="tt-topbar-context"><nav data-framework-breadcrumbs aria-label="${escapeHtml(text('framework.breadcrumbs', 'Breadcrumb'))}">${breadcrumbs}</nav></div></header>
-        <main class="tt-content" id="tt-main-content"><div class="tt-content-inner">
-          <div class="tt-page-head">
-            <div class="min-w-0"><h1 class="tt-page-title" data-framework-title>${escapeHtml(title || '')}</h1><p class="tt-page-subtitle" data-framework-subtitle>${escapeHtml(subtitle || '')}</p></div>
-            <div class="tt-page-actions" data-framework-page-actions>${actionsHtml}</div>
-          </div>
-          <div class="tt-page-body" data-framework-content>${contentHtml}</div>
-        </div></main>
-      </div>
-    </div>`;
-    const teamSelect = root.querySelector('[data-framework-context-team]');
+    const topbar = shell.app.querySelector('.tt-topbar');
+    let breadcrumbsEl = null;
+    if (topbar && breadcrumbsHtml) {
+      breadcrumbsEl = document.createElement('nav');
+      breadcrumbsEl.className = 'visually-hidden';
+      breadcrumbsEl.setAttribute('data-framework-breadcrumbs', '');
+      breadcrumbsEl.setAttribute('aria-label', text('framework.breadcrumbs', 'Breadcrumb'));
+      breadcrumbsEl.innerHTML = breadcrumbsHtml;
+      topbar.appendChild(breadcrumbsEl);
+    }
+    const teamSelect = shell.app.querySelector('[data-framework-context-team]');
     if (teamSelect) {
       teamSelect.addEventListener('change', async () => {
         await this.switchContext({ activeTeamId: teamSelect.value || null });
       });
     }
     return {
-      root,
-      contentEl: root.querySelector('[data-framework-content]'),
-      actionsEl: root.querySelector('[data-framework-page-actions]'),
-      titleEl: root.querySelector('[data-framework-title]'),
-      subtitleEl: root.querySelector('[data-framework-subtitle]'),
-      breadcrumbsEl: root.querySelector('[data-framework-breadcrumbs]'),
+      root: shell.app,
+      contentEl: shell.contentEl,
+      actionsEl: shell.actionsEl,
+      titleEl: shell.titleEl,
+      subtitleEl: shell.subtitleEl,
+      breadcrumbsEl,
     };
   }
 
@@ -326,10 +601,18 @@ export class FrameworkRuntime {
       this.currentNav = { ...navCtx };
       const fromQuery = normalizeFrameworkContext(navCtx?.query || {});
       const fromHash = this.contextFromLocation();
-      this.context = normalizeFrameworkContext({ ...this.context, ...fromHash, ...fromQuery });
+      const nextContext = normalizeFrameworkContext({ ...this.context, ...fromHash, ...fromQuery });
+      const contextChanged = this.contextKey(nextContext) !== this.projectionContextKey;
+      const force = this.forceProjectionRefresh || contextChanged || !this.projection;
+      this.context = nextContext;
       let projection;
       try {
-        projection = await this.loadProjection(this.context);
+        if (force) {
+          this.forceProjectionRefresh = false;
+          projection = await this.loadProjection(this.context, { force: true, view: 'shell' });
+        } else {
+          projection = this.projection;
+        }
       } catch (error) {
         this.renderShell({
           app: null,
@@ -344,7 +627,29 @@ export class FrameworkRuntime {
         });
         return;
       }
-      const found = this.findScreen(projection, navCtx);
+      let found = this.findScreen(projection, navCtx);
+      if (found && !this.hasAppDetail(found.appId, projection)) {
+        try {
+          projection = await this.ensureAppProjection(found.appId);
+          if (found.appId === 'core' && !String(navCtx?.path || '').startsWith('/admin') && projection?.apps?.tiny_tickets?.enabled !== false) {
+            try { projection = await this.ensureAppProjection('tiny_tickets'); } catch (error) { /* keep core shell */ }
+          }
+          found = this.findScreen(projection, navCtx) || found;
+        } catch (error) {
+          this.renderShell({
+            app: null,
+            appId: '',
+            projection: this.projection || {},
+            screen: null,
+            object: null,
+            title: text('framework.loadErrorTitle', 'Unable to load effective access'),
+            subtitle: '',
+            contentHtml: renderAlert({ tone: 'danger', icon: 'bi-exclamation-triangle', contentHtml: escapeHtml(error?.message || text('framework.loadError', 'The page could not be loaded.')) }),
+            denied: true,
+          });
+          return;
+        }
+      }
       if (!found) {
         this.renderDenied({ app: null, appId: '', screen: null, projection, reason: 'not_found', notFound: true });
         return;
@@ -593,7 +898,12 @@ export class FrameworkRuntime {
     const entries = Object.values(method?.fields?.fields || {});
     const fields = entries.filter((field) => field && field.readable === true);
     if (fields.length) return fields;
-    return Object.values(object.fields || {}).filter((field) => field && field.readable !== false);
+    const contract = method?.fields || {};
+    const allowed = Array.isArray(contract.readableFields) ? new Set(contract.readableFields) : null;
+    const redacted = new Set(Array.isArray(contract.redactedFields) ? contract.redactedFields : []);
+    return Object.values(object.fields || {})
+      .filter((field) => field && (allowed ? allowed.has(field.name) : field.readable !== false) && !redacted.has(field.name))
+      .map((field) => ({ ...field, redacted: redacted.has(field.name) || field.redacted === true }));
   }
 
   renderFieldValues(method, object, data) {
@@ -814,6 +1124,7 @@ export class FrameworkRuntime {
     const next = { ...this.context, ...normalizeFrameworkContext(patch) };
     if (patch && Object.prototype.hasOwnProperty.call(patch, 'activeTeamId') && !patch.activeTeamId) delete next.activeTeamId;
     this.context = normalizeFrameworkContext(next);
+    this.forceProjectionRefresh = true;
     const current = this.currentNav;
     if (current?.path) {
       const query = buildFrameworkQuery({ ...(current.query || {}), ...this.context }, this.context);
@@ -828,10 +1139,11 @@ export class FrameworkRuntime {
   }
 
   async refresh() {
+    this.forceProjectionRefresh = true;
     if (this.currentNav?.path) {
       await this.handleRoute(this.currentNav);
     } else {
-      await this.loadProjection(this.context);
+      await this.loadProjection(this.context, { force: true, view: 'shell' });
     }
   }
 }

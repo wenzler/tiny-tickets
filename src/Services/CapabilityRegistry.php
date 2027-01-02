@@ -30,6 +30,7 @@ final class CapabilityRegistry
     private array $aliases = [];
     /** @var array<string,string> capability id => source */
     private array $sources = [];
+    private ?string $snapshotVersionCache = null;
 
     public function __construct(?ItsmConfig $config = null)
     {
@@ -212,7 +213,10 @@ final class CapabilityRegistry
 
     public function snapshotVersion(): string
     {
-        return hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        if ($this->snapshotVersionCache !== null) {
+            return $this->snapshotVersionCache;
+        }
+        return $this->snapshotVersionCache = hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /** @return array<string,mixed> */
@@ -323,6 +327,7 @@ final class CapabilityRegistry
 
     private function commitCapability(CapabilityDefinition $capability, string $source): void
     {
+        $this->snapshotVersionCache = null;
         $this->definitions[$capability->id] = $capability;
         $this->sources[$capability->id] = $source;
         foreach ($capability->aliases as $alias) {

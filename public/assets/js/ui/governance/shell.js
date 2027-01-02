@@ -29,9 +29,15 @@ export function renderShell({ path = '/governance', title = '', subtitle = '', a
     if (!sidebarBodyEl) {
       const nav = document.querySelector('.tt-framework-sidebar .tt-sidebar-nav');
       if (nav) {
-        sidebarBodyEl = document.createElement('div');
-        sidebarBodyEl.setAttribute('data-framework-governance-sidebar', '');
-        nav.appendChild(sidebarBodyEl);
+        Array.from(nav.children).forEach((child) => {
+          if (!child.hasAttribute('data-framework-governance-sidebar')) child.hidden = true;
+        });
+        sidebarBodyEl = nav.querySelector('[data-framework-governance-sidebar]');
+        if (!sidebarBodyEl) {
+          sidebarBodyEl = document.createElement('div');
+          sidebarBodyEl.setAttribute('data-framework-governance-sidebar', '');
+          nav.appendChild(sidebarBodyEl);
+        }
       }
     }
     const app = document.querySelector('[data-framework-shell]') || root;

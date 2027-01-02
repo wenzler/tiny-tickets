@@ -29,9 +29,15 @@ export function renderShell({ path = '/drawer', title = '', subtitle = '', actio
     if (!sidebarBodyEl) {
       const nav = document.querySelector('.tt-framework-sidebar .tt-sidebar-nav');
       if (nav) {
-        sidebarBodyEl = document.createElement('div');
-        sidebarBodyEl.setAttribute('data-framework-drawer-sidebar', '');
-        nav.appendChild(sidebarBodyEl);
+        Array.from(nav.children).forEach((child) => {
+          if (!child.hasAttribute('data-framework-drawer-sidebar')) child.hidden = true;
+        });
+        sidebarBodyEl = nav.querySelector('[data-framework-drawer-sidebar]');
+        if (!sidebarBodyEl) {
+          sidebarBodyEl = document.createElement('div');
+          sidebarBodyEl.setAttribute('data-framework-drawer-sidebar', '');
+          nav.appendChild(sidebarBodyEl);
+        }
       }
     }
     const app = document.querySelector('[data-framework-shell]') || root;

@@ -26900,6 +26900,23 @@ test('Core identity, admin, platform and integration AppModel port drives users,
     [$status, $requesterAccess] = $callHttp('GET', '/api/auth/effective-access', $requesterToken, null, ['app' => 'core']);
     same(200, $status, 'requester effective-access works: ' . json_encode($requesterAccess));
     ok(($requesterAccess['data']['apps']['core']['screens']['app:core:screen.admin_users']['allowed'] ?? true) === false, 'requester does not see users screen in projection');
+    [$status, $ttAccess] = $callHttp('GET', '/api/auth/effective-access', $masterToken, null, ['app' => 'tiny_tickets']);
+    same(200, $status, 'master reads Tiny Tickets effective-access projection');
+    $ttApp = $ttAccess['data']['apps']['tiny_tickets'] ?? [];
+    same(['service_desk', 'service_management', 'data', 'reports'], array_column($ttApp['navigation'] ?? [], 'id'), 'Tiny Tickets navigation keeps the original section order');
+    $ttScreenRoutes = array_values(array_filter(array_map(static fn (array $screen): ?string => isset($screen['route']) && is_string($screen['route']) ? $screen['route'] : null, $ttApp['screens'] ?? [])));
+    $ttNavRoutes = [];
+    foreach (($ttApp['navigation'] ?? []) as $navGroup) {
+        foreach (($navGroup['links'] ?? []) as $navLink) {
+            if (isset($navLink['route']) && is_string($navLink['route'])) {
+                $ttNavRoutes[] = $navLink['route'];
+            }
+        }
+    }
+    ok($ttNavRoutes !== [], 'Tiny Tickets projection exposes navigation links');
+    foreach ($ttNavRoutes as $navRoute) {
+        ok(in_array($navRoute, $ttScreenRoutes, true), 'navigation link resolves to a projected screen route: ' . $navRoute);
+    }
 
     // Groups/teams and tenant/platform settings.
     [$status, $groupPayload] = $callHttp('POST', '/api/groups', $tenantAdminToken, ['name' => 'Core Desk ' . $tag, 'code' => 'CD-' . $tag, 'description' => 'Core AppModel group']);
@@ -31188,10 +31205,11 @@ test('Effective-access projection is context-aware, endpoint-parity enforced, ca
     $projectedRedacted = $readContract['redactedFields'] ?? [];
     sort($projectedRedacted);
     same(['apiTokens', 'priority', 'secretNote'], $projectedRedacted, 'projected field read contract includes method/obligation/facet redactions');
-    $updateFields = $item['methods']['update']['fields']['fields'] ?? [];
-    same(false, $updateFields['secretNote']['writable'] ?? null, 'projected field write contract marks obligation-denied field unwritable');
-    same(true, $updateFields['secretNote']['deniedWrite'] ?? null, 'projected field write contract includes deniedWrite flag');
-    same(false, $updateFields['apiTokens']['writable'] ?? null, 'projected field write contract includes facet denial');
+    $updateContract = $item['methods']['update']['fields'] ?? [];
+    ok(!array_key_exists('fields', $updateContract), 'projected field contracts stay compact without repeated per-field maps');
+    ok(!in_array('secretNote', $updateContract['writableFields'] ?? [], true), 'projected field write contract marks obligation-denied field unwritable');
+    ok(in_array('secretNote', $updateContract['deniedWriteFields'] ?? [], true), 'projected field write contract includes deniedWrite flag');
+    ok(!in_array('apiTokens', $updateContract['writableFields'] ?? [], true), 'projected field write contract includes facet denial');
     same(['Workspace'], array_column($projection['apps'][$appId]['navigation'] ?? [], 'label'), 'projected navigation group compiled from screens');
     same(['items', 'item-detail'], array_column($projection['apps'][$appId]['navigation'][0]['links'] ?? [], 'key'), 'projected navigation links compiled from allowed screens');
     same($screenListId, $projection['apps'][$appId]['landing']['screen'] ?? null, 'projected landing screen derived from model metadata');
@@ -31311,6 +31329,24 @@ test('Effective-access projection is context-aware, endpoint-parity enforced, ca
     $contextResponse = $call('GET', '/api/auth/context', $tokenA);
     same(200, $contextResponse->status, 'auth context still loads');
     ok(!array_key_exists('ui', $contextResponse->data['data']['access'] ?? []), 'auth context access catalog no longer exposes provisional access.ui projection');
+
+    // Shell projection is a small route index for boot; full method/field/query
+    // contracts load lazily for one app at a time.
+    $shellProjection = $accessCall($tokenA, ['view' => 'shell']);
+    same(200, $shellProjection->status, 'shell effective-access projection succeeds');
+    same('shell', $shellProjection->data['data']['view'] ?? null, 'shell projection is explicitly marked');
+    same([], $shellProjection->data['data']['routes'] ?? null, 'shell projection omits full route decisions');
+    ok(isset($shellProjection->data['data']['apps'][$appId]['screens'][$screenListId]['route']), 'shell projection carries screen routes for boot registration');
+    ok(!isset($shellProjection->data['data']['apps'][$appId]['objects'][$itemId]['methods']), 'shell projection omits full method contracts');
+    $invalidView = $accessCall($tokenA, ['view' => 'invalid']);
+    same(422, $invalidView->status, 'invalid effective-access view is rejected');
+    same('validation_failed', $invalidView->data['error']['code'] ?? null);
+    $appDetail = $accessCall($tokenA, ['app' => $appId]);
+    same(200, $appDetail->status, 'app-scoped effective-access detail succeeds');
+    same('full', $appDetail->data['data']['view'] ?? null, 'app detail uses full projection view');
+    same([$appId], array_keys($appDetail->data['data']['apps'] ?? []), 'app detail only evaluates the requested app');
+    $appMethodFields = $appDetail->data['data']['apps'][$appId]['objects'][$itemId]['methods']['update']['fields'] ?? [];
+    ok(!array_key_exists('fields', $appMethodFields), 'app detail method field contracts omit duplicated per-field maps');
 
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
 });

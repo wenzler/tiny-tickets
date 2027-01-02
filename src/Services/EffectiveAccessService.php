@@ -194,6 +194,7 @@ final class EffectiveAccessService
         $projection = [
             'schema' => self::SCHEMA,
             'schemaVersion' => self::SCHEMA_VERSION,
+            'view' => $request['view'],
             'contextFingerprint' => $contextFingerprint,
             'actor' => [
                 'id' => $baseContext->actorId(),
@@ -261,6 +262,9 @@ final class EffectiveAccessService
         array $scopeContext,
     ): array {
         $appId = $model->appId;
+        if (($request['view'] ?? 'full') === 'shell') {
+            return $this->projectAppShell($ctx, $model, $request, $targetRow, $scopeContext);
+        }
         $enabled = $this->runtime->appEnabled($ctx, $appId);
         $dependencies = ['app:' . $appId => true];
         $objects = [];
@@ -274,35 +278,10 @@ final class EffectiveAccessService
             $actions = [];
             $objectDecisions = [];
             foreach ($object->methods as $operation => $method) {
-                $isQuery = $this->isQueryMethod($method);
-                $isCreate = strtolower($method->operation) === 'create' || (is_string($method->handler) && strtolower($method->handler) === 'generic:create');
-                $isTargetObject = $targetRow !== null && ($request['objectType'] ?? null) === $object->id;
-                $row = $isTargetObject ? $targetRow : null;
-                $target = null;
-                if ($isCreate) {
-                    $target = array_merge(['tenantId' => $ctx->tenant->id], isset($object->fields['ownerId']) && $ctx->actorId() !== null ? ['ownerId' => $ctx->actorId()] : [], $request['input']);
-                } elseif ($row !== null) {
-                    $target = $row;
-                } elseif ($request['input'] !== [] && $this->runtime->isMethodMutating($method)) {
-                    $target = $request['input'];
-                }
-                $fields = $isQuery ? array_keys($request['query']) : array_keys($request['input']);
-                $input = $isQuery ? [] : $request['input'];
-                $query = $isQuery ? $request['query'] : [];
-                $evaluated = $this->runtime->evaluateMethodDecision(
-                    $model,
-                    $object,
-                    $method,
-                    $ctx,
-                    $row,
-                    $target,
-                    $fields,
-                    $input,
-                    $query,
-                    $scopeContext,
-                    null,
-                    false,
-                );
+                $projectedMethod = $this->evaluateMethodForProjection($model, $object, $method, $ctx, $request, $targetRow, $scopeContext);
+                $isQuery = $projectedMethod['isQuery'];
+                $isTargetObject = $projectedMethod['isTargetObject'];
+                $evaluated = $projectedMethod['evaluated'];
                 /** @var EvaluationContext $methodContext */
                 $methodContext = $evaluated['context'];
                 $decision = $evaluated['decision'];
@@ -431,43 +410,183 @@ final class EffectiveAccessService
         ];
     }
 
+    /** @param array<string,mixed> $request @return array{isQuery:bool,isTargetObject:bool,evaluated:array<string,mixed>} */
+    private function evaluateMethodForProjection(
+        AppModelDefinition $model,
+        ObjectDefinition $object,
+        MethodDefinition $method,
+        AuthContextDTO $ctx,
+        array $request,
+        ?array $targetRow,
+        array $scopeContext,
+    ): array {
+        $isQuery = $this->isQueryMethod($method);
+        $isCreate = strtolower($method->operation) === 'create' || (is_string($method->handler) && strtolower($method->handler) === 'generic:create');
+        $isTargetObject = $targetRow !== null && ($request['objectType'] ?? null) === $object->id;
+        $row = $isTargetObject ? $targetRow : null;
+        $target = null;
+        if ($isCreate) {
+            $target = array_merge(['tenantId' => $ctx->tenant->id], isset($object->fields['ownerId']) && $ctx->actorId() !== null ? ['ownerId' => $ctx->actorId()] : [], $request['input']);
+        } elseif ($row !== null) {
+            $target = $row;
+        } elseif ($request['input'] !== [] && $this->runtime->isMethodMutating($method)) {
+            $target = $request['input'];
+        }
+        $fields = $isQuery ? array_keys($request['query']) : array_keys($request['input']);
+        $input = $isQuery ? [] : $request['input'];
+        $query = $isQuery ? $request['query'] : [];
+        $evaluated = $this->runtime->evaluateMethodDecision(
+            $model,
+            $object,
+            $method,
+            $ctx,
+            $row,
+            $target,
+            $fields,
+            $input,
+            $query,
+            $scopeContext,
+            null,
+            false,
+        );
+        return ['isQuery' => $isQuery, 'isTargetObject' => $isTargetObject, 'evaluated' => $evaluated];
+    }
+
+    /**
+     * Lightweight navigation/shell projection used by the browser bootstrap:
+     * app metadata, screen descriptors/navigation/tree and only the method
+     * decisions referenced by screens. Full method/field/query contracts are
+     * fetched lazily per app (`?app=<id>`).
+     *
+     * @param array<string,mixed> $request
+     * @param array<string,mixed>|null $targetRow
+     * @param array<string,mixed> $scopeContext
+     * @return array{app:array<string,mixed>,routes:array<string,array<string,mixed>>,dependencies:array<int,string>}
+     */
+    private function projectAppShell(
+        AuthContextDTO $ctx,
+        AppModelDefinition $model,
+        array $request,
+        ?array $targetRow,
+        array $scopeContext,
+    ): array {
+        unset($request, $targetRow, $scopeContext);
+        $appId = $model->appId;
+        $enabled = $this->runtime->appEnabled($ctx, $appId);
+        $screens = [];
+        foreach ($model->screens as $screen) {
+            $screens[$screen->id] = [
+                'id' => $screen->id,
+                'object' => $screen->object,
+                'kind' => $screen->kind,
+                'title' => $screen->title,
+                'route' => $this->screenRoute($screen),
+            ];
+        }
+        $landing = null;
+        $declared = $model->metadata['landing'] ?? $model->metadata['landingScreen'] ?? $model->metadata['defaultScreen'] ?? null;
+        if (is_string($declared) && trim($declared) !== '') {
+            $declared = trim($declared);
+            foreach ($screens as $screenId => $screen) {
+                if (($screenId === $declared || $screen['route'] === $declared) && is_string($screen['route']) && $screen['route'] !== '') {
+                    $landing = ['screen' => $screenId, 'route' => $screen['route']];
+                    break;
+                }
+            }
+        }
+        if ($landing === null) {
+            foreach ($model->screens as $screen) {
+                $route = $this->screenRoute($screen);
+                if (is_string($route) && $route !== '' && (isset($screen->metadata['nav']) || isset($screen->metadata['navigation']))) {
+                    $landing = ['screen' => $screen->id, 'route' => $route];
+                    break;
+                }
+            }
+        }
+        if ($landing === null) {
+            foreach ($screens as $screenId => $screen) {
+                if (is_string($screen['route'] ?? null) && $screen['route'] !== '') {
+                    $landing = ['screen' => $screenId, 'route' => $screen['route']];
+                    break;
+                }
+            }
+        }
+        $pluginMeta = $this->plugins->catalog()[$appId] ?? [];
+        return [
+            'app' => [
+                'id' => $appId,
+                'label' => (string) ($pluginMeta['label'] ?? $model->metadata['label'] ?? $appId),
+                'brand' => (string) ($pluginMeta['brand'] ?? $pluginMeta['label'] ?? $model->metadata['brand'] ?? $model->metadata['label'] ?? $appId),
+                'icon' => (string) ($pluginMeta['railIcon'] ?? $pluginMeta['icon'] ?? $model->metadata['icon'] ?? 'bi-grid'),
+                'enabled' => $enabled,
+                'schemaVersion' => $model->schemaVersion,
+                'modelVersion' => $model->modelVersion,
+                'landing' => $landing,
+                'objects' => [],
+                'tree' => [],
+                'screens' => $screens,
+                'navigation' => [],
+            ],
+            'routes' => [],
+            'dependencies' => ['app:' . $appId],
+        ];
+    }
+
+    private function screenOperation(ScreenDefinition $screen, AppModelDefinition $model): ?string
+    {
+        if (isset($screen->metadata['operation']) && is_string($screen->metadata['operation']) && trim($screen->metadata['operation']) !== '') {
+            return strtolower(trim($screen->metadata['operation']));
+        }
+        if (isset($screen->metadata['method']) && is_string($screen->metadata['method']) && trim($screen->metadata['method']) !== '') {
+            return strtolower(trim($screen->metadata['method']));
+        }
+        $object = $model->objects[$screen->object] ?? null;
+        if ($object === null) {
+            return null;
+        }
+        $candidates = match ($screen->kind) {
+            'list' => ['list', 'read'],
+            'detail' => ['read', 'detail', 'get'],
+            'create' => ['create'],
+            'edit' => ['update', 'edit'],
+            'action' => [],
+            default => ['read'],
+        };
+        if ($screen->kind === 'action') {
+            foreach ($object->methods as $method) {
+                if ($method->action !== null) {
+                    return $method->operation;
+                }
+            }
+        }
+        foreach ($candidates as $candidate) {
+            if (isset($object->methods[$candidate])) {
+                return $candidate;
+            }
+        }
+        return null;
+    }
+
+    private function screenRoute(ScreenDefinition $screen): ?string
+    {
+        foreach (['route', 'path'] as $key) {
+            if (isset($screen->metadata[$key]) && is_string($screen->metadata[$key]) && str_starts_with(trim($screen->metadata[$key]), '/')) {
+                return trim($screen->metadata[$key]);
+            }
+        }
+        $navigation = $screen->metadata['nav'] ?? $screen->metadata['navigation'] ?? null;
+        if (is_array($navigation) && isset($navigation['route']) && is_string($navigation['route']) && str_starts_with(trim($navigation['route']), '/')) {
+            return trim($navigation['route']);
+        }
+        return null;
+    }
+
     /** @param array<string,array<string,array<string,mixed>>> $allDecisions */
     private function projectScreen(ScreenDefinition $screen, AppModelDefinition $model, array $allDecisions, bool $enabled): array
     {
-        $operation = null;
-        if (isset($screen->metadata['operation']) && is_string($screen->metadata['operation']) && trim($screen->metadata['operation']) !== '') {
-            $operation = strtolower(trim($screen->metadata['operation']));
-        } elseif (isset($screen->metadata['method']) && is_string($screen->metadata['method']) && trim($screen->metadata['method']) !== '') {
-            $operation = strtolower(trim($screen->metadata['method']));
-        }
+        $operation = $this->screenOperation($screen, $model);
         $objectId = $screen->object;
         $object = $model->objects[$objectId] ?? null;
-        if ($operation === null && $object !== null) {
-            $candidates = match ($screen->kind) {
-                'list' => ['list', 'read'],
-                'detail' => ['read', 'detail', 'get'],
-                'create' => ['create'],
-                'edit' => ['update', 'edit'],
-                'action' => [],
-                default => ['read'],
-            };
-            if ($screen->kind === 'action') {
-                foreach ($object->methods as $method) {
-                    if ($method->action !== null) {
-                        $operation = $method->operation;
-                        break;
-                    }
-                }
-            }
-            if ($operation === null) {
-                foreach ($candidates as $candidate) {
-                    if (isset($object->methods[$candidate])) {
-                        $operation = $candidate;
-                        break;
-                    }
-                }
-            }
-        }
         $allowed = false;
         $reason = 'method_unavailable';
         if (!$enabled) {
@@ -477,21 +596,12 @@ final class EffectiveAccessService
             $allowed = $decision->allowed;
             $reason = $decision->reason;
         }
-        $route = null;
-        foreach (['route', 'path'] as $key) {
-            if (isset($screen->metadata[$key]) && is_string($screen->metadata[$key]) && str_starts_with(trim($screen->metadata[$key]), '/')) {
-                $route = trim($screen->metadata[$key]);
-                break;
-            }
-        }
+        $route = $this->screenRoute($screen);
         $navigation = null;
         if (isset($screen->metadata['nav']) && is_array($screen->metadata['nav'])) {
             $navigation = $screen->metadata['nav'];
         } elseif (isset($screen->metadata['navigation']) && is_array($screen->metadata['navigation'])) {
             $navigation = $screen->metadata['navigation'];
-            if ($route === null && isset($navigation['route']) && is_string($navigation['route']) && str_starts_with(trim($navigation['route']), '/')) {
-                $route = trim($navigation['route']);
-            }
         }
         return [
             'id' => $screen->id,
@@ -760,7 +870,7 @@ final class EffectiveAccessService
 
     /**
      * @param array<string,mixed> $context
-     * @return array{appId:?string,workspaceId:?string,workspaceType:?string,objectType:?string,objectId:?string,screen:?string,operation:?string,activeTeamId:?string,scopeType:?string,scopeId:?string,query:array<string,mixed>,input:array<string,mixed>}
+     * @return array{view:string,appId:?string,workspaceId:?string,workspaceType:?string,objectType:?string,objectId:?string,screen:?string,operation:?string,activeTeamId:?string,scopeType:?string,scopeId:?string,query:array<string,mixed>,input:array<string,mixed>}
      */
     private function normalizeContext(array $context): array
     {
@@ -794,7 +904,12 @@ final class EffectiveAccessService
         };
         $operation = $string($context, ['operation']);
         $screen = $string($context, ['screen', 'screenId']);
+        $view = strtolower($string($context, ['view']) ?? 'full');
+        if (!in_array($view, ['full', 'shell'], true)) {
+            throw HttpException::validation(['view' => 'Select a valid projection view.']);
+        }
         return [
+            'view' => $view,
             'appId' => $string($context, ['app', 'appId']),
             'workspaceId' => $string($context, ['workspace', 'workspaceId']),
             'workspaceType' => $string($context, ['workspaceType', 'workspace_type']),

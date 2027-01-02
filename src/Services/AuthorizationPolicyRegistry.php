@@ -30,6 +30,7 @@ final class AuthorizationPolicyRegistry
     private array $objectTypes = [];
     /** @var array<string, string> */
     private array $sources = [];
+    private ?string $snapshotVersionCache = null;
 
     public function __construct(private readonly ItsmConfig $config)
     {
@@ -81,6 +82,7 @@ final class AuthorizationPolicyRegistry
     /** @param string[] $permissions Register additional valid permission/capability ids (e.g. AppModel capabilities). */
     public function registerPermissions(array $permissions): void
     {
+        $this->snapshotVersionCache = null;
         foreach ($permissions as $permission) {
             if (!is_string($permission) || trim($permission) === '') {
                 continue;
@@ -94,6 +96,7 @@ final class AuthorizationPolicyRegistry
     /** @param array<string,mixed> $definition App-owned role-pack role metadata/policy definition. */
     public function registerRole(array $definition): void
     {
+        $this->snapshotVersionCache = null;
         $roleId = Roles::canonical((string) ($definition['id'] ?? ''));
         if ($roleId === '' || isset($this->roles[$roleId])) {
             return;
@@ -150,6 +153,7 @@ final class AuthorizationPolicyRegistry
      */
     public function registerDescriptor(array $descriptor, string $source = 'descriptor', ?string $defaultAppId = null): void
     {
+        $this->snapshotVersionCache = null;
         $appId = trim((string) ($descriptor['appId'] ?? $defaultAppId ?? 'core'));
         if ($appId === '') {
             $appId = 'core';
@@ -678,7 +682,10 @@ final class AuthorizationPolicyRegistry
     /** @return array<string, mixed> */
     public function snapshotVersion(): string
     {
-        return hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        if ($this->snapshotVersionCache !== null) {
+            return $this->snapshotVersionCache;
+        }
+        return $this->snapshotVersionCache = hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     public function catalogMetadata(): array

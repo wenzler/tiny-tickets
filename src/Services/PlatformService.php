@@ -461,6 +461,7 @@ final class PlatformService
             'railShortLabel' => (string) ($app['railShortLabel'] ?? strtoupper(substr((string) $app['id'], 0, 2))),
             'entryRoute' => (string) ($app['entryRoute'] ?? '/dashboard'),
             'sidebarNote' => (string) ($app['sidebarNote'] ?? ''),
+            'primaryAction' => is_array($app['primaryAction'] ?? null) ? $app['primaryAction'] : null,
             'enabled' => $enabled,
             'canToggle' => $canManage && !(bool) ($app['alwaysEnabled'] ?? false),
             'manifest' => is_array($app['manifest'] ?? null) ? $app['manifest'] : [],

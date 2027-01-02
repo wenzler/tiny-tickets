@@ -702,35 +702,21 @@ final class AppModelMethodRuntime
                 }
             }
         }
-        $fields = [];
         $readableFields = [];
         $writableFields = [];
-        foreach ($object->fields as $name => $fieldDef) {
+        foreach (array_keys($object->fields) as $name) {
             $redacted = in_array($name, $redact, true);
             $isProjected = $projected === [] || in_array($name, $projected, true);
-            $readable = !$redacted && $isProjected;
-            $writable = in_array($name, $writableAllowed, true) && !in_array($name, $deniedWrite, true);
-            $fields[$name] = [
-                'name' => $name,
-                'type' => $fieldDef->type,
-                'source' => $fieldDef->source,
-                'readable' => $readable,
-                'writable' => $writable,
-                'redacted' => $redacted,
-                'projected' => $isProjected,
-                'deniedWrite' => in_array($name, $deniedWrite, true),
-            ];
-            if ($readable) {
+            if (!$redacted && $isProjected) {
                 $readableFields[] = $name;
             }
-            if ($writable) {
+            if (in_array($name, $writableAllowed, true) && !in_array($name, $deniedWrite, true)) {
                 $writableFields[] = $name;
             }
         }
         sort($redact, SORT_STRING);
         sort($deniedWrite, SORT_STRING);
         return [
-            'fields' => $fields,
             'readableFields' => $readableFields,
             'writableFields' => $writableFields,
             'redactedFields' => $redact,

@@ -26,6 +26,7 @@ final class RolePackRegistry
     private array $roles = [];
     /** @var array<string,CapabilityRoleResolverInterface> appId => resolver */
     private array $resolvers = [];
+    private ?string $snapshotVersionCache = null;
 
     public function __construct(private readonly CapabilityRegistry $capabilities)
     {
@@ -70,6 +71,7 @@ final class RolePackRegistry
 
     public function registerResolver(CapabilityRoleResolverInterface $resolver): void
     {
+        $this->snapshotVersionCache = null;
         $appId = trim($resolver->appId());
         if ($appId === '' || preg_match('/^[a-z0-9_]+$/', $appId) !== 1) {
             throw new RuntimeException('Capability role resolver appId is invalid: ' . $appId);
@@ -205,7 +207,10 @@ final class RolePackRegistry
 
     public function snapshotVersion(): string
     {
-        return hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        if ($this->snapshotVersionCache !== null) {
+            return $this->snapshotVersionCache;
+        }
+        return $this->snapshotVersionCache = hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /** @return array<string,mixed> */
@@ -265,6 +270,7 @@ final class RolePackRegistry
 
     private function commitPack(RolePackDefinition $pack): void
     {
+        $this->snapshotVersionCache = null;
         $this->packs[$pack->id] = $pack;
         foreach ($pack->roles as $role) {
             $this->roles[$role->id] = ['packId' => $pack->id, 'version' => $pack->version, 'role' => $role];

@@ -68,8 +68,15 @@ export class EffectiveAccessClient {
     this.dataSource = dataSource;
   }
 
-  async fetch(context = {}) {
+  async fetch(context = {}, options = {}) {
     const normalized = normalizeFrameworkContext(context);
+    if (isPlainObject(options)) {
+      for (const key of ['view', 'app']) {
+        if (typeof options[key] === 'string' && options[key].trim() !== '') {
+          normalized[key] = options[key].trim();
+        }
+      }
+    }
     const projection = await this.dataSource.getEffectiveAccess(normalized);
     if (!isPlainObject(projection)) {
       throw new Error('Effective access projection is unavailable.');

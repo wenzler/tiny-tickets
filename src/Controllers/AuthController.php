@@ -354,6 +354,7 @@ final class AuthController
         }
         $input = [];
         foreach ([
+            'view' => ['view', 'projection'],
             'app' => ['app', 'appId'],
             'workspaceId' => ['workspace', 'workspaceId'],
             'workspaceType' => ['workspaceType', 'workspace_type'],

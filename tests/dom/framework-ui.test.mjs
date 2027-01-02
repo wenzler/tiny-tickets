@@ -223,6 +223,7 @@ test('framework runtime renders shell, app rail, object tree, breadcrumbs, navig
   await runtime.bootstrap(router);
   await navigate('/demo/items');
   await waitFor(() => document.querySelector('[data-framework-table]'));
+  assert.equal(repository.accessCalls.length, 1, 'boot projection is reused for the first route instead of refetching');
   const shell = document.querySelector('[data-framework-shell]');
   assert.equal(shell.getAttribute('data-framework-projection-etag'), 'etag-default');
   assert.ok(document.querySelector('[data-framework-app="demo"]'), 'app rail rendered from projection');
@@ -394,4 +395,150 @@ test('framework runtime context switch updates URL and re-evaluates navigation/a
   assert.equal(document.querySelector('[data-framework-denied]').getAttribute('data-framework-reason'), 'denied_policy_changed');
   assert.equal(document.querySelector('[data-framework-nav="items"]'), null, 'updated projection removes menu entry after version invalidation');
   assert.ok(repository.accessCalls.length >= 2, 'projection re-fetched rather than trusted from stale client state');
+});
+
+test('framework runtime bootstraps from a shell projection, lazily loads one app detail and reuses it across routes', async () => {
+  const compact = JSON.parse(JSON.stringify(makeProjection()));
+  for (const app of Object.values(compact.apps)) {
+    for (const object of Object.values(app.objects || {})) {
+      for (const method of Object.values(object.methods || {})) {
+        if (method.fields && typeof method.fields === 'object') delete method.fields.fields;
+      }
+    }
+  }
+  const shell = {
+    ...compact,
+    view: 'shell',
+    routes: {},
+    apps: {
+      demo: {
+        ...compact.apps.demo,
+        objects: {},
+        tree: [],
+        navigation: [],
+      },
+    },
+  };
+  const requests = [];
+  stub.getEffectiveAccess = async (context = {}) => {
+    requests.push({ ...context });
+    if (context.app === 'demo') return compact;
+    if (context.view === 'shell') return shell;
+    return compact;
+  };
+  await runtime.bootstrap(router);
+  assert.equal(requests.length, 1, 'boot requests only the shell projection');
+  assert.equal(requests[0].view, 'shell');
+  await navigate('/demo/items');
+  await waitFor(() => document.querySelector('[data-framework-table]'));
+  assert.equal(requests.length, 2, 'first route loads exactly one app detail');
+  assert.equal(requests[1].app, 'demo');
+  const headers = Array.from(document.querySelectorAll('[data-framework-table] th')).map((th) => th.textContent.trim());
+  assert.ok(headers.includes('Name') && headers.includes('State'), 'compact method field contracts render columns from object fields');
+  await navigate('/demo/items/item_1');
+  await waitFor(() => document.querySelector('[data-framework-record]'));
+  assert.equal(requests.length, 2, 'same-app navigation reuses the loaded app projection');
+  await navigate('/demo/admin');
+  await waitFor(() => document.querySelector('[data-framework-denied]'));
+  assert.equal(requests.length, 2, 'denied routes in the same app still reuse the loaded projection');
+});
+
+test('framework runtime uses the full authenticated shell chrome, user menu, tenant switcher and link navigation without dead object-tree nodes', async () => {
+  store.state.masterAdmin = true;
+  store.state.platformAdmin = true;
+  store.state.permissions = ['*'];
+  store.state.user = { id: 'usr_admin', name: 'Ada Admin', email: 'ada@example.test', roles: ['core:master_administrator'] };
+  store.state.tenant = { id: 'ten_demo', name: 'Northwind Demo', slug: 'northwind-demo', timezone: 'UTC' };
+  store.state.tenants = [
+    { id: 'ten_demo', name: 'Northwind Demo' },
+    { id: 'ten_other', name: 'Other Workspace' },
+  ];
+  store.state.meta = {
+    app: { name: 'Tiny Tickets', version: '1.0.0' },
+    roles: [], groups: [],
+    workspacePlugins: {
+      available: {
+        demo: {
+          id: 'demo', label: 'Demo App', brand: 'Demo App', enabled: true,
+          railIcon: 'bi-box', railShortLabel: 'DA', entryRoute: '/demo/items',
+          primaryAction: { id: 'new-item', label: 'New item', icon: 'bi-plus-lg', href: '/demo/items/new' },
+        },
+      },
+      enabled: ['demo'],
+    },
+    platform: {
+      canAccessSetup: true,
+      mainApp: { current: 'demo', options: [{ id: 'demo', label: 'Demo App' }, { id: 'tiny_tickets', label: 'Tiny Tickets' }] },
+      adminSections: [],
+    },
+  };
+  await runtime.bootstrap(router);
+  await navigate('/demo/items');
+  await waitFor(() => document.querySelector('[data-framework-table]'));
+  const shell = document.querySelector('[data-framework-shell]');
+  assert.ok(shell.classList.contains('tt-framework-shell'));
+  assert.ok(document.querySelector('.tt-topbar'));
+  assert.ok(document.querySelector('#tt-tenant-select'), 'master tenant switcher restored');
+  assert.ok(document.querySelector('.tt-notification-menu [data-notification-toggle]'), 'notification inbox restored');
+  assert.ok(document.querySelector('.tt-user-menu a[href="#/account/security"]'), 'account security menu link restored');
+  assert.ok(document.querySelector('.tt-user-menu a[href="#/privacy"]'), 'privacy menu link restored');
+  assert.ok(document.querySelector('.tt-user-menu [data-action="logout"]'), 'logout menu item restored');
+  assert.ok(document.querySelector('.tt-user-menu [data-theme-toggle]'), 'theme control restored');
+  assert.ok(document.querySelector('#tt-sidebar-toggle'), 'mobile sidebar toggle restored');
+  assert.ok(document.querySelector('#tt-sidebar-backdrop'), 'mobile sidebar backdrop restored');
+  assert.ok(document.querySelector('.tt-sidebar-foot'), 'sidebar footer restored');
+  assert.ok(document.querySelector('.tt-new-btn[data-plugin-primary-action="new-item"]'), 'primary action restored');
+  assert.equal(document.querySelector('[data-framework-object-tree]'), null, 'raw object tree removed');
+  assert.equal(document.querySelectorAll('span[data-framework-tree-node]').length, 0, 'no inert tree nodes remain');
+  const navLink = document.querySelector('a[data-framework-nav="items"]');
+  assert.ok(navLink, 'projected navigation is an anchor');
+  assert.equal(navLink.getAttribute('href'), '#/demo/items');
+  assert.equal(navLink.getAttribute('data-framework-tree-node'), 'app:demo:item');
+});
+
+test('Tiny Tickets framework navigation restores data management and teams links in old group order', async () => {
+  store.state.permissions = ['*'];
+  store.state.user = { id: 'usr_admin', name: 'Ada Admin', email: 'ada@example.test', roles: ['core:master_administrator'] };
+  store.state.tenant = { id: 'ten_demo', name: 'Northwind Demo', slug: 'northwind-demo', timezone: 'UTC' };
+  store.state.meta = {
+    app: { name: 'Tiny Tickets', version: '1.0.0' },
+    roles: [], groups: [],
+    workspacePlugins: { available: { tiny_tickets: { id: 'tiny_tickets', label: 'Tiny Tickets', brand: 'Tiny Tickets', enabled: true, railIcon: 'bi-ticket-perforated-fill', railShortLabel: 'TT', entryRoute: '/dashboard' } }, enabled: ['tiny_tickets'] },
+    platform: { canAccessSetup: true, adminSections: [] },
+  };
+  const base = makeProjection();
+  const tiny = base.apps.demo;
+  tiny.id = 'tiny_tickets';
+  tiny.label = 'Tiny Tickets';
+  tiny.brand = 'Tiny Tickets';
+  tiny.icon = 'bi-ticket-perforated-fill';
+  tiny.landing = { screen: 'app:demo:screen.items', route: '/dashboard' };
+  for (const screen of Object.values(tiny.screens)) screen.route = screen.route.replace('/demo/items', '/dashboard');
+  tiny.navigation = [
+    { id: 'service_desk', label: 'Service desk', labelKey: '', icon: 'bi-ticket-perforated-fill', links: [{ screen: 'app:demo:screen.items', key: 'dashboard', route: '/dashboard', href: '#/dashboard', label: 'Dashboard', labelKey: '', icon: 'bi-grid' }] },
+    { id: 'service_management', label: 'Service management', labelKey: '', icon: 'bi-diagram-3', links: [{ screen: 'app:demo:screen.items', key: 'services', route: '/services', href: '#/services', label: 'Services', labelKey: '', icon: 'bi-diagram-3' }] },
+    { id: 'data', label: 'Data', labelKey: '', icon: 'bi-database', links: [
+      { screen: 'app:demo:screen.items', key: 'routing_rules', route: '/data/routing', href: '#/data/routing', label: 'Routing rules', labelKey: '', icon: 'bi-signpost-split' },
+      { screen: 'app:demo:screen.items', key: 'customers', route: '/customers', href: '#/customers', label: 'Customers', labelKey: '', icon: 'bi-buildings' },
+    ] },
+    { id: 'reports', label: 'Reports', labelKey: '', icon: 'bi-graph-up-arrow', links: [{ screen: 'app:demo:screen.items', key: 'reports', route: '/reports', href: '#/reports', label: 'Reports', labelKey: '', icon: 'bi-graph-up-arrow' }] },
+  ];
+  const projection = {
+    ...base,
+    context: { ...base.context, app: 'tiny_tickets' },
+    apps: { tiny_tickets: tiny },
+  };
+  stub.getEffectiveAccess = async () => projection;
+  await runtime.bootstrap(router);
+  await navigate('/dashboard');
+  await waitFor(() => document.querySelector('[data-framework-table]'));
+  const links = Array.from(document.querySelectorAll('.tt-framework-sidebar a[data-framework-nav]')).map((link) => ({
+    key: link.getAttribute('data-framework-nav'),
+    href: link.getAttribute('href'),
+    text: link.textContent.trim(),
+  }));
+  assert.ok(links.some((link) => link.key === 'data' && link.href === '#/data' && /Data management/.test(link.text)), 'Data management nav restored');
+  assert.ok(links.some((link) => link.key === 'groups' && link.href === '#/data/groups' && /Teams & groups/.test(link.text)), 'Teams & groups nav restored');
+  const groupOrder = Array.from(document.querySelectorAll('.tt-framework-sidebar [data-framework-nav-group]')).map((group) => group.getAttribute('data-framework-nav-group'));
+  assert.deepEqual(groupOrder, ['service_desk', 'service_management', 'data', 'reports']);
 });

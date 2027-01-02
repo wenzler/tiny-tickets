@@ -44,6 +44,7 @@ final class AppModelRegistry
 
     /** @var array<string, AppModelDefinition> appId => model */
     private array $models = [];
+    private ?string $snapshotVersionCache = null;
 
     /** @param callable|null $templateExists optional test/asset validator; defaults to scanning public/assets/templates */
     public function __construct(
@@ -83,6 +84,7 @@ final class AppModelRegistry
         $this->capabilityRegistry?->registerModelCapabilities($model, $source);
         $this->rolePackRegistry?->registerModelRolePacks($model, $source);
         $this->attributeRegistry?->registerModelAttributes($model, $source);
+        $this->snapshotVersionCache = null;
     }
 
     public function validate(): void
@@ -176,7 +178,10 @@ final class AppModelRegistry
 
     public function snapshotVersion(): string
     {
-        return hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
+        if ($this->snapshotVersionCache !== null) {
+            return $this->snapshotVersionCache;
+        }
+        return $this->snapshotVersionCache = hash('sha256', (string) json_encode($this->catalogMetadata(), JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /** @return array<string,mixed> */
